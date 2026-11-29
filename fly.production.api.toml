@@ -9,7 +9,7 @@ primary_region = "fra"
 [env]
   HIVORR_ENV = "production"
   BACKEND_ENVIRONMENT = "production"
-  SUPABASE_PROJECT_REF = "ahyizcwidwkyowroeqfp"
+  SUPABASE_PROJECT_REF = "ahyizcwidkwyowroeqfp"
   SESSION_ISSUER = "hivorr-production"
   API_PORT = "3000"
   API_HOST = "0.0.0.0"
