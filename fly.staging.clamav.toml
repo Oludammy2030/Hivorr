@@ -19,8 +19,10 @@ primary_region = "jnb"
 [env]
   CLAMAV_NO_MILTERD = "true"
 
-# clamd loads the signature database into memory; 512 MB is not enough.
+# clamd loads the signature database into memory. A 1 GB machine OOM-killed it on
+# the first boot: 884 MB resident and rising as the database loaded. 2 GB is the
+# smallest size that holds the full database with room for a scan.
 [[vm]]
-  memory = "1gb"
+  memory = "2gb"
   cpu_kind = "shared"
   cpus = 1
