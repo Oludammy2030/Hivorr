@@ -28,7 +28,7 @@ configuration, and the release evidence `AR-4` requires.
 | Application code | Complete for CP-001 → CP-020 |
 | CI gates | Green; database suites execute since #103 |
 | Staging deployment | `staging.hivorr.com` family live, Fly `v61`+, Pages bundles deployed |
-| Production environment | **Partly provisioned** — three private R2 buckets exist (`hivorr-production-private-documents`, `-media`, `-exports`) since 27 November 2026; no Fly app, no Postgres, no Pages project, and no production R2 token |
+| Production environment | **Partly provisioned** — Supabase project `ahyizcwidwkyowroeqfp`; Fly apps `hivorr-production-api`, `-worker`, `-clamav` in `fra` with a 2 GB signature volume; three private R2 buckets. No machines deployed, no Pages project, no production R2 token |
 | Production configuration | **Incomplete** — `DATABASE_SSL_CA` unset; see §3 |
 | Release evidence | Partial — no restore drill, no vulnerability triage, no DEP-23 record |
 | Second reviewer | **Absent** — `DEV-002` deviation in force; `DEP-14` cannot be met as written |
@@ -83,7 +83,7 @@ when `HIVORR_ENV=production`, and the API refuses to boot without it (#121).
 | # | Gap | Blocks | Nature |
 |---|---|---|---|
 | 1 | **Reviewer not named — founder is the only reviewer** (`DEP-14`) | `DEP-14` | `D-P0-1B`: `DEP-14` stays as written; each release records a founder-signed single-reviewer exception in `PRODUCTION-RELEASES.md` §3, visible on the release record |
-| 2 | Production environment not provisioned | Everything | Fly API + worker, Postgres, Pages project, DNS for the four production hosts, a production R2 token and engine. The three R2 buckets already exist |
+| 2 | Production environment not provisioned | Everything | Remaining: apply the schema to the production project, deploy the three Fly apps, a Pages project, DNS for the four production hosts, a production R2 token and engine. Apps, volume and buckets exist |
 | 3 | Production configuration incomplete | Boot | §3, including the TLS CA |
 | 4 | No restore drill | `AR-4` | Restore a production-shaped database from backup and record the time and result |
 | 5 | No vulnerability triage record | `AR-4` | The dependency scan runs; no one has triaged its output into a decision |
@@ -107,12 +107,15 @@ per-release exception that records this honestly rather than deleting the rule.
 
 ### Phase 1 — Provision, least privilege first
 
-1. Create the production Postgres project and roles (`hivorr_api`, `hivorr_worker`, `hivorr_readonly`,
-   `hivorr_migrator`, `hivorr_breakglass`) exactly as migrations expect.
+1. Production Postgres: the project exists (`ahyizcwidwkyowroeqfp`). Apply the migrations and confirm the
+   five roles (`hivorr_api`, `hivorr_worker`, `hivorr_readonly`, `hivorr_migrator`, `hivorr_breakglass`)
+   match what the migrations expect.
 2. R2: **done** — `hivorr-production-private-documents`, `-media` and `-exports` exist, private, created
    27 November 2026, with CORS on `private-documents` for `https://hivorr.com`. Remaining: a
    bucket-scoped token and the storage secrets. Create the Pages project.
-3. Create the Fly apps for API and worker; separate from staging, separate secrets.
+3. Fly: **apps created** — `hivorr-production-api`, `hivorr-production-worker` and
+   `hivorr-production-clamav` in `fra`, with a 2 GB signature volume. No machines are deployed yet;
+   the configs are `fly.production.*.toml`.
 4. DNS and TLS for `hivorr.com`, `control.hivorr.com`, `staff.hivorr.com`, `partner.hivorr.com`,
    with Cloudflare Access on the privileged three.
 5. Confirm no staging credential can reach a production resource (`ARCHITECTURE §11.2`).

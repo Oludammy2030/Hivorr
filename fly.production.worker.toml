@@ -1,0 +1,33 @@
+app = "hivorr-production-worker"
+primary_region = "fra"
+
+[build]
+  dockerfile = "Dockerfile"
+
+# No services: the worker has no public port. Its health listener is reachable
+# only on the private Fly network at hivorr-production-worker.internal:3001.
+#
+# Production keeps at least one machine running. Unlike staging, which the deploy
+# scales to zero, the worker is where payments settle, notifications leave and
+# evidence is scanned — nothing wakes it when it is asleep.
+[processes]
+  app = "node server/dist/worker.js"
+
+[env]
+  HIVORR_ENV = "production"
+  BACKEND_ENVIRONMENT = "production"
+  SUPABASE_PROJECT_REF = "ahyizcwidwkyowroeqfp"
+  SESSION_ISSUER = "hivorr-production"
+  LOG_LEVEL = "info"
+  WORKER_POLL_INTERVAL_MS = "1000"
+  WORKER_BATCH_SIZE = "20"
+  WORKER_LEASE_MS = "60000"
+  WORKER_MAX_ATTEMPTS = "5"
+  WORKER_RETRY_BASE_MS = "5000"
+  WORKER_HEALTH_PORT = "3001"
+  WORKER_HEALTH_HOST = "0.0.0.0"
+  # The engine is a separate app on the private network, never the internet.
+  CLAMAV_HOST = "hivorr-production-clamav.internal"
+  CLAMAV_PORT = "3310"
+  EVIDENCE_SCAN_LEASE_MS = "120000"
+  EVIDENCE_SCAN_MAX_ATTEMPTS = "50"
