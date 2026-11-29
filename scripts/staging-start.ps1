@@ -12,6 +12,9 @@ if (-not (Test-Path $fly)) {
 Write-Host "Starting staging machines..." -ForegroundColor Cyan
 & $fly scale count 1 -a hivorr-staging-api --yes
 & $fly scale count 1 -a hivorr-staging-worker --yes
+# Evidence scanning needs the engine as well as the worker: a worker without it
+# defers every file until the attempt budget quarantines it.
+& $fly scale count 1 -a hivorr-staging-clamav --yes
 
 for ($attempt = 1; $attempt -le 30; $attempt++) {
   try {
@@ -20,6 +23,7 @@ for ($attempt = 1; $attempt -le 30; $attempt++) {
     if ($response.StatusCode -eq 200) {
       Write-Host "Staging is up." -ForegroundColor Green
       Write-Host "API: https://hivorr-staging-api.fly.dev"
+      Write-Host "Worker and scanner are starting; a file uploaded now waits as PENDING until they are ready."
       exit 0
     }
   } catch {
