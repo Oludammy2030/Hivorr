@@ -134,9 +134,9 @@ Planned tests; no run is claimed until the execution record records the result.
 
 | Field | Value |
 |---|---|
-| **Status** | `IN PROGRESS` |
+| **Status** | `COMPLETED` |
 | **Execution date** | 2026-11-27 |
 | **Execution record** | `execution-records/EP-02-013.md` |
-| **Blocked by** | Evidence upload depends on `EP-02-012` (storage port, bucket and scanning decision) |
-| **Notes** | Status, start, submit and withdraw are exposed with rate limits, idempotency and the shared contract. Upload is not built, so a submission cannot pass until `EP-02-012` records evidence. |
+| **Blocked by** | Nothing; the retention period is `EP-02-012`'s open decision, not this task's |
+| **Notes** | Status, start, submit, withdraw and the evidence upload are exposed with rate limits, idempotency and the shared contract. The dependency closed on 29 November 2026: a real document was uploaded, scanned clean and submitted on staging, and `submit` refused it while it was still pending. |
 

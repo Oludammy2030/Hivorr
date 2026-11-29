@@ -156,6 +156,69 @@ describe("verification lane API", () => {
     expect(String(calls[0]?.input.requestHash)).toHaveLength(64)
   })
 
+  it("records an evidence reference for the session account", async () => {
+    const { controller, calls } = harness()
+
+    const result = await controller.beginEvidence(
+      "identity",
+      { contentType: "application/pdf", sizeBytes: 2048, sha256: "a".repeat(64) },
+      request(),
+    )
+
+    expect(result).toMatchObject({
+      uploadUrl: "https://example.test/upload",
+      scanState: "PENDING",
+    })
+    expect(calls[0]).toMatchObject({
+      method: "beginUpload",
+      input: {
+        accountId: ACCOUNT_ID,
+        userId: USER_ID,
+        lane: "identity",
+        contentType: "application/pdf",
+        sizeBytes: 2048,
+        sha256: "a".repeat(64),
+      },
+    })
+  })
+
+  it("refuses an evidence declaration that is not a file description", async () => {
+    const { controller, calls } = harness()
+
+    await expect(
+      controller.beginEvidence(
+        "identity",
+        { contentType: "application/pdf", sizeBytes: 0, sha256: "a".repeat(64) },
+        request(),
+      ),
+    ).rejects.toMatchObject({ code: "VALIDATION_FAILED" })
+    expect(calls).toHaveLength(0)
+  })
+
+  it("reads evidence for the session account and lane", async () => {
+    const { controller, calls } = harness()
+
+    const result = await controller.readEvidence(
+      "identity",
+      "55555555-5555-4555-8555-555555555555",
+      request(),
+    )
+
+    expect(result).toEqual({
+      url: "https://example.test/read",
+      expiresAt: "2026-11-29T10:05:00.000Z",
+    })
+    expect(calls[0]).toMatchObject({
+      method: "signedRead",
+      input: {
+        accountId: ACCOUNT_ID,
+        userId: USER_ID,
+        lane: "identity",
+        evidenceId: "55555555-5555-4555-8555-555555555555",
+      },
+    })
+  })
+
   it("withdraws a submitted attempt", async () => {
     const { controller, calls } = harness()
 
