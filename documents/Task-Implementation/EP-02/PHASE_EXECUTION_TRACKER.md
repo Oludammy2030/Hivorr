@@ -123,11 +123,11 @@ Still open and blocking specific scopes:
 | 2026-11-27 | `EP-02-010` | `PENDING` | `IN PROGRESS` — verification schema and lane registry; decisions append-only | `execution-records/EP-02-010.md` |
 | 2026-11-27 | `EP-02-010` | `IN PROGRESS` | `COMPLETED` — business profile added; control-portal lane aligned | `execution-records/EP-02-010.md` |
 | 2026-11-27 | `EP-02-011` | `PENDING` | `COMPLETED` — transitions, submission domain and review freeze | `execution-records/EP-02-011.md` |
-| 2026-11-27 | `EP-02-013` | `PENDING` | `IN PROGRESS` — four subject endpoints; upload blocked on `012` | `execution-records/EP-02-013.md` |
-| 2026-11-29 | `EP-02-012` | `IN PROGRESS` | `COMPLETED` — storage, scanning and signed access verified end to end; the retention hold re-scoped to `CP-035`/`CP-038` on the founder's instruction | `execution-records/EP-02-012.md` |
-| 2026-11-29 | `EP-02-013` | `IN PROGRESS` | `COMPLETED` — the upload `012` delivered closed the last gap; a real document was uploaded, scanned and submitted on staging | `execution-records/EP-02-013.md` |
 | 2026-11-27 | `EP-02-012` | `PENDING` | `IN PROGRESS` — scan state machine; clean-only submission | `execution-records/EP-02-012.md` |
-| 2026-11-29 | `EP-02-012` | `IN PROGRESS` | `IN PROGRESS` — R2 storage, signed upload/read, claim/lease queue and the ClamAV worker loop built and merged; clamd app and the retention period remain | `execution-records/EP-02-012.md` |
+| 2026-11-29 | `EP-02-012` | `IN PROGRESS` | `IN PROGRESS` — R2 storage, signed upload/read, claim/lease queue and the ClamAV worker loop built and merged | `execution-records/EP-02-012.md` |
+| 2026-11-29 | `EP-02-012` | `IN PROGRESS` | `COMPLETED` — storage, scanning and signed access verified end to end; the retention hold re-scoped to `CP-035`/`CP-038` on the founder's instruction | `execution-records/EP-02-012.md` |
+| 2026-11-27 | `EP-02-013` | `PENDING` | `IN PROGRESS` — four subject endpoints; upload blocked on `012` | `execution-records/EP-02-013.md` |
+| 2026-11-29 | `EP-02-013` | `IN PROGRESS` | `COMPLETED` — the upload `012` delivered closed the last gap; a real document was uploaded, scanned and submitted on staging | `execution-records/EP-02-013.md` |
 | 2026-11-27 | `EP-02-015` | `PENDING` | `COMPLETED` — review integration and atomic decision | `execution-records/EP-02-015.md` |
 | 2026-11-27 | `EP-02-016` | `PENDING` | `COMPLETED` — dual-control verification override | `execution-records/EP-02-016.md` |
 | 2026-11-27 | `EP-02-054` | `PENDING` | `COMPLETED` — payout eligibility enforced in RLS | `execution-records/EP-02-054.md` |
