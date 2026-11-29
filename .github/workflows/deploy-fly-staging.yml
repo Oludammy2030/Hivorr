@@ -61,6 +61,10 @@ jobs:
           MFA_ENCRYPTION_KEY: ${{ secrets.MFA_ENCRYPTION_KEY }}
           PAYOUT_ENCRYPTION_KEY: ${{ secrets.PAYOUT_ENCRYPTION_KEY }}
           PAYOUT_FINGERPRINT_KEY: ${{ secrets.PAYOUT_FINGERPRINT_KEY }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET_PRIVATE: ${{ secrets.R2_BUCKET_PRIVATE }}
         run: |
           set -euo pipefail
           # The API validates these at boot in staging. Without them the deploy
@@ -86,6 +90,32 @@ jobs:
               exit 1
             fi
           done
+
+          # Evidence storage is optional at boot: without it the API answers 503
+          # rather than issuing a URL that cannot work, so a missing set is a
+          # known-degraded state and only a warning. A *partial* set is a
+          # misconfiguration — the secrets disagree — so fail on that.
+          storage_set=""
+          for name in R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET_PRIVATE; do
+            if [ -n "${!name:-}" ]; then storage_set="$storage_set $name"; fi
+          done
+          if [ -z "$storage_set" ]; then
+            echo "R2 is not configured; evidence upload will answer 503."
+          else
+            storage_missing=""
+            for name in R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET_PRIVATE; do
+              if [ -z "${!name:-}" ]; then storage_missing="$storage_missing $name"; fi
+            done
+            if [ -n "$storage_missing" ]; then
+              echo "Evidence storage is partially configured; missing:$storage_missing"
+              echo "Set all four R2 values or none of them."
+              exit 1
+            fi
+            if ! printf '%s' "$R2_ACCOUNT_ID" | grep -Eq '^[a-f0-9]{32}$'; then
+              echo "R2_ACCOUNT_ID must be 32 lowercase hex characters."
+              exit 1
+            fi
+          fi
 
       - name: Frozen install
         run: pnpm install --frozen-lockfile
@@ -122,6 +152,10 @@ jobs:
           PAYOUT_ENCRYPTION_KEY: ${{ secrets.PAYOUT_ENCRYPTION_KEY }}
           PAYOUT_FINGERPRINT_KEY: ${{ secrets.PAYOUT_FINGERPRINT_KEY }}
           ZEPTOMAIL_TOKEN: ${{ secrets.ZEPTOMAIL_TOKEN }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET_PRIVATE: ${{ secrets.R2_BUCKET_PRIVATE }}
         run: |
           set -euo pipefail
           worker_db="${WORKER_DATABASE_URL:-$DATABASE_URL}"
@@ -136,6 +170,15 @@ jobs:
               ZEPTOMAIL_TOKEN="$ZEPTOMAIL_TOKEN"
           else
             echo "ZEPTOMAIL_TOKEN is not set; staff invitation emails will use the copy-link fallback."
+          fi
+          if [ -n "${R2_ACCOUNT_ID:-}" ]; then
+            bash scripts/flyctl-ci.sh secrets set --app hivorr-staging-api --stage \
+              R2_ACCOUNT_ID="$R2_ACCOUNT_ID" \
+              R2_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" \
+              R2_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" \
+              R2_BUCKET_PRIVATE="$R2_BUCKET_PRIVATE"
+          else
+            echo "R2 is not set; evidence upload answers 503 until the four secrets exist."
           fi
           WORKER_DATABASE_URL="$worker_db" bash scripts/flyctl-ci.sh secrets set \
             --app hivorr-staging-worker --stage \

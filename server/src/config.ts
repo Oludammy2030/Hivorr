@@ -97,6 +97,19 @@ const baseConfigSchema = z.object({
   PAYSTACK_SECRET_KEY_LIVE: z.string().min(1).optional(),
   PAYSTACK_DVA_BANK: z.string().min(1).max(40).default("titan-paystack"),
   /**
+   * Private evidence storage (EP-02-012). Every value is optional so the API
+   * boots without a bucket; the upload endpoint then refuses with a clear cause.
+   * The secret is classified secret in the configuration contract and never
+   * leaves the deployment secret store.
+   */
+  R2_ACCOUNT_ID: z
+    .string()
+    .regex(/^[a-f0-9]{32}$/)
+    .optional(),
+  R2_ACCESS_KEY_ID: z.string().min(1).optional(),
+  R2_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+  R2_BUCKET_PRIVATE: z.string().min(1).max(80).optional(),
+  /**
    * The wallet account that funds a payout. Optional: the adapter refuses to
    * send while it is unset. Never a credential, but financial data, so it is
    * classified secret in the configuration contract.
@@ -402,6 +415,15 @@ export interface PayoutConfig {
   readonly maxActiveAccounts: number | undefined
 }
 
+/** Private object storage. Undefined values mean "not configured". */
+export interface StorageConfig {
+  readonly accountId: string | undefined
+  readonly accessKeyId: string | undefined
+  readonly secretAccessKey: string | undefined
+  readonly bucket: string | undefined
+  readonly endpoint: string | undefined
+}
+
 export interface ApiConfig {
   readonly environment: DeploymentEnvironment
   readonly backendEnvironment: DeploymentEnvironment
@@ -430,6 +452,7 @@ export interface ApiConfig {
   readonly vfd: VfdConfig
   readonly paystack: PaystackConfig
   readonly payout: PayoutConfig
+  readonly storage: StorageConfig
 }
 
 export class ConfigurationError extends Error {
@@ -518,6 +541,15 @@ export function parseConfig(environment: NodeJS.ProcessEnv): ApiConfig {
       encryptionKeyId: value.PAYOUT_ENCRYPTION_KEY_ID,
       fingerprintKey: value.PAYOUT_FINGERPRINT_KEY,
       maxActiveAccounts: value.PAYOUT_ACCOUNT_MAX_ACTIVE,
+    },
+    storage: {
+      accountId: value.R2_ACCOUNT_ID,
+      accessKeyId: value.R2_ACCESS_KEY_ID,
+      secretAccessKey: value.R2_SECRET_ACCESS_KEY,
+      bucket: value.R2_BUCKET_PRIVATE,
+      endpoint: value.R2_ACCOUNT_ID
+        ? `https://${value.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`
+        : undefined,
     },
   }
 }
