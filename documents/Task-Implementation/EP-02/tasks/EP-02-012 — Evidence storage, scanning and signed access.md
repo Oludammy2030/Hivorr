@@ -137,6 +137,6 @@ Planned tests; no run is claimed until the execution record records the result.
 | **Status** | `IN PROGRESS` |
 | **Execution date** | 2026-11-27 |
 | **Execution record** | `execution-records/EP-02-012.md` |
-| **Blocked by** | Deployment of the clamd app; the retention decision; R2 keys per environment for real uploads |
-| **Notes** | The scan state machine, clean-only submission, R2 adapter, signed upload and signed read with audit, the claim/lease queue, the ClamAV adapter and the worker loop are built. Buckets and CORS exist; `fly.staging.clamav.toml` defines the engine app but it is not deployed. The retention hold stays unbuilt because §16.4 #7 forbids a purge before the period is decided. |
+| **Blocked by** | The retention decision; a production R2 token and engine for parity |
+| **Notes** | The scan state machine, clean-only submission, R2 adapter, signed upload and signed read with audit, claim/lease queue, ClamAV adapter and worker loop are built and deployed. Staging has the bucket, the four secrets and a live `hivorr-staging-clamav`; the adapter was exercised against it (clean, infected, oversize). The staging deploy scales the worker to zero, so scanning runs only while it is started. The retention hold stays unbuilt because §16.4 #7 forbids a purge before the period is decided. |
 
