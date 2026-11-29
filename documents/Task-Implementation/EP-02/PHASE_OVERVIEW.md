@@ -12,8 +12,8 @@
 | **Entry record** | `EP-02-ENTRY-RECORD.md` — `PARTIAL START`, 2026-11-15 |
 | **Phase status at this overview** | **`In build`** — the verification, KYC ladder, wallet, Paystack collections and payout scope is delivered; retention and production parity remain open |
 | **Total tasks** | **40** (`001`–`073`, per the approved plan §10) |
-| **Completed** | 20 (`EP-02-001`, `EP-02-002`, `EP-02-010`, `EP-02-011`, `EP-02-013`, `EP-02-015`, `EP-02-016`, `EP-02-020`, `EP-02-021`, `EP-02-022`, `EP-02-030`, `EP-02-031`, `EP-02-032`, `EP-02-033`, `EP-02-034`, `EP-02-035`, `EP-02-036`, `EP-02-040`, `EP-02-041`, `EP-02-054`) |
-| **In progress** | 9 (`EP-02-012`, `EP-02-014`, `EP-02-042`, `EP-02-043`, `EP-02-044`, `EP-02-050`, `EP-02-052`, `EP-02-053`, `EP-02-061`) |
+| **Completed** | 21 (`EP-02-001`, `EP-02-002`, `EP-02-010`, `EP-02-011`, `EP-02-012`, `EP-02-013`, `EP-02-015`, `EP-02-016`, `EP-02-020`, `EP-02-021`, `EP-02-022`, `EP-02-030`, `EP-02-031`, `EP-02-032`, `EP-02-033`, `EP-02-034`, `EP-02-035`, `EP-02-036`, `EP-02-040`, `EP-02-041`, `EP-02-054`) |
+| **In progress** | 8 (`EP-02-014`, `EP-02-042`, `EP-02-043`, `EP-02-044`, `EP-02-050`, `EP-02-052`, `EP-02-053`, `EP-02-061`) |
 | **Blocked** | None. Verification and the KYC ladder are delivered; the retention period and production parity are open decisions, not code blockers |
 | **Pending** | 11 |
 | **Closure authority** | Founder, on the architect’s recommendation, through G5 (`EP-02-073`) |
@@ -128,7 +128,7 @@ EP-02 builds the trust, identity and financial-integrity layer that makes a stra
 | 2 | `EP-02-002` | Shared contracts, capability inputs and error semantics | EP-02-001; EP-01-003; EP-01-034. | **COMPLETED** — lane/tier/ledger/payout contracts |
 | 3 | `EP-02-010` | Verification schema, lane registry and constraints | EP-02-002; EP-01-021/022/025. | **COMPLETED** — lanes, business profile, evidence and scan rules |
 | 4 | `EP-02-011` | Lane state machines and submission domain | EP-02-010. | **COMPLETED** — transitions enforced in domain and database |
-| 5 | `EP-02-012` | Evidence storage, scanning and signed access | EP-02-010; EP-01 object-storage interface; R2 provisioning. | **IN PROGRESS** — storage, scanning and signed access delivered and verified on staging; the retention period remains |
+| 5 | `EP-02-012` | Evidence storage, scanning and signed access | EP-02-010; EP-01 object-storage interface; R2 provisioning. | **COMPLETED** — buckets, signed access, scan queue and a live engine, verified end to end; retention re-scoped to `CP-035`/`CP-038` |
 | 6 | `EP-02-013` | Verification submission and status API | EP-02-011, EP-02-012; EP-01-011/013. | **COMPLETED** — status, start, submit, withdraw and evidence upload |
 | 7 | `EP-02-014` | KYC tier model and financial gating inputs | EP-02-010, EP-02-013; entry decision #6. | **IN PROGRESS** — minimal tier source, capability input, audited verifier assignment |
 | 8 | `EP-02-015` | Control review integration and immutable decision record | EP-02-011/012/013/014; CP-016/017/019; `admin.verification` queue. | **COMPLETED** — review opened on submit, decided atomically |
