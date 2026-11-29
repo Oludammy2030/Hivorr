@@ -163,7 +163,7 @@ recognised onboarding action, and a future account-lifecycle feature will need t
 
 | Package | Verdict | Reason |
 |---|---|---|
-| CP-010 | **REVIEWED** — the findings are resolved; see §7 | The lifecycle works; revocation is complete and tested |
+| CP-010 | **REVIEWED** — the blocking findings are resolved; two Info findings remain as known limits (§7) | The lifecycle works; revocation is complete and tested |
 | CP-011 | **REVIEWED** | Departments are labels, correctly non-authoritative |
 | CP-012 | **REVIEWED** | Self-change and last-manager guards present and tested |
 | CP-013 | **REVIEWED** | Self-action guard and full revocation, including permission grants |
