@@ -254,7 +254,7 @@ jobs:
           HIVORR_ENV: production
           BACKEND_ENVIRONMENT: production
           SUPABASE_PROJECT_REF: ${{ vars.PRODUCTION_SUPABASE_PROJECT_REF }}
-          DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
           if [ -z "$SUPABASE_PROJECT_REF" ]; then
             echo "PRODUCTION_SUPABASE_PROJECT_REF is not configured. Refusing production deployment."
