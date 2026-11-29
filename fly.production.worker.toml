@@ -16,7 +16,7 @@ primary_region = "fra"
 [env]
   HIVORR_ENV = "production"
   BACKEND_ENVIRONMENT = "production"
-  SUPABASE_PROJECT_REF = "ahyizcwidwkyowroeqfp"
+  SUPABASE_PROJECT_REF = "ahyizcwidkwyowroeqfp"
   SESSION_ISSUER = "hivorr-production"
   LOG_LEVEL = "info"
   WORKER_POLL_INTERVAL_MS = "1000"

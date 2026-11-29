@@ -28,7 +28,7 @@ configuration, and the release evidence `AR-4` requires.
 | Application code | Complete for CP-001 → CP-020 |
 | CI gates | Green; database suites execute since #103 |
 | Staging deployment | `staging.hivorr.com` family live, Fly `v61`+, Pages bundles deployed |
-| Production environment | **Partly provisioned** — Supabase project `ahyizcwidwkyowroeqfp`; Fly apps `hivorr-production-api`, `-worker`, `-clamav` in `fra` with a 2 GB signature volume; three private R2 buckets. **The API does not boot yet** — see §4a |
+| Production environment | **Partly provisioned** — Supabase project `ahyizcwidkwyowroeqfp` with 75 migrations applied and verified; `hivorr_api_login` and `hivorr_worker_login` added without `BYPASSRLS`; the API is **running** in `fra`; the worker and engine are not deployed; three private R2 buckets |
 | Production configuration | **Incomplete** — `DATABASE_SSL_CA` is now set on the API app; see §4a |
 | Release evidence | Partial — no restore drill, no vulnerability triage, no DEP-23 record |
 | Second reviewer | **Absent** — `DEV-002` deviation in force; `DEP-14` cannot be met as written |
@@ -92,54 +92,44 @@ when `HIVORR_ENV=production`, and the API refuses to boot without it (#121).
 | 8 | No branch protection on `staging`/`main` | `QUA-29` | Compensating controls only: pre-push hook, branch guard, founder review |
 | 9 | Legal hold and retention **decided** (`D-P0-4`), not implemented | Data governance | Seven-year retention with legal hold overriding; the mechanism belongs to CP-035/CP-038 |
 
-## 4a. Production boot attempt — 29 November 2026
+## 4a. Production boot — 29 November 2026
 
-The schema, roles and credential chain are in place, and the staging image promoted to the production
-app without a rebuild. The API still will not start, and the reason is not yet understood. Recorded in
-full so the next attempt starts here rather than at the beginning.
+Production is running. The path there exposed one real bug and one misleading endpoint, both recorded here
+because both cost time.
 
-**What is proven**
+**The bug: a transposed project reference.** `fly.production.api.toml` and `fly.production.worker.toml`
+carried `ahyizcwidwkyowroeqfp`, with `k` and `w` swapped, against the canonical
+`ahyizcwidkwyowroeqfp` in `config/environments.json` and `config/backend-projects.json`. The API compares
+`DATABASE_URL`'s project reference against `SUPABASE_PROJECT_REF`, so it rejected a correct URL as
+belonging to another project — for every value tried, including ones that passed the same validation
+locally. Fixed in both configs; the ref should always be read from `config/environments.json`, never typed.
+
+**The misleading endpoint.** `/v1/health/ready` answers `503` with `database: not_implemented` — a stub
+that predates the database adapter and was never wired (`health.controller.ts`). It is not a readiness
+signal and should not be used as one until it performs a real check.
+
+**What is proven now**
 
 | | |
 |---|---|
 | Schema | 75 migrations applied and verified against `ahyizcwidkwyowroeqfp` |
 | Roles | `hivorr_api_login` (member of `hivorr_api`) and `hivorr_worker_login`, both `bypassrls=false` |
-| TLS | The pooler presents `Supabase Root 2021 CA`; that root was extracted and stored as `DATABASE_SSL_CA`, and a Node connection with it verified the chain and reached Postgres |
-| Promotion | `registry.fly.io/hivorr-staging-api:staging-02c87c04…` deployed to `hivorr-production-api` — no rebuild |
-| Secrets | `DATABASE_URL`, `WORKER_DATABASE_URL`, `MIGRATOR_DATABASE_URL`, MFA, both payout keys, `DATABASE_SSL_CA` are set on the GitHub `production` environment |
+| TLS | Supabase Root 2021 CA extracted, stored as `DATABASE_SSL_CA`, chain verified |
+| Boot | `hivorr-production-api` runs `staging-02c87c04…` in `fra`; `/v1/health/live` returns `ok` |
+| Database | A connection from inside the machine authenticated as `hivorr_api_login` and ran a query |
+| Secrets | All seven set in the GitHub `production` environment and applied on the app |
 
-**The failure**
+**Obstacles worth remembering**
 
-```
-hivorr-api: failed to start: Invalid API configuration: DATABASE_URL
-```
+1. A deploy that never becomes healthy does not apply staged secrets; the machine keeps its old config.
+2. `flyctl secrets set` waits on health checks, so a broken app deadlocks its own repair; `--detach`
+   avoids the wait.
+3. `flyctl deploy --image` does not apply staged secrets — apply them with `secrets set --detach` after
+   the machine exists.
+4. The local Docker build fails on Windows (`archive/tar: unknown file mode ?rwxr-xr-x`); build in CI.
 
-Every attempt failed the same way, including with a one-character password and the direct
-`db.<ref>.supabase.co` host, both of which satisfy the rule locally:
-
-- `parseConfig` with the same env passes on this machine (`OK`) for both pooler and direct URLs.
-- Inside the machine, `new URL(process.env.DATABASE_URL)` parsed, and the username was
-  `hivorr_api_login.ahyizcwidkwyowroeqfp` — the project ref is in it, so the username branch matches.
-- The compiled `server/dist/config.js` in the image contains that branch (`grep` confirmed line 333).
-
-So the value the process validates is not the value the shell sees, or the secret is absent and only
-`DATABASE_URL` is reported because a field-level failure skips the object-level checks that would have
-named the others.
-
-**Operational obstacles found**
-
-1. A deploy that never becomes healthy does not apply staged secrets; the machine keeps the old config.
-2. `flyctl secrets set` without `--stage` waits for health checks and fails, so it cannot break that loop.
-   `--detach` reports success but the machine still saw no value.
-3. `flyctl deploy --image` appears not to apply staged secrets at all; a fresh machine created by the
-   deploy behaved identically.
-4. The local Docker build fails on Windows with `archive/tar: unknown file mode ?rwxr-xr-x`, so a
-   rebuild has to happen in CI.
-
-**Next step that would settle it.** Build the image in CI and deploy it with the runtime secrets already
-present on the app, rather than promoting an image and adding secrets afterwards. Failing that, start a
-machine with a sleep entrypoint and run the image's own `parseConfig` in-process to see the exact issue
-list. The production app has no machines now; nothing is crash-looping or billing.
+**Still to do before production traffic:** the worker and engine deployments, the R2 token, Pages, DNS,
+and a real readiness check.
 
 ## 5. Sequenced plan
 
@@ -156,9 +146,9 @@ per-release exception that records this honestly rather than deleting the rule.
 
 ### Phase 1 — Provision, least privilege first
 
-1. Production Postgres: the project exists (`ahyizcwidwkyowroeqfp`). Apply the migrations and confirm the
-   five roles (`hivorr_api`, `hivorr_worker`, `hivorr_readonly`, `hivorr_migrator`, `hivorr_breakglass`)
-   match what the migrations expect.
+1. Production Postgres: **done** — `ahyizcwidkwyowroeqfp`, 75 migrations applied and verified, the five
+   roles match the migrations, and `hivorr_api_login` / `hivorr_worker_login` carry the application
+   connections without `BYPASSRLS`.
 2. R2: **done** — `hivorr-production-private-documents`, `-media` and `-exports` exist, private, created
    27 November 2026, with CORS on `private-documents` for `https://hivorr.com`. Remaining: a
    bucket-scoped token and the storage secrets. Create the Pages project.
