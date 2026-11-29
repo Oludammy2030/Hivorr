@@ -47,7 +47,7 @@ pull-request description (`QUA-30`), and recorded findings with the rule they br
 | Batch | Packages | Record | Findings | Closed | Open |
 |---|---|---|---|---|---|
 | A | CP-002 → CP-008 | `REVIEW-BATCH-A.md` | 7 | F-A-01, F-A-02, F-A-07 | F-A-03, F-A-04, F-A-05, F-A-06 |
-| B | CP-010 → CP-015 | `REVIEW-BATCH-B.md` | 6 | F-B-01, F-B-02, F-B-04 | F-B-03, F-B-05, F-B-06 |
+| B | CP-010 → CP-015 | `REVIEW-BATCH-B.md` | 6 | F-B-01, F-B-02, F-B-03, F-B-04 | F-B-05, F-B-06 |
 | C | CP-016 → CP-020 | `REVIEW-BATCH-C.md` | 5 | F-C-01, F-C-02, F-C-03 | F-C-04, F-C-05 |
 | — | CP-009 | `REVIEW-BATCH-A.md` §7 (addendum) | 1 | — | F-A-08 (Info) |
 
