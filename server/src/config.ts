@@ -110,6 +110,16 @@ const baseConfigSchema = z.object({
   R2_SECRET_ACCESS_KEY: z.string().min(1).optional(),
   R2_BUCKET_PRIVATE: z.string().min(1).max(80).optional(),
   /**
+   * Malware scanning (EP-02-012). clamd speaks INSTREAM over TCP. Without a host
+   * the worker leaves evidence `PENDING`, which is already unusable, instead of
+   * guessing a verdict.
+   */
+  CLAMAV_HOST: z.string().min(1).max(255).optional(),
+  CLAMAV_PORT: z.coerce.number().int().min(1).max(65535).default(3310),
+  CLAMAV_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(300_000).default(30_000),
+  EVIDENCE_SCAN_LEASE_MS: z.coerce.number().int().min(10_000).max(3_600_000).default(120_000),
+  EVIDENCE_SCAN_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(500).default(50),
+  /**
    * The wallet account that funds a payout. Optional: the adapter refuses to
    * send while it is unset. Never a credential, but financial data, so it is
    * classified secret in the configuration contract.
@@ -424,6 +434,15 @@ export interface StorageConfig {
   readonly endpoint: string | undefined
 }
 
+/** Malware scanning. A missing host means "not configured". */
+export interface ScannerConfig {
+  readonly host: string | undefined
+  readonly port: number
+  readonly timeoutMs: number
+  readonly leaseMs: number
+  readonly maxAttempts: number
+}
+
 export interface ApiConfig {
   readonly environment: DeploymentEnvironment
   readonly backendEnvironment: DeploymentEnvironment
@@ -453,6 +472,7 @@ export interface ApiConfig {
   readonly paystack: PaystackConfig
   readonly payout: PayoutConfig
   readonly storage: StorageConfig
+  readonly scanner: ScannerConfig
 }
 
 export class ConfigurationError extends Error {
@@ -550,6 +570,13 @@ export function parseConfig(environment: NodeJS.ProcessEnv): ApiConfig {
       endpoint: value.R2_ACCOUNT_ID
         ? `https://${value.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`
         : undefined,
+    },
+    scanner: {
+      host: value.CLAMAV_HOST,
+      port: value.CLAMAV_PORT,
+      timeoutMs: value.CLAMAV_TIMEOUT_MS,
+      leaseMs: value.EVIDENCE_SCAN_LEASE_MS,
+      maxAttempts: value.EVIDENCE_SCAN_MAX_ATTEMPTS,
     },
   }
 }

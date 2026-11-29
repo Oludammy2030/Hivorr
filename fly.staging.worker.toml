@@ -22,3 +22,9 @@ primary_region = "jnb"
   WORKER_RETRY_BASE_MS = "5000"
   WORKER_HEALTH_PORT = "3001"
   WORKER_HEALTH_HOST = "0.0.0.0"
+  # Evidence scanning (EP-02-012). The scanner is a separate Fly app on the
+  # private network; the worker reaches it by name, never over the internet.
+  CLAMAV_HOST = "hivorr-staging-clamav.internal"
+  CLAMAV_PORT = "3310"
+  EVIDENCE_SCAN_LEASE_MS = "120000"
+  EVIDENCE_SCAN_MAX_ATTEMPTS = "50"

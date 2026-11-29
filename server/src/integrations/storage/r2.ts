@@ -1,5 +1,11 @@
 import { presignR2Request, type PresignedUrl } from "./sigv4"
-import type { ObjectHead, ObjectStorage, PresignedDownload, PresignedUpload } from "./types"
+import type {
+  ObjectHead,
+  ObjectRead,
+  ObjectStorage,
+  PresignedDownload,
+  PresignedUpload,
+} from "./types"
 
 /**
  * Cloudflare R2 adapter (EP-02-012).
@@ -14,6 +20,8 @@ export interface R2StorageOptions {
   readonly accessKeyId: string
   readonly secretAccessKey: string
   readonly requestTimeoutMs: number
+  /** Reads stream for longer than a head or a delete; default two minutes. */
+  readonly readTimeoutMs?: number
 }
 
 export interface R2StorageDependencies {
@@ -27,6 +35,7 @@ export class R2ObjectStorage implements ObjectStorage {
 
   private readonly fetchImpl: typeof fetch
   private readonly now: () => Date
+  private readonly readTimeoutMs: number
 
   constructor(
     private readonly options: R2StorageOptions,
@@ -34,6 +43,7 @@ export class R2ObjectStorage implements ObjectStorage {
   ) {
     this.fetchImpl = dependencies.fetchImpl ?? fetch
     this.now = dependencies.now ?? (() => new Date())
+    this.readTimeoutMs = options.readTimeoutMs ?? 120_000
   }
 
   presignUpload(input: {
@@ -71,6 +81,30 @@ export class R2ObjectStorage implements ObjectStorage {
     }
   }
 
+  /**
+   * Streams the object for the scanner. The bytes are never held in memory: the
+   * response body is handed on in chunks and the running total is bounded.
+   */
+  async openRead(key: string, options: { readonly maxBytes: number }): Promise<ObjectRead> {
+    const signed = this.sign("GET", key, 120)
+    const response = await this.fetchImpl(signed.url, {
+      method: "GET",
+      signal: AbortSignal.timeout(this.readTimeoutMs),
+    })
+    if (response.status === 404) return { found: false }
+    if (!response.ok || !response.body) {
+      throw new Error(`Object storage refused a read (${response.status}).`)
+    }
+
+    const declared = numberOrUndefined(response.headers.get("content-length"))
+    if (declared !== undefined && declared > options.maxBytes) {
+      await response.body.cancel()
+      throw new Error(`Object storage offered ${declared} bytes, beyond the declared size.`)
+    }
+
+    return { found: true, stream: bounded(response.body, options.maxBytes) }
+  }
+
   async remove(key: string): Promise<void> {
     const signed = this.sign("DELETE", key, 60)
     const response = await this.fetchImpl(signed.url, {
@@ -105,4 +139,23 @@ function numberOrUndefined(value: string | null): number | undefined {
   if (!value) return undefined
   const parsed = Number(value)
   return Number.isFinite(parsed) ? parsed : undefined
+}
+
+/**
+ * Passes the body through while enforcing a ceiling. A response that lies about
+ * its length is cut off mid-stream rather than buffered.
+ */
+async function* bounded(
+  body: ReadableStream<Uint8Array>,
+  maxBytes: number,
+): AsyncGenerator<Uint8Array> {
+  let total = 0
+  // Node's web stream is async-iterable; the DOM type does not say so.
+  for await (const chunk of body as unknown as AsyncIterable<Uint8Array>) {
+    total += chunk.byteLength
+    if (total > maxBytes) {
+      throw new Error(`The object exceeded the declared ${maxBytes} bytes.`)
+    }
+    yield chunk
+  }
 }

@@ -1,6 +1,18 @@
 import { ConfigurationError, loadConfig } from "./config"
 import { createLogger } from "./common/logger"
 import { createDatabasePool } from "./db/pool"
+import {
+  ClamAvScanner,
+  UnconfiguredMalwareScanner,
+  type MalwareScanner,
+} from "./integrations/scanner"
+import {
+  R2ObjectStorage,
+  UnconfiguredObjectStorage,
+  type ObjectStorage,
+} from "./integrations/storage"
+import { EvidenceScanRepository } from "./worker/evidence-scan-repository"
+import { EvidenceScanWorker } from "./worker/evidence-scan-worker"
 import { OutboxHandlers, type OutboxLogger } from "./worker/outbox"
 import { OutboxRepository } from "./worker/outbox-repository"
 import { OutboxWorker } from "./worker/outbox-worker"
@@ -16,6 +28,34 @@ import { startWorkerHealthServer, stopWorkerHealthServer } from "./worker/health
  */
 export function createHandlerRegistry(): OutboxHandlers {
   return new OutboxHandlers()
+}
+
+/**
+ * Evidence scanning is optional and fails closed in two ways: without storage or
+ * without an engine the loop is not started at all, so evidence stays `PENDING`
+ * and unusable rather than being wrongly decided.
+ */
+export function createStorage(config: ReturnType<typeof loadConfig>): ObjectStorage {
+  const storage = config.storage
+  if (!storage.endpoint || !storage.bucket || !storage.accessKeyId || !storage.secretAccessKey) {
+    return new UnconfiguredObjectStorage()
+  }
+  return new R2ObjectStorage({
+    endpoint: storage.endpoint,
+    bucket: storage.bucket,
+    accessKeyId: storage.accessKeyId,
+    secretAccessKey: storage.secretAccessKey,
+    requestTimeoutMs: config.vfd.requestTimeoutMs,
+  })
+}
+
+export function createScanner(config: ReturnType<typeof loadConfig>): MalwareScanner {
+  if (!config.scanner.host) return new UnconfiguredMalwareScanner()
+  return new ClamAvScanner({
+    host: config.scanner.host,
+    port: config.scanner.port,
+    timeoutMs: config.scanner.timeoutMs,
+  })
 }
 
 function outboxLoggerFor(logger: ReturnType<typeof createLogger>): OutboxLogger {
@@ -66,16 +106,42 @@ async function bootstrap(): Promise<void> {
     logger: outboxLogger,
   })
 
+  const storage = createStorage(config)
+  const scanner = createScanner(config)
+  const evidenceScan =
+    storage.configured && scanner.configured
+      ? new EvidenceScanWorker(
+          new EvidenceScanRepository(pool, config.worker.workerId, config.scanner.leaseMs),
+          storage,
+          scanner,
+          {
+            batchSize: config.worker.batchSize,
+            pollIntervalMs: config.worker.pollIntervalMs,
+            maxAttempts: config.scanner.maxAttempts,
+            logger: outboxLogger,
+          },
+        )
+      : undefined
+
   worker.start()
+  evidenceScan?.start()
+  if (!evidenceScan) {
+    logger.warn("worker.evidence_scan_disabled", {
+      storage: storage.configured,
+      scanner: scanner.configured,
+    })
+  }
   logger.info("worker.started", {
     environment: config.environment,
     workerId: config.worker.workerId,
     health: health.url,
+    evidenceScan: evidenceScan !== undefined,
   })
 
   const shutdown = async (signal: string): Promise<void> => {
     logger.info("worker.stopping", { signal })
     await worker.stop()
+    await evidenceScan?.stop()
     await stopWorkerHealthServer(health.server, outboxLogger)
     await pool.end()
     process.exit(0)

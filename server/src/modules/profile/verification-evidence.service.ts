@@ -7,6 +7,7 @@ import { ApiError } from "../../common/errors"
 import { DatabaseService } from "../../db/database.service"
 import { OBJECT_STORAGE, type ObjectStorage } from "../../integrations/storage"
 import { appendAudit } from "../platform"
+import { EVIDENCE_CONTENT_TYPES, isAllowedEvidenceContentType } from "./domain/evidence"
 import type { ActivityContext } from "./profile.service"
 
 /**
@@ -210,6 +211,13 @@ export class VerificationEvidenceService {
   }): void {
     if (!CONTENT_TYPE.test(input.contentType.trim())) {
       throw new ApiError("VALIDATION_FAILED", "The evidence content type is not a media type.", 400)
+    }
+    if (!isAllowedEvidenceContentType(input.contentType)) {
+      throw new ApiError(
+        "VALIDATION_FAILED",
+        `Evidence must be ${EVIDENCE_CONTENT_TYPES.join(", ")}.`,
+        400,
+      )
     }
     if (
       !Number.isInteger(input.sizeBytes) ||

@@ -21,6 +21,23 @@ export function canTransitionScan(from: EvidenceScanState, to: EvidenceScanState
   return from === to || SCAN_TRANSITIONS[from].includes(to)
 }
 
+/**
+ * Accepted evidence media types (decided 29 November 2026).
+ *
+ * Documents are scanned or photographed, so a PDF and the two formats every
+ * phone camera produces are enough. HEIC is deliberately excluded: most browsers
+ * cannot render it, so a reviewer could not inspect the file they were approving.
+ * The type is matched exactly; parameters such as `; charset=` are not part of a
+ * declared upload, which sends a bare media type.
+ */
+export const EVIDENCE_CONTENT_TYPES = ["application/pdf", "image/jpeg", "image/png"] as const
+
+export type EvidenceContentType = (typeof EVIDENCE_CONTENT_TYPES)[number]
+
+export function isAllowedEvidenceContentType(contentType: string): boolean {
+  return (EVIDENCE_CONTENT_TYPES as readonly string[]).includes(contentType.trim().toLowerCase())
+}
+
 export function isUsableEvidence(state: EvidenceScanState): boolean {
   return state === "CLEAN"
 }

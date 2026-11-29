@@ -171,6 +171,83 @@ describe("R2 storage adapter", () => {
     await expect(adapter.head("verification/a/b/c.pdf")).rejects.toThrow("refused a head request")
   })
 
+  it("reports a missing object to the scanner without throwing", async () => {
+    const fetchImpl = vi.fn(async () => new Response(null, { status: 404 }))
+    const adapter = storage(fetchImpl as unknown as typeof fetch)
+
+    await expect(adapter.openRead("verification/a/b/c.pdf", { maxBytes: 10 })).resolves.toEqual({
+      found: false,
+    })
+  })
+
+  it("hands the body on in chunks", async () => {
+    const fetchImpl = vi.fn(
+      async () =>
+        new Response(new Uint8Array([1, 2, 3, 4]), {
+          status: 200,
+          headers: { "content-length": "4" },
+        }),
+    )
+    const adapter = storage(fetchImpl as unknown as typeof fetch)
+
+    const read = await adapter.openRead("verification/a/b/c.pdf", { maxBytes: 10 })
+
+    expect(read.found).toBe(true)
+    if (!read.found) return
+    const chunks: Uint8Array[] = []
+    for await (const chunk of read.stream) chunks.push(chunk)
+    expect(Buffer.concat(chunks).toString("hex")).toBe("01020304")
+  })
+
+  it("refuses an object bigger than the declared size without reading it", async () => {
+    const fetchImpl = vi.fn(
+      async () =>
+        new Response(new Uint8Array(64), {
+          status: 200,
+          headers: { "content-length": "64" },
+        }),
+    )
+    const adapter = storage(fetchImpl as unknown as typeof fetch)
+
+    await expect(adapter.openRead("verification/a/b/c.pdf", { maxBytes: 8 })).rejects.toThrow(
+      "beyond the declared size",
+    )
+  })
+
+  it("stops a stream that grows past the ceiling", async () => {
+    // A chunked response carries no length, so the ceiling has to be enforced
+    // while reading.
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(6))
+        controller.enqueue(new Uint8Array(6))
+        controller.close()
+      },
+    })
+    const fetchImpl = vi.fn(async () => new Response(body, { status: 200 }))
+    const adapter = storage(fetchImpl as unknown as typeof fetch)
+
+    const read = await adapter.openRead("verification/a/b/c.pdf", { maxBytes: 8 })
+    expect(read.found).toBe(true)
+    if (!read.found) return
+
+    const consume = async (): Promise<number> => {
+      let total = 0
+      for await (const chunk of read.stream) total += chunk.byteLength
+      return total
+    }
+    await expect(consume()).rejects.toThrow("exceeded the declared")
+  })
+
+  it("throws when a read is refused", async () => {
+    const fetchImpl = vi.fn(async () => new Response(null, { status: 500 }))
+    const adapter = storage(fetchImpl as unknown as typeof fetch)
+
+    await expect(adapter.openRead("verification/a/b/c.pdf", { maxBytes: 10 })).rejects.toThrow(
+      "refused a read",
+    )
+  })
+
   it("treats a delete of a missing object as done", async () => {
     const fetchImpl = vi.fn(async () => new Response(null, { status: 404 }))
     const adapter = storage(fetchImpl as unknown as typeof fetch)

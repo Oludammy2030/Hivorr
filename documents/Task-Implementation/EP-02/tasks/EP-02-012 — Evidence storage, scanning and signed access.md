@@ -137,6 +137,6 @@ Planned tests; no run is claimed until the execution record records the result.
 | **Status** | `IN PROGRESS` |
 | **Execution date** | 2026-11-27 |
 | **Execution record** | `execution-records/EP-02-012.md` |
-| **Blocked by** | Scanning vendor and the retention decision; R2 keys per environment for real uploads |
-| **Notes** | The scan state machine, clean-only submission, R2 adapter, signed upload and signed read with audit are built. Buckets and CORS exist. A scanner, the upload-completion check and the retention hold remain. |
+| **Blocked by** | Deployment of the clamd app; the retention decision; R2 keys per environment for real uploads |
+| **Notes** | The scan state machine, clean-only submission, R2 adapter, signed upload and signed read with audit, the claim/lease queue, the ClamAV adapter and the worker loop are built. Buckets and CORS exist; `fly.staging.clamav.toml` defines the engine app but it is not deployed. The retention hold stays unbuilt because §16.4 #7 forbids a purge before the period is decided. |
 

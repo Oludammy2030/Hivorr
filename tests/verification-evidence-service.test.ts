@@ -162,7 +162,21 @@ describe("verification evidence — upload", () => {
     await expect(service.beginUpload(input({ contentType: "pdf" }))).rejects.toMatchObject({
       code: "VALIDATION_FAILED",
     })
+    await expect(service.beginUpload(input({ contentType: "image/gif" }))).rejects.toMatchObject({
+      code: "VALIDATION_FAILED",
+    })
+    await expect(
+      service.beginUpload(input({ contentType: "image/svg+xml" })),
+    ).rejects.toMatchObject({ code: "VALIDATION_FAILED" })
     expect(queries).toHaveLength(0)
+  })
+
+  it("accepts exactly the approved media types", async () => {
+    for (const contentType of ["application/pdf", "image/jpeg", "image/png"]) {
+      const { service } = harness()
+      const result = await service.beginUpload(input({ contentType }))
+      expect(result.scanState).toBe("PENDING")
+    }
   })
 
   it("fails closed while storage is unconfigured", async () => {

@@ -2674,6 +2674,169 @@ try {
   }
   assert(rescannedRejected, "a decided scan cannot be changed")
 
+  // ---- Scan jobs: claim, lease, result (EP-02-012, scanner slice) ----
+  const apiEvidenceUpdate = await testClient.query(
+    "select has_table_privilege('hivorr_api', 'profile.verification_evidence', 'update') as allowed",
+  )
+  assert(
+    apiEvidenceUpdate.rows[0].allowed === false,
+    "the api role still cannot update evidence directly; scanning goes through the functions",
+  )
+  for (const role of ["hivorr_api", "hivorr_worker"]) {
+    for (const fn of [
+      "profile.claim_evidence_for_scan(text,integer,bigint)",
+      "profile.record_evidence_scan(uuid,text,text,text)",
+      "profile.release_evidence_scan(uuid,text,text)",
+    ]) {
+      const held = await testClient.query(
+        `select has_function_privilege('${role}', '${fn}', 'execute') as allowed`,
+      )
+      assert(held.rows[0].allowed === true, `${role} may execute ${fn}`)
+    }
+  }
+  const publicClaim = await testClient.query(
+    "select has_function_privilege('public', 'profile.claim_evidence_for_scan(text,integer,bigint)', 'execute') as allowed",
+  )
+  assert(publicClaim.rows[0].allowed === false, "the claim function is not executable by public")
+
+  async function pendingEvidence(key) {
+    const created = await testClient.query(
+      `insert into profile.verification_evidence
+         (submission_id, account_id, object_key, content_type, size_bytes, sha256)
+       values ($1, $2, $3, 'application/pdf', 2048, $4) returning id`,
+      [submissionId, accountId, key, "e".repeat(64)],
+    )
+    return created.rows[0].id
+  }
+
+  const firstScanId = await pendingEvidence("kyc/scan-one.pdf")
+  await testClient.query("begin")
+  await testClient.query("set local role hivorr_api")
+  const apiClaim = await testClient.query(
+    "select * from profile.claim_evidence_for_scan('worker-a', 10, 60000)",
+  )
+  await testClient.query("commit")
+  assert(
+    apiClaim.rows.some((row) => row.id === firstScanId),
+    "a pending file is claimed through the function, past forced row level security",
+  )
+  assert(
+    apiClaim.rows.every((row) => row.id !== evidenceId),
+    "a decided file is never claimed",
+  )
+  assert(
+    apiClaim.rows.find((row) => row.id === firstScanId).attempts === 1,
+    "a claim counts one attempt",
+  )
+
+  const heldClaim = await testClient.query(
+    "select * from profile.claim_evidence_for_scan('worker-b', 10, 60000)",
+  )
+  assert(
+    heldClaim.rows.every((row) => row.id !== firstScanId),
+    "a live lease is skipped by another worker",
+  )
+
+  let wrongWorkerRejected = false
+  try {
+    await testClient.query(
+      "select profile.record_evidence_scan($1, 'worker-b', 'CLEAN', 'not my claim')",
+      [firstScanId],
+    )
+  } catch (error) {
+    wrongWorkerRejected = error?.code === "42501"
+  }
+  assert(wrongWorkerRejected, "another worker cannot decide a claimed file")
+
+  let invalidScanStateRejected = false
+  try {
+    await testClient.query("select profile.record_evidence_scan($1, 'worker-a', 'BOGUS', null)", [
+      firstScanId,
+    ])
+  } catch (error) {
+    invalidScanStateRejected = error?.code === "22023"
+  }
+  assert(invalidScanStateRejected, "a scan result must be one of the terminal states")
+
+  const recorded = await testClient.query(
+    "select profile.record_evidence_scan($1, 'worker-a', 'CLEAN', 'stream: OK') as state",
+    [firstScanId],
+  )
+  assert(recorded.rows[0].state === "CLEAN", "the holding worker records the result")
+  const scannedRow = await testClient.query(
+    "select scan_state, scanned_at, scan_claimed_by, scan_detail from profile.verification_evidence where id = $1",
+    [firstScanId],
+  )
+  assert(scannedRow.rows[0].scanned_at !== null, "recording a result stamps the time")
+  assert(scannedRow.rows[0].scan_claimed_by === null, "recording a result drops the claim")
+  assert(scannedRow.rows[0].scan_detail === "stream: OK", "the scan detail is kept")
+
+  let decidedAgainRejected = false
+  try {
+    await testClient.query(
+      "select profile.record_evidence_scan($1, 'worker-a', 'INFECTED', null)",
+      [firstScanId],
+    )
+  } catch (error) {
+    decidedAgainRejected = error?.code === "23514"
+  }
+  assert(decidedAgainRejected, "a recorded result cannot be replaced")
+
+  const releaseId = await pendingEvidence("kyc/scan-two.pdf")
+  const releaseClaim = await testClient.query(
+    "select * from profile.claim_evidence_for_scan('worker-a', 10, 60000)",
+  )
+  assert(
+    releaseClaim.rows.some((row) => row.id === releaseId),
+    "the next pending file is claimable after the first is decided",
+  )
+  const foreignRelease = await testClient.query(
+    "select profile.release_evidence_scan($1, 'worker-b', 'not mine') as released",
+    [releaseId],
+  )
+  assert(
+    foreignRelease.rows[0].released === false,
+    "a worker cannot release another worker's claim",
+  )
+  const ownRelease = await testClient.query(
+    "select profile.release_evidence_scan($1, 'worker-a', 'transient scanner outage') as released",
+    [releaseId],
+  )
+  assert(ownRelease.rows[0].released === true, "the holding worker releases its claim")
+  const stillPending = await testClient.query(
+    "select scan_state from profile.verification_evidence where id = $1",
+    [releaseId],
+  )
+  assert(stillPending.rows[0].scan_state === "PENDING", "a released file stays pending")
+  const reclaimed = await testClient.query(
+    "select * from profile.claim_evidence_for_scan('worker-b', 10, 60000)",
+  )
+  assert(
+    reclaimed.rows.some((row) => row.id === releaseId),
+    "a released file is claimable again at once",
+  )
+
+  const leaseId = await pendingEvidence("kyc/scan-three.pdf")
+  await testClient.query(
+    "update profile.verification_evidence set scan_claimed_by = 'worker-dead', scan_claimed_at = now() - interval '2 minutes' where id = $1",
+    [leaseId],
+  )
+  const afterLease = await testClient.query(
+    "select * from profile.claim_evidence_for_scan('worker-b', 10, 60000)",
+  )
+  assert(
+    afterLease.rows.some((row) => row.id === leaseId),
+    "an expired lease is reclaimed, so a dead worker cannot strand a file",
+  )
+
+  let emptyWorkerRejected = false
+  try {
+    await testClient.query("select * from profile.claim_evidence_for_scan('   ', 10, 60000)")
+  } catch (error) {
+    emptyWorkerRejected = error?.code === "22023"
+  }
+  assert(emptyWorkerRejected, "a claim names its worker")
+
   // ---- Review integration and the immutable decision record (EP-02-015) ----
   async function openLane(lane, options = {}) {
     const created = await testClient.query(
