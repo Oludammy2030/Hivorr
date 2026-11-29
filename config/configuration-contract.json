@@ -372,6 +372,34 @@
       "description": "Preferred bank slug for a Paystack dedicated virtual account. Defaults to titan-paystack."
     },
     {
+      "name": "R2_ACCOUNT_ID",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Cloudflare R2 account id (32 hex). The storage endpoint is derived from it."
+    },
+    {
+      "name": "R2_ACCESS_KEY_ID",
+      "source": "config",
+      "classification": "secret",
+      "requiredIn": [],
+      "description": "R2 API token access key id, supplied by the deployment secret store."
+    },
+    {
+      "name": "R2_SECRET_ACCESS_KEY",
+      "source": "config",
+      "classification": "secret",
+      "requiredIn": [],
+      "description": "R2 API token secret, supplied by the deployment secret store. Never logged or returned."
+    },
+    {
+      "name": "R2_BUCKET_PRIVATE",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Private evidence bucket, for example hivorr-staging-private-documents."
+    },
+    {
       "name": "EXPECTED_SUPABASE_PROJECT_REF",
       "source": "tooling",
       "classification": "public",

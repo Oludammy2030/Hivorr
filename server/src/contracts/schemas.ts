@@ -9,6 +9,7 @@ import {
   activityIdSchema,
   apiErrorBodySchema,
   currencyCodeSchema,
+  evidenceScanStateSchema,
   kycTierSchema,
   laneStatusSchema,
   moneyAmountSchema,
@@ -502,6 +503,30 @@ export const approvalRequestListResponse = z.array(approvalRequestViewResponse)
 export const verificationOverrideRequest = z.strictObject({
   requestedState: z.enum(["APPROVED", "REJECTED"]),
   reason: z.string().min(5).max(1000),
+})
+
+/** The client declares the file; the bytes never pass through the API. */
+export const evidenceUploadRequest = z.strictObject({
+  contentType: z.string().min(3).max(120),
+  sizeBytes: z
+    .number()
+    .int()
+    .positive()
+    .max(25 * 1024 * 1024),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+})
+
+export const evidenceUploadResponse = z.object({
+  evidenceId: z.string().uuid(),
+  uploadUrl: z.string().url(),
+  headers: z.record(z.string(), z.string()),
+  expiresAt: z.string(),
+  scanState: evidenceScanStateSchema,
+})
+
+export const evidenceReadResponse = z.object({
+  url: z.string().url(),
+  expiresAt: z.string(),
 })
 
 export const partnerOrganisationResponse = z.object({

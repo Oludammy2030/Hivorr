@@ -111,6 +111,9 @@ import {
   walletBalanceListResponse,
   walletStatementListResponse,
   laneStatusResponse,
+  evidenceUploadRequest,
+  evidenceUploadResponse,
+  evidenceReadResponse,
   startVerificationRequest,
   payoutRequestListResponse,
   payoutRequestViewResponse,
@@ -1670,6 +1673,45 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
         status: 200,
         description: "The caller's own lane state, whether an attempt is open, and the reason code",
         schema: laneStatusResponse,
+      },
+    ],
+  },
+  {
+    id: "createVerificationEvidence",
+    method: "post",
+    path: "/v1/verification/{lane}/evidence",
+    summary: "Record an evidence reference and issue an upload URL",
+    tag: "verification",
+    audience: ["app"],
+    pathParams: ["lane"],
+    request: {
+      schema: evidenceUploadRequest,
+      description:
+        "Declared content type, size in bytes and SHA-256; the bytes go to the signed URL",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "A pending evidence reference and a short-lived pre-signed PUT; refused when storage is unconfigured or the attempt is not a draft",
+        schema: evidenceUploadResponse,
+      },
+    ],
+  },
+  {
+    id: "readVerificationEvidence",
+    method: "get",
+    path: "/v1/verification/{lane}/evidence/{id}",
+    summary: "Issue a short-lived signed read for one evidence file",
+    tag: "verification",
+    audience: ["app"],
+    pathParams: ["lane", "id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "A short-lived signed GET; issuing it writes an audit record, and another account's evidence is not found",
+        schema: evidenceReadResponse,
       },
     ],
   },

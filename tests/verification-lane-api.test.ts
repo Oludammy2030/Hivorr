@@ -1,4 +1,4 @@
-﻿import { describe, expect, it } from "vitest"
+import { describe, expect, it } from "vitest"
 import type { LaneStatus } from "@hivorr/shared"
 import type { FastifyRequest } from "fastify"
 
@@ -9,6 +9,7 @@ import type {
   LaneView,
   VerificationLaneService,
 } from "../server/src/modules/profile/verification.service"
+import type { VerificationEvidenceService } from "../server/src/modules/profile/verification-evidence.service"
 
 const ACCOUNT_ID = "11111111-1111-4111-8111-111111111111"
 const USER_ID = "22222222-2222-4222-8222-222222222222"
@@ -72,8 +73,28 @@ function harness() {
     logLevel: "silent",
   } as unknown as ApiConfig
 
+  const evidence = {
+    beginUpload: async (input: Record<string, unknown>) => {
+      calls.push({ method: "beginUpload", input })
+      return {
+        evidenceId: "55555555-5555-4555-8555-555555555555",
+        uploadUrl: "https://example.test/upload",
+        headers: { "content-type": "application/pdf" },
+        expiresAt: "2026-11-29T10:10:00.000Z",
+        scanState: "PENDING",
+      }
+    },
+    signedRead: async (input: Record<string, unknown>) => {
+      calls.push({ method: "signedRead", input })
+      return {
+        url: "https://example.test/read",
+        expiresAt: "2026-11-29T10:05:00.000Z",
+      }
+    },
+  } as unknown as VerificationEvidenceService
+
   return {
-    controller: new VerificationLaneController(identity, lanes, config),
+    controller: new VerificationLaneController(identity, lanes, evidence, config),
     calls,
   }
 }
@@ -176,10 +197,15 @@ describe("verification lane API", () => {
     const lanes = {
       start: async () => view,
     } as unknown as VerificationLaneService
-    const other = new VerificationLaneController(identity, lanes, {
-      environment: "staging",
-      logLevel: "silent",
-    } as unknown as ApiConfig)
+    const other = new VerificationLaneController(
+      identity,
+      lanes,
+      {} as VerificationEvidenceService,
+      {
+        environment: "staging",
+        logLevel: "silent",
+      } as unknown as ApiConfig,
+    )
 
     await expect(other.start("identity", undefined, request())).resolves.toBeTruthy()
   })

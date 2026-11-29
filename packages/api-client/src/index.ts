@@ -299,6 +299,12 @@ export type GetWalletStatementResponse = ({ "postingId": string; "entryId": stri
 
 export type GetVerificationLaneResponse = { "lane": "identity" | "kyc" | "trade" | "seller" | "logistics" | "business"; "state": "NOT_STARTED" | "DRAFT" | "SUBMITTED" | "UNDER_REVIEW" | "APPROVED" | "REJECTED" | "EXPIRED"; "reasonCode": string | null; "hasActiveSubmission": boolean; "updatedAt": string }
 
+export type CreateVerificationEvidenceRequest = { "contentType": string; "sizeBytes": number; "sha256": string }
+
+export type CreateVerificationEvidenceResponse = { "evidenceId": string; "uploadUrl": string; "headers": { [key: string]: string }; "expiresAt": string; "scanState": "PENDING" | "CLEAN" | "INFECTED" | "FAILED" }
+
+export type ReadVerificationEvidenceResponse = { "url": string; "expiresAt": string }
+
 export type StartVerificationLaneRequest = { "requestedTier"?: "tier_0" | "tier_1" | "tier_2" | "tier_3" }
 
 export type StartVerificationLaneResponse = { "lane": "identity" | "kyc" | "trade" | "seller" | "logistics" | "business"; "state": "NOT_STARTED" | "DRAFT" | "SUBMITTED" | "UNDER_REVIEW" | "APPROVED" | "REJECTED" | "EXPIRED"; "reasonCode": string | null; "hasActiveSubmission": boolean; "updatedAt": string }
@@ -1005,6 +1011,20 @@ export function createHivorrClient(options: HivorrClientOptions) {
       request<GetVerificationLaneResponse>(
         "GET",
         `/v1/verification/${encodeURIComponent(params.lane)}/status`,
+        undefined,
+        [200],
+      ),
+    createVerificationEvidence: (params: { lane: string }, input: CreateVerificationEvidenceRequest) =>
+      request<CreateVerificationEvidenceResponse>(
+        "POST",
+        `/v1/verification/${encodeURIComponent(params.lane)}/evidence`,
+        input,
+        [201],
+      ),
+    readVerificationEvidence: (params: { lane: string; id: string }) =>
+      request<ReadVerificationEvidenceResponse>(
+        "GET",
+        `/v1/verification/${encodeURIComponent(params.lane)}/evidence/${encodeURIComponent(params.id)}`,
         undefined,
         [200],
       ),

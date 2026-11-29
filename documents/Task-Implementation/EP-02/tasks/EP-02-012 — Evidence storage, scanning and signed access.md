@@ -137,6 +137,6 @@ Planned tests; no run is claimed until the execution record records the result.
 | **Status** | `IN PROGRESS` |
 | **Execution date** | 2026-11-27 |
 | **Execution record** | `execution-records/EP-02-012.md` |
-| **Blocked by** | R2 bucket and credentials; retention decision (`ARCHITECTURE.md` §16.4 #7); scanning vendor (`#15`) |
-| **Notes** | The scan state machine and the clean-only submission rule are built and enforced in the domain and database. Upload, signed read, read audit and the retention hold need the blockers above; no stub scanner was invented. |
+| **Blocked by** | Scanning vendor and the retention decision; R2 keys per environment for real uploads |
+| **Notes** | The scan state machine, clean-only submission, R2 adapter, signed upload and signed read with audit are built. Buckets and CORS exist. A scanner, the upload-completion check and the retention hold remain. |
 

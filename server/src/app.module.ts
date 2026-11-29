@@ -20,6 +20,12 @@ import {
   VfdSha512TransferSigner,
 } from "./integrations/vfd"
 import { HealthController } from "./health/health.controller"
+import {
+  OBJECT_STORAGE,
+  R2ObjectStorage,
+  UnconfiguredObjectStorage,
+  type ObjectStorage,
+} from "./integrations/storage"
 import { WalletController } from "./api/wallet.controller"
 import { VerificationLaneController } from "./api/verification-lane.controller"
 import { KycController } from "./api/kyc.controller"
@@ -59,6 +65,7 @@ import { VerificationService } from "./modules/admin/verification.service"
 import { DisputeService } from "./modules/admin/dispute.service"
 import { ProfileService } from "./modules/profile/profile.service"
 import { VerificationLaneService } from "./modules/profile/verification.service"
+import { VerificationEvidenceService } from "./modules/profile/verification-evidence.service"
 import { DepositEligibilityService } from "./modules/finance/deposit-eligibility.service"
 import { CollectionAccountService } from "./modules/finance/collection-account.service"
 import { DepositPostingService } from "./modules/finance/deposit-posting.service"
@@ -143,6 +150,28 @@ export class AppModule {
           inject: [API_CONFIG],
         },
         {
+          provide: OBJECT_STORAGE,
+          useFactory: (apiConfig: ApiConfig): ObjectStorage => {
+            const storage = apiConfig.storage
+            if (
+              !storage.endpoint ||
+              !storage.bucket ||
+              !storage.accessKeyId ||
+              !storage.secretAccessKey
+            ) {
+              return new UnconfiguredObjectStorage()
+            }
+            return new R2ObjectStorage({
+              endpoint: storage.endpoint,
+              bucket: storage.bucket,
+              accessKeyId: storage.accessKeyId,
+              secretAccessKey: storage.secretAccessKey,
+              requestTimeoutMs: apiConfig.vfd.requestTimeoutMs,
+            })
+          },
+          inject: [API_CONFIG],
+        },
+        {
           provide: VFD_AUTH,
           useFactory: (apiConfig: ApiConfig) => new VfdAuthClient(apiConfig.vfd),
           inject: [API_CONFIG],
@@ -190,6 +219,7 @@ export class AppModule {
         IdentityService,
         ProfileService,
         VerificationLaneService,
+        VerificationEvidenceService,
         GrantsService,
         StaffService,
         RolesService,

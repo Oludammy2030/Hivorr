@@ -1,4 +1,4 @@
-﻿import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req } from "@nestjs/common"
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req } from "@nestjs/common"
 import type { LaneStatus } from "@hivorr/shared"
 import type { FastifyRequest } from "fastify"
 
@@ -8,9 +8,13 @@ import { requestFingerprint, requireIdempotencyKey } from "../common/idempotency
 import { FixedWindowRateLimiter } from "../common/rate-limiter"
 import { parseBody } from "../common/validation"
 import { API_CONFIG, type ApiConfig } from "../config"
-import { startVerificationRequest } from "../contracts/schemas"
+import { evidenceUploadRequest, startVerificationRequest } from "../contracts/schemas"
 import { IdentityService, accessToken, requestContext } from "../modules/identity"
-import { VerificationLaneService, type LaneView } from "../modules/profile"
+import {
+  VerificationEvidenceService,
+  VerificationLaneService,
+  type LaneView,
+} from "../modules/profile"
 
 /**
  * Verification submission and status API (EP-02-013).
@@ -30,6 +34,7 @@ const LIMITS = {
   start: { windowMs: 15 * 60 * 1_000, max: 10 },
   submit: { windowMs: 15 * 60 * 1_000, max: 10 },
   withdraw: { windowMs: 15 * 60 * 1_000, max: 20 },
+  evidence: { windowMs: 15 * 60 * 1_000, max: 20 },
 } as const
 
 function toStatus(view: LaneView): LaneStatus {
@@ -50,6 +55,8 @@ export class VerificationLaneController {
   constructor(
     @Inject(IdentityService) private readonly identity: IdentityService,
     @Inject(VerificationLaneService) private readonly lanes: VerificationLaneService,
+    @Inject(VerificationEvidenceService)
+    private readonly evidence: VerificationEvidenceService,
     @Inject(API_CONFIG) private readonly config: ApiConfig,
   ) {}
 
@@ -100,6 +107,43 @@ export class VerificationLaneController {
       requestHash: requestFingerprint("POST", `/v1/verification/${lane}/submit`, {}),
     })
     return toStatus(view)
+  }
+
+  @Post(":lane/evidence")
+  @HttpCode(201)
+  async beginEvidence(
+    @Param("lane") lane: string,
+    @Body() body: unknown,
+    @Req() request: FastifyRequest,
+  ) {
+    const declared = parseBody(evidenceUploadRequest, body)
+    const { session, context } = await this.loadSession(request)
+    this.limit(session.userId, "evidence")
+    return this.evidence.beginUpload({
+      accountId: session.accountId,
+      userId: session.userId,
+      lane,
+      context,
+      contentType: declared.contentType,
+      sizeBytes: declared.sizeBytes,
+      sha256: declared.sha256,
+    })
+  }
+
+  @Get(":lane/evidence/:id")
+  async readEvidence(
+    @Param("lane") lane: string,
+    @Param("id") id: string,
+    @Req() request: FastifyRequest,
+  ) {
+    const { session, context } = await this.loadSession(request)
+    return this.evidence.signedRead({
+      accountId: session.accountId,
+      userId: session.userId,
+      lane,
+      evidenceId: id,
+      context,
+    })
   }
 
   @Post(":lane/withdraw")
