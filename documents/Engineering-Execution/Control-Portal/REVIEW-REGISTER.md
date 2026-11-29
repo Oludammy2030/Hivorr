@@ -116,6 +116,9 @@ packages; the register records which, so Phase 2 does not re-litigate resolved i
 | No explicit deny | **Resolved.** Scope-aware denials compose in `composeAuthority`. | `admin/authorization.ts` |
 | No separation of duties / approval model | **Resolved for account closure and case decisions.** | CP-020, CP-018, `approvals.test.ts` |
 | Staff role model limited to one scope | **Unchanged, and now compounded by G-08.** | `identity.ts` `GRANT_SCOPES` |
+| Review gap G-03 — no independent review pass recorded | **Resolved.** `REVIEW-BATCH-A.md`, `REVIEW-BATCH-B.md` and `REVIEW-BATCH-C.md` record the Phase 2 passes and their verdicts (§7). | Control-portal review records |
+| Review gap G-07 — no staff lifecycle tests | **Resolved.** `tests/staff-lifecycle.test.ts` covers revocation of individual permission grants on offboarding, self-change refusal and the last-holder guard, at both the domain and the HTTP level. | `tests/staff-lifecycle.test.ts` |
+| Review finding F-B-03 — audit before-state empty for every target | **Resolved.** `admin.staff_status_of` returns the target's status through a definer function, so the before-state is populated for every target rather than only the actor. | `20261114001700_admin_create_staff_status_read.sql` |
 | No resource-level scope | **Unchanged.** No resource attributes in `AccessContext`. | `capabilities.ts` |
 | Partner model limited to one grant scope | **Partly resolved.** Partner governance adds `admin.partner.*` permissions via roles; the partner grant scope is still one. | CP-014 |
 

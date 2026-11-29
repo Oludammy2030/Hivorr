@@ -163,7 +163,7 @@ recognised onboarding action, and a future account-lifecycle feature will need t
 
 | Package | Verdict | Reason |
 |---|---|---|
-| CP-010 | **REVIEWED WITH FINDINGS** — F-B-01, F-B-02, F-B-03, F-B-04, F-B-05, F-B-06 | The lifecycle works; revocation is incomplete and untested |
+| CP-010 | **REVIEWED** — the blocking findings are resolved; two Info findings remain as known limits (§7) | The lifecycle works; revocation is complete and tested |
 | CP-011 | **REVIEWED** | Departments are labels, correctly non-authoritative |
 | CP-012 | **REVIEWED** | Self-change and last-manager guards present and tested |
 | CP-013 | **REVIEWED** | Self-action guard and full revocation, including permission grants |
@@ -189,3 +189,20 @@ fixed. The rest are fit to move to `REVIEWED` once the Phase 4 evidence sync is 
 - CP-012's migration as SQL beyond the guards (it was read for the guard pattern in Batch A).
 - The partner governance functions' internal validation, which `partners.test.ts` exercises in CI
   and which passed on first run in #103.
+
+## 7. Resolution — 29 November 2026
+
+The findings were recorded against an earlier tree. All four were fixed in migrations dated the same day,
+before this review was posted, and were verified again on `staging`:
+
+| Finding | Status | Evidence |
+|---|---|---|
+| F-B-01 | **Fixed** | `20261114001300_admin_alter_staff_status_revocation.sql` revokes individual permission grants on offboarding; `set_staff_status` returns `permission_grants_revoked`, which the service audits and returns to the caller |
+| F-B-02 | **Fixed** | The same migration refuses self-change and the last platform holder of a governance administration permission; the function comment states both |
+| F-B-03 | **Fixed** | `admin.staff_status_of` (`20261114001700_admin_create_staff_status_read.sql`) returns the target's status through a definer function, so the audit before-state is populated for every target, not only the actor |
+| F-B-04 | **Fixed** | `tests/staff-lifecycle.test.ts` covers the lifecycle, including "revokes individual permission grants on offboarding", "refuses self-change" and "protects the last holder of a governance administration permission", at both the domain and the HTTP level |
+| F-B-05 | **Open, by decision** | Per-process rate limiting stands; the limiter remains the seam for a shared store |
+| F-B-06 | **Open, by decision** | Acceptance still creates a consumer account implicitly; recorded as a known limit |
+
+Nothing here rewrites the review: the findings stay as written and this section records what is true
+now.
