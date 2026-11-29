@@ -92,7 +92,7 @@ profile | verification_evidence
 profile | verification_lanes
 profile | verification_submissions
 
-## columns (734)
+## columns (739)
 admin | access_denials | id | uuid | uuid | NO | platform.uuidv7()
 admin | access_denials | user_id | uuid | uuid | NO | -
 admin | access_denials | permission_key | text | text | NO | -
@@ -808,6 +808,11 @@ profile | verification_evidence | sha256 | text | text | NO | -
 profile | verification_evidence | scan_state | text | text | NO | 'PENDING'::text
 profile | verification_evidence | uploaded_at | timestamp with time zone | timestamptz | NO | now()
 profile | verification_evidence | created_at | timestamp with time zone | timestamptz | NO | now()
+profile | verification_evidence | scan_claimed_at | timestamp with time zone | timestamptz | YES | -
+profile | verification_evidence | scan_claimed_by | text | text | YES | -
+profile | verification_evidence | scan_attempts | integer | int4 | NO | 0
+profile | verification_evidence | scanned_at | timestamp with time zone | timestamptz | YES | -
+profile | verification_evidence | scan_detail | text | text | YES | -
 profile | verification_lanes | key | text | text | NO | -
 profile | verification_lanes | title | text | text | NO | -
 profile | verification_lanes | description | text | text | YES | -
@@ -828,7 +833,7 @@ profile | verification_submissions | created_at | timestamp with time zone | tim
 profile | verification_submissions | updated_at | timestamp with time zone | timestamptz | NO | now()
 profile | verification_submissions | requested_kyc_tier | text | text | YES | -
 
-## constraints (443)
+## constraints (446)
 admin | access_denials | access_denials_created_by_fkey | f | FOREIGN KEY (created_by) REFERENCES identity.users(id) ON DELETE SET NULL
 admin | access_denials | access_denials_expiry_after_creation | c | CHECK (expires_at IS NULL OR expires_at > created_at)
 admin | access_denials | access_denials_permission_key_fkey | f | FOREIGN KEY (permission_key) REFERENCES admin.permissions(key) ON DELETE CASCADE
@@ -1252,6 +1257,9 @@ profile | verification_evidence | verification_evidence_account_id_fkey | f | FO
 profile | verification_evidence | verification_evidence_content_type_check | c | CHECK (length(btrim(content_type)) >= 1 AND length(btrim(content_type)) <= 120)
 profile | verification_evidence | verification_evidence_object_key_check | c | CHECK (length(btrim(object_key)) >= 1 AND length(btrim(object_key)) <= 512)
 profile | verification_evidence | verification_evidence_pkey | p | PRIMARY KEY (id)
+profile | verification_evidence | verification_evidence_scan_attempts_non_negative | c | CHECK (scan_attempts >= 0)
+profile | verification_evidence | verification_evidence_scan_claimed_by_length | c | CHECK (scan_claimed_by IS NULL OR length(btrim(scan_claimed_by)) >= 1 AND length(btrim(scan_claimed_by)) <= 120)
+profile | verification_evidence | verification_evidence_scan_detail_length | c | CHECK (scan_detail IS NULL OR length(scan_detail) <= 200)
 profile | verification_evidence | verification_evidence_scan_state_check | c | CHECK (scan_state = ANY (ARRAY['PENDING'::text, 'CLEAN'::text, 'INFECTED'::text, 'FAILED'::text]))
 profile | verification_evidence | verification_evidence_sha256_check | c | CHECK (sha256 ~ '^[a-f0-9]{64}$'::text)
 profile | verification_evidence | verification_evidence_size_bytes_check | c | CHECK (size_bytes > 0 AND size_bytes <= 26214400)
@@ -1273,7 +1281,7 @@ profile | verification_submissions | verification_submissions_reason_code_check 
 profile | verification_submissions | verification_submissions_requested_kyc_tier_check | c | CHECK (requested_kyc_tier IS NULL OR (requested_kyc_tier = ANY (ARRAY['tier_1'::text, 'tier_2'::text, 'tier_3'::text])))
 profile | verification_submissions | verification_submissions_state_check | c | CHECK (state = ANY (ARRAY['DRAFT'::text, 'SUBMITTED'::text, 'UNDER_REVIEW'::text, 'APPROVED'::text, 'REJECTED'::text, 'EXPIRED'::text]))
 
-## indexes (230)
+## indexes (231)
 admin | access_denials | access_denials_active_unique | CREATE UNIQUE INDEX access_denials_active_unique ON admin.access_denials USING btree (user_id, permission_key, COALESCE(scope_type, ''::text), COALESCE(scope_id, '00000000-0000-0000-0000-000000000000'::uuid)) WHERE (revoked_at IS NULL)
 admin | access_denials | access_denials_pkey | CREATE UNIQUE INDEX access_denials_pkey ON admin.access_denials USING btree (id)
 admin | access_denials | access_denials_user_active_idx | CREATE INDEX access_denials_user_active_idx ON admin.access_denials USING btree (user_id, permission_key) WHERE (revoked_at IS NULL)
@@ -1497,6 +1505,7 @@ profile | verification_decisions | verification_decisions_case_idx | CREATE INDE
 profile | verification_decisions | verification_decisions_lane_idx | CREATE INDEX verification_decisions_lane_idx ON profile.verification_decisions USING btree (lane, decision, decided_at DESC)
 profile | verification_decisions | verification_decisions_pkey | CREATE UNIQUE INDEX verification_decisions_pkey ON profile.verification_decisions USING btree (id)
 profile | verification_evidence | verification_evidence_pkey | CREATE UNIQUE INDEX verification_evidence_pkey ON profile.verification_evidence USING btree (id)
+profile | verification_evidence | verification_evidence_scan_queue_idx | CREATE INDEX verification_evidence_scan_queue_idx ON profile.verification_evidence USING btree (uploaded_at) WHERE (scan_state = 'PENDING'::text)
 profile | verification_evidence | verification_evidence_submission_id_object_key_key | CREATE UNIQUE INDEX verification_evidence_submission_id_object_key_key ON profile.verification_evidence USING btree (submission_id, object_key)
 profile | verification_evidence | verification_evidence_submission_idx | CREATE INDEX verification_evidence_submission_idx ON profile.verification_evidence USING btree (submission_id, uploaded_at)
 profile | verification_lanes | verification_lanes_pkey | CREATE UNIQUE INDEX verification_lanes_pkey ON profile.verification_lanes USING btree (key)
@@ -2339,7 +2348,7 @@ profile | verification_submissions | postgres | TRIGGER | YES
 profile | verification_submissions | postgres | TRUNCATE | YES
 profile | verification_submissions | postgres | UPDATE | YES
 
-## functions (106)
+## functions (109)
 admin | accept_staff_invite | p_token_hash text, p_password_hash text, p_display_name text | true | v | search_path=""
 admin | actor_has_platform_permission | p_permission text | true | s | search_path=""
 admin | actor_holds_platform_permission | p_actor_user_id uuid, p_permission text | true | s | search_path=""
@@ -2439,12 +2448,15 @@ private | validate_escrow_transition |  | true | v | search_path=""
 private | validate_payout_account_write |  | true | v | search_path=""
 private | validate_payout_request_transition |  | true | v | search_path=""
 private | validate_posting |  | true | v | search_path=""
+profile | claim_evidence_for_scan | p_worker text, p_limit integer, p_lease_ms bigint | true | v | search_path=""
 profile | enforce_activation_transition |  | false | v | -
 profile | enforce_evidence_scan_transition |  | false | v | search_path=""
 profile | enforce_identity_freeze |  | false | v | search_path=""
 profile | enforce_verification_transition |  | false | v | search_path=""
 profile | evidence_scan_transition_allowed | p_from text, p_to text | false | i | search_path=""
 profile | identity_fields_are_frozen | p_account_id uuid | true | s | search_path=""
+profile | record_evidence_scan | p_id uuid, p_worker text, p_state text, p_detail text | true | v | search_path=""
+profile | release_evidence_scan | p_id uuid, p_worker text, p_detail text | true | v | search_path=""
 profile | verification_transition_allowed | p_from text, p_to text | false | i | search_path=""
 
 ## roles (6)

@@ -262,13 +262,40 @@ describe("evidence scan worker — terminal faults", () => {
     expect(test.releases).toHaveLength(0)
   })
 
-  it("abandons a file that has exhausted its attempts, without scanning it", async () => {
-    const test = harness({ rows: [claimed({ attempts: 51 })], maxAttempts: 50 })
+  it("abandons a file that has exhausted its attempts only after the retry window", async () => {
+    const test = harness({
+      rows: [
+        claimed({
+          attempts: 51,
+          uploadedAt: new Date(NOW.getTime() - 25 * 60 * MINUTE).toISOString(),
+        }),
+      ],
+      maxAttempts: 50,
+    })
 
     await test.worker.runOnce()
 
     expect(test.records[0]).toMatchObject({ state: "FAILED" })
     expect(test.records[0].detail).toContain("50 attempts")
+    expect(test.headCalls).toHaveLength(0)
+  })
+
+  it("quarantines a file past its budget without failing it during an outage", async () => {
+    const test = harness({
+      rows: [
+        claimed({
+          attempts: 51,
+          uploadedAt: new Date(NOW.getTime() - 2 * 60 * MINUTE).toISOString(),
+        }),
+      ],
+      maxAttempts: 50,
+    })
+
+    const result = await test.worker.runOnce()
+
+    expect(result.released).toBe(1)
+    expect(test.records).toHaveLength(0)
+    expect(test.releases[0].detail).toContain("quarantined")
     expect(test.headCalls).toHaveLength(0)
   })
 

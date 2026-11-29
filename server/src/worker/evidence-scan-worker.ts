@@ -20,6 +20,15 @@ import type { OutboxLogger } from "./outbox"
  */
 const OBJECT_GRACE_MS = 15 * 60 * 1_000
 
+/**
+ * The budget only exists for a file that keeps killing the worker. An outage is
+ * not a poison file, so exhaustion quarantines a reference instead of failing it:
+ * it is skipped without being scanned until this window closes, and only then is
+ * it recorded `FAILED`. A two-hour scanner outage must not cost anyone their
+ * identity document.
+ */
+const QUARANTINE_MS = 24 * 60 * 60 * 1_000
+
 export interface EvidenceScanWorkerOptions {
   readonly batchSize: number
   readonly pollIntervalMs: number
@@ -109,10 +118,20 @@ export class EvidenceScanWorker {
       return this.decide(id, "FAILED", `unsupported content type: ${bareType(contentType)}`)
     }
 
-    // The claim already counted this attempt. One past the budget means earlier
-    // workers kept dying on this file, so stop feeding them.
+    // The claim already counted this attempt. Past the budget, stop feeding this
+    // file to the worker: a poison object would otherwise kill every process that
+    // picks it up. It is only abandoned once the retry window has closed, so a
+    // sustained outage cannot destroy a submission.
     if (declared.attempts > this.options.maxAttempts) {
-      return this.decide(id, "FAILED", `abandoned after ${this.options.maxAttempts} attempts`)
+      const age = this.now().getTime() - Date.parse(declared.uploadedAt)
+      const windowClosed = Number.isFinite(age) && age >= QUARANTINE_MS
+      return windowClosed
+        ? this.decide(
+            id,
+            "FAILED",
+            `abandoned after ${this.options.maxAttempts} attempts in 24 hours`,
+          )
+        : this.release(id, "quarantined until the retry window closes")
     }
 
     let head
