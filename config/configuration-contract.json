@@ -400,6 +400,41 @@
       "description": "Private evidence bucket, for example hivorr-staging-private-documents."
     },
     {
+      "name": "CLAMAV_HOST",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "clamd host for evidence scanning. Without it the worker leaves evidence pending instead of guessing a verdict."
+    },
+    {
+      "name": "CLAMAV_PORT",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "clamd INSTREAM port. Defaults to 3310."
+    },
+    {
+      "name": "CLAMAV_TIMEOUT_MS",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "How long the scanner waits for a verdict before treating the attempt as transient. Defaults to 30000."
+    },
+    {
+      "name": "EVIDENCE_SCAN_LEASE_MS",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "How long one worker holds a scan claim before another may reclaim it. Defaults to 120000."
+    },
+    {
+      "name": "EVIDENCE_SCAN_MAX_ATTEMPTS",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Claims allowed before a file that no worker can finish is recorded failed. Defaults to 50."
+    },
+    {
       "name": "EXPECTED_SUPABASE_PROJECT_REF",
       "source": "tooling",
       "classification": "public",

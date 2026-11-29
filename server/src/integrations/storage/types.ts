@@ -26,6 +26,14 @@ export interface ObjectHead {
   readonly contentType?: string
 }
 
+/**
+ * A private read for the scanner. `found: false` is a normal answer — the client
+ * may not have uploaded yet — while a transport failure throws.
+ */
+export type ObjectRead =
+  | { readonly found: true; readonly stream: AsyncIterable<Uint8Array> }
+  | { readonly found: false }
+
 export interface ObjectStorage {
   readonly provider: string
   readonly configured: boolean
@@ -36,5 +44,7 @@ export interface ObjectStorage {
   }): PresignedUpload
   presignDownload(input: { readonly key: string; readonly expiresIn: number }): PresignedDownload
   head(key: string): Promise<ObjectHead>
+  /** Streams the object to the scanner; the API never reads objects. */
+  openRead(key: string, options: { readonly maxBytes: number }): Promise<ObjectRead>
   remove(key: string): Promise<void>
 }

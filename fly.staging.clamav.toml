@@ -1,0 +1,26 @@
+app = "hivorr-staging-clamav"
+primary_region = "jnb"
+
+# The malware engine for evidence scanning (EP-02-012).
+#
+# Private only: no public service and no port published to the internet. Machines
+# in the same Fly network reach clamd at hivorr-staging-clamav.internal:3310, and
+# the worker is the only caller.
+#
+# The signature database lives on the volume; freshclam rewrites it in place every
+# few hours, so the machine must keep it across restarts.
+[build]
+  image = "clamav/clamav:stable"
+
+[[mounts]]
+  source = "clamav_db"
+  destination = "/var/lib/clamav"
+
+[env]
+  CLAMAV_NO_MILTERD = "true"
+
+# clamd loads the signature database into memory; 512 MB is not enough.
+[[vm]]
+  memory = "1gb"
+  cpu_kind = "shared"
+  cpus = 1

@@ -1,4 +1,10 @@
-import type { ObjectHead, ObjectStorage, PresignedDownload, PresignedUpload } from "./types"
+import type {
+  ObjectHead,
+  ObjectRead,
+  ObjectStorage,
+  PresignedDownload,
+  PresignedUpload,
+} from "./types"
 
 /**
  * The absent-storage adapter (EP-02-012).
@@ -24,6 +30,10 @@ export class UnconfiguredObjectStorage implements ObjectStorage {
   }
 
   async head(_key: string): Promise<ObjectHead> {
+    throw new Error("Object storage is not configured.")
+  }
+
+  async openRead(_key: string, _options: { readonly maxBytes: number }): Promise<ObjectRead> {
     throw new Error("Object storage is not configured.")
   }
 

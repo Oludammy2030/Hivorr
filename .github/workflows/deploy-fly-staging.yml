@@ -180,6 +180,15 @@ jobs:
           else
             echo "R2 is not set; evidence upload answers 503 until the four secrets exist."
           fi
+          # The scanner reads objects, so it needs the same bucket credentials.
+          # A read-only token would be better and is the next narrowing step.
+          if [ -n "${R2_ACCOUNT_ID:-}" ]; then
+            bash scripts/flyctl-ci.sh secrets set --app hivorr-staging-worker --stage \
+              R2_ACCOUNT_ID="$R2_ACCOUNT_ID" \
+              R2_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" \
+              R2_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" \
+              R2_BUCKET_PRIVATE="$R2_BUCKET_PRIVATE"
+          fi
           WORKER_DATABASE_URL="$worker_db" bash scripts/flyctl-ci.sh secrets set \
             --app hivorr-staging-worker --stage \
             DATABASE_URL="$DATABASE_URL" \

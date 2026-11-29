@@ -12,4 +12,10 @@ export type { PresignInput, PresignedUrl, PresignMethod } from "./sigv4"
 export { R2ObjectStorage } from "./r2"
 export type { R2StorageOptions, R2StorageDependencies } from "./r2"
 export { UnconfiguredObjectStorage } from "./unconfigured"
-export type { ObjectHead, ObjectStorage, PresignedDownload, PresignedUpload } from "./types"
+export type {
+  ObjectHead,
+  ObjectRead,
+  ObjectStorage,
+  PresignedDownload,
+  PresignedUpload,
+} from "./types"
