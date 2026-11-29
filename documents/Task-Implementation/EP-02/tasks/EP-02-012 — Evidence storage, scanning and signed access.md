@@ -137,6 +137,6 @@ Planned tests; no run is claimed until the execution record records the result.
 | **Status** | `IN PROGRESS` |
 | **Execution date** | 2026-11-27 |
 | **Execution record** | `execution-records/EP-02-012.md` |
-| **Blocked by** | The retention decision; a production R2 token and engine for parity |
-| **Notes** | Built, deployed and verified end to end on staging: a real PDF went through the signed URL to R2, was scanned clean by the live engine, and `submit` accepted it only after the scan — it refused with the clean-only message while the file was `PENDING`. The staging deploy scales the worker to zero, so scanning runs only while it is started. The retention hold stays unbuilt because §16.4 #7 forbids a purge before the period is decided. |
+| **Blocked by** | Nothing technical: the retention hold is `D-P0-4`'s assignment to `CP-035`/`CP-038`; production parity needs its own token and engine |
+| **Notes** | Built, deployed and verified end to end on staging: a real PDF went through the signed URL to R2, was scanned clean by the live engine, and `submit` accepted it only after the scan — it refused with the clean-only message while the file was `PENDING`. The staging deploy scales the worker and the engine to zero, so scanning runs only while they are started. `D-P0-4` decided the retention periods and assigned the mechanism to `CP-035`/`CP-038`, so no purge is built here. |
 
