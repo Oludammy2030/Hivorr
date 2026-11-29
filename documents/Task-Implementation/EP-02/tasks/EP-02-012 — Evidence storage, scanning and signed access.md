@@ -15,16 +15,22 @@
 
 ## 2. Objective
 
-Add the private evidence store: pre-signed upload, type/size validation, asynchronous scanning, signed short-lived read, access audit and retention hold.
+Add the private evidence store: pre-signed upload, type/size validation, asynchronous scanning, signed short-lived read and access audit.
+
+> **Scope amended 29 November 2026, on the founder's instruction.** The retention hold is removed from
+> this task and belongs to `CP-035` and `CP-038`, where `D-P0-4` (15 November 2026) placed the mechanism
+> — legal-hold flag, archive tier and purge job. The periods themselves are decided: evidence lives as
+> long as its case, cases, decisions and audit for seven years, legal hold overriding. Nothing in this
+> task deletes, which is that decision's consequence.
 
 ## 3. Scope
 
 ### 3.1 Included
 
-- Add the private evidence store: pre-signed upload, type/size validation, asynchronous scanning, signed short-lived read, access audit and retention hold.
+- Add the private evidence store: pre-signed upload, type/size validation, asynchronous scanning, signed short-lived read and access audit.
 - Private R2 upload with pre-signed PUT and type/size validation.
 - Asynchronous scanning before an object is usable.
-- Short-lived signed read, access audit and retention hold.
+- Short-lived signed read and access audit.
 
 ### 3.2 Excluded
 
@@ -134,9 +140,10 @@ Planned tests; no run is claimed until the execution record records the result.
 
 | Field | Value |
 |---|---|
-| **Status** | `IN PROGRESS` |
+| **Status** | `COMPLETED` |
 | **Execution date** | 2026-11-27 |
+| **Completed** | 2026-11-29 |
 | **Execution record** | `execution-records/EP-02-012.md` |
-| **Blocked by** | Nothing technical: the retention hold is `D-P0-4`'s assignment to `CP-035`/`CP-038`; production parity needs its own token and engine |
-| **Notes** | Built, deployed and verified end to end on staging: a real PDF went through the signed URL to R2, was scanned clean by the live engine, and `submit` accepted it only after the scan — it refused with the clean-only message while the file was `PENDING`. The staging deploy scales the worker and the engine to zero, so scanning runs only while they are started. `D-P0-4` decided the retention periods and assigned the mechanism to `CP-035`/`CP-038`, so no purge is built here. |
+| **Blocked by** | Nothing. The retention hold moved to `CP-035`/`CP-038` by `D-P0-4` when the scope was amended |
+| **Notes** | Built, deployed and verified end to end on staging: a real PDF went through the signed URL to R2, was scanned clean by the live engine, and `submit` accepted it only after the scan — it refused with the clean-only message while the file was `PENDING`. The staging deploy scales the worker and the engine to zero, so scanning runs only while they are started. No purge is built here: `D-P0-4` assigns the retention mechanism to `CP-035`/`CP-038`. |
 
