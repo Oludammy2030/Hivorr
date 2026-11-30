@@ -52,6 +52,7 @@ describe("route manifest", () => {
       "verify-email",
       "activities",
       "wallet",
+      "verification",
     ])
     expect(SLICE_ROUTES.map((route) => route.path)).toEqual([
       "/",
@@ -63,6 +64,7 @@ describe("route manifest", () => {
       "/verify-email",
       "/activities",
       "/wallet",
+      "/verification",
     ])
   })
 
