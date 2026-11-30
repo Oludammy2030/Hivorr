@@ -51,6 +51,7 @@
     "openapi:generate": "pnpm openapi:build && node server/dist-openapi/openapi/generate.js",
     "visual:capture": "node scripts/visual-capture.mjs",
     "visual:check": "node scripts/visual-diff.mjs",
+    "test:slice": "node scripts/slice-e2e.mjs",
     "test:design-parity": "node scripts/design-parity.mjs",
     "test:slice-parity": "node scripts/slice-screen-parity.mjs",
     "smoke:staging": "node scripts/smoke-staging.mjs",

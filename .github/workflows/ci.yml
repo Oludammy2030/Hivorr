@@ -267,6 +267,17 @@ jobs:
       - name: Capture the current run
         run: pnpm visual:capture -- --out visual/current
 
+      - name: Drive the slice
+        run: pnpm test:slice -- --out artifacts/slice-e2e
+
+      - name: Upload the slice evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: slice-e2e
+          path: artifacts/slice-e2e
+          if-no-files-found: warn
+
       - name: Compare against the baseline
         shell: bash
         run: |
