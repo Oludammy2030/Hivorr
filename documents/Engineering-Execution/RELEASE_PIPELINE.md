@@ -85,8 +85,17 @@ The verification rules are:
 6. Verify the downloaded artifact, backend source, and migrations against the staging manifest.
 7. If `PRODUCTION_DEPLOY_TARGET` is configured, verify the production backend target.
 8. Record the verified promotion.
+9. If `PRODUCTION_DEPLOY_TARGET` is configured, promote the image staging built — `registry.fly.io/hivorr-staging-api:staging-<sha>` — to `hivorr-production-api`, stamping `RELEASE_SHA` first so the process reports the release it is running. Then poll `/v1/health/ready` until it returns `ready` **and** that SHA.
 
-Production never rebuilds. The artifact it verifies is byte-for-byte the artifact staging produced.
+Step 9 is the only step that changes production. It runs in the `production` environment with an
+app-scoped `FLY_API_TOKEN_API`, so the credential cannot deploy the worker, the engine or anything in
+staging.
+
+Readiness is the gate rather than liveness: it touches the database, so a release that boots but cannot
+reach Postgres fails the deploy instead of passing it.
+
+Production never rebuilds. The artifact it verifies is byte-for-byte the artifact staging produced, and
+the image it deploys is the one staging built.
 
 ## 6. Rollback
 
