@@ -107,6 +107,16 @@ export const laneStatusSchema = z.strictObject({
   reasonCode: z.string().max(64).nullable(),
   hasActiveSubmission: z.boolean(),
   updatedAt: z.string().datetime(),
+  /** Scan progress for the lane's evidence. Present on the status read. */
+  evidence: z
+    .strictObject({
+      total: z.number().int().nonnegative(),
+      clean: z.number().int().nonnegative(),
+      pending: z.number().int().nonnegative(),
+      infected: z.number().int().nonnegative(),
+      failed: z.number().int().nonnegative(),
+    })
+    .optional(),
 })
 
 export type LaneStatus = z.infer<typeof laneStatusSchema>

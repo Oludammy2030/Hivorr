@@ -25,12 +25,25 @@ import type { ActivityContext } from "./profile.service"
  * case.
  */
 
+export interface EvidenceCounts {
+  readonly total: number
+  readonly clean: number
+  readonly pending: number
+  readonly infected: number
+  readonly failed: number
+}
+
 export interface LaneView {
   readonly lane: VerificationLane
   readonly state: VerificationState
   readonly reasonCode: string | null
   readonly hasActiveSubmission: boolean
   readonly evidenceCount: number
+  /**
+   * Present on the status read, which is where a screen needs it. Absent on the
+   * action responses, where "unknown" is honest and zeroes would not be.
+   */
+  readonly evidence?: EvidenceCounts
   readonly stateChangedAt: string
 }
 
@@ -115,20 +128,38 @@ export class VerificationLaneService {
             limit 1`,
           [input.accountId, lane],
         )
-        const evidence = await transaction.query<{ count: number }>(
-          `select count(*)::int as count
+        const evidence = await transaction.query<{
+          total: number
+          clean: number
+          pending: number
+          infected: number
+          failed: number
+        }>(
+          `select count(*)::int as total,
+                  count(*) filter (where e.scan_state = 'CLEAN')::int as clean,
+                  count(*) filter (where e.scan_state = 'PENDING')::int as pending,
+                  count(*) filter (where e.scan_state = 'INFECTED')::int as infected,
+                  count(*) filter (where e.scan_state = 'FAILED')::int as failed
              from profile.verification_evidence e
              join profile.verification_submissions s on s.id = e.submission_id
             where s.account_id = $1 and s.lane = $2`,
           [input.accountId, lane],
         )
+        const counts = evidence.rows[0] ?? {
+          total: 0,
+          clean: 0,
+          pending: 0,
+          infected: 0,
+          failed: 0,
+        }
 
         return {
           lane,
           state: row.state as VerificationState,
           reasonCode: row.reason_code,
           hasActiveSubmission: Boolean(submission.rows[0]),
-          evidenceCount: evidence.rows[0]?.count ?? 0,
+          evidenceCount: counts.total,
+          evidence: counts,
           stateChangedAt: toIso(row.state_changed_at),
         }
       },

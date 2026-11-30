@@ -35,7 +35,9 @@ describe("API runtime configuration", () => {
     } finally {
       await app.close()
     }
-  })
+    // Liveness does not touch the database, but closing the app waits for the
+    // pool, and a refused connection can take the pool's five seconds.
+  }, 15_000)
 
   it("applies the configured body limit and request timeout", async () => {
     const { app, instance } = await boot()

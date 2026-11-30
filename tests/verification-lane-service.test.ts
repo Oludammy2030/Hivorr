@@ -110,7 +110,18 @@ function harness(options: Options = {}) {
         return { rows: options.openSubmission ? [options.openSubmission] : [] }
       }
       if (text.includes("from profile.verification_evidence e")) {
-        return { rows: [{ count: options.evidence ?? 0 }] }
+        const total = options.evidence ?? 0
+        return {
+          rows: [
+            {
+              total,
+              clean: options.readyEvidence ?? total,
+              pending: total - (options.readyEvidence ?? total),
+              infected: 0,
+              failed: 0,
+            },
+          ],
+        }
       }
       if (text.includes("from profile.verification_evidence")) {
         const total = options.evidence ?? 0
@@ -318,6 +329,7 @@ describe("verification lane service — status", () => {
       state: "SUBMITTED",
       hasActiveSubmission: true,
       evidenceCount: 3,
+      evidence: { total: 3, clean: 3, pending: 0, infected: 0, failed: 0 },
     })
   })
 })
