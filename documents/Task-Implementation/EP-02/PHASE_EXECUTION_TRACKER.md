@@ -70,28 +70,23 @@
 
 ## 2. Next eligible task
 
-**No unblocked task remains in EP-02.**
+**`EP-02-060` — Verification centre UI**, then `061`–`063` and the closure tasks (`070`–`073`). The
+verification and finance endpoints these screens need are built and deployed; the surfaces are the gap.
 
-The provider port and VFD authentication are complete. The remaining adapter tasks form a dependency
-cluster that needs one founder-authorised entry point:
-
-1. **`EP-02-042` / `043`** need `EP-02-050` and `053` respectively. `EP-02-050` has received the
-   founder-authorised partial start at its binding/encryption/name-enquiry portion (which uses
-   `040`/`041`); `EP-02-043` has received a partial start too, entered at `043` to break the recorded
-   `043`/`053` circular dependency. Payout execution remains deferred, so `042`/`053` are still
-   blocked.
-2. **Control-portal mode toggle** — needs the guardrails decision: production-only live,
-   `admin.configuration.write`, dual control, reason and audit.
-3. **KYC tier table under the CBN framework** — needed for `EP-02-014`, then the wallet/payout UI.
-4. **Signed evidence access (`EP-02-012`)** — blocks the remaining verification tasks.
-5. **Second reviewer / renewed `DEV-003`** — required for G2 on verification and finance changes.
+**VFD is parked** (founder, 30 November 2026). `042`–`045` and the VFD halves of `050`/`053` stay as the
+partial increments already recorded; Paystack is the only active rail, and no VFD work is scheduled until
+the founder revisits it. This is a decision, not a block — nothing is waiting on VFD correspondence.
 
 Still open and blocking specific scopes:
 
-1. VFD written API/account confirmation — blocks `040`–`045` and dependent deposit/payout tasks.
-2. KYC naira thresholds (#6) and verification vendor (#15) — block `010`–`016`.
-3. Second reviewer / renewed `DEV-003` — required for G2 on verification and finance changes.
-4. CP-022 approval workflow — taxonomy writes are permission-gated and audited, not approval-routed.
+1. **Per-tier evidence rules (`EP-02-014`)** — which documents each tier requires is a product decision;
+   the mechanism, tier source and financial gating are built.
+2. **Second reviewer (`D-P0-1`)** — not appointed. Each release carries the `D-P0-1B` founder-signed
+   exception in `PRODUCTION-RELEASES.md` §3 instead, which is a risk acceptance rather than compliance.
+3. **Retention mechanism** — `D-P0-4` decided the periods and assigned the mechanism to `CP-035`/`CP-038`.
+   Nothing is deleted anywhere until those land, by design.
+4. **CP-022 approval workflow** — taxonomy writes are permission-gated and audited, not approval-routed.
+5. **Production Pages and DNS** — the four production hosts do not exist yet; `hivorr.com` has no records.
 
 ## 3. Status history
 
@@ -127,6 +122,7 @@ Still open and blocking specific scopes:
 | 2026-11-29 | `EP-02-012` | `IN PROGRESS` | `IN PROGRESS` — R2 storage, signed upload/read, claim/lease queue and the ClamAV worker loop built and merged | `execution-records/EP-02-012.md` |
 | 2026-11-29 | `EP-02-012` | `IN PROGRESS` | `COMPLETED` — storage, scanning and signed access verified end to end; the retention hold re-scoped to `CP-035`/`CP-038` on the founder's instruction | `execution-records/EP-02-012.md` |
 | 2026-11-27 | `EP-02-013` | `PENDING` | `IN PROGRESS` — four subject endpoints; upload blocked on `012` | `execution-records/EP-02-013.md` |
+| 2026-11-30 | `EP-02-042`–`045` | VFD | **PARKED** — founder decision; Paystack remains the only active rail, the partial increments stand | `execution-records/EP-02-042.md` |
 | 2026-11-29 | `EP-02-013` | `IN PROGRESS` | `COMPLETED` — the upload `012` delivered closed the last gap; a real document was uploaded, scanned and submitted on staging | `execution-records/EP-02-013.md` |
 | 2026-11-27 | `EP-02-015` | `PENDING` | `COMPLETED` — review integration and atomic decision | `execution-records/EP-02-015.md` |
 | 2026-11-27 | `EP-02-016` | `PENDING` | `COMPLETED` — dual-control verification override | `execution-records/EP-02-016.md` |
