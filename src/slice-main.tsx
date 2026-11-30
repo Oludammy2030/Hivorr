@@ -14,6 +14,7 @@ import {
   apiClient,
 } from "./features/identity"
 import { ActivitySwitcher } from "./features/profile"
+import { VerificationScreen } from "./features/verification/screens"
 import { WalletScreen } from "./features/wallet/screens"
 import "./styles/index.css"
 
@@ -26,6 +27,7 @@ const screens = {
   "reset-password": <ResetPasswordScreen />,
   "verify-email": <VerifyEmailScreen />,
   activities: <ActivitySwitcher />,
+  verification: <VerificationScreen />,
   wallet: <WalletScreen />,
 }
 

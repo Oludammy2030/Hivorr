@@ -24,6 +24,7 @@ export const SLICE_ROUTE_IDS = [
   "verify-email",
   "activities",
   "wallet",
+  "verification",
 ] as const
 
 export type SliceRouteId = (typeof SLICE_ROUTE_IDS)[number]

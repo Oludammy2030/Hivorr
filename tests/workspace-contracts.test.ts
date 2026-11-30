@@ -219,7 +219,7 @@ describe("pagination contract", () => {
 
 describe("route manifest contract", () => {
   it("declares every approved URL family once", () => {
-    expect(ROUTE_IDS).toHaveLength(20)
+    expect(ROUTE_IDS).toHaveLength(21)
     expect(ROUTE_IDS).toEqual([
       "home",
       "login",
@@ -236,6 +236,7 @@ describe("route manifest contract", () => {
       "earn-services",
       "earn-logistics",
       "wallet",
+      "verification",
       "messages",
       "profile",
       "product",
