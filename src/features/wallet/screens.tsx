@@ -281,6 +281,11 @@ export function WalletScreen() {
     }
   }
 
+  // Tier 0 carries no financial limits, so the API refuses withdrawals and
+  // payout binding. Saying so before the form is better than surfacing the
+  // refusal afterwards, and it points at the thing that lifts it.
+  const belowTier = session.session.kycTier === "tier_0"
+
   return (
     <main
       style={{
@@ -310,6 +315,36 @@ export function WalletScreen() {
           Deposit, bind a payout destination and withdraw. Limits follow your KYC tier.
         </p>
       </header>
+
+      {belowTier ? (
+        <section
+          style={{
+            ...card,
+            borderLeft: `4px solid ${colorTokens.brand}`,
+            marginBottom: 16,
+          }}
+        >
+          <h2 style={{ fontSize: 16, fontWeight: 800 }}>Withdrawals are locked at tier 0</h2>
+          <p style={{ color: colorTokens.mutedText, fontSize: 13, marginTop: 6 }}>
+            Your account has no financial limits yet: no withdrawals and no payout accounts. Verify
+            your identity to open tier 1, which allows deposits, withdrawals and a payout
+            destination.
+          </p>
+          <div style={{ marginTop: 12 }}>
+            <Link
+              to="/verification"
+              style={{
+                color: colorTokens.brand,
+                fontSize: 13,
+                fontWeight: 700,
+                textDecoration: "none",
+              }}
+            >
+              Start verification
+            </Link>
+          </div>
+        </section>
+      ) : null}
 
       {error && (
         <p role="alert" style={{ color: colorTokens.danger, marginBottom: 16 }}>
@@ -456,7 +491,7 @@ export function WalletScreen() {
               />
             </div>
             <div style={{ marginTop: 14 }}>
-              <Button type="submit" disabled={busy || verifiedAccounts.length === 0}>
+              <Button type="submit" disabled={busy || belowTier || verifiedAccounts.length === 0}>
                 {busy ? "Working…" : "Withdraw"}
               </Button>
             </div>
@@ -549,7 +584,12 @@ export function WalletScreen() {
           }}
         >
           <h2 style={{ fontSize: 16, fontWeight: 800 }}>Payout accounts</h2>
-          <Button variant="secondary" size="sm" onClick={() => setBindOpen(!bindOpen)}>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={belowTier}
+            onClick={() => setBindOpen(!bindOpen)}
+          >
             {bindOpen ? "Cancel" : "Add account"}
           </Button>
         </div>
