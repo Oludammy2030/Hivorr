@@ -6,6 +6,8 @@ import { Button, Pill, colorTokens, fontTokens, radiusTokens, shadowTokens } fro
 
 import { useSession } from "@hivorr/app-shell"
 
+import { FinancialActionDialog, denialFrom } from "../finance/action-dialog"
+import { denialFor, type DenialCopy } from "../finance/denials"
 import { apiClient } from "../identity/client"
 
 /**
@@ -79,6 +81,8 @@ export function VerificationScreen() {
   const [error, setError] = useState<string | undefined>()
   const [notice, setNotice] = useState<string | undefined>()
   const [busyLane, setBusyLane] = useState<string | undefined>()
+  const [confirmLane, setConfirmLane] = useState<string | undefined>()
+  const [denial, setDenial] = useState<DenialCopy | undefined>()
   const fileInputs = useRef<Record<string, HTMLInputElement | null>>({})
 
   const refresh = useCallback(async () => {
@@ -140,24 +144,33 @@ export function VerificationScreen() {
   }
 
   async function submit(lane: string) {
-    await act(
-      lane,
-      async () => {
-        // The generated client has no header parameter, and submit requires one.
-        const response = await fetch(`/api/v1/verification/${encodeURIComponent(lane)}/submit`, {
-          method: "POST",
-          credentials: "include",
-          headers: { "idempotency-key": crypto.randomUUID() },
-        })
-        if (!response.ok) {
-          const body = (await response.json().catch(() => undefined)) as
-            | { error?: { message?: string } }
-            | undefined
-          throw new Error(body?.error?.message ?? `Submit was refused (${response.status}).`)
-        }
-      },
-      "Submitted for review.",
-    )
+    setBusyLane(lane)
+    setError(undefined)
+    setNotice(undefined)
+    try {
+      // The generated client has no header parameter, and submit requires one.
+      const response = await fetch(`/api/v1/verification/${encodeURIComponent(lane)}/submit`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "idempotency-key": crypto.randomUUID() },
+      })
+      if (!response.ok) {
+        const body = (await response.json().catch(() => undefined)) as
+          | { error?: { code?: string; message?: string } }
+          | undefined
+        // A refusal is explained in the dialog, not thrown away as a toast.
+        setDenial(denialFor(body?.error?.code, body?.error?.message))
+        return
+      }
+      await refresh()
+      setConfirmLane(undefined)
+      setDenial(undefined)
+      setNotice("Submitted for review.")
+    } catch (value) {
+      setDenial(denialFrom(value))
+    } finally {
+      setBusyLane(undefined)
+    }
   }
 
   return (
@@ -280,7 +293,10 @@ export function VerificationScreen() {
                     <Button
                       size="sm"
                       disabled={busy || !counts || counts.clean === 0}
-                      onClick={() => void submit(lane.id)}
+                      onClick={() => {
+                        setDenial(undefined)
+                        setConfirmLane(lane.id)
+                      }}
                     >
                       Submit
                     </Button>
@@ -323,6 +339,34 @@ export function VerificationScreen() {
           )
         })}
       </div>
+
+      {confirmLane
+        ? (() => {
+            const lane = LANES.find((entry) => entry.id === confirmLane)
+            const counts = statuses.find((entry) => entry.lane === confirmLane)?.evidence
+            return (
+              <FinancialActionDialog
+                eyebrow="Verification"
+                title={`Submit ${lane?.label ?? "this lane"} for review?`}
+                confirmLabel="Submit for review"
+                busy={busyLane === confirmLane}
+                denial={denial}
+                onConfirm={() => void submit(confirmLane)}
+                onClose={() => {
+                  setConfirmLane(undefined)
+                  setDenial(undefined)
+                }}
+                summary={
+                  <p style={{ fontSize: 13, lineHeight: 1.6, color: colorTokens.mutedText }}>
+                    {counts?.clean ?? 0} scanned file{counts?.clean === 1 ? "" : "s"} will go to a
+                    reviewer. You cannot change them while the review is open, but you can withdraw
+                    the attempt if something is wrong.
+                  </p>
+                }
+              />
+            )
+          })()
+        : null}
     </main>
   )
 }
