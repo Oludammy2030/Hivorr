@@ -57,7 +57,7 @@
 | 30 | `EP-02-054` | Payout eligibility gate in service and RLS | EP-02-030, EP-02-050, EP-02-053. | **COMPLETED** — RLS refuses disabled, unbound, mismatched, tier_0 and held payouts; service unchanged | 2026-11-27 | `execution-records/EP-02-054.md` |
 | 31 | `EP-02-055` | Reconciliation job and exception reporting | EP-02-043/044/052/053; worker. | **PENDING** | — | — |
 | 32 | `EP-02-056` | Financial audit coverage and traceability | EP-02-015/016/031/052/053/055; EP-01-036; CP-005. | **PENDING** | — | — |
-| 33 | `EP-02-060` | Verification centre UI | EP-02-013/015; design system; EP-01-052. | **PENDING** | — | — |
+| 33 | `EP-02-060` | Verification centre UI | EP-02-013/015; design system; EP-01-052. | **IN PROGRESS** — six lanes with state, scan progress and actions, driven in a browser at three widths; required evidence per tier and pixel parity remain | — | `execution-records/EP-02-060.md` |
 | 34 | `EP-02-061` | Wallet and payout account UI | EP-02-032/035/050; design system. | **IN PROGRESS** — connected wallet screen in the slice (balances, deposit account, payout accounts, withdrawal, activity); `tier_0` state and responsive evidence deferred | — | `execution-records/EP-02-061.md` |
 | 35 | `EP-02-062` | Financial action dialogs and deny-state UX | EP-02-013/050/053; prototype `FinancialActionDialog`. | **IN PROGRESS** — every refusal has copy (16 codes, test-enforced) and the dialog is wired to verification submit, withdrawal and binding; interaction tests and the statement variant remain | — | `execution-records/EP-02-062.md` |
 | 36 | `EP-02-063` | Visual regression and responsive verification | EP-02-060/061/062; EP-01-050. | **PENDING** | — | — |
