@@ -36,7 +36,9 @@ describe("API bootstrap", () => {
       expect(ready.statusCode).toBe(503)
       expect(ready.json()).toMatchObject({
         status: "not_ready",
-        checks: { configuration: "ok", database: "not_implemented" },
+        // No database is reachable in this unit context; readiness must say so
+        // rather than reporting ready on a process-only check.
+        checks: { configuration: "ok", database: "unavailable" },
       })
     } finally {
       await app.close()

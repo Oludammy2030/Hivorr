@@ -1057,6 +1057,68 @@
         ],
         "security": [],
         "responses": {
+          "200": {
+            "description": "The pool answers and the database carries an applied migration history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ready",
+                        "not_ready"
+                      ]
+                    },
+                    "service": {
+                      "type": "string",
+                      "const": "hivorr-api"
+                    },
+                    "environment": {
+                      "type": "string"
+                    },
+                    "releaseSha": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "time": {
+                      "type": "string"
+                    },
+                    "checks": {
+                      "type": "object",
+                      "properties": {
+                        "configuration": {
+                          "type": "string",
+                          "const": "ok"
+                        },
+                        "database": {
+                          "type": "string",
+                          "enum": [
+                            "ok",
+                            "unavailable"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "configuration",
+                        "database"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "service",
+                    "checks"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
           "400": {
             "description": "The request is invalid",
             "content": {
@@ -1443,7 +1505,7 @@
             }
           },
           "503": {
-            "description": "The API is not ready; the database-backed check is not implemented yet",
+            "description": "Not ready: the database is unreachable, the check timed out, or no migration has ever been applied",
             "content": {
               "application/json": {
                 "schema": {
@@ -1451,11 +1513,26 @@
                   "properties": {
                     "status": {
                       "type": "string",
-                      "const": "not_ready"
+                      "enum": [
+                        "ready",
+                        "not_ready"
+                      ]
                     },
                     "service": {
                       "type": "string",
                       "const": "hivorr-api"
+                    },
+                    "environment": {
+                      "type": "string"
+                    },
+                    "releaseSha": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "time": {
+                      "type": "string"
                     },
                     "checks": {
                       "type": "object",
@@ -1466,7 +1543,10 @@
                         },
                         "database": {
                           "type": "string",
-                          "const": "not_implemented"
+                          "enum": [
+                            "ok",
+                            "unavailable"
+                          ]
                         }
                       },
                       "required": [

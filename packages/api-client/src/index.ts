@@ -35,7 +35,7 @@ export type HealthResponse = { "status": "ok"; "service": "hivorr-api"; "version
 
 export type HealthLiveResponse = { "status": "ok"; "service": "hivorr-api"; "version": "v1"; "environment": "development" | "test" | "staging" | "production"; "releaseSha": string | null; "releaseDigest": string | null; "time": string }
 
-export type HealthReadyResponse = { "status": "not_ready"; "service": "hivorr-api"; "checks": { "configuration": "ok"; "database": "not_implemented" } }
+export type HealthReadyResponse = { "status": "ready" | "not_ready"; "service": "hivorr-api"; "environment"?: string; "releaseSha"?: string | null; "time"?: string; "checks": { "configuration": "ok"; "database": "ok" | "unavailable" } }
 
 export type RegisterRequest = { "email": string; "password": string; "displayName"?: string }
 
@@ -410,7 +410,7 @@ export function createHivorrClient(options: HivorrClientOptions) {
         "GET",
         "/v1/health/ready",
         undefined,
-        [503],
+        [200, 503],
       ),
     register: (input: RegisterRequest) =>
       request<RegisterResponse>(

@@ -950,10 +950,13 @@ export const healthResponse = z.object({
 })
 
 export const readinessResponse = z.object({
-  status: z.literal("not_ready"),
+  status: z.enum(["ready", "not_ready"]),
   service: z.literal("hivorr-api"),
+  environment: z.string().optional(),
+  releaseSha: z.string().nullable().optional(),
+  time: z.string().optional(),
   checks: z.object({
     configuration: z.literal("ok"),
-    database: z.literal("not_implemented"),
+    database: z.enum(["ok", "unavailable"]),
   }),
 })
