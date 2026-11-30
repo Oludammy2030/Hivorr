@@ -59,7 +59,7 @@
 | 32 | `EP-02-056` | Financial audit coverage and traceability | EP-02-015/016/031/052/053/055; EP-01-036; CP-005. | **PENDING** | — | — |
 | 33 | `EP-02-060` | Verification centre UI | EP-02-013/015; design system; EP-01-052. | **PENDING** | — | — |
 | 34 | `EP-02-061` | Wallet and payout account UI | EP-02-032/035/050; design system. | **IN PROGRESS** — connected wallet screen in the slice (balances, deposit account, payout accounts, withdrawal, activity); `tier_0` state and responsive evidence deferred | — | `execution-records/EP-02-061.md` |
-| 35 | `EP-02-062` | Financial action dialogs and deny-state UX | EP-02-013/050/053; prototype `FinancialActionDialog`. | **PENDING** | — | — |
+| 35 | `EP-02-062` | Financial action dialogs and deny-state UX | EP-02-013/050/053; prototype `FinancialActionDialog`. | **IN PROGRESS** — every refusal has copy (16 codes, test-enforced) and the dialog is wired to verification submit, withdrawal and binding; interaction tests and the statement variant remain | — | `execution-records/EP-02-062.md` |
 | 36 | `EP-02-063` | Visual regression and responsive verification | EP-02-060/061/062; EP-01-050. | **PENDING** | — | — |
 | 37 | `EP-02-070` | EP-02 E2E suite and staging verification | EP-02-015/016/045/052/053/054/055/060/061; staging deployment. | **PENDING** | — | — |
 | 38 | `EP-02-071` | Phase evidence pack and traceability index | Every EP-02 item. | **PENDING** | — | — |

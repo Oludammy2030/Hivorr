@@ -16,6 +16,9 @@ import {
 
 import { useSession } from "@hivorr/app-shell"
 
+import { FinancialActionDialog, denialFrom } from "../finance/action-dialog"
+import { type DenialCopy } from "../finance/denials"
+
 import { apiClient } from "../identity/client"
 
 interface Balance {
@@ -117,6 +120,16 @@ export function WalletScreen() {
 
   const [bindOpen, setBindOpen] = useState(false)
 
+  const [confirm, setConfirm] = useState<"withdraw" | "bind" | null>(null)
+
+  const [denial, setDenial] = useState<DenialCopy | undefined>()
+
+  const [pendingBind, setPendingBind] = useState<{
+    bankCode: string
+    bankName: string
+    accountNumber: string
+  } | null>(null)
+
   async function refresh() {
     const [nextBalances, nextAccounts, nextCollection, nextStatement] = await Promise.all([
       apiClient.getWalletBalance(),
@@ -206,24 +219,38 @@ export function WalletScreen() {
 
     const form = new FormData(event.currentTarget)
 
+    setPendingBind({
+      bankCode: String(form.get("bankCode") ?? "").trim(),
+
+      bankName: String(form.get("bankName") ?? "").trim(),
+
+      accountNumber: String(form.get("accountNumber") ?? "").trim(),
+    })
+
+    setDenial(undefined)
+
+    setConfirm("bind")
+  }
+
+  async function confirmBind() {
+    if (!pendingBind) return
+
     setBusy(true)
 
     setError(undefined)
 
     try {
-      await apiClient.bindPayoutAccount({
-        bankCode: String(form.get("bankCode") ?? "").trim(),
-
-        bankName: String(form.get("bankName") ?? "").trim(),
-
-        accountNumber: String(form.get("accountNumber") ?? "").trim(),
-      })
+      await apiClient.bindPayoutAccount(pendingBind)
 
       setBindOpen(false)
 
+      setPendingBind(null)
+
+      setConfirm(null)
+
       await refresh()
     } catch (value) {
-      setError(messageFor(value))
+      setDenial(denialFrom(value))
     } finally {
       setBusy(false)
     }
@@ -237,6 +264,14 @@ export function WalletScreen() {
 
       return
     }
+
+    setDenial(undefined)
+
+    setConfirm("withdraw")
+  }
+
+  async function confirmWithdraw() {
+    if (!selectedAccount) return
 
     setBusy(true)
 
@@ -253,9 +288,11 @@ export function WalletScreen() {
 
       setAmount("")
 
+      setConfirm(null)
+
       await refresh()
     } catch (value) {
-      setError(messageFor(value))
+      setDenial(denialFrom(value))
     } finally {
       setBusy(false)
     }
@@ -678,6 +715,61 @@ export function WalletScreen() {
           </form>
         )}
       </section>
+
+      {confirm === "withdraw" ? (
+        <FinancialActionDialog
+          eyebrow="Wallet"
+          title="Send this withdrawal?"
+          confirmLabel="Confirm withdrawal"
+          busy={busy}
+          denial={denial}
+          onConfirm={() => void confirmWithdraw()}
+          onClose={() => {
+            setConfirm(null)
+            setDenial(undefined)
+          }}
+          summary={
+            <div style={{ fontSize: 13, lineHeight: 1.6 }}>
+              <p>
+                <strong>{amount.trim() || "0.0000"} NGN</strong> to{" "}
+                {accounts.find((account) => account.id === selectedAccount)?.accountName ??
+                  "the selected account"}
+                .
+              </p>
+              <p style={{ color: colorTokens.mutedText, marginTop: 8 }}>
+                Withdrawals are final once the bank accepts them. Your tier&apos;s daily limit still
+                applies.
+              </p>
+            </div>
+          }
+        />
+      ) : null}
+
+      {confirm === "bind" && pendingBind ? (
+        <FinancialActionDialog
+          eyebrow="Payout account"
+          title="Bind this payout account?"
+          confirmLabel="Bind account"
+          busy={busy}
+          denial={denial}
+          onConfirm={() => void confirmBind()}
+          onClose={() => {
+            setConfirm(null)
+            setDenial(undefined)
+          }}
+          summary={
+            <div style={{ fontSize: 13, lineHeight: 1.6 }}>
+              <p>
+                <strong>{pendingBind.bankName || pendingBind.bankCode}</strong> ·ending{" "}
+                {pendingBind.accountNumber.slice(-4)}
+              </p>
+              <p style={{ color: colorTokens.mutedText, marginTop: 8 }}>
+                Withdrawals can only go to an account that is verified and held in your name.
+              </p>
+            </div>
+          }
+        />
+      ) : null}
     </main>
   )
 }
