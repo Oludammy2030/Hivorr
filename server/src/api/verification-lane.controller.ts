@@ -44,6 +44,7 @@ function toStatus(view: LaneView): LaneStatus {
     reasonCode: view.reasonCode,
     hasActiveSubmission: view.hasActiveSubmission,
     updatedAt: view.stateChangedAt,
+    ...(view.evidence ? { evidence: view.evidence } : {}),
   }
 }
 

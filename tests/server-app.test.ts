@@ -43,7 +43,9 @@ describe("API bootstrap", () => {
     } finally {
       await app.close()
     }
-  })
+    // Readiness opens a database connection, and the pool gives up on that
+    // after five seconds. The default limit is shorter than the code's own.
+  }, 15_000)
 
   it("reports the injected release identity", async () => {
     const releaseSha = "a".repeat(40)
