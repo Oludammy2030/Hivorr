@@ -211,8 +211,14 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
     audience: ["public"],
     success: [
       {
+        status: 200,
+        description: "The pool answers and the database carries an applied migration history",
+        schema: readinessResponse,
+      },
+      {
         status: 503,
-        description: "The API is not ready; the database-backed check is not implemented yet",
+        description:
+          "Not ready: the database is unreachable, the check timed out, or no migration has ever been applied",
         schema: readinessResponse,
       },
     ],
