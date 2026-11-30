@@ -272,3 +272,65 @@ jobs:
           else
             echo "No production host is configured yet; the verified artifact is ready for the rollout stage."
           fi
+
+  deploy-api:
+    name: promote the verified image to production
+    needs:
+      - promote-release
+    # Inert until a production host is declared. The image promoted here is the one
+    # staging built and verified; nothing is rebuilt.
+    if: vars.PRODUCTION_DEPLOY_TARGET != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - name: Require the app deploy credential
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_API }}
+        run: |
+          if [ -z "$FLY_API_TOKEN" ]; then
+            echo "FLY_API_TOKEN_API is not configured for the production app. Refusing to deploy."
+            exit 1
+          fi
+
+      - name: Checkout the release commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ inputs.release_sha }}
+
+      - name: Pull the pinned flyctl image
+        run: docker pull flyio/flyctl:v0.5.5
+
+      - name: Stamp the release and deploy the promoted image
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_API }}
+          RELEASE_SHA: ${{ inputs.release_sha }}
+        run: |
+          set -euo pipefail
+          image="registry.fly.io/hivorr-staging-api:staging-${RELEASE_SHA}"
+          # The release identity is part of the runtime configuration, so it is set
+          # before the image starts rather than after it is healthy.
+          bash scripts/flyctl-ci.sh secrets set --app hivorr-production-api --detach \
+            RELEASE_SHA="$RELEASE_SHA"
+          bash scripts/flyctl-ci.sh deploy --image "$image" \
+            --config fly.production.api.toml --app hivorr-production-api
+
+      - name: Smoke the production API
+        env:
+          RELEASE_SHA: ${{ inputs.release_sha }}
+        run: |
+          set -euo pipefail
+          # Readiness touches the database, so this proves more than a live process.
+          for attempt in $(seq 1 30); do
+            body="$(curl -fsS --max-time 5 https://hivorr-production-api.fly.dev/v1/health/ready || true)"
+            if printf '%s' "$body" | grep -q '"status":"ready"'; then
+              if printf '%s' "$body" | grep -q "\"releaseSha\":\"$RELEASE_SHA\""; then
+                echo "Production is ready on $RELEASE_SHA"
+                exit 0
+              fi
+              echo "Ready, but reporting a different release: $body"
+            fi
+            sleep 5
+          done
+          echo "Production did not become ready on $RELEASE_SHA"
+          exit 1
