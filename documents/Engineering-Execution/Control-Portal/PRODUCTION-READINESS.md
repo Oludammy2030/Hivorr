@@ -28,7 +28,7 @@ configuration, and the release evidence `AR-4` requires.
 | Application code | Complete for CP-001 → CP-020 |
 | CI gates | Green; database suites execute since #103 |
 | Staging deployment | `staging.hivorr.com` family live, Fly `v61`+, Pages bundles deployed |
-| Production environment | **Partly provisioned** — Supabase project `ahyizcwidkwyowroeqfp` with 75 migrations applied and verified; `hivorr_api_login` and `hivorr_worker_login` added without `BYPASSRLS`; the API is **running** in `fra`; the worker and engine are not deployed; three private R2 buckets |
+| Production environment | **Partly provisioned and running** — Supabase project `ahyizcwidkwyowroeqfp` with 75 migrations and two login roles without `BYPASSRLS`; API, worker and malware engine deployed in `fra`; three private R2 buckets with a production token. Pages and DNS remain (§4a) |
 | Production configuration | **Incomplete** — `DATABASE_SSL_CA` is now set on the API app; see §4a |
 | Release evidence | Partial — no restore drill, no vulnerability triage, no DEP-23 record |
 | Second reviewer | **Absent** — `DEV-002` deviation in force; `DEP-14` cannot be met as written |
@@ -115,21 +115,22 @@ signal and should not be used as one until it performs a real check.
 | Schema | 75 migrations applied and verified against `ahyizcwidkwyowroeqfp` |
 | Roles | `hivorr_api_login` (member of `hivorr_api`) and `hivorr_worker_login`, both `bypassrls=false` |
 | TLS | Supabase Root 2021 CA extracted, stored as `DATABASE_SSL_CA`, chain verified |
-| Boot | `hivorr-production-api` runs `staging-02c87c04…` in `fra`; `/v1/health/live` returns `ok` |
-| Database | A connection from inside the machine authenticated as `hivorr_api_login` and ran a query |
-| Secrets | All seven set in the GitHub `production` environment and applied on the app |
+| API | `hivorr-production-api` runs `staging-27b3e483…` in `fra`; `/v1/health/ready` returns **200** with `database: ok` |
+| Worker | `hivorr-production-worker` is up and reports `evidenceScan: true` — bucket credentials and engine resolved |
+| Engine | `hivorr-production-clamav` on a 2 GB machine with its signature volume; the adapter returned clean, `Eicar-Test-Signature`, and a terminal fault for an oversize stream |
+| Secrets | All seven plus the four `R2_*` set in the GitHub `production` environment and applied on the apps |
 
-**Obstacles worth remembering**
+**A configuration quirk worth knowing.** `parseConfig` requires the full production secret set in *every*
+process, so the worker refuses to boot without `MFA_ENCRYPTION_KEY` and both payout keys even though it
+uses none of them. That is why the worker's first deploy crash-looped on five missing values while its
+own `WORKER_DATABASE_URL` was already correct.
 
-1. A deploy that never becomes healthy does not apply staged secrets; the machine keeps its old config.
-2. `flyctl secrets set` waits on health checks, so a broken app deadlocks its own repair; `--detach`
-   avoids the wait.
-3. `flyctl deploy --image` does not apply staged secrets — apply them with `secrets set --detach` after
-   the machine exists.
-4. The local Docker build fails on Windows (`archive/tar: unknown file mode ?rwxr-xr-x`); build in CI.
+**Not done.** No real document has been uploaded to production — deliberately, because there is no
+deletion path and a test document would be permanent. The proof there is the engine test above plus the
+staging run; the first genuine upload will be the first real evidence in the production bucket.
 
-**Still to do before production traffic:** the worker and engine deployments, the R2 token, Pages, DNS,
-and a real readiness check.
+**Still to do before production traffic:** Pages, DNS for the four hosts with Cloudflare Access on the
+privileged three, a rollout stage in `deploy-production.yml`, and a read-only R2 token for the worker.
 
 ## 5. Sequenced plan
 
