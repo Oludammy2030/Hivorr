@@ -9,6 +9,7 @@ import {
   activityIdSchema,
   apiErrorBodySchema,
   currencyCodeSchema,
+  evidenceDocKindSchema,
   evidenceScanStateSchema,
   kycTierSchema,
   laneStatusSchema,
@@ -514,6 +515,8 @@ export const evidenceUploadRequest = z.strictObject({
     .positive()
     .max(25 * 1024 * 1024),
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  /** What the document proves; defaults to supporting outside the kyc lane. */
+  docKind: evidenceDocKindSchema.optional(),
 })
 
 export const evidenceUploadResponse = z.object({

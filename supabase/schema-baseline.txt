@@ -92,7 +92,7 @@ profile | verification_evidence
 profile | verification_lanes
 profile | verification_submissions
 
-## columns (739)
+## columns (740)
 admin | access_denials | id | uuid | uuid | NO | platform.uuidv7()
 admin | access_denials | user_id | uuid | uuid | NO | -
 admin | access_denials | permission_key | text | text | NO | -
@@ -813,6 +813,7 @@ profile | verification_evidence | scan_claimed_by | text | text | YES | -
 profile | verification_evidence | scan_attempts | integer | int4 | NO | 0
 profile | verification_evidence | scanned_at | timestamp with time zone | timestamptz | YES | -
 profile | verification_evidence | scan_detail | text | text | YES | -
+profile | verification_evidence | doc_kind | text | text | NO | 'supporting'::text
 profile | verification_lanes | key | text | text | NO | -
 profile | verification_lanes | title | text | text | NO | -
 profile | verification_lanes | description | text | text | YES | -
@@ -833,7 +834,7 @@ profile | verification_submissions | created_at | timestamp with time zone | tim
 profile | verification_submissions | updated_at | timestamp with time zone | timestamptz | NO | now()
 profile | verification_submissions | requested_kyc_tier | text | text | YES | -
 
-## constraints (446)
+## constraints (447)
 admin | access_denials | access_denials_created_by_fkey | f | FOREIGN KEY (created_by) REFERENCES identity.users(id) ON DELETE SET NULL
 admin | access_denials | access_denials_expiry_after_creation | c | CHECK (expires_at IS NULL OR expires_at > created_at)
 admin | access_denials | access_denials_permission_key_fkey | f | FOREIGN KEY (permission_key) REFERENCES admin.permissions(key) ON DELETE CASCADE
@@ -1255,6 +1256,7 @@ profile | verification_decisions | verification_decisions_submission_id_fkey | f
 profile | verification_decisions | verification_decisions_to_state_check | c | CHECK (to_state = ANY (ARRAY['NOT_STARTED'::text, 'DRAFT'::text, 'SUBMITTED'::text, 'UNDER_REVIEW'::text, 'APPROVED'::text, 'REJECTED'::text, 'EXPIRED'::text]))
 profile | verification_evidence | verification_evidence_account_id_fkey | f | FOREIGN KEY (account_id) REFERENCES identity.accounts(id) ON DELETE CASCADE
 profile | verification_evidence | verification_evidence_content_type_check | c | CHECK (length(btrim(content_type)) >= 1 AND length(btrim(content_type)) <= 120)
+profile | verification_evidence | verification_evidence_doc_kind_check | c | CHECK (doc_kind = ANY (ARRAY['id_document'::text, 'address_proof'::text, 'selfie'::text, 'supporting'::text]))
 profile | verification_evidence | verification_evidence_object_key_check | c | CHECK (length(btrim(object_key)) >= 1 AND length(btrim(object_key)) <= 512)
 profile | verification_evidence | verification_evidence_pkey | p | PRIMARY KEY (id)
 profile | verification_evidence | verification_evidence_scan_attempts_non_negative | c | CHECK (scan_attempts >= 0)

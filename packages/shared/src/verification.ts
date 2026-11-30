@@ -101,6 +101,50 @@ export const verificationDecisionRecordSchema = z.strictObject({
 
 export type VerificationDecisionRecord = z.infer<typeof verificationDecisionRecordSchema>
 
+export const EVIDENCE_DOC_KINDS = ["id_document", "address_proof", "selfie", "supporting"] as const
+
+export type EvidenceDocKind = (typeof EVIDENCE_DOC_KINDS)[number]
+
+export const evidenceDocKindSchema = z.enum(EVIDENCE_DOC_KINDS)
+
+/**
+ * What each verification tier requires, decided 30 November 2026
+ * (`EP-02-014`, standard ladder): a government ID at tier 1, proof of address
+ * at tier 2, and a live selfie at tier 3 so the reviewer can match the ID.
+ * Every required kind needs at least one clean file before submit.
+ */
+export const TIER_EVIDENCE_REQUIREMENTS: Readonly<
+  Record<"tier_1" | "tier_2" | "tier_3", readonly EvidenceDocKind[]>
+> = {
+  tier_1: ["id_document"],
+  tier_2: ["id_document", "address_proof"],
+  tier_3: ["id_document", "address_proof", "selfie"],
+}
+
+/** Lanes other than `kyc` prove their own purpose with one supporting document. */
+export const LANE_EVIDENCE_REQUIREMENTS: Readonly<
+  Record<Exclude<VerificationLane, "kyc">, readonly EvidenceDocKind[]>
+> = {
+  identity: ["id_document"],
+  trade: ["supporting"],
+  seller: ["supporting"],
+  logistics: ["supporting"],
+  business: ["supporting"],
+}
+
+/** The kinds a lane requires; the kyc lane uses its requested tier. */
+export function requiredEvidenceKinds(
+  lane: VerificationLane,
+  tier?: "tier_1" | "tier_2" | "tier_3",
+): readonly EvidenceDocKind[] {
+  if (lane === "kyc") {
+    return tier
+      ? (TIER_EVIDENCE_REQUIREMENTS[tier] ?? TIER_EVIDENCE_REQUIREMENTS.tier_1)
+      : TIER_EVIDENCE_REQUIREMENTS.tier_1
+  }
+  return LANE_EVIDENCE_REQUIREMENTS[lane]
+}
+
 export const laneStatusSchema = z.strictObject({
   lane: verificationLaneSchema,
   state: verificationStateSchema,
