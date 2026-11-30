@@ -1,5 +1,10 @@
 ﻿import { Inject, Injectable } from "@nestjs/common"
-import { isVerificationLane, type VerificationLane, type VerificationState } from "@hivorr/shared"
+import {
+  isVerificationLane,
+  requiredEvidenceKinds,
+  type VerificationLane,
+  type VerificationState,
+} from "@hivorr/shared"
 
 import { ApiError } from "../../common/errors"
 import { DatabaseService } from "../../db/database.service"
@@ -79,6 +84,7 @@ interface CaseRow {
 interface SubmissionRow {
   id: string
   state: string
+  requested_kyc_tier: string | null
 }
 
 function toIso(value: string | Date): string {
@@ -322,6 +328,35 @@ export class VerificationLaneService {
           )
         }
 
+        // The tier decides what must be present, decided in EP-02-014: ID at
+        // tier 1, address at tier 2, selfie at tier 3. A missing kind is a
+        // refusal with the missing documents named, not a vague "not ready".
+        const kinds = await transaction.query<{ doc_kind: string; ready: number }>(
+          `select doc_kind,
+                  count(*) filter (where scan_state = 'CLEAN')::int as ready
+             from profile.verification_evidence
+            where submission_id = $1
+            group by doc_kind`,
+          [submission.id],
+        )
+        const cleanByKind = new Map(kinds.rows.map((row) => [row.doc_kind, Number(row.ready)]))
+        const requestedTier = submission.requested_kyc_tier as
+          | "tier_1"
+          | "tier_2"
+          | "tier_3"
+          | undefined
+        const required = requiredEvidenceKinds(lane, requestedTier)
+        const missing = required.filter((kind) => (cleanByKind.get(kind) ?? 0) === 0)
+        if (missing.length > 0) {
+          throw new ApiError(
+            "VALIDATION_FAILED",
+            `Missing required documents for ${requestedTier ?? lane}: ${missing
+              .map((kind) => kind.replace(/_/g, " "))
+              .join(", ")}.`,
+            400,
+          )
+        }
+
         const to = targetStateFor("submit")
         await transaction.query(
           `update profile.verification_submissions
@@ -414,7 +449,7 @@ export class VerificationLaneService {
     lane: VerificationLane,
   ): Promise<SubmissionRow> {
     const result = await transaction.query<SubmissionRow>(
-      `select id, state from profile.verification_submissions
+      `select id, state, requested_kyc_tier from profile.verification_submissions
         where account_id = $1 and lane = $2
           and state in ('DRAFT', 'SUBMITTED', 'UNDER_REVIEW')
         for update`,

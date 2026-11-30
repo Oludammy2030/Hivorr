@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto"
 
 import { Inject, Injectable } from "@nestjs/common"
-import { isVerificationLane, type EvidenceScanState, type VerificationLane } from "@hivorr/shared"
+import {
+  evidenceDocKindSchema,
+  isVerificationLane,
+  type EvidenceScanState,
+  type VerificationLane,
+} from "@hivorr/shared"
 
 import { ApiError } from "../../common/errors"
 import { DatabaseService } from "../../db/database.service"
@@ -66,9 +71,18 @@ export class VerificationEvidenceService {
       readonly contentType: string
       readonly sizeBytes: number
       readonly sha256: string
+      readonly docKind?: string
     },
   ): Promise<EvidenceUploadView> {
     const lane = assertLane(input.lane)
+    const docKind = evidenceDocKindSchema.safeParse(input.docKind ?? "supporting")
+    if (!docKind.success) {
+      throw new ApiError(
+        "VALIDATION_FAILED",
+        "The document kind is not one this lane accepts.",
+        400,
+      )
+    }
     this.assertDeclaredFile(input)
     this.requireStorage()
 
@@ -102,13 +116,14 @@ export class VerificationEvidenceService {
         const objectKey = `verification/${input.accountId}/${submissionId}/${randomUUID()}`
         const inserted = await transaction.query<{ id: string }>(
           `insert into profile.verification_evidence
-             (submission_id, account_id, object_key, content_type, size_bytes, sha256)
-           values ($1, $2, $3, $4, $5, $6)
+             (submission_id, account_id, object_key, doc_kind, content_type, size_bytes, sha256)
+           values ($1, $2, $3, $4, $5, $6, $7)
            returning id`,
           [
             submissionId,
             input.accountId,
             objectKey,
+            input.docKind ?? "supporting",
             input.contentType,
             input.sizeBytes,
             input.sha256,

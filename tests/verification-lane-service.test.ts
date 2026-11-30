@@ -1,4 +1,4 @@
-﻿import { describe, expect, it } from "vitest"
+import { describe, expect, it } from "vitest"
 
 import type { DatabaseService } from "../server/src/db/database.service"
 import { VerificationLaneService } from "../server/src/modules/profile/verification.service"
@@ -104,10 +104,23 @@ function harness(options: Options = {}) {
         return { rows: [], rowCount: 1 }
       }
       if (text.includes("from profile.verification_submissions") && text.includes("for update")) {
-        return { rows: options.openSubmission ? [options.openSubmission] : [] }
+        return {
+          rows: options.openSubmission
+            ? [{ ...options.openSubmission, requested_kyc_tier: options.requestedTier ?? null }]
+            : [],
+        }
       }
       if (text.includes("from profile.verification_submissions") && text.includes("limit 1")) {
         return { rows: options.openSubmission ? [options.openSubmission] : [] }
+      }
+      if (text.includes("group by doc_kind")) {
+        // One clean file of each kind the attempt holds.
+        const kinds = options.kindsByState ?? {
+          id_document: options.readyEvidence ?? options.evidence ?? 0,
+        }
+        return {
+          rows: Object.entries(kinds).map(([doc_kind, ready]) => ({ doc_kind, ready })),
+        }
       }
       if (text.includes("from profile.verification_evidence e")) {
         const total = options.evidence ?? 0
@@ -255,6 +268,37 @@ describe("verification lane service — submit", () => {
     expect(view.state).toBe("SUBMITTED")
     expect(updates.map((entry) => entry.table)).toEqual(["submissions", "cases"])
     expect(audits[0]).toContain("profile.verification_submitted")
+  })
+
+  it("names the missing documents when a tier requirement is not met", async () => {
+    const { service } = harness({
+      openSubmission: { id: SUBMISSION_ID, state: "DRAFT" },
+      lane: "kyc",
+      requestedTier: "tier_2",
+      evidence: 1,
+      readyEvidence: 1,
+      kindsByState: { id_document: 1, address_proof: 0 },
+    })
+
+    await expect(service.submit(input({ lane: "kyc" }))).rejects.toMatchObject({
+      code: "VALIDATION_FAILED",
+      message: "Missing required documents for tier_2: address proof.",
+    })
+  })
+
+  it("submits a tier-2 attempt with every required kind clean", async () => {
+    const { service } = harness({
+      openSubmission: { id: SUBMISSION_ID, state: "DRAFT" },
+      lane: "kyc",
+      requestedTier: "tier_2",
+      evidence: 2,
+      readyEvidence: 2,
+      kindsByState: { id_document: 1, address_proof: 1, supporting: 0 },
+    })
+
+    const view = await service.submit(input({ lane: "kyc" }))
+
+    expect(view.state).toBe("SUBMITTED")
   })
 
   it("refuses to submit without an open attempt", async () => {

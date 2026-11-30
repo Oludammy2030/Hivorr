@@ -299,7 +299,7 @@ export type GetWalletStatementResponse = ({ "postingId": string; "entryId": stri
 
 export type GetVerificationLaneResponse = { "lane": "identity" | "kyc" | "trade" | "seller" | "logistics" | "business"; "state": "NOT_STARTED" | "DRAFT" | "SUBMITTED" | "UNDER_REVIEW" | "APPROVED" | "REJECTED" | "EXPIRED"; "reasonCode": string | null; "hasActiveSubmission": boolean; "updatedAt": string; "evidence"?: { "total": number; "clean": number; "pending": number; "infected": number; "failed": number } }
 
-export type CreateVerificationEvidenceRequest = { "contentType": string; "sizeBytes": number; "sha256": string }
+export type CreateVerificationEvidenceRequest = { "contentType": string; "sizeBytes": number; "sha256": string; "docKind"?: "id_document" | "address_proof" | "selfie" | "supporting" }
 
 export type CreateVerificationEvidenceResponse = { "evidenceId": string; "uploadUrl": string; "headers": { [key: string]: string }; "expiresAt": string; "scanState": "PENDING" | "CLEAN" | "INFECTED" | "FAILED" }
 
