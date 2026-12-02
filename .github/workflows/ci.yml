@@ -267,16 +267,43 @@ jobs:
       - name: Capture the current run
         run: pnpm visual:capture -- --out visual/current
 
+      - name: Sign-in screen parity
+        run: pnpm test:slice-parity
+
       - name: Drive the slice
-        run: pnpm test:slice -- --out artifacts/slice-e2e
+        run: pnpm test:slice
 
       - name: Upload the slice evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: slice-e2e
-          path: artifacts/slice-e2e
+          path: visual/slice-current
           if-no-files-found: warn
+
+      - name: Compare the slice against its baseline
+        shell: bash
+        run: |
+          mkdir -p artifacts
+          pnpm visual:check -- --baseline visual/slice-baseline --current visual/slice-current --threshold 0 --pixel-tolerance 2 --fail-on-diff --out artifacts/slice-diff.md || status=$?
+          if [ -f artifacts/slice-diff.md ]; then
+            {
+              echo "### Slice visual regression"
+              echo ""
+              echo "\`--threshold 0 --pixel-tolerance 2\`: a deliberate 1px change fails (R-07)."
+              echo ""
+              cat artifacts/slice-diff.md
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit ${status:-0}
+
+      - name: Upload the slice diff
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: slice-diff
+          path: artifacts/slice-diff.md
+          if-no-files-found: ignore
 
       - name: Compare against the baseline
         shell: bash

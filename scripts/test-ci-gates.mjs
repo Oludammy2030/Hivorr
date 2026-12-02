@@ -343,6 +343,64 @@ check("visual gate blocks a single changed pixel", () => {
   )
 })
 
+check("slice gate blocks a single changed pixel at its wired tolerance", () => {
+  // The slice gate runs at --threshold 0 --pixel-tolerance 2 (EP-02-063, R-07),
+  // so its failure proof must use those settings: one pixel moved hard fails,
+  // and a near-invisible shift inside the per-channel tolerance is allowed.
+  const size = 40
+  const baseline = path.join(temp, "slice-pixel-baseline")
+  const changed = path.join(temp, "slice-pixel-changed")
+  const within = path.join(temp, "slice-pixel-within")
+  const data = new Uint8Array(size * size * 4).fill(255)
+  const changedData = new Uint8Array(data)
+  changedData[0] = 0
+  const withinData = new Uint8Array(data)
+  withinData[0] = 254
+  write(
+    path.join(baseline, "page.png"),
+    encodePng({ width: size, height: size, channels: 4, data }),
+  )
+  write(
+    path.join(changed, "page.png"),
+    encodePng({ width: size, height: size, channels: 4, data: changedData }),
+  )
+  write(
+    path.join(within, "page.png"),
+    encodePng({ width: size, height: size, channels: 4, data: withinData }),
+  )
+
+  expectExit(
+    nodeRun("scripts/visual-diff.mjs", [
+      "--baseline",
+      baseline,
+      "--current",
+      changed,
+      "--threshold",
+      "0",
+      "--pixel-tolerance",
+      "2",
+      "--fail-on-diff",
+    ]),
+    1,
+    "one hard-changed pixel at the slice gate settings",
+  )
+  expectExit(
+    nodeRun("scripts/visual-diff.mjs", [
+      "--baseline",
+      baseline,
+      "--current",
+      within,
+      "--threshold",
+      "0",
+      "--pixel-tolerance",
+      "2",
+      "--fail-on-diff",
+    ]),
+    0,
+    "a shift inside the per-channel tolerance",
+  )
+})
+
 // --- Bundle targets --------------------------------------------------------
 
 function bundleFixture(name, { noindexControl = true, payload } = {}) {

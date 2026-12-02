@@ -90,6 +90,16 @@ Anticipated paths; update this section if implementation reveals more.
 - `visual/baseline/**`
 - `tests/design-parity*`, `tests/slice-parity*`
 
+Revealed by implementation (recorded 2026-12-02):
+
+- `scripts/slice-e2e.mjs`, `scripts/slice-screen-parity.mjs` — determinism recipes
+- `scripts/vendor-fonts.mjs`, `scripts/fixtures/fonts/**` — vendored webfonts; Google Fonts was
+  observed serving different CSS and woff2 builds per request, and a zero-threshold baseline
+  cannot tolerate that
+- `visual/slice-baseline/**` — the committed slice baseline (9 PNGs + manifest)
+- `scripts/test-ci-gates.mjs`, `.github/workflows/ci.yml`, `.gitignore` — the gate, its CI wiring
+  and its seeded-failure proof
+
 ## 9. Definition of Done
 
 | # | Condition | Evidence required |

@@ -34,6 +34,8 @@ yarn-error.log*
 coverage/
 # Generated visual run output; the approved baseline is committed under visual/baseline
 visual/current/
+# Generated slice run output; the approved slice baseline is committed under visual/slice-baseline
+visual/slice-current/
 # Generated CI gate output (schema snapshot, diff reports)
 artifacts/
 tests/__gate_selftest_*

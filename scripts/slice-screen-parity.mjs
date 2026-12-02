@@ -11,7 +11,7 @@
 //   node scripts/slice-screen-parity.mjs
 
 import { spawn } from "node:child_process"
-import { existsSync, mkdirSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
 
 import { chromium } from "@playwright/test"
@@ -22,6 +22,17 @@ const PORT = 4174
 const BASE_URL = `http://127.0.0.1:${PORT}`
 const WIDTHS = [375, 768, 1280]
 const HEIGHT = 900
+
+// Both pages must render with byte-identical fonts: Google Fonts serves
+// different CSS and woff2 builds per request, and the prototype and the
+// slice fetch independently within one run. The vendored fixtures
+// (`scripts/vendor-fonts.mjs`) answer every font request so neither side can
+// win or lose a comparison on a CDN coin flip.
+const VENDORED_FONTS = path.join("scripts", "fixtures", "fonts")
+const vendoredCss = readFileSync(path.join(VENDORED_FONTS, "fonts.css"), "utf8").replaceAll(
+  "/fonts/",
+  "https://fonts.gstatic.com/s/hivorr-vendored/",
+)
 
 if (!existsSync(path.join("dist", "slice.html"))) {
   console.error("slice:parity: dist/slice.html is missing. Run `pnpm build` first.")
@@ -73,8 +84,19 @@ try {
   await context.route("**/*", (route) => {
     const url = new URL(route.request().url())
     const local = url.origin === BASE_URL
-    const fonts = url.hostname === "fonts.googleapis.com" || url.hostname === "fonts.gstatic.com"
-    return local || fonts ? route.continue() : route.abort()
+    if (local) return route.continue()
+    if (url.hostname === "fonts.googleapis.com") {
+      return route.fulfill({ status: 200, contentType: "text/css", body: vendoredCss })
+    }
+    if (url.hostname === "fonts.gstatic.com") {
+      try {
+        const body = readFileSync(path.join(VENDORED_FONTS, url.pathname.split("/").pop()))
+        return route.fulfill({ status: 200, contentType: "font/woff2", body })
+      } catch {
+        return route.abort()
+      }
+    }
+    return route.abort()
   })
 
   for (const width of WIDTHS) {
