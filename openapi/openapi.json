@@ -42788,7 +42788,7 @@
           {
             "name": "taxonomy",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -42796,7 +42796,7 @@
           {
             "name": "level",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -43457,7 +43457,7 @@
           {
             "name": "taxonomy",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -47673,9 +47673,51 @@
             "appSession": []
           }
         ],
+        "parameters": [
+          {
+            "name": "currency",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "activityId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "beforeId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": "The caller's own ledger postings, newest first; supports optional currency and activity filters and a before/beforeId keyset cursor with a limit of 1-100",
+            "description": "The caller's own ledger postings, newest first; optional currency and activityId filters and a before/beforeId keyset cursor with a limit of 1-100",
             "content": {
               "application/json": {
                 "schema": {

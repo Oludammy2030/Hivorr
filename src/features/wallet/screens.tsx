@@ -83,6 +83,13 @@ interface StatementEntry {
   readonly occurredAt: string
 }
 
+/**
+ * The statement pages in fixed slices so a short page means the end. The
+ * server caps a page at 100; 25 keeps the list readable and makes the
+ * "Show more" cursor meaningful (EP-02-061).
+ */
+const STATEMENT_PAGE = 25
+
 function messageFor(error: unknown): string {
   if (error instanceof ApiClientError) return error.message
 
@@ -109,6 +116,11 @@ export function WalletScreen() {
   const [collection, setCollection] = useState<CollectionAccount | null>(null)
 
   const [statement, setStatement] = useState<readonly StatementEntry[]>([])
+
+  /** True once a page came back short: there is nothing older to fetch. */
+  const [statementComplete, setStatementComplete] = useState(false)
+
+  const [loadingMore, setLoadingMore] = useState(false)
 
   const [error, setError] = useState<string | undefined>()
 
@@ -138,7 +150,7 @@ export function WalletScreen() {
 
       apiClient.getCollectionAccount(),
 
-      apiClient.getWalletStatement(),
+      apiClient.getWalletStatement({ limit: String(STATEMENT_PAGE) }),
     ])
 
     setBalances(nextBalances as never)
@@ -149,6 +161,10 @@ export function WalletScreen() {
 
     setStatement(nextStatement as never)
 
+    // A short page is the only honest "no more rows": the server cannot promise
+    // a count, so the cursor walk ends when a page runs out.
+    setStatementComplete((nextStatement as readonly StatementEntry[]).length < STATEMENT_PAGE)
+
     setSelectedAccount(
       (current) =>
         current ||
@@ -156,6 +172,32 @@ export function WalletScreen() {
           ?.id ||
         "",
     )
+  }
+
+  /**
+   * One more page, older than everything already shown. The cursor is the last
+   * row on screen — the same keyset pair the server orders by — so a page can
+   * never repeat or skip a posting.
+   */
+  async function showMoreStatement() {
+    const last = statement[statement.length - 1]
+    if (!last || loadingMore) return
+
+    setLoadingMore(true)
+    try {
+      const page = (await apiClient.getWalletStatement({
+        before: last.occurredAt,
+        beforeId: last.postingId,
+        limit: String(STATEMENT_PAGE),
+      })) as readonly StatementEntry[]
+
+      setStatement((current) => [...current, ...page])
+      if (page.length < STATEMENT_PAGE) setStatementComplete(true)
+    } catch (value: unknown) {
+      setError(messageFor(value))
+    } finally {
+      setLoadingMore(false)
+    }
   }
 
   useEffect(() => {
@@ -606,6 +648,18 @@ export function WalletScreen() {
                 </div>
               )
             })}
+            {statementComplete ? null : (
+              <div style={{ marginTop: 12 }}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={loadingMore}
+                  onClick={() => void showMoreStatement()}
+                >
+                  {loadingMore ? "Loading…" : "Show more"}
+                </Button>
+              </div>
+            )}
           </div>
         )}
       </section>

@@ -71,7 +71,7 @@ function operationObject(operation: ApiOperation): OpenApiOperation {
       : operation.audience.map((audience) => ({
           [`${audience}Session`]: [],
         })),
-    ...(operation.pathParams || operation.queryParams
+    ...(operation.pathParams || operation.queryParams || operation.optionalQueryParams
       ? {
           parameters: [
             ...(operation.pathParams ?? []).map((name) => ({
@@ -84,6 +84,12 @@ function operationObject(operation: ApiOperation): OpenApiOperation {
               name,
               in: "query" as const,
               required: true,
+              schema: { type: "string" as const },
+            })),
+            ...(operation.optionalQueryParams ?? []).map((name) => ({
+              name,
+              in: "query" as const,
+              required: false,
               schema: { type: "string" as const },
             })),
           ],

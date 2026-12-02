@@ -149,6 +149,37 @@ const payoutAccounts = [
   },
 ]
 
+/**
+ * A statement long enough for two pages: the first page fills the requested
+ * limit (so the "Show more" cursor appears), the second comes back short (so
+ * the walk ends). Timestamps are fixed so the baseline never moves.
+ */
+const statementRows = Array.from({ length: 29 }, (unused, index) => {
+  const day = 29 - index
+  return {
+    postingId: `77777777-7777-4777-8777-7777777777${String(day).padStart(2, "0")}`,
+    entryId: `88888888-8888-4888-8888-8888888888${String(day).padStart(2, "0")}`,
+    reference: `HSBC-${String(day).padStart(3, "0")}`,
+    entryKind: index % 3 === 0 ? "payout" : "deposit",
+    currency: "NGN",
+    direction: index % 3 === 0 ? "debit" : "credit",
+    amount: index % 3 === 0 ? "5000.0000" : "10000.0000",
+    signedAmount: index % 3 === 0 ? "-5000.0000" : "10000.0000",
+    activityId: "market.buy",
+    occurredAt: `2026-11-${String(day).padStart(2, "0")}T12:00:00.000Z`,
+  }
+})
+
+/** Keyset page: the rows strictly older than the cursor, newest first. */
+function statementPage(url) {
+  const limit = Number(url.searchParams.get("limit") ?? "50")
+  const beforeId = url.searchParams.get("beforeId")
+  if (!beforeId) return statementRows.slice(0, limit)
+  const cursor = statementRows.findIndex((row) => row.postingId === beforeId)
+  if (cursor < 0) return []
+  return statementRows.slice(cursor + 1, cursor + 1 + limit)
+}
+
 function laneStatus(lane) {
   const base = {
     lane,
@@ -250,7 +281,7 @@ async function mockApi(page) {
     if (pathname === "/v1/wallet/payout-accounts" && method === "GET") return json(payoutAccounts)
     if (pathname === "/v1/wallet/collection-account")
       return json({ accountNumber: "0123456789", bankName: "Titan" })
-    if (pathname === "/v1/wallet/statement") return json([])
+    if (pathname === "/v1/wallet/statement") return json(statementPage(url))
     if (pathname === "/v1/wallet/withdrawals" && method === "POST") {
       return json({ id: "44444444-4444-4444-8444-444444444444", state: "requested" }, 201)
     }
@@ -355,6 +386,22 @@ try {
     check("wallet renders server figures", await page.getByText("120000.0000").first().isVisible())
     await settle(page)
     await snap(page, `wallet-${width}`)
+
+    // The statement pages by keyset cursor: a full first page offers more,
+    // the short second page ends the walk.
+    await page.getByText("HSBC-029").first().waitFor({ timeout: 15_000 })
+    check(
+      "the statement shows the first page",
+      await page.getByText("HSBC-029").first().isVisible(),
+    )
+    check("the older page is not loaded yet", (await page.getByText("HSBC-004").count()) === 0)
+    await page.getByRole("button", { name: "Show more" }).click()
+    await page.getByText("HSBC-004").first().waitFor({ timeout: 15_000 })
+    check("show more appends the older page", await page.getByText("HSBC-001").first().isVisible())
+    check(
+      "a short page ends the walk",
+      (await page.getByRole("button", { name: "Show more" }).count()) === 0,
+    )
 
     // Withdrawal asks before it acts.
     await page.getByLabel("Amount").fill("25000")
