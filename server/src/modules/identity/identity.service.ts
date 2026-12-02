@@ -1704,19 +1704,17 @@ export class IdentityService {
     return result.rows[0]?.financial_hold_reason ?? null
   }
 
-  /** Sets the KYC-upgrade hold on the caller's transaction. */
+  /**
+   * Sets the KYC-upgrade hold on the caller's transaction. The write runs in
+   * the audited `identity.set_kyc_upgrade_hold` function, which can only
+   * tighten: the application role holds no direct UPDATE on its own account
+   * row, so a session cannot lift a hold a verifier has not cleared.
+   */
   async holdForKycUpgradeInTransaction(
     transaction: TransactionContext,
     accountId: string,
   ): Promise<void> {
-    await transaction.query(
-      `update identity.accounts
-          set financial_hold_reason = 'kyc_upgrade_required',
-              financial_hold_at = now(),
-              updated_at = now()
-        where id = $1 and financial_hold_reason is null`,
-      [accountId],
-    )
+    await transaction.query("select identity.set_kyc_upgrade_hold($1)", [accountId])
   }
 
   /** Reads the effective KYC tier on the caller's transaction. */
