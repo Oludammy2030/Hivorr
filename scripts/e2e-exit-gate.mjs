@@ -91,20 +91,22 @@ async function waitForScanClean(page, section, timeoutMs) {
   return false
 }
 
-  const LANES = [
-    { id: "identity", label: "Identity" },
-    { id: "kyc", label: "KYC tier" },
-    { id: "trade", label: "Trade" },
-    { id: "seller", label: "Seller" },
-    { id: "logistics", label: "Logistics" },
-    { id: "business", label: "Business" },
-  ]
+const LANES = [
+  { id: "identity", label: "Identity" },
+  { id: "kyc", label: "KYC tier" },
+  { id: "trade", label: "Trade" },
+  { id: "seller", label: "Seller" },
+  { id: "logistics", label: "Logistics" },
+  { id: "business", label: "Business" },
+]
 
 let browser
 try {
   // --- the digest this run proves ------------------------------------------
   const ready = await digest()
-  console.log(`digest ${ready.releaseSha} (${ready.environment}); database ${ready.checks?.database}`)
+  console.log(
+    `digest ${ready.releaseSha} (${ready.environment}); database ${ready.checks?.database}`,
+  )
 
   browser = await chromium.launch()
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
@@ -132,9 +134,7 @@ try {
   await page.getByLabel("Email").fill(email)
   await page.getByLabel("Password").fill(password)
   await page.getByRole("button", { name: "Sign In" }).click()
-  await page
-    .getByText("How do you want to use Hivorr today?")
-    .waitFor({ timeout: 20_000 })
+  await page.getByText("How do you want to use Hivorr today?").waitFor({ timeout: 20_000 })
   check(true, "the new account signs in and reaches the activity switcher")
 
   await page.getByRole("button", { name: /I Want to Hire/ }).click()
@@ -150,9 +150,7 @@ try {
     window.dispatchEvent(new PopStateEvent("popstate"))
   })
   await page.getByRole("heading", { name: "Wallet" }).waitFor({ timeout: 20_000 })
-  await page
-    .getByText("Withdrawals are locked at tier 0")
-    .waitFor({ timeout: 15_000 })
+  await page.getByText("Withdrawals are locked at tier 0").waitFor({ timeout: 15_000 })
   check(true, "the tier_0 wallet explains the lock before any withdrawal")
 
   const refusal = await page.evaluate(async () => {
@@ -232,10 +230,7 @@ try {
     if (gone) submitted += 1
   }
 
-  check(
-    submitted === LANES.length,
-    `all six lanes submitted (${submitted}/${LANES.length})`,
-  )
+  check(submitted === LANES.length, `all six lanes submitted (${submitted}/${LANES.length})`)
 
   mkdirSync(path.join("artifacts", "e2e"), { recursive: true })
   await page.screenshot({ path: path.join("artifacts", "e2e", "exit-gate.png"), fullPage: true })
