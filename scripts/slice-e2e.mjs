@@ -118,13 +118,54 @@ function laneStatus(lane) {
       ...base,
       state: "DRAFT",
       hasActiveSubmission: true,
-      evidence: { total: 2, clean: 2, pending: 0, infected: 0, failed: 0 },
+      evidence: {
+        total: 2,
+        clean: 2,
+        pending: 0,
+        infected: 0,
+        failed: 0,
+        kinds: [{ docKind: "id_document", total: 2, clean: 2, pending: 0, infected: 0, failed: 0 }],
+      },
+    }
+  }
+  if (lane === "kyc") {
+    // A tier-2 attempt whose ID was carried forward from an approved tier 1:
+    // the ID is already on file, only the address proof is missing.
+    return {
+      ...base,
+      state: "DRAFT",
+      hasActiveSubmission: true,
+      evidence: {
+        total: 1,
+        clean: 1,
+        pending: 0,
+        infected: 0,
+        failed: 0,
+        kinds: [{ docKind: "id_document", total: 1, clean: 1, pending: 0, infected: 0, failed: 0 }],
+      },
+    }
+  }
+  if (lane === "trade") {
+    // A draft with nothing attached: the card shows the requirement, the
+    // attach button, and the note that explains how files are protected.
+    return {
+      ...base,
+      state: "DRAFT",
+      hasActiveSubmission: true,
+      evidence: {
+        total: 0,
+        clean: 0,
+        pending: 0,
+        infected: 0,
+        failed: 0,
+        kinds: [],
+      },
     }
   }
   return {
     ...base,
     state: "NOT_STARTED",
-    evidence: { total: 0, clean: 0, pending: 0, infected: 0, failed: 0 },
+    evidence: { total: 0, clean: 0, pending: 0, infected: 0, failed: 0, kinds: [] },
   }
 }
 
@@ -217,6 +258,17 @@ try {
     await page.goto(`${BASE}/verification`, { waitUntil: "load" })
     await page.getByRole("heading", { name: "Your verification" }).waitFor()
     check("six lane cards render", (await page.locator("section[aria-label]").count()) >= 6)
+    check(
+      "an approved document is not asked for again",
+      await page.getByText("Already on file").first().isVisible(),
+    )
+    check(
+      "the page explains why documents are protected",
+      await page
+        .getByText(/encrypted in transit/)
+        .first()
+        .isVisible(),
+    )
     await page.screenshot({ path: path.join(out, `verification-${width}.png`), fullPage: true })
 
     await page.getByRole("button", { name: "Submit", exact: true }).first().click()

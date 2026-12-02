@@ -290,20 +290,76 @@ export class VerificationLaneService {
             where account_id = $1 and lane = $2`,
           [input.accountId, lane, to],
         )
-        await transaction.query(
+        const inserted = await transaction.query<{ id: string }>(
           `insert into profile.verification_submissions
              (case_id, account_id, lane, state, requested_kyc_tier)
-           values ($1, $2, $3, 'DRAFT', $4)`,
+           values ($1, $2, $3, 'DRAFT', $4)
+           returning id`,
           [row.id, input.accountId, lane, requestedTier ?? null],
         )
+        const submissionId = inserted.rows[0]?.id
+
+        // A tier upgrade asks only for what is new. Documents already verified
+        // at a lower tier are carried into the attempt as references to the
+        // same stored file, re-scanned like any other evidence, so the user is
+        // never asked to re-upload an approved document (EP-02-014).
+        let carried = 0
+        if (lane === "kyc" && requestedTier && submissionId) {
+          const required = requiredEvidenceKinds(
+            "kyc",
+            requestedTier as "tier_1" | "tier_2" | "tier_3",
+          )
+          const prior = await transaction.query<{
+            object_key: string
+            doc_kind: "id_document" | "address_proof" | "selfie" | "supporting"
+            content_type: string
+            size_bytes: string
+            sha256: string
+          }>(
+            `select e.object_key, e.doc_kind, e.content_type, e.size_bytes, e.sha256
+               from profile.verification_evidence e
+               join profile.verification_submissions s on s.id = e.submission_id
+              where s.account_id = $1
+                and s.lane = 'kyc'
+                and s.state = 'APPROVED'
+                and e.scan_state = 'CLEAN'
+                and e.doc_kind = any($2)
+                and s.id = (
+                  select s2.id
+                    from profile.verification_submissions s2
+                   where s2.account_id = $1 and s2.lane = 'kyc' and s2.state = 'APPROVED'
+                   order by s2.decided_at desc nulls last
+                   limit 1
+                )`,
+            [input.accountId, required],
+          )
+          for (const document of prior.rows) {
+            await transaction.query(
+              `insert into profile.verification_evidence
+                 (submission_id, account_id, object_key, doc_kind, content_type, size_bytes, sha256)
+               values ($1, $2, $3, $4, $5, $6, $7)`,
+              [
+                submissionId,
+                input.accountId,
+                document.object_key,
+                document.doc_kind,
+                document.content_type,
+                document.size_bytes,
+                document.sha256,
+              ],
+            )
+            carried += 1
+          }
+        }
 
         await this.audit(transaction, input, "profile.verification_started", {
           lane,
           from,
           to,
+          ...(carried > 0 ? { carriedDocuments: carried } : {}),
         })
 
-        return this.viewFromState(lane, to, null, true, 0)
+        return this.viewFromState(lane, to, null, true, carried)
       },
     )
   }
