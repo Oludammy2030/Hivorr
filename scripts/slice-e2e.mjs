@@ -11,10 +11,30 @@
  * Fixtures are the only thing mocked. The session, the router, the components,
  * the request client and the dialog are the real ones.
  *
+ * The same command produces the committed baseline and the current run, so both
+ * always share a browser build and viewport (EP-02-063):
+ *
  *   pnpm build:all
- *   node scripts/slice-e2e.mjs [--out artifacts/slice-e2e]
+ *   node scripts/slice-e2e.mjs --out visual/slice-baseline
+ *   node scripts/slice-e2e.mjs               # visual/slice-current
+ *   node scripts/visual-diff.mjs --baseline visual/slice-baseline \
+ *     --current visual/slice-current --threshold 0 --pixel-tolerance 2 --fail-on-diff
+ *
+ * Determinism controls, the same recipe as `visual-capture.mjs` plus the one
+ * the slice needs and the prototype does not:
+ *   - one pinned Playwright Chromium and one pinned runner platform (see
+ *     `.github/workflows/ci.yml`); the manifest records both;
+ *   - deviceScaleFactor 1, light colour scheme, en-GB, UTC, reduced motion;
+ *   - animations and transitions disabled by injected CSS;
+ *   - only same-origin requests are allowed — the webfonts are vendored and
+ *     served locally, because Google Fonts answers the same URL with
+ *     different CSS and woff2 builds, and different font bytes rasterize
+ *     differently (`scripts/vendor-fonts.mjs`);
+ *   - capture fails if Inter or Plus Jakarta Sans did not load, so a system
+ *     fallback can never enter a baseline silently;
+ *   - the gate runs at --threshold 0, so a deliberate 1px change fails (R-07).
  */
-import { mkdirSync, readFileSync } from "node:fs"
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
 import path from "node:path"
 
@@ -23,11 +43,14 @@ import { chromium } from "@playwright/test"
 const WIDTHS = [375, 768, 1280]
 const PORT = 4174
 const BASE = `http://127.0.0.1:${PORT}`
+const SCREENS = ["wallet", "verification", "denial"]
 
 const args = process.argv.slice(2)
 const outIndex = args.indexOf("--out")
 const out =
-  outIndex >= 0 ? path.resolve(args[outIndex + 1]) : path.resolve("artifacts", "slice-e2e")
+  outIndex >= 0 && args[outIndex + 1]
+    ? path.resolve(args[outIndex + 1])
+    : path.resolve("visual", "slice-current")
 mkdirSync(out, { recursive: true })
 
 const TYPES = {
@@ -44,9 +67,29 @@ const TYPES = {
  * The slice is a browser-routed app served at the root; `vite preview` would
  * serve `slice.html` at a path the router does not know, so the harness serves
  * `dist` itself and falls back to the slice entry for unknown paths.
+ *
+ * `/fonts/` is served from the vendored fixtures instead of `dist`: the page's
+ * own stylesheet asks Google Fonts for Inter and Plus Jakarta Sans, and the
+ * route layer below answers that request locally (EP-02-063).
  */
+const VENDORED_FONTS = path.join("scripts", "fixtures", "fonts")
 const server = createServer((request, response) => {
   const pathname = decodeURIComponent(new URL(request.url ?? "/", BASE).pathname)
+  if (pathname.startsWith("/fonts/")) {
+    try {
+      const body = readFileSync(path.join(VENDORED_FONTS, pathname.replace(/^\/fonts\//, "")))
+      response.writeHead(200, {
+        "content-type": TYPES[path.extname(pathname)] ?? "application/octet-stream",
+        "cache-control": "no-store",
+      })
+      response.end(body)
+      return
+    } catch {
+      response.writeHead(404, { "content-type": "text/plain" })
+      response.end("no such font")
+      return
+    }
+  }
   const file = pathname === "/" ? "slice.html" : pathname.replace(/^\//, "")
   const resolved = path.join("dist", file)
   const send = (body, type) => {
@@ -173,10 +216,24 @@ function laneStatus(lane) {
 let submitRefusal = null
 
 async function mockApi(page) {
-  // Nothing but the local build: a font CDN must not decide whether this runs.
+  // Everything the page needs comes from this machine: the built slice, the
+  // fixtures, and the vendored webfonts. Google Fonts is intercepted because
+  // it serves different CSS and woff2 builds per request — a threshold-0
+  // baseline cannot depend on which one the CDN happens to answer with
+  // (EP-02-063). The fonts themselves are the real Inter and Plus Jakarta
+  // Sans, vendored by `scripts/vendor-fonts.mjs`; their paths are rewritten
+  // to this server because a stylesheet fulfilled at the CDN origin would
+  // otherwise resolve them against the CDN host.
+  const vendoredCss = readFileSync(
+    path.join("scripts", "fixtures", "fonts", "fonts.css"),
+    "utf8",
+  ).replaceAll("/fonts/", `${BASE}/fonts/`)
   await page.route("**/*", (route) => {
     const url = new URL(route.request().url())
     if (url.hostname === "127.0.0.1") return route.continue()
+    if (url.hostname === "fonts.googleapis.com") {
+      return route.fulfill({ status: 200, contentType: "text/css", body: vendoredCss })
+    }
     return route.abort()
   })
 
@@ -221,28 +278,83 @@ function check(label, condition) {
   }
 }
 
+/** Kill anything that could render differently between two runs. */
+const DETERMINISM_CSS =
+  "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}html{scroll-behavior:auto!important}"
+
+async function open(page, pathname) {
+  await page.goto(`${BASE}${pathname}`, { waitUntil: "load" })
+  await page.addStyleTag({ content: DETERMINISM_CSS })
+}
+
+/**
+ * Wait until the page is quiet: webfonts resolved, two frames painted. The
+ * slice renders with the vendored Inter and Plus Jakarta Sans, and a page that
+ * never renders a given weight would not load it on its own, so the faces
+ * are loaded explicitly before the check — a fallback font can never enter a
+ * baseline silently, whatever the current screen happens to render.
+ */
+async function settle(page) {
+  await page.evaluate(async () => {
+    const faces = [
+      '400 16px "Inter"',
+      '600 16px "Inter"',
+      '700 16px "Plus Jakarta Sans"',
+      '800 16px "Plus Jakarta Sans"',
+    ]
+    await Promise.all(faces.map((face) => document.fonts.load(face)))
+    await document.fonts.ready
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  })
+  const loaded = await page.evaluate(
+    () =>
+      document.fonts.check('400 16px "Inter"') &&
+      document.fonts.check('600 16px "Inter"') &&
+      document.fonts.check('700 16px "Plus Jakarta Sans"') &&
+      document.fonts.check('800 16px "Plus Jakarta Sans"'),
+  )
+  if (!loaded) {
+    throw new Error(
+      "the Inter and Plus Jakarta Sans webfonts did not load; refusing to capture a fallback",
+    )
+  }
+}
+
+async function snap(page, name) {
+  await page.screenshot({
+    path: path.join(out, `${name}.png`),
+    animations: "disabled",
+    caret: "hide",
+    fullPage: true,
+  })
+}
+
 try {
   const browser = await chromium.launch()
+  const browserVersion = browser.version()
 
   for (const width of WIDTHS) {
     const page = await browser.newPage({
       viewport: { width, height: 900 },
       deviceScaleFactor: 1,
       colorScheme: "light",
+      locale: "en-GB",
+      timezoneId: "UTC",
       reducedMotion: "reduce",
     })
     await mockApi(page)
 
     console.log(`\n${width}px`)
 
-    await page.goto(`${BASE}/`, { waitUntil: "load" })
+    await open(page, "/")
     await page.getByRole("link", { name: "Wallet" }).waitFor({ timeout: 20_000 })
     check("the slice reaches an authenticated session", true)
 
-    await page.goto(`${BASE}/wallet`, { waitUntil: "load" })
+    await open(page, "/wallet")
     await page.getByRole("heading", { name: "Wallet" }).waitFor()
     check("wallet renders server figures", await page.getByText("120000.0000").first().isVisible())
-    await page.screenshot({ path: path.join(out, `wallet-${width}.png`), fullPage: true })
+    await settle(page)
+    await snap(page, `wallet-${width}`)
 
     // Withdrawal asks before it acts.
     await page.getByLabel("Amount").fill("25000")
@@ -255,7 +367,7 @@ try {
     check("confirming closes the dialog", true)
 
     // A refusal is explained in the dialog, not thrown away.
-    await page.goto(`${BASE}/verification`, { waitUntil: "load" })
+    await open(page, "/verification")
     await page.getByRole("heading", { name: "Your verification" }).waitFor()
     check("six lane cards render", (await page.locator("section[aria-label]").count()) >= 6)
     // The cards render from static data, but the carried-document and privacy
@@ -276,7 +388,8 @@ try {
         .first()
         .isVisible(),
     )
-    await page.screenshot({ path: path.join(out, `verification-${width}.png`), fullPage: true })
+    await settle(page)
+    await snap(page, `verification-${width}`)
 
     await page.getByRole("button", { name: "Submit", exact: true }).first().click()
     const verifyDialog = page.getByRole("dialog")
@@ -297,13 +410,35 @@ try {
       "the confirm button is gone after refusal",
       (await verifyDialog.getByRole("button", { name: "Submit for review" }).count()) === 0,
     )
-    await page.screenshot({ path: path.join(out, `denial-${width}.png`), fullPage: true })
+    await settle(page)
+    await snap(page, `denial-${width}`)
     submitRefusal = null
 
     await page.close()
   }
 
   await browser.close()
+
+  // The manifest explains which environment produced these images; the diff
+  // gate ignores it (it reads PNGs only).
+  writeFileSync(
+    path.join(out, "manifest.json"),
+    `${JSON.stringify(
+      {
+        platform: process.platform,
+        playwright: JSON.parse(
+          readFileSync(path.join("node_modules", "@playwright", "test", "package.json"), "utf8"),
+        ).version,
+        chromium: browserVersion,
+        viewportHeight: 900,
+        widths: WIDTHS,
+        screens: SCREENS,
+        capturedAt: new Date().toISOString(),
+      },
+      null,
+      2,
+    )}\n`,
+  )
 } catch (error) {
   failures += 1
   console.error(`slice-e2e: ${error instanceof Error ? error.message : String(error)}`)
