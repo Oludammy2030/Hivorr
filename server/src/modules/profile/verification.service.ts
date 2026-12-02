@@ -30,12 +30,23 @@ import type { ActivityContext } from "./profile.service"
  * case.
  */
 
+export interface EvidenceKindCounts {
+  readonly docKind: "id_document" | "address_proof" | "selfie" | "supporting"
+  readonly total: number
+  readonly clean: number
+  readonly pending: number
+  readonly infected: number
+  readonly failed: number
+}
+
 export interface EvidenceCounts {
   readonly total: number
   readonly clean: number
   readonly pending: number
   readonly infected: number
   readonly failed: number
+  /** Per-document-kind progress, so a screen can name what is still missing. */
+  readonly kinds?: EvidenceKindCounts[]
 }
 
 export interface LaneView {
@@ -159,13 +170,46 @@ export class VerificationLaneService {
           failed: 0,
         }
 
+        // Per-kind progress, so a screen can say which required document is
+        // still missing rather than "1 of 3 files" (EP-02-014).
+        const kinds = await transaction.query<{
+          doc_kind: "id_document" | "address_proof" | "selfie" | "supporting"
+          total: number
+          clean: number
+          pending: number
+          infected: number
+          failed: number
+        }>(
+          `select e.doc_kind,
+                  count(*)::int as total,
+                  count(*) filter (where e.scan_state = 'CLEAN')::int as clean,
+                  count(*) filter (where e.scan_state = 'PENDING')::int as pending,
+                  count(*) filter (where e.scan_state = 'INFECTED')::int as infected,
+                  count(*) filter (where e.scan_state = 'FAILED')::int as failed
+             from profile.verification_evidence e
+             join profile.verification_submissions s on s.id = e.submission_id
+            where s.account_id = $1 and s.lane = $2
+            group by e.doc_kind`,
+          [input.accountId, lane],
+        )
+
         return {
           lane,
           state: row.state as VerificationState,
           reasonCode: row.reason_code,
           hasActiveSubmission: Boolean(submission.rows[0]),
           evidenceCount: counts.total,
-          evidence: counts,
+          evidence: {
+            ...counts,
+            kinds: kinds.rows.map((row) => ({
+              docKind: row.doc_kind,
+              total: Number(row.total),
+              clean: Number(row.clean),
+              pending: Number(row.pending),
+              infected: Number(row.infected),
+              failed: Number(row.failed),
+            })),
+          },
           stateChangedAt: toIso(row.state_changed_at),
         }
       },

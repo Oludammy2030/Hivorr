@@ -8,6 +8,8 @@ import { useSession } from "@hivorr/app-shell"
 
 import { FinancialActionDialog, denialFrom } from "../finance/action-dialog"
 import { denialFor, type DenialCopy } from "../finance/denials"
+import { requiredEvidenceKinds } from "@hivorr/shared"
+
 import { apiClient } from "../identity/client"
 
 /**
@@ -33,12 +35,22 @@ const LANES = [
 
 const TIERS = ["tier_1", "tier_2", "tier_3"] as const
 
+interface EvidenceKindCounts {
+  readonly docKind: "id_document" | "address_proof" | "selfie" | "supporting"
+  readonly total: number
+  readonly clean: number
+  readonly pending: number
+  readonly infected: number
+  readonly failed: number
+}
+
 interface EvidenceCounts {
   readonly total: number
   readonly clean: number
   readonly pending: number
   readonly infected: number
   readonly failed: number
+  readonly kinds?: readonly EvidenceKindCounts[]
 }
 
 interface LaneStatus {
@@ -120,13 +132,24 @@ export function VerificationScreen() {
     }
   }
 
-  async function upload(lane: string, file: File) {
+  async function upload(
+    lane: string,
+    file: File,
+    kind?: "id_document" | "address_proof" | "selfie" | "supporting",
+  ) {
     await act(
       lane,
       async () => {
         const declared = await apiClient.createVerificationEvidence(
           { lane },
-          { contentType: file.type, sizeBytes: file.size, sha256: await digestOf(file) },
+          {
+            contentType: file.type,
+            sizeBytes: file.size,
+            sha256: await digestOf(file),
+            // The required kinds name what a tier asks for; a lane without
+            // requirements still defaults to supporting on the server.
+            docKind: kind,
+          },
         )
         const response = await fetch(declared.uploadUrl, {
           method: "PUT",
@@ -139,7 +162,7 @@ export function VerificationScreen() {
       },
       "File uploaded. It is scanned before a reviewer can see it.",
     )
-    const input = fileInputs.current[lane]
+    const input = fileInputs.current[`${lane}:${kind ?? ""}`]
     if (input) input.value = ""
   }
 
@@ -214,6 +237,12 @@ export function VerificationScreen() {
           const counts = status?.evidence
           const draft = state === "DRAFT"
           const busy = busyLane === lane.id
+          // The kyc lane's requirements come from the tier being requested; the
+          // others prove their own purpose (EP-02-014, standard ladder).
+          const requiredKinds =
+            lane.id === "kyc" ? requiredEvidenceKinds("kyc", tier) : requiredEvidenceKinds(lane.id)
+          const kindCounts = (kind: string) =>
+            counts?.kinds?.find((entry) => entry.docKind === kind)
 
           return (
             <section key={lane.id} style={card} aria-label={lane.label}>
@@ -247,6 +276,58 @@ export function VerificationScreen() {
                 </p>
               ) : null}
 
+              {draft ? (
+                <div style={{ marginTop: 10 }}>
+                  {requiredKinds.map((kind) => {
+                    const kindCount = kindCounts(kind)
+                    const clean = kindCount?.clean ?? 0
+                    const label = kind.replace(/_/g, " ")
+                    return (
+                      <div
+                        key={kind}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: 8,
+                          padding: "6px 0",
+                          fontSize: 12,
+                        }}
+                      >
+                        <span
+                          style={{
+                            color: clean > 0 ? colorTokens.success : colorTokens.mutedText,
+                          }}
+                        >
+                          {clean > 0 ? "✓" : "○"} {label}
+                          {kindCount && kindCount.pending > 0 ? " (scanning)" : ""}
+                        </span>
+                        <input
+                          ref={(element) => {
+                            fileInputs.current[`${lane.id}:${kind}`] = element
+                          }}
+                          type="file"
+                          accept="application/pdf,image/jpeg,image/png"
+                          style={{ display: "none" }}
+                          onChange={(event) => {
+                            const file = event.target.files?.[0]
+                            if (file) void upload(lane.id, file, kind)
+                          }}
+                        />
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={busy}
+                          onClick={() => fileInputs.current[`${lane.id}:${kind}`]?.click()}
+                        >
+                          Attach
+                        </Button>
+                      </div>
+                    )
+                  })}
+                </div>
+              ) : null}
+
               <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 14 }}>
                 {state === "NOT_STARTED" || state === "REJECTED" || state === "EXPIRED" ? (
                   <Button
@@ -272,21 +353,21 @@ export function VerificationScreen() {
                   <>
                     <input
                       ref={(element) => {
-                        fileInputs.current[lane.id] = element
+                        fileInputs.current[`${lane.id}:supporting`] = element
                       }}
                       type="file"
                       accept="application/pdf,image/jpeg,image/png"
                       style={{ display: "none" }}
                       onChange={(event) => {
                         const file = event.target.files?.[0]
-                        if (file) void upload(lane.id, file)
+                        if (file) void upload(lane.id, file, "supporting")
                       }}
                     />
                     <Button
                       size="sm"
                       variant="secondary"
                       disabled={busy}
-                      onClick={() => fileInputs.current[lane.id]?.click()}
+                      onClick={() => fileInputs.current[`${lane.id}:supporting`]?.click()}
                     >
                       Attach a file
                     </Button>
