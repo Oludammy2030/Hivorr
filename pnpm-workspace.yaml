@@ -14,3 +14,8 @@ supportedArchitectures:
     - glibc
 # Refuse packages published < 7 days ago, matching the root pnpm-workspace.yaml.
 minimumReleaseAge: 10080
+# cross-spawn 7.1.2 is the only patched release for GHSA-ghv9-86vm-4v8m
+# (critical: command injection on Windows) and it is younger than the rule.
+# Founder-approved carve-out, 2 December 2026; remove when the patch ages in.
+minimumReleaseAgeExclude:
+  - cross-spawn
