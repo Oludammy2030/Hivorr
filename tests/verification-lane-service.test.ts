@@ -34,6 +34,7 @@ function harness(options: Options = {}) {
   const audits: unknown[][] = []
   const idempotencyWrites: unknown[][] = []
   const updates: { table: string; values?: readonly unknown[] }[] = []
+  const insertedEvidence: (readonly unknown[] | undefined)[] = []
 
   const transaction = {
     client: {
@@ -101,7 +102,14 @@ function harness(options: Options = {}) {
         }
       }
       if (text.includes("insert into profile.verification_submissions")) {
-        return { rows: [], rowCount: 1 }
+        return { rows: [{ id: SUBMISSION_ID }], rowCount: 1 }
+      }
+      if (text.includes("insert into profile.verification_evidence")) {
+        insertedEvidence.push(values ?? [])
+        return { rows: [{ id: "55555555-5555-4555-8555-555555555555" }], rowCount: 1 }
+      }
+      if (text.includes("s.state = 'APPROVED'")) {
+        return { rows: options.carriedDocuments ?? [] }
       }
       if (text.includes("from profile.verification_submissions") && text.includes("for update")) {
         return {
@@ -167,6 +175,7 @@ function harness(options: Options = {}) {
     audits,
     idempotencyWrites,
     updates,
+    insertedEvidence,
   }
 }
 
@@ -200,6 +209,40 @@ describe("verification lane service — start", () => {
 
     expect(view.state).toBe("DRAFT")
     expect(audits).toHaveLength(1)
+  })
+
+  it("carries approved documents into a tier upgrade instead of asking again", async () => {
+    // A tier-1 approval verified the account's ID. Starting tier 2 must copy
+    // that document into the new attempt so only the address proof is asked
+    // for (EP-02-014: an upgrade never re-requests an approved document).
+    const { service, insertedEvidence, audits } = harness({
+      caseState: "REJECTED",
+      carriedDocuments: [
+        {
+          object_key: "verification/account/submission/id.pdf",
+          doc_kind: "id_document",
+          content_type: "application/pdf",
+          size_bytes: 2048,
+          sha256: "c".repeat(64),
+        },
+      ],
+    })
+
+    const view = await service.start(input({ lane: "kyc", requestedTier: "tier_2" } as never))
+
+    expect(view.state).toBe("DRAFT")
+    expect(insertedEvidence).toHaveLength(1)
+    expect(insertedEvidence[0]).toContain("verification/account/submission/id.pdf")
+    expect(insertedEvidence[0]).toContain("id_document")
+    expect(audits.join(" ")).toContain("carriedDocuments")
+  })
+
+  it("carries nothing when no approved document matches the tier's kinds", async () => {
+    const { service, insertedEvidence } = harness({ caseState: "REJECTED" })
+
+    await service.start(input({ lane: "kyc", requestedTier: "tier_2" } as never))
+
+    expect(insertedEvidence).toHaveLength(0)
   })
 
   it("refuses to reopen an approved lane", async () => {
@@ -400,7 +443,7 @@ describe("verification lane service — kyc tier request", () => {
   it("stores the requested tier on the kyc attempt", async () => {
     const { service, queries } = harness({ caseState: "NOT_STARTED" })
 
-    await service.start(input({ lane: "kyc", requestedTier: "tier_2" }))
+    await service.start(input({ lane: "kyc", requestedTier: "tier_2" } as never))
 
     const insert = queries.find((call) =>
       call.text.includes("insert into profile.verification_submissions"),

@@ -35,6 +35,22 @@ const LANES = [
 
 const TIERS = ["tier_1", "tier_2", "tier_3"] as const
 
+/** What the person sees, not the column value. */
+const KIND_LABELS: Record<string, string> = {
+  id_document: "Government ID",
+  address_proof: "Proof of address",
+  selfie: "A short selfie",
+  supporting: "Supporting document",
+}
+
+/** Why each document is needed, so the request does not read as a demand. */
+const KIND_PURPOSE: Record<string, string> = {
+  id_document: "confirms your legal identity",
+  address_proof: "confirms where you live",
+  selfie: "matches your face to your ID so nobody else can use it",
+  supporting: "supports this lane's requirement",
+}
+
 interface EvidenceKindCounts {
   readonly docKind: "id_document" | "address_proof" | "selfie" | "supporting"
   readonly total: number
@@ -211,7 +227,8 @@ export function VerificationScreen() {
         <h1 style={{ fontSize: 28, marginTop: 6 }}>Your verification</h1>
         <p style={{ color: colorTokens.mutedText, maxWidth: 640, marginTop: 8 }}>
           Each lane is checked separately. Files are private, scanned before a reviewer sees them,
-          and never shared with anyone outside Hivorr.
+          and never shared with anyone outside Hivorr. We ask only for what your tier needs — a
+          document you have already had approved stays on file and is never requested again.
         </p>
       </header>
 
@@ -281,7 +298,8 @@ export function VerificationScreen() {
                   {requiredKinds.map((kind) => {
                     const kindCount = kindCounts(kind)
                     const clean = kindCount?.clean ?? 0
-                    const label = kind.replace(/_/g, " ")
+                    const satisfied = clean > 0 || (kindCount?.pending ?? 0) > 0
+                    const label = KIND_LABELS[kind] ?? kind.replace(/_/g, " ")
                     return (
                       <div
                         key={kind}
@@ -294,37 +312,70 @@ export function VerificationScreen() {
                           fontSize: 12,
                         }}
                       >
-                        <span
-                          style={{
-                            color: clean > 0 ? colorTokens.success : colorTokens.mutedText,
-                          }}
-                        >
-                          {clean > 0 ? "✓" : "○"} {label}
-                          {kindCount && kindCount.pending > 0 ? " (scanning)" : ""}
+                        <span>
+                          <span
+                            style={{
+                              color: clean > 0 ? colorTokens.success : colorTokens.mutedText,
+                              fontWeight: 700,
+                            }}
+                          >
+                            {clean > 0 ? "✓" : "○"} {label}
+                          </span>
+                          {kindCount && kindCount.pending > 0 ? (
+                            <span style={{ color: colorTokens.mutedText }}> (scanning)</span>
+                          ) : null}
+                          {clean > 0 ? (
+                            <span style={{ color: colorTokens.mutedText }}>
+                              {" "}
+                              — {KIND_PURPOSE[kind] ?? "already on file"}
+                            </span>
+                          ) : null}
                         </span>
-                        <input
-                          ref={(element) => {
-                            fileInputs.current[`${lane.id}:${kind}`] = element
-                          }}
-                          type="file"
-                          accept="application/pdf,image/jpeg,image/png"
-                          style={{ display: "none" }}
-                          onChange={(event) => {
-                            const file = event.target.files?.[0]
-                            if (file) void upload(lane.id, file, kind)
-                          }}
-                        />
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          disabled={busy}
-                          onClick={() => fileInputs.current[`${lane.id}:${kind}`]?.click()}
-                        >
-                          Attach
-                        </Button>
+                        {satisfied ? (
+                          // Carried or already attached: nothing to submit here.
+                          <span style={{ fontSize: 11, color: colorTokens.success }}>
+                            Already on file
+                          </span>
+                        ) : (
+                          <>
+                            <input
+                              ref={(element) => {
+                                fileInputs.current[`${lane.id}:${kind}`] = element
+                              }}
+                              type="file"
+                              accept="application/pdf,image/jpeg,image/png"
+                              style={{ display: "none" }}
+                              onChange={(event) => {
+                                const file = event.target.files?.[0]
+                                if (file) void upload(lane.id, file, kind)
+                              }}
+                            />
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={busy}
+                              onClick={() => fileInputs.current[`${lane.id}:${kind}`]?.click()}
+                            >
+                              Attach
+                            </Button>
+                          </>
+                        )}
                       </div>
                     )
                   })}
+                  <p
+                    style={{
+                      fontSize: 11,
+                      color: colorTokens.mutedText,
+                      lineHeight: 1.5,
+                      marginTop: 8,
+                    }}
+                  >
+                    {requiredKinds.filter((kind) => (kindCounts(kind)?.clean ?? 0) === 0).length ===
+                    0
+                      ? "Every document this tier needs is already on file. Submit when you are ready."
+                      : "Your documents are private: encrypted in transit, scanned for malware, and visible only to the reviewer assessing your tier — never to other users or the marketplace."}
+                  </p>
                 </div>
               ) : null}
 
