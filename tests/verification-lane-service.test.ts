@@ -237,6 +237,38 @@ describe("verification lane service — start", () => {
     expect(audits.join(" ")).toContain("carriedDocuments")
   })
 
+  it("carries a tier-2 approval's ID and address into a tier-3 attempt, leaving only the selfie", async () => {
+    // The same path with the tier-3 requirement set: an approved tier 2 yields
+    // two carried documents, and the selfie is the only new ask.
+    const { service, insertedEvidence } = harness({
+      caseState: "REJECTED",
+      carriedDocuments: [
+        {
+          object_key: "verification/account/submission/id.pdf",
+          doc_kind: "id_document",
+          content_type: "application/pdf",
+          size_bytes: 2048,
+          sha256: "c".repeat(64),
+        },
+        {
+          object_key: "verification/account/submission/bill.pdf",
+          doc_kind: "address_proof",
+          content_type: "application/pdf",
+          size_bytes: 4096,
+          sha256: "d".repeat(64),
+        },
+      ],
+    })
+
+    const view = await service.start(input({ lane: "kyc", requestedTier: "tier_3" } as never))
+
+    expect(view.state).toBe("DRAFT")
+    expect(insertedEvidence).toHaveLength(2)
+    const kinds = insertedEvidence.map((row) => String(row?.[3]))
+    expect(kinds).toEqual(["id_document", "address_proof"])
+    expect(kinds).not.toContain("selfie")
+  })
+
   it("carries nothing when no approved document matches the tier's kinds", async () => {
     const { service, insertedEvidence } = harness({ caseState: "REJECTED" })
 
