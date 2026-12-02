@@ -159,6 +159,19 @@ export const laneStatusSchema = z.strictObject({
       pending: z.number().int().nonnegative(),
       infected: z.number().int().nonnegative(),
       failed: z.number().int().nonnegative(),
+      /** Per-document-kind progress, so a screen can name what is missing. */
+      kinds: z
+        .array(
+          z.strictObject({
+            docKind: z.enum(EVIDENCE_DOC_KINDS),
+            total: z.number().int().nonnegative(),
+            clean: z.number().int().nonnegative(),
+            pending: z.number().int().nonnegative(),
+            infected: z.number().int().nonnegative(),
+            failed: z.number().int().nonnegative(),
+          }),
+        )
+        .optional(),
     })
     .optional(),
 })
