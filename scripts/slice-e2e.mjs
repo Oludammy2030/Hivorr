@@ -258,10 +258,17 @@ try {
     await page.goto(`${BASE}/verification`, { waitUntil: "load" })
     await page.getByRole("heading", { name: "Your verification" }).waitFor()
     check("six lane cards render", (await page.locator("section[aria-label]").count()) >= 6)
+    // The cards render from static data, but the carried-document and privacy
+    // copy depends on the lane statuses arriving. Wait for the data itself.
+    await page.getByText("Already on file").first().waitFor({ timeout: 15_000 })
     check(
       "an approved document is not asked for again",
       await page.getByText("Already on file").first().isVisible(),
     )
+    await page
+      .getByText(/encrypted in transit/)
+      .first()
+      .waitFor({ timeout: 15_000 })
     check(
       "the page explains why documents are protected",
       await page
