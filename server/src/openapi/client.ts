@@ -97,13 +97,18 @@ function requestType(operation: OpenApiOperation): string | undefined {
   return schema === undefined ? undefined : tsType(schema)
 }
 
-function pathExpression(path: string, parameters: readonly OpenApiParameter[]): string {
-  if (parameters.length === 0) return JSON.stringify(path)
+function pathExpression(
+  path: string,
+  pathParameters: readonly OpenApiParameter[],
+  queryParameters: readonly OpenApiParameter[],
+): string {
+  if (pathParameters.length === 0 && queryParameters.length === 0) return JSON.stringify(path)
   const expression = path.replace(
     /\{([^}]+)\}/g,
     (_match, name: string) => `\${encodeURIComponent(params.${name})}`,
   )
-  return `\`${expression}\``
+  const query = queryParameters.length > 0 ? `\${queryString(query)}` : ""
+  return `\`${expression}${query}\``
 }
 
 /**
@@ -126,12 +131,26 @@ export function buildClient(document: OpenApiDocument): string {
       }
       aliases.push(`export type ${name}Response = ${responseType(operation)}`)
 
-      const parameters = (operation.parameters ?? []).filter((parameter) => parameter.in === "path")
+      const pathParameters = (operation.parameters ?? []).filter(
+        (parameter) => parameter.in === "path",
+      )
+      const queryParameters = (operation.parameters ?? []).filter(
+        (parameter) => parameter.in === "query",
+      )
       const args: string[] = []
-      if (parameters.length > 0) {
+      if (pathParameters.length > 0) {
         args.push(
-          `params: { ${parameters.map((parameter) => `${parameter.name}: string`).join("; ")} }`,
+          `params: { ${pathParameters.map((parameter) => `${parameter.name}: string`).join("; ")} }`,
         )
+      }
+      if (queryParameters.length > 0) {
+        // A required query parameter makes the whole argument required;
+        // every field is a string because that is what a query string carries.
+        const required = queryParameters.some((parameter) => parameter.required)
+        const fields = queryParameters
+          .map((parameter) => `${parameter.name}${parameter.required ? "" : "?"}: string`)
+          .join("; ")
+        args.push(`query${required ? "" : "?"}: { ${fields} }`)
       }
       if (request) {
         const optional = operation.requestBody?.required === false
@@ -144,7 +163,7 @@ export function buildClient(document: OpenApiDocument): string {
           `    ${operation.operationId}: (${args.join(", ")}) =>`,
           `      request<${name}Response>(`,
           `        "${method.toUpperCase()}",`,
-          `        ${pathExpression(path, parameters)},`,
+          `        ${pathExpression(path, pathParameters, queryParameters)},`,
           `        ${request ? "input" : "undefined"},`,
           `        [${statuses}],`,
           `      ),`,
@@ -186,6 +205,17 @@ export function buildClient(document: OpenApiDocument): string {
     "}",
     "",
     'type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE"',
+    "",
+    "function queryString(values: Record<string, string | undefined> | undefined): string {",
+    '  if (values === undefined) return ""',
+    "  const parts: string[] = []",
+    "  for (const [key, value] of Object.entries(values)) {",
+    '    if (value !== undefined && value !== "") {',
+    "      parts.push(`${encodeURIComponent(key)}=${encodeURIComponent(value)}`)",
+    "    }",
+    "  }",
+    '  return parts.length === 0 ? "" : `?${parts.join("&")}`',
+    "}",
     "",
     ...aliases.flatMap((alias) => [alias, ""]),
     "export function createHivorrClient(options: HivorrClientOptions) {",

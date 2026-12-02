@@ -31,6 +31,17 @@ export interface HivorrClientOptions {
 
 type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
 
+function queryString(values: Record<string, string | undefined> | undefined): string {
+  if (values === undefined) return ""
+  const parts: string[] = []
+  for (const [key, value] of Object.entries(values)) {
+    if (value !== undefined && value !== "") {
+      parts.push(`${encodeURIComponent(key)}=${encodeURIComponent(value)}`)
+    }
+  }
+  return parts.length === 0 ? "" : `?${parts.join("&")}`
+}
+
 export type HealthResponse = { "status": "ok"; "service": "hivorr-api"; "version": "v1"; "environment": "development" | "test" | "staging" | "production"; "releaseSha": string | null; "releaseDigest": string | null; "time": string }
 
 export type HealthLiveResponse = { "status": "ok"; "service": "hivorr-api"; "version": "v1"; "environment": "development" | "test" | "staging" | "production"; "releaseSha": string | null; "releaseDigest": string | null; "time": string }
@@ -657,10 +668,10 @@ export function createHivorrClient(options: HivorrClientOptions) {
         input,
         [200],
       ),
-    staffInviteDetails: () =>
+    staffInviteDetails: (query: { token: string }) =>
       request<StaffInviteDetailsResponse>(
         "GET",
-        "/v1/auth/staff-invite",
+        `/v1/auth/staff-invite${queryString(query)}`,
         undefined,
         [200],
       ),
@@ -944,17 +955,17 @@ export function createHivorrClient(options: HivorrClientOptions) {
         input,
         [200],
       ),
-    listActiveTaxonomy: () =>
+    listActiveTaxonomy: (query?: { taxonomy?: string; level?: string }) =>
       request<ListActiveTaxonomyResponse>(
         "GET",
-        "/v1/taxonomy",
+        `/v1/taxonomy${queryString(query)}`,
         undefined,
         [200],
       ),
-    listTaxonomy: () =>
+    listTaxonomy: (query?: { taxonomy?: string }) =>
       request<ListTaxonomyResponse>(
         "GET",
-        "/v1/control/taxonomy",
+        `/v1/control/taxonomy${queryString(query)}`,
         undefined,
         [200],
       ),
@@ -1000,10 +1011,10 @@ export function createHivorrClient(options: HivorrClientOptions) {
         undefined,
         [200],
       ),
-    getWalletStatement: () =>
+    getWalletStatement: (query?: { currency?: string; activityId?: string; before?: string; beforeId?: string; limit?: string }) =>
       request<GetWalletStatementResponse>(
         "GET",
-        "/v1/wallet/statement",
+        `/v1/wallet/statement${queryString(query)}`,
         undefined,
         [200],
       ),

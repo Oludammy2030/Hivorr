@@ -162,6 +162,12 @@ export interface ApiOperation {
   readonly pathParams?: readonly string[]
   /** Required query parameters, declared in the published contract. */
   readonly queryParams?: readonly string[]
+  /**
+   * Optional query parameters, declared in the published contract. The client
+   * sends one only when the caller provides a value; the server treats a
+   * missing one as unfiltered or defaulted, never as an error.
+   */
+  readonly optionalQueryParams?: readonly string[]
 }
 
 const ALL_PORTALS: readonly ApiAudience[] = ["app", "control", "staff", "partner"]
@@ -1517,7 +1523,7 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
     summary: "Read active taxonomy nodes and attributes",
     tag: "taxonomy",
     audience: ["app", "control", "staff", "partner"],
-    queryParams: ["taxonomy", "level"],
+    optionalQueryParams: ["taxonomy", "level"],
     success: [
       {
         status: 200,
@@ -1533,7 +1539,7 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
     summary: "List taxonomy nodes and attribute definitions",
     tag: "taxonomy",
     audience: ["control"],
-    queryParams: ["taxonomy"],
+    optionalQueryParams: ["taxonomy"],
     success: [
       {
         status: 200,
@@ -1657,11 +1663,12 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
     summary: "Read the caller's wallet statement",
     tag: "wallet",
     audience: ["app"],
+    optionalQueryParams: ["currency", "activityId", "before", "beforeId", "limit"],
     success: [
       {
         status: 200,
         description:
-          "The caller's own ledger postings, newest first; supports optional currency and activity filters and a before/beforeId keyset cursor with a limit of 1-100",
+          "The caller's own ledger postings, newest first; optional currency and activityId filters and a before/beforeId keyset cursor with a limit of 1-100",
         schema: walletStatementListResponse,
       },
     ],
