@@ -128,6 +128,7 @@ export class VerificationLaneController {
       contentType: declared.contentType,
       sizeBytes: declared.sizeBytes,
       sha256: declared.sha256,
+      docKind: declared.docKind,
     })
   }
 
