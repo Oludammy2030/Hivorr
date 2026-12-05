@@ -6,14 +6,14 @@
 | **Phase** | `EP-02` |
 | **Governing plan** | `documents/Engineering-Execution/Engineering-Phase-Plan/EP-02 — Trust, Identity & Financial Integrity Engine.md` |
 | **Phase record** | `documents/Engineering-Execution/Engineering-Phase-Records/EP-02/EP-02-ENTRY-RECORD.md` |
-| **Tracker updated** | 2026-11-23 |
+| **Tracker updated** | 2026-12-05 |
 | **Phase status** | `In build` — partial scope: non-provider finance foundation, payout-account binding and VFD payout adapter |
 | **Tasks total** | 40 |
-| **Completed** | 14 |
-| **In progress** | 4 |
+| **Completed** | 22 |
+| **In progress** | 11 |
 | **Requires review** | 0 |
 | **Blocked** | 0 |
-| **Pending** | 22 |
+| **Pending** | 7 |
 
 > **Partial start.** `EP-02-002` and the finance foundation (`030`–`036`) are eligible. Verification (`010`–`016`) is blocked on the KYC ladder and vendor. VFD adapter and dependent deposit/payout tasks are blocked on written VFD confirmation. `EP-02-050`, `EP-02-043` and `EP-02-053` were founder-authorised for partial increments: binding/encryption/name enquiry, the documented payout adapter, and payout request/eligibility respectively.
 
@@ -61,7 +61,7 @@
 | 34 | `EP-02-061` | Wallet and payout account UI | EP-02-032/035/050; design system. | **IN PROGRESS** — connected wallet screen in the slice (balances, deposit account, payout accounts, withdrawal, activity) with keyset-paginated statement (optional query params in the contract, generator sends them, two-page walk browser-proven at three widths); dedicated `tier_0` state and responsive evidence deferred | — | `execution-records/EP-02-061.md` |
 | 35 | `EP-02-062` | Financial action dialogs and deny-state UX | EP-02-013/050/053; prototype `FinancialActionDialog`. | **IN PROGRESS** — every refusal has copy (16 codes, test-enforced) and the dialog is wired to verification submit, withdrawal and binding; interaction tests and the statement variant remain | — | `execution-records/EP-02-062.md` |
 | 36 | `EP-02-063` | Visual regression and responsive verification | EP-02-060/061/062; EP-01-050. | **IN PROGRESS** — deterministic slice baseline committed and gated in CI at zero threshold (a 1 px change fails, proven in `test:gates`); fonts vendored after the CDN's per-request A/B proved to be the noise source; sign-in pixel parity CI-enforced; statement dialog joins when `061` lands | — | `execution-records/EP-02-063.md` |
-| 37 | `EP-02-070` | EP-02 E2E suite and staging verification | EP-02-015/016/045/052/053/054/055/060/061; staging deployment. | **PENDING** | — | — |
+| 37 | `EP-02-070` | EP-02 E2E suite and staging verification | EP-02-015/016/045/052/053/054/055/060/061; staging deployment. | **IN PROGRESS** - exit gate green on staging `9e820097` (13/13 checks, 6/6 lane submissions with real scan verdicts); it found and forced fixes for the CSP block and the dropped `docKind`, and exposed the ClamAV OOM at 2 GB and the worker-before-engine ordering; control review, deposit match/mismatch and VFD certification are recorded blockers | - | `execution-records/EP-02-070.md` |
 | 38 | `EP-02-071` | Phase evidence pack and traceability index | Every EP-02 item. | **PENDING** | — | — |
 | 39 | `EP-02-072` | Phase security and quality review | EP-02-071; second reviewer; OWASP and standards checklists. | **PENDING** | — | — |
 | 40 | `EP-02-073` | G5 phase closure record | EP-02-071, EP-02-072. | **PENDING** | — | — |
@@ -70,8 +70,13 @@
 
 ## 2. Next eligible task
 
-**`EP-02-060` — Verification centre UI**, then `061`–`063` and the closure tasks (`070`–`073`). The
-verification and finance endpoints these screens need are built and deployed; the surfaces are the gap.
+**`EP-02-070` — exit-gate blockers and recording**, then the finance remainder (`055`, `056`) and the
+closure tasks (`071`–`073`). The runnable exit gate is green on staging; the remaining legs need
+founder-held inputs or a founder decision, so the phase cannot close on them.
+
+`EP-02-055` (reconciliation) and `EP-02-056` (financial audit traceability) are the only substantive
+unbuilt capabilities left; `071` must mark them and the parked VFD certification as unmet until they
+land or the founder accepts them.
 
 **VFD is parked** (founder, 30 November 2026). `042`–`045` and the VFD halves of `050`/`053` stay as the
 partial increments already recorded; Paystack is the only active rail, and no VFD work is scheduled until
@@ -128,6 +133,8 @@ Still open and blocking specific scopes:
 | 2026-11-27 | `EP-02-016` | `PENDING` | `COMPLETED` — dual-control verification override | `execution-records/EP-02-016.md` |
 | 2026-11-27 | `EP-02-054` | `PENDING` | `COMPLETED` — payout eligibility enforced in RLS | `execution-records/EP-02-054.md` |
 
+| 2026-12-05 | `EP-02-070` | `PENDING` | `IN PROGRESS` — exit gate green on staging `9e820097`; the control-review, deposit and VFD legs recorded as blockers | `execution-records/EP-02-070.md` |
+
 ---
 
-**Tracker status:** current to 2026-11-27. Every later status change requires a task document, an execution record and this table.
+**Tracker status:** current to 2026-12-05. Every later status change requires a task document, an execution record and this table.
