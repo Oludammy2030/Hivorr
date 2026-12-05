@@ -92,7 +92,7 @@ profile | verification_evidence
 profile | verification_lanes
 profile | verification_submissions
 
-## columns (740)
+## columns (741)
 admin | access_denials | id | uuid | uuid | NO | platform.uuidv7()
 admin | access_denials | user_id | uuid | uuid | NO | -
 admin | access_denials | permission_key | text | text | NO | -
@@ -814,6 +814,7 @@ profile | verification_evidence | scan_attempts | integer | int4 | NO | 0
 profile | verification_evidence | scanned_at | timestamp with time zone | timestamptz | YES | -
 profile | verification_evidence | scan_detail | text | text | YES | -
 profile | verification_evidence | doc_kind | text | text | NO | 'supporting'::text
+profile | verification_evidence | scan_next_attempt_at | timestamp with time zone | timestamptz | YES | -
 profile | verification_lanes | key | text | text | NO | -
 profile | verification_lanes | title | text | text | NO | -
 profile | verification_lanes | description | text | text | YES | -

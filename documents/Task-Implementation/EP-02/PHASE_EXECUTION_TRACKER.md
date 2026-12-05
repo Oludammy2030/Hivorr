@@ -61,7 +61,7 @@
 | 34 | `EP-02-061` | Wallet and payout account UI | EP-02-032/035/050; design system. | **IN PROGRESS** — connected wallet screen in the slice (balances, deposit account, payout accounts, withdrawal, activity) with keyset-paginated statement (optional query params in the contract, generator sends them, two-page walk browser-proven at three widths); dedicated `tier_0` state and responsive evidence deferred | — | `execution-records/EP-02-061.md` |
 | 35 | `EP-02-062` | Financial action dialogs and deny-state UX | EP-02-013/050/053; prototype `FinancialActionDialog`. | **IN PROGRESS** — every refusal has copy (16 codes, test-enforced) and the dialog is wired to verification submit, withdrawal and binding; interaction tests and the statement variant remain | — | `execution-records/EP-02-062.md` |
 | 36 | `EP-02-063` | Visual regression and responsive verification | EP-02-060/061/062; EP-01-050. | **IN PROGRESS** — deterministic slice baseline committed and gated in CI at zero threshold (a 1 px change fails, proven in `test:gates`); fonts vendored after the CDN's per-request A/B proved to be the noise source; sign-in pixel parity CI-enforced; statement dialog joins when `061` lands | — | `execution-records/EP-02-063.md` |
-| 37 | `EP-02-070` | EP-02 E2E suite and staging verification | EP-02-015/016/045/052/053/054/055/060/061; staging deployment. | **IN PROGRESS** - exit gate green on staging `9e820097` (13/13 checks, 6/6 lane submissions with real scan verdicts); it found and forced fixes for the CSP block and the dropped `docKind`, and exposed the ClamAV OOM at 2 GB and the worker-before-engine ordering; control review, deposit match/mismatch and VFD certification are recorded blockers | - | `execution-records/EP-02-070.md` |
+| 37 | `EP-02-070` | EP-02 E2E suite and staging verification | EP-02-015/016/045/052/053/054/055/060/061; staging deployment. | **IN PROGRESS** - exit gate green on staging `9e820097` (13/13 checks, 6/6 lane submissions with real scan verdicts); it found and forced fixes for the CSP block and the dropped `docKind`, exposed the ClamAV OOM at 2 GB and the worker-before-engine ordering, and the retry backoff now ships with migration `20261205000100`; control review, deposit match/mismatch and VFD certification are recorded blockers | - | `execution-records/EP-02-070.md` |
 | 38 | `EP-02-071` | Phase evidence pack and traceability index | Every EP-02 item. | **PENDING** | — | — |
 | 39 | `EP-02-072` | Phase security and quality review | EP-02-071; second reviewer; OWASP and standards checklists. | **PENDING** | — | — |
 | 40 | `EP-02-073` | G5 phase closure record | EP-02-071, EP-02-072. | **PENDING** | — | — |
@@ -133,7 +133,7 @@ Still open and blocking specific scopes:
 | 2026-11-27 | `EP-02-016` | `PENDING` | `COMPLETED` — dual-control verification override | `execution-records/EP-02-016.md` |
 | 2026-11-27 | `EP-02-054` | `PENDING` | `COMPLETED` — payout eligibility enforced in RLS | `execution-records/EP-02-054.md` |
 
-| 2026-12-05 | `EP-02-070` | `PENDING` | `IN PROGRESS` — exit gate green on staging `9e820097`; the control-review, deposit and VFD legs recorded as blockers | `execution-records/EP-02-070.md` |
+| 2026-12-05 | `EP-02-070` | `PENDING` | `IN PROGRESS` — exit gate green on staging `9e820097`; scanner sized at 4 GB, engine-first startup, scan retry backoff (migration `20261205000100`); the control-review, deposit and VFD legs recorded as blockers | `execution-records/EP-02-070.md` |
 
 ---
 

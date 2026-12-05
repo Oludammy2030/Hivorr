@@ -2808,12 +2808,31 @@ try {
     [releaseId],
   )
   assert(stillPending.rows[0].scan_state === "PENDING", "a released file stays pending")
+  const deferred = await testClient.query(
+    "select * from profile.claim_evidence_for_scan('worker-b', 10, 60000)",
+  )
+  assert(
+    !deferred.rows.some((row) => row.id === releaseId),
+    "a released file waits out its backoff instead of being re-claimed at once",
+  )
+  const retryAfter = await testClient.query(
+    "select extract(epoch from (scan_next_attempt_at - now()))::double precision as secs from profile.verification_evidence where id = $1",
+    [releaseId],
+  )
+  assert(
+    retryAfter.rows[0].secs > 0 && retryAfter.rows[0].secs <= 30,
+    "the first release schedules a 30-second backoff",
+  )
+  await testClient.query(
+    "update profile.verification_evidence set scan_next_attempt_at = now() - interval '1 second' where id = $1",
+    [releaseId],
+  )
   const reclaimed = await testClient.query(
     "select * from profile.claim_evidence_for_scan('worker-b', 10, 60000)",
   )
   assert(
     reclaimed.rows.some((row) => row.id === releaseId),
-    "a released file is claimable again at once",
+    "a released file is claimable again once the backoff passes",
   )
 
   const leaseId = await pendingEvidence("kyc/scan-three.pdf")
