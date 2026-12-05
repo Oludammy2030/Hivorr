@@ -178,7 +178,34 @@ describe("verification lane API", () => {
         contentType: "application/pdf",
         sizeBytes: 2048,
         sha256: "a".repeat(64),
+        // The service defaults a missing kind to supporting; the controller
+        // must not be the reason it is missing.
+        docKind: undefined,
       },
+    })
+  })
+
+  it("passes the declared document kind through to the evidence service", async () => {
+    // Found by the EP-02-070 exit gate on staging: the controller parsed
+    // docKind and dropped it, so every upload from every browser landed as
+    // supporting and the identity and kyc lanes could never satisfy their
+    // required kinds. The kind must survive the controller.
+    const { controller, calls } = harness()
+
+    await controller.beginEvidence(
+      "kyc",
+      {
+        contentType: "application/pdf",
+        sizeBytes: 4096,
+        sha256: "b".repeat(64),
+        docKind: "id_document",
+      },
+      request(),
+    )
+
+    expect(calls[0]).toMatchObject({
+      method: "beginUpload",
+      input: { lane: "kyc", docKind: "id_document" },
     })
   })
 
