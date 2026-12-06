@@ -73,12 +73,14 @@ try {
   fail(`health/live failed: ${error instanceof Error ? error.message : error}`)
 }
 
-// Readiness: 503 is honest until the database probe lands; anything else must be 200.
+// Readiness: the API reports `ready` only when every probe passes, `not_ready`
+// with 503 otherwise. The database probe is implemented, so a bare 503 is a
+// failure here rather than an accepted placeholder.
 try {
   const { response, body } = await request(`${base}/api/v1/health/ready`)
-  if (response.status === 200 && body?.status === "ok") pass("health/ready 200")
+  if (response.status === 200 && body?.status === "ready") pass("health/ready 200 (ready)")
   else if (response.status === 503 && body?.status === "not_ready")
-    pass("health/ready 503 (database probe not implemented)")
+    fail("health/ready 503 (a probe failed)")
   else fail(`health/ready returned ${response.status}`)
 } catch (error) {
   fail(`health/ready failed: ${error instanceof Error ? error.message : error}`)
