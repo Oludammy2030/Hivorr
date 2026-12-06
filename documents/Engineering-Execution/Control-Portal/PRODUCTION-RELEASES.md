@@ -5,7 +5,7 @@
 | **Document** | `documents/Engineering-Execution/Control-Portal/PRODUCTION-RELEASES.md` |
 | **Date** | 15 November 2026 |
 | **Purpose** | The `DEP-23` record for every production release, and where a `DEP-14` single-reviewer exception is signed |
-| **Status** | **Draft entry for `8ed9ae3`, awaiting the founder's signature and the rollback rehearsal.** No production release has happened |
+| **Status** | **Draft entry for `07bc3e8`, awaiting the founder's signature and the rollback rehearsal.** No production release has happened |
 
 > One entry per release. `DEP-15` applies: an entry authorises that release and no other.
 
@@ -86,18 +86,18 @@ Two conditions make the exception void, and both are checked before it is signed
 - **Disaster recovery.** A restore drill is evidence, not an approval, and is never waived by an
   exception.
 
-## 5. Release `8ed9ae3` — draft, not yet authorised
+## 5. Release `07bc3e8` — draft, not yet authorised
 
 This entry is prepared for the founder's signature. It does **not** authorise the release until the
 exception in §5.1 is signed, the rollback rehearsal in §5.2 is recorded, and the migrations are
 applied in the user-present window. Until then production stays on `b15780c1`.
 
-### Release 8ed9ae3 — pending founder approval
+### Release 07bc3e8 — pending founder approval
 
 | Field | Value |
 |---|---|
-| Artifact digest | `sha256:01cc9c3523bd985ef274d5328f82552d18ec633e8a2023e4cdd0c69abcf3f4eb` (verified locally against `release-manifest.json`; the workflow re-checks it at promotion) |
-| Staging verification | CI run [47659871944](https://github.com/Oludammy2030/Hivorr/actions/runs/47659871944) (`Staging deployment gate`, success); Fly staging release `v182`; exit gate 13/13 checks, 6/6 lanes on `8ed9ae3` (the code commit `e9df5b3` also passed twice) |
+| Artifact digest | `sha256:9e45c1b6866e3c5a059243b245500e112fb0fb7d1674b07c53261bc246b0f72c` (verified locally against `release-manifest.json`; the workflow re-checks it at promotion) |
+| Staging verification | CI run [47663074489](https://github.com/Oludammy2030/Hivorr/actions/runs/47663074489) (`Staging deployment gate`, success); Fly staging release `v183`; exit gate 13/13 checks, 6/6 lanes on `07bc3e8`; `smoke:staging` green with `--expect-sha 07bc3e8` |
 | Reviewer | **Not appointed.** `DEP-14` is not met; the exception in §5.1 applies |
 | Approved at | *Pending — founder, UTC* |
 | Migrations applied | **Not yet.** `20261202000100` and `20261205000100` are on staging only; production still has the previous set. Applied in the user-present migrator window with `migrations:verify` |
@@ -105,7 +105,13 @@ applied in the user-present window. Until then production stays on `b15780c1`.
 | Open findings at release | `minimatch` low advisory 115 (quarantine ends 7 December 2026); control-review, deposit match/mismatch and VFD legs recorded as blockers in `EP-02-070`; production ClamAV still sized `2048 MB / 1 cpu` until scaled |
 | Outcome | *Pending — deployed, rolled back, or aborted, with the reason* |
 
-### 5.1 `DEP-14` exception — release `8ed9ae3` (`D-P0-1B`)
+**Why the candidate moved from `8ed9ae3` to `07bc3e8`.** Pre-flighting the promotion found
+`smoke-staging.mjs` asserting `status: "ok"` on `/v1/health/ready` while the API reports `ready`, so
+the workflow's smoke step would have failed and blocked the release. The fix has to live in the
+release commit, because the workflow checks that commit out to run the smoke. `8ed9ae3` therefore
+became `07bc3e8` and was gated again; the entry names the digest that is actually released.
+
+### 5.1 `DEP-14` exception — release `07bc3e8` (`D-P0-1B`)
 
 - **Rule:** `DEP-14` — a named reviewer, not the deployer, with no ability to affect the release.
 - **Status: NOT MET.** No second qualified reviewer exists. The deployer is the only reviewer.
@@ -134,7 +140,7 @@ release window with the founder present, because it touches production:
 2. redeploy the previous image (`registry.fly.io/hivorr-staging-api:staging-b15780c1…` if it exists,
    otherwise the image the current production release was built from);
 3. confirm `/v1/health/ready` returns `ready` and `/v1/health/live` reports the previous digest;
-4. redeploy the release image and confirm it reports `8ed9ae3`;
+4. redeploy the release image and confirm it reports `07bc3e8`;
 5. record the wall-clock time for each direction in this entry.
 
 Staging already proves the mechanism in the cheap direction: every deploy in this line rolled
