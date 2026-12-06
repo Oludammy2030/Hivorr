@@ -5,7 +5,7 @@
 | **Document** | `documents/Engineering-Execution/Control-Portal/PRODUCTION-RELEASES.md` |
 | **Date** | 15 November 2026 |
 | **Purpose** | The `DEP-23` record for every production release, and where a `DEP-14` single-reviewer exception is signed |
-| **Status** | **No release recorded.** The template is ready; the first entry is written at the Phase 4 rehearsal |
+| **Status** | **Draft entry for `8ed9ae3`, awaiting the founder's signature and the rollback rehearsal.** No production release has happened |
 
 > One entry per release. `DEP-15` applies: an entry authorises that release and no other.
 
@@ -86,7 +86,57 @@ Two conditions make the exception void, and both are checked before it is signed
 - **Disaster recovery.** A restore drill is evidence, not an approval, and is never waived by an
   exception.
 
-## 5. Nothing recorded yet
+## 5. Release `8ed9ae3` — draft, not yet authorised
 
-There is no release entry because no production release has happened. Staging is the verification
-environment, and `STAGING-VERIFICATION-CHECKLIST.md` is how it is exercised.
+This entry is prepared for the founder's signature. It does **not** authorise the release until the
+exception in §5.1 is signed, the rollback rehearsal in §5.2 is recorded, and the migrations are
+applied in the user-present window. Until then production stays on `b15780c1`.
+
+### Release 8ed9ae3 — pending founder approval
+
+| Field | Value |
+|---|---|
+| Artifact digest | `sha256:01cc9c3523bd985ef274d5328f82552d18ec633e8a2023e4cdd0c69abcf3f4eb` (verified locally against `release-manifest.json`; the workflow re-checks it at promotion) |
+| Staging verification | CI run [47659871944](https://github.com/Oludammy2030/Hivorr/actions/runs/47659871944) (`Staging deployment gate`, success); Fly staging release `v182`; exit gate 13/13 checks, 6/6 lanes on `8ed9ae3` (the code commit `e9df5b3` also passed twice) |
+| Reviewer | **Not appointed.** `DEP-14` is not met; the exception in §5.1 applies |
+| Approved at | *Pending — founder, UTC* |
+| Migrations applied | **Not yet.** `20261202000100` and `20261205000100` are on staging only; production still has the previous set. Applied in the user-present migrator window with `migrations:verify` |
+| Rehearsed rollback | **Not yet performed.** See §5.2 |
+| Open findings at release | `minimatch` low advisory 115 (quarantine ends 7 December 2026); control-review, deposit match/mismatch and VFD legs recorded as blockers in `EP-02-070`; production ClamAV still sized `2048 MB / 1 cpu` until scaled |
+| Outcome | *Pending — deployed, rolled back, or aborted, with the reason* |
+
+### 5.1 `DEP-14` exception — release `8ed9ae3` (`D-P0-1B`)
+
+- **Rule:** `DEP-14` — a named reviewer, not the deployer, with no ability to affect the release.
+- **Status: NOT MET.** No second qualified reviewer exists. The deployer is the only reviewer.
+- **Compensating controls relied on:**
+  - build-once promotion: the artifact verified on staging is the artifact released, by digest;
+  - CI on the exact commit: typecheck, lint, format, migrations, database suites, bundles, OpenAPI,
+    secret and dependency scan;
+  - independent review passes recorded per package (`REVIEW-BATCH-A/B/C.md`) with signed statuses;
+  - founder-only dispatch, the confirmation phrase, release-candidate issue check and main ancestry;
+  - the exit gate run against the deployed digest, twice on the code commit and once on the candidate;
+  - smoke against the promoted host with the expected SHA;
+  - rollback rehearsed and recorded before this entry is signed.
+- **Residual risk:** a defect that only a second reader would catch can reach production, and the
+  deployer is the sole judge of readiness. This risk is accepted, not mitigated.
+- **Accepted by:** ______________________, founder — ______________ UTC
+- **Expires:** at the next release (`DEP-15`), or 90 days from acceptance, whichever is sooner.
+  Re-acceptance is required; a previous exception never carries forward.
+
+### 5.2 Rollback rehearsal — required before signature
+
+`DEP-24`: redeploy the previous digest and record the time it took to serve again. The previous
+production digest is `b15780c18123519cecc3cd9c6bbd769884183909`. The rehearsal is performed in the
+release window with the founder present, because it touches production:
+
+1. record the current production `/v1/health/live` digest and the Fly release version;
+2. redeploy the previous image (`registry.fly.io/hivorr-staging-api:staging-b15780c1…` if it exists,
+   otherwise the image the current production release was built from);
+3. confirm `/v1/health/ready` returns `ready` and `/v1/health/live` reports the previous digest;
+4. redeploy the release image and confirm it reports `8ed9ae3`;
+5. record the wall-clock time for each direction in this entry.
+
+Staging already proves the mechanism in the cheap direction: every deploy in this line rolled
+forward from a known image, and `scripts/staging-start.ps1` restores the worker and scanner after a
+deploy scales them to zero.
