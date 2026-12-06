@@ -1,0 +1,252 @@
+name: Staging Fly deployment
+
+# Staging deploys on every merged change. Promotion to production remains a
+# separate founder-approved workflow.
+on:
+  push:
+    branches:
+      - staging
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: staging-fly
+  cancel-in-progress: false
+
+jobs:
+  verify-pr:
+    name: verify staging PR
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout policy script
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Require a merged pull request into staging
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_SHA: ${{ github.sha }}
+          GITHUB_REF_NAME: staging
+        run: node scripts/verify-pr-merge.mjs
+
+  deploy:
+    name: migrate, build once, deploy
+    needs: verify-pr
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: staging
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install pnpm 10.34.9
+        uses: pnpm/action-setup@7088e561eb65bb68695d245aa206f005ef30921d # v4.1.0
+        with:
+          version: 10.34.9
+          run_install: false
+
+      - name: Install Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Preflight the staging runtime configuration
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          MFA_ENCRYPTION_KEY: ${{ secrets.MFA_ENCRYPTION_KEY }}
+          PAYOUT_ENCRYPTION_KEY: ${{ secrets.PAYOUT_ENCRYPTION_KEY }}
+          PAYOUT_FINGERPRINT_KEY: ${{ secrets.PAYOUT_FINGERPRINT_KEY }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET_PRIVATE: ${{ secrets.R2_BUCKET_PRIVATE }}
+        run: |
+          set -euo pipefail
+          # The API validates these at boot in staging. Without them the deploy
+          # succeeds and the machine never becomes healthy, which used to surface
+          # as a long, silent smoke-test loop. Fail here instead, with names.
+          missing=""
+          for name in DATABASE_URL MFA_ENCRYPTION_KEY PAYOUT_ENCRYPTION_KEY PAYOUT_FINGERPRINT_KEY; do
+            if [ -z "${!name:-}" ]; then missing="$missing $name"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "Missing staging secrets:$missing"
+            echo "The API refuses to boot in staging without them; refusing to deploy."
+            exit 1
+          fi
+          if [ "$PAYOUT_ENCRYPTION_KEY" = "$PAYOUT_FINGERPRINT_KEY" ]; then
+            echo "PAYOUT_ENCRYPTION_KEY and PAYOUT_FINGERPRINT_KEY must differ."
+            exit 1
+          fi
+          for name in MFA_ENCRYPTION_KEY PAYOUT_ENCRYPTION_KEY PAYOUT_FINGERPRINT_KEY; do
+            length="$(printf '%s' "${!name}" | base64 -d 2>/dev/null | wc -c | tr -d ' ')"
+            if [ "$length" != "32" ]; then
+              echo "$name must be 32 bytes encoded as base64."
+              exit 1
+            fi
+          done
+
+          # Evidence storage is optional at boot: without it the API answers 503
+          # rather than issuing a URL that cannot work, so a missing set is a
+          # known-degraded state and only a warning. A *partial* set is a
+          # misconfiguration — the secrets disagree — so fail on that.
+          storage_set=""
+          for name in R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET_PRIVATE; do
+            if [ -n "${!name:-}" ]; then storage_set="$storage_set $name"; fi
+          done
+          if [ -z "$storage_set" ]; then
+            echo "R2 is not configured; evidence upload will answer 503."
+          else
+            storage_missing=""
+            for name in R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET_PRIVATE; do
+              if [ -z "${!name:-}" ]; then storage_missing="$storage_missing $name"; fi
+            done
+            if [ -n "$storage_missing" ]; then
+              echo "Evidence storage is partially configured; missing:$storage_missing"
+              echo "Set all four R2 values or none of them."
+              exit 1
+            fi
+            if ! printf '%s' "$R2_ACCOUNT_ID" | grep -Eq '^[a-f0-9]{32}$'; then
+              echo "R2_ACCOUNT_ID must be 32 lowercase hex characters."
+              exit 1
+            fi
+          fi
+
+      - name: Frozen install
+        run: pnpm install --frozen-lockfile
+
+      - name: Pull the pinned flyctl image
+        run: docker pull flyio/flyctl:v0.5.5
+
+      - name: Preflight the staging migration plan
+        env:
+          DATABASE_URL: ${{ secrets.MIGRATOR_DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "MIGRATOR_DATABASE_URL is not configured. Refusing to migrate with the runtime credential."
+            exit 1
+          fi
+          node scripts/apply-migrations.mjs --plan
+
+      - name: Apply staging migrations
+        env:
+          DATABASE_URL: ${{ secrets.MIGRATOR_DATABASE_URL }}
+        run: node scripts/apply-migrations.mjs
+
+      - name: Verify the staging migration history
+        env:
+          DATABASE_URL: ${{ secrets.MIGRATOR_DATABASE_URL }}
+        run: node scripts/verify-migration-history.mjs
+
+      - name: Stage runtime secrets on Fly
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          WORKER_DATABASE_URL: ${{ secrets.WORKER_DATABASE_URL }}
+          MFA_ENCRYPTION_KEY: ${{ secrets.MFA_ENCRYPTION_KEY }}
+          PAYOUT_ENCRYPTION_KEY: ${{ secrets.PAYOUT_ENCRYPTION_KEY }}
+          PAYOUT_FINGERPRINT_KEY: ${{ secrets.PAYOUT_FINGERPRINT_KEY }}
+          ZEPTOMAIL_TOKEN: ${{ secrets.ZEPTOMAIL_TOKEN }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET_PRIVATE: ${{ secrets.R2_BUCKET_PRIVATE }}
+        run: |
+          set -euo pipefail
+          worker_db="${WORKER_DATABASE_URL:-$DATABASE_URL}"
+          bash scripts/flyctl-ci.sh secrets set --app hivorr-staging-api --stage \
+            DATABASE_URL="$DATABASE_URL" \
+            MFA_ENCRYPTION_KEY="$MFA_ENCRYPTION_KEY" \
+            PAYOUT_ENCRYPTION_KEY="$PAYOUT_ENCRYPTION_KEY" \
+            PAYOUT_FINGERPRINT_KEY="$PAYOUT_FINGERPRINT_KEY" \
+            RELEASE_SHA="$GITHUB_SHA"
+          if [ -n "${ZEPTOMAIL_TOKEN:-}" ]; then
+            bash scripts/flyctl-ci.sh secrets set --app hivorr-staging-api --stage \
+              ZEPTOMAIL_TOKEN="$ZEPTOMAIL_TOKEN"
+          else
+            echo "ZEPTOMAIL_TOKEN is not set; staff invitation emails will use the copy-link fallback."
+          fi
+          if [ -n "${R2_ACCOUNT_ID:-}" ]; then
+            bash scripts/flyctl-ci.sh secrets set --app hivorr-staging-api --stage \
+              R2_ACCOUNT_ID="$R2_ACCOUNT_ID" \
+              R2_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" \
+              R2_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" \
+              R2_BUCKET_PRIVATE="$R2_BUCKET_PRIVATE"
+          else
+            echo "R2 is not set; evidence upload answers 503 until the four secrets exist."
+          fi
+          # The scanner reads objects, so it needs the same bucket credentials.
+          # A read-only token would be better and is the next narrowing step.
+          if [ -n "${R2_ACCOUNT_ID:-}" ]; then
+            bash scripts/flyctl-ci.sh secrets set --app hivorr-staging-worker --stage \
+              R2_ACCOUNT_ID="$R2_ACCOUNT_ID" \
+              R2_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" \
+              R2_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" \
+              R2_BUCKET_PRIVATE="$R2_BUCKET_PRIVATE"
+          fi
+          WORKER_DATABASE_URL="$worker_db" bash scripts/flyctl-ci.sh secrets set \
+            --app hivorr-staging-worker --stage \
+            DATABASE_URL="$DATABASE_URL" \
+            WORKER_DATABASE_URL="$worker_db" \
+            MFA_ENCRYPTION_KEY="$MFA_ENCRYPTION_KEY" \
+            PAYOUT_ENCRYPTION_KEY="$PAYOUT_ENCRYPTION_KEY" \
+            PAYOUT_FINGERPRINT_KEY="$PAYOUT_FINGERPRINT_KEY" \
+            RELEASE_SHA="$GITHUB_SHA"
+
+      - name: Build the image once
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          bash scripts/flyctl-ci.sh deploy --build-only --push \
+            --image-label "staging-${GITHUB_SHA}" \
+            --config fly.staging.api.toml
+
+      - name: Deploy the API
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          IMAGE: registry.fly.io/hivorr-staging-api:staging-${{ github.sha }}
+        run: bash scripts/flyctl-ci.sh deploy --image "$IMAGE" --config fly.staging.api.toml
+
+      - name: Deploy the worker
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          IMAGE: registry.fly.io/hivorr-staging-api:staging-${{ github.sha }}
+        run: bash scripts/flyctl-ci.sh deploy --image "$IMAGE" --config fly.staging.worker.toml
+
+      - name: Smoke test the API and its release identity
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 20); do
+            body="$(curl -fsS --connect-timeout 5 --max-time 15 https://hivorr-staging-api.fly.dev/v1/health/live || true)"
+            if printf '%s' "$body" | grep -F "\"releaseSha\":\"$GITHUB_SHA\"" >/dev/null; then
+              echo "$body"
+              echo "staging API is live and reports release $GITHUB_SHA"
+              exit 0
+            fi
+            sleep 6
+          done
+          echo "last response: ${body:-<empty>}"
+          echo "staging API did not become healthy with release $GITHUB_SHA"
+          exit 1
+
+      - name: Record the worker
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: bash scripts/flyctl-ci.sh status --app hivorr-staging-worker
+
+      - name: Scale staging to its idle shape
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          # One API machine sleeps when idle and wakes on request. The worker
+          # has no public traffic to wake it, so it stays at zero until started.
+          bash scripts/flyctl-ci.sh scale count 1 --app hivorr-staging-api --yes
+          bash scripts/flyctl-ci.sh scale count 0 --app hivorr-staging-worker --yes
+          echo "API will auto-wake; start the worker with scripts/staging-start.ps1"

@@ -151,10 +151,11 @@ business documents. It is optional; an individual can hire, sell, and offer serv
   membership.
 - The legal name and the public display name are separate fields and are never merged.
 
-**[OPEN]** Whether a business should eventually become its own account, with its own wallet,
-activities, and multiple sign-in users. This revision keeps businesses inside the account because
-the core principle is one account per user, and because the prototype models the store and business
-as profile surfaces rather than separate logins.
+**[DECIDED 27 November 2026]** A business is a **verified profile on the account**, not its own
+account, wallet or login. One account carries at most one business (`profile.businesses`), and the
+account's `identity.memberships` rows are its members; there is no second membership model. The
+`business` lane case is the only status store, so the review outcome cannot drift between two
+records. The decision is recorded in `ARCHITECTURE.md` §16.4 #5.
 
 > **Conflict to reconcile:** `ARCHITECTURE.md` §8.1 defines the Account as "the legal/billing entity
 > — a person or a business". This document reads that as *the account is the legal party*, with a
@@ -380,8 +381,11 @@ Rules:
 | `tier_0` | Unverified | Zero limits on all financial actions: no withdrawal, no payout, no conversion, no receiving earnings |
 | `tier_1` and above | Verified | Transactions, withdrawals, payouts, conversions, and earnings subject to the tier's configured limits |
 
-- Tier thresholds and limits are configuration, not code. They are **not** defined by any approved
-  source and must not be invented here. **[OPEN]** the exact tier ladder and per-tier limits.
+- Tier thresholds and limits are configuration, not code. **Decided 26 November 2026**
+  (`ARCHITECTURE.md` §16.4 #6): the ladder is `tier_0` — zero financial limits — plus `tier_1`,
+  `tier_2` and `tier_3` as CBN Levels 1–3, enforced by the effective-dated `finance.limits` engine.
+  The naira thresholds are **provisional** pending counsel confirmation of the CBN tier
+  requirements; they are configuration rows, not policy, and this section does not define them.
 - Tier state is account-level. It does not vary by activity.
 - Dashboard access is never removed because of a low tier; only financial writes are blocked.
 
@@ -863,6 +867,18 @@ suspend or modify their own account.
 - Revoking an admin role never touches the user's activities, records, wallet, or verification.
 - Granting an admin role never activates an activity.
 
+### 14.5 Administrative governance extension
+
+**[DECIDED 11 November 2026]** The six admin scopes above remain the activity-independent
+administrative capability family. The governance domain that operates them — roles, resource scope,
+staff, departments, partner organisations, cases, evidence, approvals and configuration — is defined
+in `documents/Context/Administrative-Governance-Architecture.md`.
+
+That document extends this section; it does not replace the activity matrix in §9.3. Where the two
+appear to conflict, this matrix wins for activity capabilities and the governance architecture wins
+for administrative resource scope. A staff or partner assignment never creates an activity
+capability, and an activity never creates administrative authority.
+
 ---
 
 ## 15. Migration and backward compatibility
@@ -1037,8 +1053,8 @@ there first, then here.
 | 2 | **Errand vs logistics** - **DECIDED 3 November 2026:** two separate activities that share a request pool but not a capability namespace (`ARCHITECTURE.md` §16.5 #2). Kept in place so existing cross-references stay valid. | Nothing - settled |
 | 3 | **MVP activity scope** — all six at launch, or Explore-first? | Release scope |
 | 4 | **Deactivation with open obligations** — blocked, or allowed with obligations still actionable? | §12.5 |
-| 5 | **Business as account** — stay a profile on the account, or become its own account with its own wallet and multiple sign-in users? | §3.4; team features |
-| 6 | **KYC tier ladder and limits** — how many tiers, what limits, what evidence per tier? | §7.4; financial gating |
+| 5 | **Business as account** — **DECIDED 27 November 2026:** a business stays a verified profile on the account, with one business per account and the account's memberships as its members (`ARCHITECTURE.md` §16.4 #5). Kept in place so existing cross-references stay valid. | Nothing — settled |
+| 6 | **KYC tier ladder and limits** — **DECIDED 26 November 2026:** `tier_0` at zero financial limits plus `tier_1`–`tier_3` as CBN Levels 1–3, enforced by the effective-dated limit engine (`ARCHITECTURE.md` §16.4 #6). The naira thresholds are provisional pending counsel. Kept in place so existing cross-references stay valid. | Nothing for the ladder; the thresholds await counsel |
 | 7 | **Retention periods** — identity documents, KYC evidence, chat, disputes | §13.4; deletion design |
 | 8 | **Account closure window** — how long is closure reversible? | §12.6 |
 | 9 | **Switcher form** — hub screen, sidebar section, or account menu? | §10.3 |

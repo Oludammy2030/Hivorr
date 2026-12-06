@@ -548,7 +548,7 @@ section are:
 
 - The client is hostile and the network is hostile (`ARCHITECTURE.md` §10.1).
 - The highest-value targets are `control.` and the financial ledger, not the public storefront.
-- `partners.` is the lowest-trust externally facing surface (`ARCHITECTURE.md` §7.4).
+- `partner.` is the lowest-trust externally facing surface (`ARCHITECTURE.md` §7.4).
 - A hostname proves nothing; a subdomain is a deployment boundary, not a control
   (`ARCHITECTURE.md` §10.12).
 - The named threats include IDOR, cross-activity leakage, cross-audience leakage, staff and developer
@@ -727,7 +727,7 @@ filenames, custom headers — are validated or encoded. A newline in a header va
 splitting defect.
 
 **SEC-32 [STD]** Redirect targets are never taken from a request parameter without an allowlist.
-Open redirects are used in phishing, and Hivorr has five hosts that look alike to a user in a hurry.
+Open redirects are used in phishing, and Hivorr has eight hosts that look alike to a user in a hurry.
 
 ### 4.7 File uploads
 
@@ -947,9 +947,9 @@ included in an error message.
 
 ### 5.3 Sessions and tokens
 
-**FACT** Sessions are host-only cookies with four audiences — `app`, `control`, `staff`, `partners`
-(`ARCHITECTURE.md` §5.4, §10.3). There is no parent-domain cookie. The API has no public hostname
-(`ARCHITECTURE.md` §4.9).
+**FACT** Sessions are host-only cookies with four audiences — `app`, `control`, `staff`, `partner`
+(`ARCHITECTURE.md` §5.4, §10.3). Each session is also bound to its environment. There is no
+parent-domain cookie. The API has no public hostname (`ARCHITECTURE.md` §4.9).
 
 **AUT-10 [STD]** A session cookie is `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, and carries the
 `__Host-` prefix. `Domain` is never set. The cookie name differs per audience.
@@ -958,9 +958,9 @@ included in an error message.
 the session record; the client holds only the identifier. Session state is never encoded in a way the
 client can read or modify.
 
-**AUT-12 [STD]** The server rejects a session whose audience does not match the endpoint
-(`ARCHITECTURE.md` §5.4). A `partners` session cannot call an activity endpoint even if the person
-also holds an ordinary account — they hold a different session for that.
+**AUT-12 [STD]** The server rejects a session whose audience or environment does not match the
+endpoint (`ARCHITECTURE.md` §5.4). A `partner` session cannot call an activity endpoint even if the
+person also holds an ordinary account — they hold a different session for that.
 
 **AUT-13 [STD]** The session identifier is rotated on privilege change: sign-in, elevation, MFA
 completion, audience switch, password change. It is destroyed on sign-out, on account suspension and
@@ -986,7 +986,7 @@ computes capabilities from database state (`matrix` §11.2).
 **FACT** The MFA matrix per surface is `ARCHITECTURE.md` §10.8. This section states the engineering
 obligation that makes it enforceable.
 
-**AUT-18 [STD]** MFA is mandatory on `staff.` and `control.` (TOTP), and mandatory on `partners.` for
+**AUT-18 [STD]** MFA is mandatory on `staff.` and `control.` (TOTP), and mandatory on `partner.` for
 commission payout access (`ARCHITECTURE.md` §10.8). It is enforced server-side at session or
 step-up creation, not by a prompt the client may skip.
 
@@ -1641,12 +1641,15 @@ multi-region deployment, and a message broker.
 
 ### 9.1 Environments
 
-**FACT** There are three deployment targets and four environments including local and CI
-(`ARCHITECTURE.md` §11.1, `database rules` §10.1). The hosts are `hivorr.com`, `staging.hivorr.com`,
-`control.hivorr.com`, `staff.hivorr.com` and `partners.hivorr.com` (`ARCHITECTURE.md` §4.1).
+**FACT** There are two hosted environments, staging and production, plus local development and CI
+(`ARCHITECTURE.md` §11.1, `database rules` §10.1). Each hosted environment contains four functional
+portals. The eight hosts are `hivorr.com`, `control.hivorr.com`, `staff.hivorr.com`,
+`partner.hivorr.com`, `staging.hivorr.com`, `control-staging.hivorr.com`,
+`staff-staging.hivorr.com` and `partner-staging.hivorr.com` (`ARCHITECTURE.md` §4.1).
 
 **DEP-01 [STD]** Development, staging and production are separate. They do not share a database, a
-bucket, a secret, a credential, a queue or a deployment pipeline approval.
+bucket, a secret, a credential, a queue or a deployment pipeline approval. The same isolation applies
+between the four portals' staging and production deployments.
 
 **DEP-02 [STD]** Each environment has its own configuration and its own credentials. A credential is
 never reused across environments, and a production credential never exists outside the production
@@ -1659,6 +1662,25 @@ forbidden (`ARCHITECTURE.md` §4.9).
 same roles, same headers, same CSP. It may differ in data volume and in configuration values
 (`ARCHITECTURE.md` §11.3). A staging environment that cannot reproduce a production bug has no
 purpose.
+
+**DEP-34 [STD]** Each hosted environment contains all four portals — main, control, staff and
+partner. A portal is an access surface over the shared API, identity service and database of its
+environment, not a separate backend or database (`ARCHITECTURE.md` §4.0). Staging is tested as one
+integrated ecosystem, not four unrelated sites (`ARCHITECTURE.md` §11.8).
+
+**DEP-35 [STD]** Every session is bound to both an application audience (`app`, `control`, `staff`,
+`partner`) and an environment (`staging`, `production`). A session from one portal or environment is
+rejected by another, independent of the hostname (`ARCHITECTURE.md` §5.4).
+
+**DEP-36 [STD]** Cloudflare Access protects `control.hivorr.com`, `staff.hivorr.com`,
+`control-staging.hivorr.com` and `staff-staging.hivorr.com` at the edge. It is additional to backend
+authentication and authorisation, never a replacement for either (`ARCHITECTURE.md` §10.12).
+
+**DEP-37 [STD]** Staging and production use independent Supabase projects. A deployment must fail
+closed unless `BACKEND_ENVIRONMENT` equals `HIVORR_ENV`, `SUPABASE_PROJECT_REF` matches the
+environment's recorded reference, `DATABASE_URL` belongs to that reference, and the staging and
+production references differ (`ARCHITECTURE.md` §11.2.1, `database rules` §10.1.1). The verification
+script prints only the environment and public project reference.
 
 ### 9.2 Configuration and secrets per environment
 
@@ -2409,6 +2431,7 @@ treats them as precedent, and so that the exit condition is visible.
 | **EX-17** | `default_shadcn_theme.css` holds the old Figma palette at the project root | Reference copy, not imported | Project root | Deleted once confirmed unreferenced |
 | **EX-18** | Five dev-only entries used caret ranges (`typescript`, `oxfmt`, `@types/node`, `@types/react`, `@types/react-dom`) while every runtime dependency is exact and `ARCHITECTURE.md` §2.5 says dependencies are pinned exactly | Dev tooling, not shipped; the lockfile still pins the resolved tree | `package.json` devDependencies | **Resolved 3 November 2026** - all five are pinned exactly: `typescript` 5.9.3, `oxfmt` 0.2.0, `@types/node` 22.20.5, `@types/react` 18.3.31, `@types/react-dom` 18.3.7 |
 | **EX-19** | `package.json` was changed on 3 November 2026 (EX-07, EX-08, EX-18, and the new `typecheck` script) but `pnpm-lock.yaml` was not regenerated: this environment has no Node, pnpm or npm, so nothing could be installed or verified | The lockfile's importer block no longer matches `package.json`. `pnpm install --frozen-lockfile` would fail, and no type check has been run against the React 18 types | `package.json`, `pnpm-lock.yaml` | Run `pnpm install` from the repository root, review the diff, commit the regenerated lockfile, then run `pnpm typecheck`. Until that happens, no dependency claim in this repository is verified |
+| **EX-20** | `picomatch` 4.0.7 carries `GHSA-fc5q-39xc-vjpf` (High, ReDoS through single-branch repeated extglobs); the advisory covers `<=4.0.7` and lists no patched release, so no version bump can close it | Only reachable through dev-only build tooling (`typescript-eslint` → `tinyglobby`, `vite`, `vitest`); it is absent from the server and portal bundles, and every glob on those paths is repository-authored, not attacker-supplied. Accepted risk owner: founder (Prince Abidemi Oluwadamilare); expiry 18 December 2026 | `package.json` (`pnpm.auditConfig.ignoreGhsas`), `pnpm-lock.yaml` | A `picomatch` release above 4.0.7 is published: raise the `pnpm.overrides` pin, regenerate the lockfile, confirm `pnpm audit` is clean without the ignore entry, then delete this row and the ignore entry |
 
 **Deviation records approved under §13.2.** The register above lists standing exceptions. Approved, time-boxed deviations from a **[STD]** rule are recorded below, in the Appendix C format.
 
@@ -2660,7 +2683,7 @@ Nothing here may be implemented as though it were decided, except where a row is
 | 17 | **Self-hosted fonts versus a third-party CDN** | PER-20 | Architect | Self-hosted, for privacy and to remove a third-party request |
 | 18 | **CI provider and repository hosting** — **DECIDED 4 November 2026:** GitHub and GitHub Actions; private repository; protected `main`; native secret and dependency scanning; `staging`/`production` as definitions only; no deployment in EP-00. Kept so cross-references stay valid. | Nothing — settled | Founder | Recorded in `ARCHITECTURE.md` §16.4 #25 and EP-00-000 |
 | 19 | **Incident severity definitions and on-call expectations** | OPS-14 | Founder | The four-level table in OPS-14, confirmed for a small team |
-| 20 | **Whether `partners.` may ever hold an activity capability** | §4.6 of `ARCHITECTURE.md`, matrix §9.4 | Founder | No — `ARCHITECTURE.md` §7.4 already says no |
+| 20 | **Whether `partner.` may ever hold an activity capability** — **DECIDED 7 November 2026:** no. A partner session carries no activity capability and no wallet (`ARCHITECTURE.md` §7.4) | §4.6 of `ARCHITECTURE.md`, matrix §9.4 | Founder | No — `ARCHITECTURE.md` §7.4 |
 | 21 | **External audit programme** — which assessments are commissioned, in what order, by which assessor, at what cadence and budget. VAPT is already proposed (QUA-27, §16 #12); this row covers the data-protection, financial-control, API/infrastructure and access-control assessments in §19.13 | AR-5; assessment scheduling; any public statement about assurance | Founder | Start with a VAPT and an access-control review before public launch; add financial-control and data-protection assessments once the custody and processing models are confirmed. Cadence and vendor remain founder decisions. |
 | 22 | **Who may declare Hivorr "audit-ready"** — and in what scope. §19.12 defines the readiness gate but not the person who may speak for the company | AUD-03, AUD-78, AUD-85; every external communication | Founder | Founder only, in writing, with the scope and date named. No agent, contributor or document may make the statement. |
 | 23 | **VFD onboarding and contractual requirements** — the full written set, the version received, and which requirements bind Hivorr | Every R2 record; provider integration controls; reconciliation and custody obligations | Founder with counsel | Do not assume. Request the written onboarding pack and the signed agreement, record each requirement as R2 with its source clause, and leave the rest **[OPEN]** (§19.2, §16 #13 row in §15). |
@@ -2672,7 +2695,17 @@ Nothing here may be implemented as though it were decided, except where a row is
 
 ## 17. Changelog
 
-### 7 November 2026 — `DEV-003` and the EP-01 entry decisions recorded
+### 18 November 2026 - `EX-20` picomatch advisory accepted
+
+Recorded `EX-20` in §13.3 and a narrow `pnpm.auditConfig.ignoreGhsas` entry for
+`GHSA-fc5q-39xc-vjpf`, the High-severity ReDoS advisory against `picomatch`. Version 4.0.7 is the
+latest release and the advisory lists no patched version, so the finding cannot be closed by a
+version move. The package is reachable only through dev-only build tooling and is absent from the
+shipped server and portal bundles. Accepted by the founder on 18 November 2026 as the risk owner,
+expiring 18 December 2026. Every other High or Critical advisory still blocks CI; no other rule
+changed meaning.
+
+### 7 November 2026 - `DEV-003` and the EP-01 entry decisions recorded
 
 Recorded `DEV-003` in §13.3: a time-boxed deviation from `QUA-29` and `QUA-31` for EP-01 pull
 requests that change authentication, authorisation, session handling, identity, capability

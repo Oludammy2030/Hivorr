@@ -454,7 +454,7 @@ gate does not use.
 | **Engineering objective** | Establish the architecture, the module boundaries, the server-side enforcement path and the core platform services that every later phase depends on. |
 | **Business capability enabled** | The engineering bedrock. No business capability can be built, tested or deployed without it. |
 | **Roadmap phase served** | Phase 0 → 1 |
-| **Scope — in** | Modular monolith skeleton: NestJS + Fastify API, ten module boundaries with schema ownership (`ARCHITECTURE.md` §9.2), REST + OpenAPI with a generated client; PostgreSQL 16 with schema-per-module, migration tooling, and separated roles (migrator, API, worker) per database rules §6.9; RLS scaffolding as defence in depth, with the service layer authoritative (`ARCHITECTURE.md` §10.2); identity and authentication foundation — accounts, users, credentials, sessions, devices, memberships, session audiences (`ARCHITECTURE.md` §5, §10.3); the activity registry and capability computation skeleton; the five frontend bundles and route table (`react-router`), with screens extracted from `App.tsx` **without visual change**; the prototype's primitives as the design system, with the shadcn kit dormant (`ARCHITECTURE.md` §2.4, §8.3); visual regression baseline (`ARCHITECTURE.md` §16.1 #11); structured logging, the append-only `audit_log` skeleton, error tracking (vendor open); the three-environment separation with staging mirroring production topology (`ARCHITECTURE.md` §11). |
+| **Scope — in** | Modular monolith skeleton: NestJS + Fastify API, ten module boundaries with schema ownership (`ARCHITECTURE.md` §9.2), REST + OpenAPI with a generated client; PostgreSQL 16 with schema-per-module, migration tooling, and separated roles (migrator, API, worker) per database rules §6.9; RLS scaffolding as defence in depth, with the service layer authoritative (`ARCHITECTURE.md` §10.2); identity and authentication foundation — accounts, users, credentials, sessions, devices, memberships, session audiences (`ARCHITECTURE.md` §5, §10.3); the activity registry and capability computation skeleton; the four portal bundles (`web`, `control`, `staff`, `partner`) and route table (`react-router`), with screens extracted from `App.tsx` **without visual change**; the prototype's primitives as the design system, with the shadcn kit dormant (`ARCHITECTURE.md` §2.4, §8.3); visual regression baseline (`ARCHITECTURE.md` §16.1 #11); structured logging, the append-only `audit_log` skeleton, error tracking (vendor open); the two hosted environments plus local development, with staging mirroring production topology (`ARCHITECTURE.md` §11). |
 | **Scope — out** | Verification lanes and KYC; any financial ledger or provider adapter; any activity transaction flow; AI; public API; multi-region; offline sync; native apps. |
 | **Depends on** | EP-00 |
 | **Entry gate** | EP-00 exit; managed Postgres provider decided (`ARCHITECTURE.md` §16.4 #1); hosting, DNS and TLS decided (#17); sign-in identifier decided (#14). |
@@ -751,6 +751,26 @@ abandoned keeps its ID and is marked `Cancelled`, so history stays readable.
 prefix, matching the phase identifiers and the EP-01 phase plan. The `WP-` form used in version 2.0
 of this document is retired; no identifier in either form is reused.
 
+**Allocation.** An identifier is a coordinate, not a sequence number. EP-01 allocates identifiers in
+ten-wide blocks per stage: Stage A `001`–`009`, Stage B `010`–`019`, Stage C `020`–`029`, Stage D
+`030`–`039`, Stage E `040`–`049`, Stage F `050`–`059`, Stage G `060`–`069`, Stage H `070`–`079`. An
+unused number in a block is unallocated; it is not a deleted task, a cancelled package or a reserved
+named task. Execution order and document order follow dependencies, not numeric order. A package
+created after planning keeps the next free identifier even when it is inserted earlier in the plan;
+`EP-00-012` and `EP-00-013` are the precedent. Identifiers are never renumbered or reused. A package
+added during execution is added to its phase plan's roadmap section in the same change. The
+`pnpm docs:check` gate enforces this section in CI; a plan/task mismatch or a malformed identifier
+fails the build.
+
+**Cross-phase workstream exception — `CP`.** **[DECIDED 11 November 2026]** A programme that spans
+several phases and does not own a phase may use a workstream identifier of the form `CP-<nnn>`,
+allocated sequentially and never reused. The Control Portal governance programme is the first such
+workstream. Each `CP` package names exactly one owning phase and gate in its G0 record; it executes
+only when that phase's entry gate is met. A `CP` identifier never substitutes for a phase, never opens
+a phase, and never counts toward a phase's exit evidence until the owning phase records it. The
+register is `documents/Engineering-Execution/Control-Portal/CONTROL-PORTAL-IMPLEMENTATION-PLAN.md`.
+This exception is additive: the `EP-<phase>-<nnn>` form remains the default and is unchanged.
+
 ### 8.2 Required fields
 
 **[PROPOSED]** A work package is not ready (G0) until all of these exist:
@@ -886,7 +906,7 @@ states what reversing it would cost, so the founder can judge it rather than acc
 | Managed Postgres provider | `ARCHITECTURE.md` §16.4 #1 | EP-01 database work; staging |
 | Hosting platform, DNS, TLS | `ARCHITECTURE.md` §16.4 #17 | EP-01 staging; G3 |
 | Sign-in identifier | `ARCHITECTURE.md` §16.4 #14 | EP-01 authentication |
-| KYC tier ladder and limits | `ARCHITECTURE.md` §16.4 #6 | EP-02 financial gating |
+| KYC tier ladder and limits | `ARCHITECTURE.md` §16.4 #6 | EP-02 financial gating — decided 2026-11-26; caps provisional |
 | Verification vendor | `ARCHITECTURE.md` §16.4 #15 | EP-02 identity lane |
 | Map / geo provider | `ARCHITECTURE.md` §16.4 #18 | EP-04 dispatch and errand |
 | Escrow timing and dispute rules (BD-D03) | roadmap §21 | EP-02 escrow policy; EP-03 exit |
@@ -939,6 +959,26 @@ This table exists so the correction is auditable and does not have to be redisco
 ---
 
 ## 13. Changelog
+
+### 11 November 2026 — cross-phase `CP` workstream exception
+
+**What changed.** §8.1 now permits a cross-phase programme to use `CP-<nnn>` identifiers when it
+spans phases and owns none. Each package names one owning phase and gate; it never opens a phase and
+never substitutes for an `EP-` package. The Control Portal governance programme is the first use.
+
+**What did not change.** `EP-<phase>-<nnn>` remains the default. No phase, gate, approver, status or
+evidence rule changed. No phase was opened and no `[OPEN]` decision was settled.
+
+### 10 November 2026 — §8.1 allocation clarification
+
+**What changed.** §8.1 now states how identifiers are allocated: EP-01's ten-wide stage blocks,
+that unused numbers are unallocated rather than deleted or reserved, that allocation order and
+execution order are independent, and that a package added during execution is recorded in the phase
+plan in the same change. The `pnpm docs:check` gate enforces the rule in CI.
+
+**What did not change.** No identifier was renumbered or reused. The `EP-<phase>-<nnn>` form, the G0
+fields, the gates and the phase sequence are unchanged. This documents EP-01's existing scheme; it
+makes no decision for EP-02 onward.
 
 ### 6 November 2026 — cross-reference update, audit readiness
 

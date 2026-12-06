@@ -1,0 +1,29 @@
+app = "hivorr-production-clamav"
+primary_region = "fra"
+
+# The malware engine for evidence scanning (EP-02-012).
+#
+# Private only: no public service and no port published to the internet. The
+# production worker reaches clamd at hivorr-production-clamav.internal:3310.
+#
+# The signature database lives on the volume; freshclam rewrites it in place, so
+# the machine must keep it across restarts.
+[build]
+  image = "clamav/clamav:stable"
+
+[[mounts]]
+  source = "clamav_db"
+  destination = "/var/lib/clamav"
+
+[env]
+  CLAMAV_NO_MILTERD = "true"
+
+# clamd loads the signature database into memory. A 1 GB machine OOM-killed it at
+# 884 MB resident while the database loaded; on 3 December staging's 2 GB machine
+# was killed during a signature reload at 1.9 GB resident against 2.0 GB of RAM.
+# The database has outgrown 2 GB and production gets the same 4 GB sizing before
+# its first upload.
+[[vm]]
+  memory = "4gb"
+  cpu_kind = "shared"
+  cpus = 2

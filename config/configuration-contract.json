@@ -1,0 +1,473 @@
+{
+  "schemaVersion": 1,
+  "description": "Every configuration key Hivorr reads, its classification, and the environments in which a missing value must stop startup or deployment. Values never live here. EP-01-043.",
+  "sources": {
+    "config": "Read by the API and worker through server/src/config.ts.",
+    "tooling": "Read by deployment and topology preflight scripts.",
+    "deployment": "Read by the deployment workflow or the provider, never by the application."
+  },
+  "keys": [
+    {
+      "name": "HIVORR_ENV",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": ["development", "test", "staging", "production"],
+      "description": "Deployment environment. Selects defaults and audience resolution."
+    },
+    {
+      "name": "BACKEND_ENVIRONMENT",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": ["staging", "production"],
+      "description": "Backend environment. Must match HIVORR_ENV when set."
+    },
+    {
+      "name": "SUPABASE_PROJECT_REF",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": ["staging", "production"],
+      "description": "Project reference the database URL must belong to."
+    },
+    {
+      "name": "API_PORT",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "HTTP listen port. Defaults to 3000."
+    },
+    {
+      "name": "API_HOST",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "HTTP listen host. Defaults to 0.0.0.0."
+    },
+    {
+      "name": "LOG_LEVEL",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Structured logger threshold. Defaults to info."
+    },
+    {
+      "name": "SESSION_ISSUER",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": ["staging", "production"],
+      "description": "Label recorded on issued sessions. Sessions are opaque, not signed."
+    },
+    {
+      "name": "MFA_ENCRYPTION_KEY",
+      "source": "config",
+      "classification": "secret",
+      "requiredIn": ["staging", "production"],
+      "description": "32-byte base64 key that encrypts TOTP secrets. Per environment."
+    },
+    {
+      "name": "PAYOUT_ENCRYPTION_KEY",
+      "source": "config",
+      "classification": "secret",
+      "requiredIn": ["staging", "production"],
+      "description": "32-byte base64 AES-256-GCM key that encrypts payout account numbers. Distinct from the fingerprint key."
+    },
+    {
+      "name": "PAYOUT_ENCRYPTION_KEY_ID",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Version label stored with payout ciphertext. Defaults to v1; rotating the key uses a new label."
+    },
+    {
+      "name": "PAYOUT_FINGERPRINT_KEY",
+      "source": "config",
+      "classification": "secret",
+      "requiredIn": ["staging", "production"],
+      "description": "32-byte base64 HMAC-SHA256 key for the payout account-number fingerprint. Distinct from the encryption key."
+    },
+    {
+      "name": "PAYOUT_ACCOUNT_MAX_ACTIVE",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Approved maximum active payout destinations per account. Unset refuses binding rather than inventing a number. [OPEN] pending product approval."
+    },
+    {
+      "name": "RELEASE_SHA",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Commit SHA of the running artifact. Injected by the deployment."
+    },
+    {
+      "name": "RELEASE_DIGEST",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Release manifest digest of the running artifact, when recorded."
+    },
+    {
+      "name": "DATABASE_URL",
+      "source": "config",
+      "classification": "secret",
+      "requiredIn": ["staging", "production"],
+      "description": "Runtime database connection string."
+    },
+    {
+      "name": "DATABASE_SSL_CA",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "PEM root certificate for the database host. Public, not a credential."
+    },
+    {
+      "name": "EDGE_SHARED_SECRET",
+      "source": "config",
+      "classification": "secret",
+      "requiredIn": [],
+      "description": "Shared secret the edge proxy presents with a forwarded host."
+    },
+    {
+      "name": "WORKER_DATABASE_URL",
+      "source": "config",
+      "classification": "secret",
+      "requiredIn": [],
+      "description": "Least-privilege worker connection string. Falls back to DATABASE_URL."
+    },
+    {
+      "name": "WORKER_POLL_INTERVAL_MS",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Outbox poll interval. Defaults to 1000."
+    },
+    {
+      "name": "WORKER_BATCH_SIZE",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Outbox batch size. Defaults to 20."
+    },
+    {
+      "name": "WORKER_LEASE_MS",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Outbox lease duration. Defaults to 60000."
+    },
+    {
+      "name": "WORKER_MAX_ATTEMPTS",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Delivery attempts before dead-lettering. Defaults to 5."
+    },
+    {
+      "name": "WORKER_RETRY_BASE_MS",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Exponential retry base. Defaults to 5000."
+    },
+    {
+      "name": "WORKER_HEALTH_PORT",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Worker health listen port. Defaults to 3001."
+    },
+    {
+      "name": "WORKER_HEALTH_HOST",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Worker health listen host. Defaults to 0.0.0.0."
+    },
+    {
+      "name": "WORKER_ID",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Worker identity. Derived from environment, host and pid when unset."
+    },
+    {
+      "name": "CORS_ALLOWED_ORIGINS",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Comma-separated exact origin allowlist. Empty means same-origin only."
+    },
+    {
+      "name": "SENTRY_DSN",
+      "source": "config",
+      "classification": "secret",
+      "requiredIn": [],
+      "description": "Sentry DSN for production error reporting. Unset keeps the in-memory capture tracker active."
+    },
+    {
+      "name": "ZEPTOMAIL_TOKEN",
+      "source": "config",
+      "classification": "secret",
+      "requiredIn": [],
+      "description": "ZeptoMail send-mail token. Unset keeps email delivery off and the capture adapter active."
+    },
+    {
+      "name": "ZEPTOMAIL_API_URL",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Zoho CPaaS (ZeptoMail) send endpoint. Defaults to the current global endpoint; override only when the account's data centre differs."
+    },
+    {
+      "name": "MAIL_FROM_ADDRESS",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Verified sender address for transactional email, for example no-reply@mail.hivorr.com."
+    },
+    {
+      "name": "MAIL_FROM_NAME",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Display name on transactional email. Defaults to Hivorr."
+    },
+    {
+      "name": "PUBLIC_APP_ORIGIN",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Public origin of the main portal, used to build invitation links in email."
+    },
+    {
+      "name": "STAFF_EMAIL_DOMAIN",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Domain of the official company addresses Hivorr owns. Staff accounts may only be created on this domain; a personal address is delivery-only. Defaults to hivorr.com."
+    },
+    {
+      "name": "AUTH_RATE_LIMIT_WINDOW_MS",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Authentication rate-limit window. Defaults to 60000."
+    },
+    {
+      "name": "AUTH_RATE_LIMIT_IDENTIFIER_MAX",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Authentication attempts per identifier per window. Defaults to 10."
+    },
+    {
+      "name": "AUTH_RATE_LIMIT_IP_MAX",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Authentication attempts per IP per window. Defaults to 30."
+    },
+    {
+      "name": "AUTH_LOCKOUT_ATTEMPTS",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Failed sign-ins before credential lockout. Defaults to 5."
+    },
+    {
+      "name": "AUTH_LOCKOUT_MS",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Credential lockout duration. Defaults to 15 minutes."
+    },
+    {
+      "name": "TRUST_PROXY",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Whether the HTTP adapter trusts proxy forwarding headers. Defaults to false."
+    },
+    {
+      "name": "VFD_MODE",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Payment provider mode, test or live. Defaults to test; live is accepted only in production."
+    },
+    {
+      "name": "VFD_CONSUMER_KEY",
+      "source": "config",
+      "classification": "secret",
+      "requiredIn": [],
+      "description": "VFD VBaaS consumer key for the selected mode. Required with the secret when live mode is enabled."
+    },
+    {
+      "name": "VFD_CONSUMER_SECRET",
+      "source": "config",
+      "classification": "secret",
+      "requiredIn": [],
+      "description": "VFD VBaaS consumer secret for the selected mode. Never logged or returned."
+    },
+    {
+      "name": "VFD_TOKEN_VALIDITY_MINUTES",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Requested access-token lifetime in minutes. Defaults to 30; a non-expiring token is never requested."
+    },
+    {
+      "name": "VFD_REQUEST_TIMEOUT_MS",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Per-attempt VFD request timeout. Defaults to 5000."
+    },
+    {
+      "name": "VFD_MAX_RETRIES",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Bounded retries for retryable VFD failures. Defaults to 2."
+    },
+    {
+      "name": "VFD_RETRY_BASE_MS",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Exponential retry base for VFD requests. Defaults to 250."
+    },
+    {
+      "name": "VFD_SOURCE_ACCOUNT",
+      "source": "config",
+      "classification": "secret",
+      "requiredIn": [],
+      "description": "Ten-digit VFD wallet account that funds a payout. Unset refuses to send. Financial data; never committed."
+    },
+    {
+      "name": "PAYSTACK_BASE_URL",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Paystack API origin. Defaults to https://api.paystack.co."
+    },
+    {
+      "name": "PAYSTACK_SECRET_KEY_TEST",
+      "source": "config",
+      "classification": "secret",
+      "requiredIn": [],
+      "description": "Paystack test-mode secret key. Supplied by the deployment secret store; never entered or returned by the control portal."
+    },
+    {
+      "name": "PAYSTACK_SECRET_KEY_LIVE",
+      "source": "config",
+      "classification": "secret",
+      "requiredIn": [],
+      "description": "Paystack live-mode secret key. Supplied by the deployment secret store; never entered or returned by the control portal."
+    },
+    {
+      "name": "PAYSTACK_DVA_BANK",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Preferred bank slug for a Paystack dedicated virtual account. Defaults to titan-paystack."
+    },
+    {
+      "name": "R2_ACCOUNT_ID",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Cloudflare R2 account id (32 hex). The storage endpoint is derived from it."
+    },
+    {
+      "name": "R2_ACCESS_KEY_ID",
+      "source": "config",
+      "classification": "secret",
+      "requiredIn": [],
+      "description": "R2 API token access key id, supplied by the deployment secret store."
+    },
+    {
+      "name": "R2_SECRET_ACCESS_KEY",
+      "source": "config",
+      "classification": "secret",
+      "requiredIn": [],
+      "description": "R2 API token secret, supplied by the deployment secret store. Never logged or returned."
+    },
+    {
+      "name": "R2_BUCKET_PRIVATE",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Private evidence bucket, for example hivorr-staging-private-documents."
+    },
+    {
+      "name": "CLAMAV_HOST",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "clamd host for evidence scanning. Without it the worker leaves evidence pending instead of guessing a verdict."
+    },
+    {
+      "name": "CLAMAV_PORT",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "clamd INSTREAM port. Defaults to 3310."
+    },
+    {
+      "name": "CLAMAV_TIMEOUT_MS",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "How long the scanner waits for a verdict before treating the attempt as transient. Defaults to 30000."
+    },
+    {
+      "name": "EVIDENCE_SCAN_LEASE_MS",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "How long one worker holds a scan claim before another may reclaim it. Defaults to 120000."
+    },
+    {
+      "name": "EVIDENCE_SCAN_MAX_ATTEMPTS",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Claims allowed before a file that no worker can finish is recorded failed. Defaults to 50."
+    },
+    {
+      "name": "EXPECTED_SUPABASE_PROJECT_REF",
+      "source": "tooling",
+      "classification": "public",
+      "requiredIn": ["staging", "production"],
+      "description": "Deployment preflight target. Must match the deployment's reference."
+    },
+    {
+      "name": "STAGING_SUPABASE_PROJECT_REF",
+      "source": "tooling",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Staging reference used by the topology preflight when the manifest omits it."
+    },
+    {
+      "name": "PRODUCTION_SUPABASE_PROJECT_REF",
+      "source": "tooling",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Production reference used by the topology preflight when the manifest omits it."
+    },
+    {
+      "name": "FLY_API_TOKEN",
+      "source": "deployment",
+      "classification": "secret",
+      "requiredIn": ["staging", "production"],
+      "description": "Fly.io deploy token. Deployment only; never read by the API or worker."
+    },
+    {
+      "name": "MIGRATOR_DATABASE_URL",
+      "source": "deployment",
+      "classification": "secret",
+      "requiredIn": ["staging", "production"],
+      "description": "CI-only migration connection string. Never injected into Fly or the runtime."
+    }
+  ]
+}

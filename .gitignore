@@ -8,6 +8,11 @@ node_modules/
 # Build output
 dist/
 dist-ssr/
+# OpenAPI generator output (rebuilt by `pnpm openapi:build`)
+server/dist-openapi/
+# Generated per-commit release manifest and release-issue body
+release-manifest.json
+release-issue.md
 *.local
 *.tsbuildinfo
 
@@ -27,6 +32,13 @@ yarn-error.log*
 
 # Test and coverage output
 coverage/
+# Generated visual run output; the approved baseline is committed under visual/baseline
+visual/current/
+# Generated slice run output; the approved slice baseline is committed under visual/slice-baseline
+visual/slice-current/
+# Generated CI gate output (schema snapshot, diff reports)
+artifacts/
+tests/__gate_selftest_*
 playwright-report/
 test-results/
 .blob-report/

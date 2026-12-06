@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 1,
+  "applications": ["main", "control", "staff", "partner"],
+  "environments": {
+    "staging": {
+      "status": "verified",
+      "verifiedAt": "2026-11-10",
+      "evidence": "documents/Engineering-Execution/evidence/staging-topology/2026-11-10.md",
+      "flyRegion": "jnb",
+      "baseDomain": "hivorr.com",
+      "hosts": {
+        "main": "staging.hivorr.com",
+        "control": "control-staging.hivorr.com",
+        "staff": "staff-staging.hivorr.com",
+        "partner": "partner-staging.hivorr.com"
+      },
+      "apiOrigin": "internal-only",
+      "edgeRewrite": "/api/*",
+      "flyApps": {
+        "api": "hivorr-staging-api",
+        "worker": "hivorr-staging-worker"
+      },
+      "supabaseProjectRef": "hkswhaltyqfqkgswukfs",
+      "pagesProjects": {
+        "main": "hivorr-staging-main",
+        "control": "hivorr-staging-control",
+        "staff": "hivorr-staging-staff",
+        "partner": "hivorr-staging-partner"
+      },
+      "storage": {
+        "provider": "cloudflare-r2",
+        "bucketPrefix": "hivorr-staging",
+        "buckets": ["hivorr-staging-media", "hivorr-staging-exports"]
+      },
+      "accessProtected": ["control", "staff", "partner"],
+      "requiredSecrets": [
+        "DATABASE_URL",
+        "MFA_ENCRYPTION_KEY",
+        "PAYOUT_ENCRYPTION_KEY",
+        "PAYOUT_FINGERPRINT_KEY",
+        "WORKER_DATABASE_URL",
+        "MIGRATOR_DATABASE_URL",
+        "FLY_API_TOKEN"
+      ]
+    },
+    "production": {
+      "status": "reserved",
+      "flyRegion": "fra",
+      "flyApps": {
+        "api": "hivorr-production-api",
+        "worker": "hivorr-production-worker"
+      },
+      "baseDomain": "hivorr.com",
+      "hosts": {
+        "main": "hivorr.com",
+        "control": "control.hivorr.com",
+        "staff": "staff.hivorr.com",
+        "partner": "partner.hivorr.com"
+      },
+      "apiOrigin": "internal-only",
+      "edgeRewrite": "/api/*",
+      "supabaseProjectRef": "ahyizcwidkwyowroeqfp",
+      "storage": {
+        "provider": "cloudflare-r2",
+        "bucketPrefix": "hivorr-production",
+        "buckets": [
+          "hivorr-production-private-documents",
+          "hivorr-production-media",
+          "hivorr-production-exports"
+        ]
+      },
+      "accessProtected": ["control", "staff", "partner"],
+      "requiredSecrets": [
+        "DATABASE_URL",
+        "MFA_ENCRYPTION_KEY",
+        "PAYOUT_ENCRYPTION_KEY",
+        "PAYOUT_FINGERPRINT_KEY",
+        "WORKER_DATABASE_URL",
+        "MIGRATOR_DATABASE_URL",
+        "FLY_API_TOKEN"
+      ]
+    }
+  },
+  "blockers": []
+}

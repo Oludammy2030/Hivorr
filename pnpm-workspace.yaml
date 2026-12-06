@@ -1,8 +1,12 @@
 packages:
   - '.'
+  - 'apps/*'
+  - 'server'
+  - 'packages/*'
 supportedArchitectures:
   os:
     - linux
+    - win32
   cpu:
     - x64
     - arm64
