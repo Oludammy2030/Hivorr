@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { ApiClientError } from "@hivorr/api-client"
 
@@ -11,6 +11,7 @@ import { denialFor, type DenialCopy } from "../finance/denials"
 import { requiredEvidenceKinds } from "@hivorr/shared"
 
 import { apiClient } from "../identity/client"
+import { createRefreshLoop } from "./refresh-loop"
 
 /**
  * Verification centre (`EP-02-060`).
@@ -112,19 +113,16 @@ export function VerificationScreen() {
   const [confirmLane, setConfirmLane] = useState<string | undefined>()
   const [denial, setDenial] = useState<DenialCopy | undefined>()
   const fileInputs = useRef<Record<string, HTMLInputElement | null>>({})
-  const refreshSeq = useRef(0)
-
-  const refresh = useCallback(async () => {
-    const seq = ++refreshSeq.current
-    const results = await Promise.all(
-      LANES.map((lane) => apiClient.getVerificationLane({ lane: lane.id })),
-    )
-    // A six-lane refresh takes seconds. An older one that resolves after a
-    // newer one must not overwrite it, or the lane a user just started flips
-    // back to "not started" until the next poll.
-    if (seq !== refreshSeq.current) return
-    setStatuses(results as never)
-  }, [])
+  const refreshLoop = useRef<(() => Promise<void>) | null>(null)
+  if (!refreshLoop.current) {
+    refreshLoop.current = createRefreshLoop(async () => {
+      const results = await Promise.all(
+        LANES.map((lane) => apiClient.getVerificationLane({ lane: lane.id })),
+      )
+      setStatuses(results as never)
+    })
+  }
+  const refresh = refreshLoop.current
 
   useEffect(() => {
     if (session.status !== "authenticated") return
