@@ -101,6 +101,7 @@ const LANES = [
 ]
 
 let browser
+let page
 try {
   // --- the digest this run proves ------------------------------------------
   const ready = await digest()
@@ -109,7 +110,7 @@ try {
   )
 
   browser = await chromium.launch()
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
 
   // The slice is served at /slice.html; the router decides the rest.
   await page.addInitScript(() => {
@@ -182,52 +183,65 @@ try {
   let submitted = 0
   for (const lane of LANES) {
     const section = page.locator(`section[aria-label="${lane.label}"]`)
-    await section.waitFor({ timeout: 15_000 })
+    try {
+      await section.waitFor({ timeout: 15_000 })
 
-    // Starting the kyc lane requests the tier the selector shows (tier_1);
-    // every other lane opens its own attempt.
-    await section.getByRole("button", { name: "Start" }).click()
-    await section.getByRole("button", { name: "Attach" }).first().waitFor({ timeout: 15_000 })
+      // Starting the kyc lane requests the tier the selector shows (tier_1);
+      // every other lane opens its own attempt.
+      await section.getByRole("button", { name: "Start" }).click()
+      await section.getByRole("button", { name: "Attach" }).first().waitFor({ timeout: 15_000 })
 
-    // The required kind's row owns the input that matters: "Government ID"
-    // for identity and the kyc tier, the supporting input for the other four.
-    // The supporting "other documents" input renders first in the DOM, so the
-    // row label, not input order, picks the right one.
-    const attach =
-      lane.id === "identity" || lane.id === "kyc"
-        ? section
-            .locator("div")
-            .filter({ hasText: "Government ID" })
-            .last()
-            .getByRole("button", { name: "Attach" })
-        : section.getByRole("button", { name: "Attach" }).first()
-    await attach.waitFor({ timeout: 15_000 })
-    const chooserPromise = page.waitForEvent("filechooser")
-    await attach.click()
-    const chooser = await chooserPromise
-    await chooser.setFiles({
-      name: `${lane.id}-evidence.pdf`,
-      mimeType: "application/pdf",
-      buffer: evidencePdf(`Hivorr exit-gate evidence: ${lane.id}`),
-    })
+      // The required kind's row owns the input that matters: "Government ID"
+      // for identity and the kyc tier, the supporting input for the other four.
+      // The supporting "other documents" input renders first in the DOM, so the
+      // row label, not input order, picks the right one.
+      const attach =
+        lane.id === "identity" || lane.id === "kyc"
+          ? section
+              .locator("div")
+              .filter({ hasText: "Government ID" })
+              .last()
+              .getByRole("button", { name: "Attach" })
+          : section.getByRole("button", { name: "Attach" }).first()
+      await attach.waitFor({ timeout: 15_000 })
+      const chooserPromise = page.waitForEvent("filechooser")
+      await attach.click()
+      const chooser = await chooserPromise
+      await chooser.setFiles({
+        name: `${lane.id}-evidence.pdf`,
+        mimeType: "application/pdf",
+        buffer: evidencePdf(`Hivorr exit-gate evidence: ${lane.id}`),
+      })
 
-    const clean = await waitForScanClean(page, section, 120_000)
-    if (!clean) {
-      failures.push(`${lane.id}: the evidence scan never reported clean`)
-      console.error(`FAIL  ${lane.id}: the evidence scan never reported clean`)
-      continue
+      const clean = await waitForScanClean(page, section, 120_000)
+      if (!clean) {
+        failures.push(`${lane.id}: the evidence scan never reported clean`)
+        console.error(`FAIL  ${lane.id}: the evidence scan never reported clean`)
+        continue
+      }
+
+      await section.getByRole("button", { name: "Submit", exact: true }).click()
+      const dialog = page.getByRole("dialog")
+      await dialog.waitFor({ timeout: 15_000 })
+      await dialog.getByRole("button", { name: "Submit for review" }).click()
+      await dialog.waitFor({ state: "detached", timeout: 30_000 })
+
+      const text = (await section.textContent()) ?? ""
+      const gone = !/Start/.test(text)
+      check(gone, `${lane.id}: the lane left draft with a clean document`)
+      if (gone) submitted += 1
+    } catch (error) {
+      // A gate must leave evidence. Without the lane name and a screenshot a
+      // timeout is indistinguishable from a real refusal in the UI.
+      mkdirSync(path.join("artifacts", "e2e"), { recursive: true })
+      await page
+        .screenshot({
+          path: path.join("artifacts", "e2e", `failure-${lane.id}.png`),
+          fullPage: true,
+        })
+        .catch(() => undefined)
+      throw new Error(`lane ${lane.id}: ${error instanceof Error ? error.message : String(error)}`)
     }
-
-    await section.getByRole("button", { name: "Submit", exact: true }).click()
-    const dialog = page.getByRole("dialog")
-    await dialog.waitFor({ timeout: 15_000 })
-    await dialog.getByRole("button", { name: "Submit for review" }).click()
-    await dialog.waitFor({ state: "detached", timeout: 30_000 })
-
-    const text = (await section.textContent()) ?? ""
-    const gone = !/Start/.test(text)
-    check(gone, `${lane.id}: the lane left draft with a clean document`)
-    if (gone) submitted += 1
   }
 
   check(submitted === LANES.length, `all six lanes submitted (${submitted}/${LANES.length})`)
@@ -258,6 +272,12 @@ try {
 } catch (error) {
   failures.push(error instanceof Error ? error.message : String(error))
   console.error(`FAIL  ${failures.at(-1)}`)
+  if (page) {
+    mkdirSync(path.join("artifacts", "e2e"), { recursive: true })
+    await page
+      .screenshot({ path: path.join("artifacts", "e2e", "failure.png"), fullPage: true })
+      .catch(() => undefined)
+  }
 } finally {
   if (browser) await browser.close()
 }
