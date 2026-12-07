@@ -354,6 +354,10 @@ export type SetPaymentProviderResponse = { "provider": "vfd" | "paystack"; "mode
 
 export type PaystackWebhookResponse = { "accepted": boolean; "posted": boolean; "reason"?: string }
 
+export type ListReconciliationRunsResponse = ({ "id": string; "provider": string; "periodStart": string; "periodEnd": string; "currency": string; "providerTotal": string; "ledgerTotal": string; "difference": string; "status": "running" | "matched" | "mismatch" | "resolved"; "ownerUserId": string | null; "ownerDisplayName": string | null; "notes": string | null; "createdAt": string; "completedAt": string | null; "itemCount": number })[]
+
+export type GetReconciliationReportResponse = { "run": { "id": string; "provider": string; "periodStart": string; "periodEnd": string; "currency": string; "providerTotal": string; "ledgerTotal": string; "difference": string; "status": "running" | "matched" | "mismatch" | "resolved"; "ownerUserId": string | null; "ownerDisplayName": string | null; "notes": string | null; "createdAt": string; "completedAt": string | null; "itemCount": number }; "items": ({ "id": string; "providerReference": string | null; "journalEntryId": string | null; "itemType": string; "providerAmount": string | null; "ledgerAmount": string | null; "difference": string; "resolution": string | null; "createdAt": string; "resolvedAt": string | null })[] } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
 export function createHivorrClient(options: HivorrClientOptions) {
   const fetchImpl = options.fetch ?? globalThis.fetch
   const baseUrl = options.baseUrl.replace(/\/+$/, "")
@@ -1129,6 +1133,20 @@ export function createHivorrClient(options: HivorrClientOptions) {
         "/v1/webhooks/paystack",
         undefined,
         [200],
+      ),
+    listReconciliationRuns: (query?: { provider?: string; status?: string; currency?: string; cursor?: string }) =>
+      request<ListReconciliationRunsResponse>(
+        "GET",
+        `/v1/control/finance/reconciliation${queryString(query)}`,
+        undefined,
+        [200],
+      ),
+    getReconciliationReport: (params: { id: string }) =>
+      request<GetReconciliationReportResponse>(
+        "GET",
+        `/v1/control/finance/reconciliation/${encodeURIComponent(params.id)}`,
+        undefined,
+        [200, 404],
       ),
   }
 }

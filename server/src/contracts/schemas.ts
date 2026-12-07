@@ -936,6 +936,55 @@ export const paymentProviderSettingResponse = z.object({
   }),
 })
 
+/**
+ * A difference may be negative, so it cannot use `moneyAmountSchema`, which
+ * rejects a leading sign. Totals stay unsigned.
+ */
+export const signedMoneyAmountSchema = z.string().regex(/^-?(0|[1-9]\d{0,19})(\.\d{1,4})?$/)
+
+export const reconciliationRunStatusSchema = z.enum(["running", "matched", "mismatch", "resolved"])
+
+export const reconciliationRunViewResponse = z.object({
+  id: z.string().uuid(),
+  provider: z.string(),
+  periodStart: z.string(),
+  periodEnd: z.string(),
+  currency: currencyCodeSchema,
+  providerTotal: moneyAmountSchema,
+  ledgerTotal: moneyAmountSchema,
+  /** providerTotal − ledgerTotal; negative when the ledger exceeds the provider. */
+  difference: signedMoneyAmountSchema,
+  status: reconciliationRunStatusSchema,
+  ownerUserId: z.string().uuid().nullable(),
+  ownerDisplayName: z.string().nullable(),
+  notes: z.string().nullable(),
+  createdAt: z.string(),
+  completedAt: z.string().nullable(),
+  itemCount: z.number().int().min(0),
+})
+
+export const reconciliationRunListResponse = z.array(reconciliationRunViewResponse)
+
+export const reconciliationItemViewResponse = z.object({
+  id: z.string().uuid(),
+  providerReference: z.string().nullable(),
+  journalEntryId: z.string().uuid().nullable(),
+  itemType: z.string(),
+  providerAmount: moneyAmountSchema.nullable(),
+  ledgerAmount: moneyAmountSchema.nullable(),
+  difference: signedMoneyAmountSchema,
+  resolution: z.string().nullable(),
+  createdAt: z.string(),
+  resolvedAt: z.string().nullable(),
+})
+
+export const reconciliationItemListResponse = z.array(reconciliationItemViewResponse)
+
+export const reconciliationReportResponse = z.object({
+  run: reconciliationRunViewResponse,
+  items: reconciliationItemListResponse,
+})
+
 export const webhookAcceptedResponse = z.object({
   accepted: z.boolean(),
   posted: z.boolean(),

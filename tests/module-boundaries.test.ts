@@ -83,6 +83,9 @@ describe("ten-module skeleton", () => {
       "payout-execution.service.ts",
       "payout-request.service.ts",
       "provider-reference.service.ts",
+      "reconciliation-report.ts",
+      "reconciliation.service.ts",
+      "reconciliation.ts",
       "wallet.service.ts",
     ])
   })
