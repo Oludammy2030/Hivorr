@@ -177,52 +177,66 @@ describeIntegration("financial trace and audit immutability", () => {
   const chainCorrelation = "trace-chain-0001"
 
   it("returns one action and every effect it produced", async () => {
-    const entry = await db.query<{ id: string }>(
-      `insert into finance.journal_entries
-         (kind, reference, currency, correlation_id, created_by)
-       values ('deposit', 'TRACE-CHAIN-1', 'NGN', $1, $2)
-       returning id`,
-      [chainCorrelation, ownerUserId],
-    )
-    const entryId = entry.rows[0]!.id
+    // `journal_entries_balance` is a deferrable constraint trigger: in autocommit
+    // mode the entry would be checked for postings before the postings exist, so
+    // the fixture is one explicit transaction that commits once the chain is whole.
+    let entryId: string
+    await db.query("begin")
+    try {
+      await db.query("select platform.set_identity_context($1, $2)", [accountId, ownerUserId])
 
-    await db.query(
-      `insert into finance.postings (entry_id, ledger_account_id, direction, amount, currency)
-       values ($1, $2, 'debit', 100, 'NGN'), ($1, $3, 'credit', 100, 'NGN')`,
-      [entryId, clearingAccountId, walletAccountId],
-    )
+      const entry = await db.query<{ id: string }>(
+        `insert into finance.journal_entries
+           (kind, reference, currency, correlation_id, created_by)
+         values ('deposit', 'TRACE-CHAIN-1', 'NGN', $1, $2)
+         returning id`,
+        [chainCorrelation, ownerUserId],
+      )
+      entryId = entry.rows[0]!.id
 
-    await db.query(
-      `insert into finance.provider_references
-         (provider, provider_reference, direction, status, amount, currency, account_id,
-          journal_entry_id)
-       values ('paystack', 'PS-TRACE-CHAIN-1', 'deposit', 'posted', 100, 'NGN', $1, $2)`,
-      [accountId, entryId],
-    )
+      await db.query(
+        `insert into finance.postings (entry_id, ledger_account_id, direction, amount, currency)
+         values ($1, $2, 'debit', 100, 'NGN'), ($1, $3, 'credit', 100, 'NGN')`,
+        [entryId, clearingAccountId, walletAccountId],
+      )
 
-    const run = await db.query<{ id: string }>(
-      `select id from finance.open_reconciliation_run(
-         'paystack', '2026-12-08T00:00:00Z', '2026-12-09T00:00:00Z', 'NGN', $1)`,
-      [ownerUserId],
-    )
-    await db.query(
-      `select finance.record_reconciliation_item(
-         $1, 'PS-TRACE-CHAIN-1', $2, 'amount_mismatch', 110, 100, null)`,
-      [run.rows[0]!.id, entryId],
-    )
+      await db.query(
+        `insert into finance.provider_references
+           (provider, provider_reference, direction, status, amount, currency, account_id,
+            journal_entry_id)
+         values ('paystack', 'PS-TRACE-CHAIN-1', 'deposit', 'posted', 100, 'NGN', $1, $2)`,
+        [accountId, entryId],
+      )
 
-    await appendAudit(asClient(db), {
-      actorType: "user",
-      actorId: ownerUserId,
-      actorAudience: "app",
-      environment: "test",
-      action: "finance.deposit_posted",
-      targetType: "journal_entry",
-      targetId: entryId,
-      beforeSummary: { status: "received" },
-      afterSummary: { status: "posted", amount: "100.0000", currency: "NGN" },
-      correlationId: chainCorrelation,
-    })
+      const run = await db.query<{ id: string }>(
+        `select id from finance.open_reconciliation_run(
+           'paystack', '2026-12-08T00:00:00Z', '2026-12-09T00:00:00Z', 'NGN', $1)`,
+        [ownerUserId],
+      )
+      await db.query(
+        `select finance.record_reconciliation_item(
+           $1, 'PS-TRACE-CHAIN-1', $2, 'amount_mismatch', 110, 100, null)`,
+        [run.rows[0]!.id, entryId],
+      )
+
+      await appendAudit(asClient(db), {
+        actorType: "user",
+        actorId: ownerUserId,
+        actorAudience: "app",
+        environment: "test",
+        action: "finance.deposit_posted",
+        targetType: "journal_entry",
+        targetId: entryId,
+        beforeSummary: { status: "received" },
+        afterSummary: { status: "posted", amount: "100.0000", currency: "NGN" },
+        correlationId: chainCorrelation,
+      })
+
+      await db.query("commit")
+    } catch (error) {
+      await db.query("rollback")
+      throw error
+    }
 
     const trace = await readFinancialTrace(asClient(db), ownerUserId, chainCorrelation)
 
@@ -269,7 +283,24 @@ describeIntegration("financial trace and audit immutability", () => {
   })
 
   it("rejects UPDATE, DELETE and TRUNCATE on the audit log", async () => {
-    const row = await db.query<{ id: string }>("select id from platform.audit_log limit 1")
+    // Self-contained: the probe row is written here so the test does not depend
+    // on another test having produced an audit event, and the action is outside
+    // the declared catalogue because this is a table-level guarantee.
+    await appendAudit(asClient(db), {
+      actorType: "user",
+      actorId: ownerUserId,
+      actorAudience: "app",
+      environment: "test",
+      action: "identity.sign_in",
+      targetType: "session",
+      targetId: "trace-immutability-probe",
+      afterSummary: { state: "issued" },
+      correlationId: "trace-immutability-0001",
+    })
+
+    const row = await db.query<{ id: string }>(
+      "select id from platform.audit_log where target_id = 'trace-immutability-probe'",
+    )
     const auditId = row.rows[0]!.id
 
     const updated = await failureOf(
