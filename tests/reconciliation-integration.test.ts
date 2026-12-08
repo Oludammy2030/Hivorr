@@ -297,13 +297,30 @@ describeIntegration("finance reconciliation write path", () => {
          returning id`,
         [accountId],
       )
-      await db.query(
+      // A payout request cannot be inserted in a settled state: the transition
+      // trigger admits INSERT only as REQUESTED with the execution fields empty.
+      // Walk the approved path instead of writing the row we wish existed.
+      const payout = await db.query<{ id: string }>(
         `insert into finance.payout_requests
            (reference, account_id, payout_account_id, amount, currency, status,
-            idempotency_key, requested_by, provider, provider_reference, journal_entry_id, created_at)
-         values ('PAY-RECON000001', $1, $2, 200, 'NGN', 'PROCESSING',
-                 'recon-test-key', $3, 'paystack', 'RC_TRF_1', $4, '2026-12-07T11:00:00Z')`,
-        [accountId, payoutAccount.rows[0]!.id, ownerUserId, entryId],
+            idempotency_key, requested_by, created_at)
+         values ('PAY-RECON000001', $1, $2, 200, 'NGN', 'REQUESTED',
+                 'recon-test-key', $3, '2026-12-07T11:00:00Z')
+         returning id`,
+        [accountId, payoutAccount.rows[0]!.id, ownerUserId],
+      )
+      const payoutId = payout.rows[0]!.id
+      await db.query(
+        `update finance.payout_requests
+            set status = 'RESERVED', journal_entry_id = $2
+          where id = $1`,
+        [payoutId, entryId],
+      )
+      await db.query(
+        `update finance.payout_requests
+            set status = 'PROCESSING', provider = 'paystack', provider_reference = 'RC_TRF_1'
+          where id = $1`,
+        [payoutId],
       )
 
       await db.query("commit")
