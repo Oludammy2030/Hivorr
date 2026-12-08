@@ -135,8 +135,8 @@ Planned tests; no run is claimed until the execution record records the result.
 | **Status** | `IN PROGRESS` |
 | **Execution date** | 2026-12-07 |
 | **Execution record** | `documents/Task-Implementation/EP-02/execution-records/EP-02-055.md` |
-| **Blocked by** | `EP-02-001` and the unresolved EP-02 entry gate; the DB integration suite and the schema diff need CI Postgres; no live Paystack test key locally |
-| **Notes** | Scheduled provider-versus-ledger run (`reconciliation.ts`, `reconciliation.service.ts`, `worker/reconciliation-worker.ts`), the `SettlementSource` port and Paystack adapter, the idempotent write path (`20261207000100`) and the exception report API (`GET /v1/control/finance/reconciliation[/{id}]`) are built. Unit suites green, full `pnpm test` green (106 files, 869 tests). The DB and live-provider legs are unrun here and are recorded as unrun, not as passed. |
+| **Blocked by** | `EP-02-001` and the unresolved EP-02 entry gate; one live Paystack test-mode window |
+| **Notes** | Scheduled provider-versus-ledger run (`reconciliation.ts`, `reconciliation.service.ts`, `worker/reconciliation-worker.ts`), the `SettlementSource` port and Paystack adapter, the idempotent write path (`20261207000100`) and the exception report API (`GET /v1/control/finance/reconciliation[/{id}]`) are built. Full `pnpm test` green (106 files, 869 tests); the CI database job applied the migrations twice, verified the history, matched the schema baseline byte-for-byte and passed all 7 reconciliation DB tests on run `47990718273`. Only a live Paystack window remains. |
 
 ### 13.1 Implementation notes
 
