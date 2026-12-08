@@ -358,6 +358,8 @@ export type ListReconciliationRunsResponse = ({ "id": string; "provider": string
 
 export type GetReconciliationReportResponse = { "run": { "id": string; "provider": string; "periodStart": string; "periodEnd": string; "currency": string; "providerTotal": string; "ledgerTotal": string; "difference": string; "status": "running" | "matched" | "mismatch" | "resolved"; "ownerUserId": string | null; "ownerDisplayName": string | null; "notes": string | null; "createdAt": string; "completedAt": string | null; "itemCount": number }; "items": ({ "id": string; "providerReference": string | null; "journalEntryId": string | null; "itemType": string; "providerAmount": string | null; "ledgerAmount": string | null; "difference": string; "resolution": string | null; "createdAt": string; "resolvedAt": string | null })[] } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
 
+export type GetFinancialTraceResponse = { "correlationId": string; "audit": ({ "id": string; "occurredAt": string; "actorType": string; "actorId": string | null; "action": string; "targetType": string | null; "targetId": string | null; "beforeSummary": { [key: string]: unknown } | null; "afterSummary": { [key: string]: unknown } | null; "reason": string | null; "capability": string | null })[]; "entries": ({ "id": string; "kind": string; "reference": string; "currency": string; "activityId": string | null; "createdBy": string | null; "reversesEntryId": string | null; "createdAt": string })[]; "postings": ({ "id": string; "entryId": string; "ledgerAccountId": string; "direction": string; "amount": string; "currency": string; "createdAt": string })[]; "providerReferences": ({ "id": string; "provider": string; "providerReference": string; "direction": string; "status": string; "amount": string; "currency": string; "journalEntryId": string | null; "createdAt": string })[]; "reconciliationItems": ({ "id": string; "runId": string; "providerReference": string | null; "journalEntryId": string | null; "itemType": string; "providerAmount": string | null; "ledgerAmount": string | null; "difference": string; "resolution": string | null; "resolvedAt": string | null; "createdAt": string })[] } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
 export function createHivorrClient(options: HivorrClientOptions) {
   const fetchImpl = options.fetch ?? globalThis.fetch
   const baseUrl = options.baseUrl.replace(/\/+$/, "")
@@ -1147,6 +1149,13 @@ export function createHivorrClient(options: HivorrClientOptions) {
         `/v1/control/finance/reconciliation/${encodeURIComponent(params.id)}`,
         undefined,
         [200, 404],
+      ),
+    getFinancialTrace: (params: { correlationId: string }) =>
+      request<GetFinancialTraceResponse>(
+        "GET",
+        `/v1/control/finance/trace/${encodeURIComponent(params.correlationId)}`,
+        undefined,
+        [200, 400],
       ),
   }
 }

@@ -35,6 +35,31 @@ interface ReviewRow {
   created_at: string
 }
 
+/**
+ * The audit action for each decision outcome. The decision row carries the
+ * review status, and the audit list declares one action per outcome; an unknown
+ * status is a defect rather than a new action nobody declared (EP-02-056).
+ */
+const DECISION_ACTIONS: Readonly<Record<string, string>> = {
+  approved: "verification.approved",
+  rejected: "verification.rejected",
+  information_requested: "verification.information_requested",
+}
+
+function decisionAction(reviewStatus: string): string {
+  const action = DECISION_ACTIONS[reviewStatus]
+  if (!action) {
+    throw new Error(`Unknown verification review status: ${reviewStatus}`)
+  }
+  return action
+}
+
+interface DecisionContextRow {
+  review_status: string
+  case_status: string
+  submission_state: string | null
+}
+
 export interface VerificationOverrideView {
   readonly id: string
   readonly reference: string
@@ -178,6 +203,14 @@ export class VerificationService {
       return await this.database.withTransaction(
         { identity: { accountId: input.accountId, userId: input.userId } },
         async (transaction) => {
+          // The decision function locks the case and the submission. The prior
+          // state is read here, in the same transaction, so the audit row says
+          // what the decision changed instead of asserting it (EP-02-056).
+          const prior = await transaction.query<DecisionContextRow>(
+            "select * from admin.verification_decision_context($1, $2)",
+            [input.userId, input.caseId],
+          )
+          const before = prior.rows[0]
           const result = await transaction.query<ReviewRow>(
             "select * from admin.record_verification_decision($1, $2, $3, $4)",
             [input.userId, input.caseId, input.decision, reason],
@@ -188,9 +221,14 @@ export class VerificationService {
             actorId: input.userId,
             actorAudience: input.context.audience,
             environment: input.context.environment,
-            action: `verification.${row.review_status}`,
+            action: decisionAction(row.review_status),
             targetType: "case",
             targetId: input.caseId,
+            beforeSummary: {
+              reviewStatus: before?.review_status ?? "not_reviewed",
+              caseStatus: before?.case_status ?? null,
+              submissionState: before?.submission_state ?? null,
+            },
             afterSummary: {
               reference: row.reference,
               reviewStatus: row.review_status,
@@ -236,6 +274,11 @@ export class VerificationService {
       return await this.database.withTransaction(
         { identity: { accountId: input.accountId, userId: input.userId } },
         async (transaction) => {
+          const prior = await transaction.query<DecisionContextRow>(
+            "select * from admin.verification_decision_context($1, $2)",
+            [input.userId, input.caseId],
+          )
+          const before = prior.rows[0]
           const result = await transaction.query<OverrideRow>(
             "select * from admin.request_verification_override($1, $2, $3, $4)",
             [input.userId, input.caseId, input.requestedState, reason],
@@ -249,6 +292,10 @@ export class VerificationService {
             action: "verification.override_requested",
             targetType: "case",
             targetId: input.caseId,
+            beforeSummary: {
+              reviewStatus: before?.review_status ?? "not_reviewed",
+              caseStatus: before?.case_status ?? null,
+            },
             afterSummary: { requestedState: input.requestedState },
             reason,
             capability: "admin.verification.review",

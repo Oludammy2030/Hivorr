@@ -2352,7 +2352,7 @@ profile | verification_submissions | postgres | TRIGGER | YES
 profile | verification_submissions | postgres | TRUNCATE | YES
 profile | verification_submissions | postgres | UPDATE | YES
 
-## functions (118)
+## functions (120)
 admin | accept_staff_invite | p_token_hash text, p_password_hash text, p_display_name text | true | v | search_path=""
 admin | actor_has_platform_permission | p_permission text | true | s | search_path=""
 admin | actor_holds_platform_permission | p_actor_user_id uuid, p_permission text | true | s | search_path=""
@@ -2410,6 +2410,7 @@ admin | set_staff_department | p_user_id uuid, p_department_key text, p_reason t
 admin | set_staff_status | p_user_id uuid, p_status text, p_reason text | true | v | search_path=""
 admin | staff_status_of | p_actor_user_id uuid, p_user_id uuid | true | s | search_path=""
 admin | supersede_case_evidence | p_actor_user_id uuid, p_evidence_id uuid, p_replacement_id uuid, p_reason text | true | v | search_path=""
+admin | verification_decision_context | p_actor_user_id uuid, p_case_id uuid | true | s | search_path=""
 finance | complete_reconciliation_run | p_run_id uuid, p_provider_total numeric, p_ledger_total numeric, p_status text, p_notes text | true | v | search_path=""
 finance | ensure_ledger_account | p_kind text, p_owner_type text, p_owner_id uuid, p_currency text | true | v | search_path=""
 finance | list_reconciliation_items | p_actor_user_id uuid, p_run_id uuid, p_limit integer | true | s | search_path=""
@@ -2418,6 +2419,7 @@ finance | open_reconciliation_run | p_provider text, p_period_start timestamp wi
 finance | reconciliation_ledger_rows | p_provider text, p_period_start timestamp with time zone, p_period_end timestamp with time zone, p_currency text | true | s | search_path=""
 finance | record_reconciliation_item | p_run_id uuid, p_provider_reference text, p_journal_entry_id uuid, p_item_type text, p_provider_amount numeric, p_ledger_amount numeric, p_resolution text | true | v | search_path=""
 finance | resolve_reconciliation_item | p_item_id uuid, p_resolution text | true | v | search_path=""
+finance | trace_correlation | p_actor_user_id uuid, p_correlation_id text | true | s | search_path=""
 identity | actor_has_grant | p_actor_user_id uuid, p_scope text, p_environment text | true | s | search_path=identity, pg_temp
 identity | create_grant | p_actor_user_id uuid, p_email text, p_grant_type text, p_scope text, p_environment text, p_expires_at timestamp with time zone | true | v | search_path=identity, pg_temp
 identity | find_email_verification_token | p_token_hash text | true | s | search_path=identity, pg_temp

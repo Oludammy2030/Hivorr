@@ -6,6 +6,12 @@
  */
 export { appendAudit, listAuditEntries, requiresReason } from "./audit"
 export type { AuditEntry, AuditEntryView, AuditPage, AuditQuery } from "./audit"
+export {
+  EP02_AUDIT_ACTION_LIST,
+  EP02_AUDIT_ACTION_NAMES,
+  findEp02AuditAction,
+} from "./audit-actions"
+export type { AuditAuthority, Ep02AuditAction } from "./audit-actions"
 export { claimIdempotency, completeIdempotency } from "./idempotency"
 export type { IdempotencyClaim, IdempotencyClaimInput } from "./idempotency"
 export { PaymentProviderSettingsService } from "./payment-provider-settings.service"

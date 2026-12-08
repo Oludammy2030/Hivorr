@@ -296,9 +296,14 @@ export class PayoutExecutionService {
             )
 
             current = await this.markReserved(transaction, request, entry.id, null)
-            await this.audit(transaction, input, "finance.payout_reserved", current, {
-              journalEntryId: entry.id,
-            })
+            await this.audit(
+              transaction,
+              input,
+              "finance.payout_reserved",
+              current,
+              request.status,
+              { journalEntryId: entry.id },
+            )
           }
 
           const processing = await this.markProcessing(
@@ -307,7 +312,13 @@ export class PayoutExecutionService {
             null,
             current.provider_reference,
           )
-          await this.audit(transaction, input, "finance.payout_execution_started", processing)
+          await this.audit(
+            transaction,
+            input,
+            "finance.payout_execution_started",
+            processing,
+            current.status,
+          )
 
           return {
             final: false,
@@ -358,7 +369,7 @@ export class PayoutExecutionService {
               result.failureMessage,
               reversal.id,
             )
-            await this.audit(transaction, input, "finance.payout_failed", failed, {
+            await this.audit(transaction, input, "finance.payout_failed", failed, request.status, {
               reversalEntryId: reversal.id,
             })
             return payoutRequestToView(failed)
@@ -371,7 +382,7 @@ export class PayoutExecutionService {
               result.provider,
               result.providerReference ?? request.reference,
             )
-            await this.audit(transaction, input, "finance.payout_paid", paid)
+            await this.audit(transaction, input, "finance.payout_paid", paid, request.status)
             return payoutRequestToView(paid)
           }
 
@@ -381,7 +392,13 @@ export class PayoutExecutionService {
             result.provider,
             result.providerReference,
           )
-          await this.audit(transaction, input, "finance.payout_processing", processing)
+          await this.audit(
+            transaction,
+            input,
+            "finance.payout_processing",
+            processing,
+            request.status,
+          )
           return payoutRequestToView(processing)
         },
       )
@@ -419,9 +436,16 @@ export class PayoutExecutionService {
               request.provider,
               request.provider_reference,
             )
-            await this.audit(transaction, input, "finance.payout_processing", processing, {
-              failureCode: error.code,
-            })
+            await this.audit(
+              transaction,
+              input,
+              "finance.payout_processing",
+              processing,
+              request.status,
+              {
+                failureCode: error.code,
+              },
+            )
             return payoutRequestToView(processing)
           }
 
@@ -435,7 +459,7 @@ export class PayoutExecutionService {
             error.message,
             reversal.id,
           )
-          await this.audit(transaction, input, "finance.payout_failed", failed, {
+          await this.audit(transaction, input, "finance.payout_failed", failed, request.status, {
             reversalEntryId: reversal.id,
             failureCode: error.code,
           })
@@ -672,6 +696,7 @@ export class PayoutExecutionService {
     input: ExecutePayoutInput,
     action: string,
     row: ExecutionRow,
+    fromStatus: string,
     extra: Record<string, unknown> = {},
   ): Promise<void> {
     await appendAudit(transaction.client, {
@@ -682,6 +707,7 @@ export class PayoutExecutionService {
       action,
       targetType: "payout_request",
       targetId: row.id,
+      beforeSummary: { status: fromStatus },
       afterSummary: {
         reference: row.reference,
         accountNumberLast4: row.account_number_last4,

@@ -178,6 +178,7 @@ export class DepositPostingService {
           )
 
           let referenceId = inserted.rows[0]?.id
+          let priorStatus = inserted.rows[0]?.status ?? "received"
           if (!referenceId) {
             const existing = await transaction.query<{
               id: string
@@ -233,6 +234,7 @@ export class DepositPostingService {
               }
             }
             referenceId = row.id
+            priorStatus = row.status
           }
 
           const tier = await this.identity.getKycTierInTransaction(transaction, input.accountId)
@@ -325,6 +327,7 @@ export class DepositPostingService {
             action: "finance.deposit_posted",
             targetType: "journal_entry",
             targetId: entry.id,
+            beforeSummary: { status: priorStatus },
             afterSummary: {
               provider: input.provider,
               providerReference: input.providerReference,

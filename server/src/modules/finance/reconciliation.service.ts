@@ -328,6 +328,7 @@ export class ReconciliationService {
               : "finance.reconciliation_completed",
           targetType: "reconciliation_run",
           targetId: opened.id,
+          beforeSummary: { status: opened.status, completedAt: opened.completedAt },
           afterSummary: {
             provider,
             periodStart: period.periodStart,
