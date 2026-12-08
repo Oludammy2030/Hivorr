@@ -82,13 +82,17 @@ The task DoD must record what was inspected and why nothing existing served the 
 
 ## 8. Files and systems affected
 
-Anticipated paths; update this section if implementation reveals more.
+Anticipated paths; updated after implementation.
 
-- `server/src/modules/finance/**`
-- `server/src/integrations/vfd/**`
+- `server/src/modules/platform/audit.ts`, `server/src/modules/platform/audit-actions.ts`
+- `server/src/modules/admin/verification.service.ts`, `server/src/modules/profile/verification.service.ts`
+- `server/src/modules/finance/**` — trace, payout execution, payout account, deposit posting, provider reference, reconciliation
+- `server/src/modules/identity/identity.service.ts` — KYC tier audit summary
+- `server/src/api/finance-trace.controller.ts`
 - `server/src/contracts/schemas.ts` and `server/src/openapi/operations.ts`
-- `server/src/worker/**` reconciliation handler
-- `tests/finance*.test.ts`, `tests/reconciliation*.test.ts`
+- `supabase/migrations/20261208000100`–`20261208000300`
+- `tests/audit-coverage.test.ts`, `tests/audit-enforcement.test.ts`, `tests/finance-trace.test.ts`, `tests/audit-trace-integration.test.ts`
+- `supabase/schema-baseline.txt`, `openapi/openapi.json`, `packages/api-client/src/index.ts`
 
 ## 9. Definition of Done
 
@@ -115,11 +119,15 @@ Anticipated paths; update this section if implementation reveals more.
 
 Planned tests; no run is claimed until the execution record records the result.
 
-- Payer match and mismatch tests, including normalisation variants.
-- Deposit replay and duplicate-provider-event tests.
-- Payout deny tests for unbound, unverified, mismatched and `tier_0`.
-- RLS deny tests independent of the service layer.
-- Reconciliation seeded-mismatch test.
+- `tests/audit-coverage.test.ts` — every emitted EP-02 action is declared, and every declaration has an
+  emit site.
+- `tests/audit-enforcement.test.ts` — a target, capability, outcome or prior-state mismatch is refused
+  before the insert.
+- `tests/finance-trace.test.ts` — mapping, empty sections, correlation validation before the query.
+- `tests/audit-trace-integration.test.ts` — the trace chain, the `42501` deny, `UPDATE`/`DELETE`/`TRUNCATE`
+  rejection, and the audit row rolling back with its effect.
+- `tests/openapi-contract.test.ts`, `tests/openapi-route-coverage.test.ts` — the trace operation and
+  controller are part of the documented surface.
 
 ## 12. Risks and considerations
 
@@ -132,9 +140,29 @@ Planned tests; no run is claimed until the execution record records the result.
 
 | Field | Value |
 |---|---|
-| **Status** | `PENDING` |
-| **Execution date** | — |
-| **Execution record** | — |
-| **Blocked by** | `EP-02-001` and the unresolved EP-02 entry gate |
-| **Notes** | Task documentation issued; implementation has not started. |
+| **Status** | `IN PROGRESS` |
+| **Execution date** | 2026-12-08 |
+| **Execution record** | `documents/Task-Implementation/EP-02/execution-records/EP-02-056.md` |
+| **Blocked by** | `EP-02-001` and the unresolved EP-02 entry gate; CI database and schema-diff evidence; the stacked `EP-02-055` branch |
+| **Notes** | The declared audit catalogue (`audit-actions.ts`), pre-insert enforcement (`assertDeclared`), prior-state read for verification decisions (`20261208000100`), correlation trace (`finance.trace_correlation`, `GET /v1/control/finance/trace/{correlationId}`) and the audit-log truncate guard (`20261208000200`) are built. Full `pnpm test` green (109 files, 893 tests); the trace contract regenerated to 93 paths. The DB suite (`tests/audit-trace-integration.test.ts`, 6 tests) is skipped locally and runs in CI. |
+
+### 13.1 Implementation notes
+
+- `EP02_AUDIT_ACTIONS` declares 31 actions with `targetType`, `authority`, `reason` and `beforeSummary`
+  posture. Authority is `capability` (exact key enforced), `self_service` (no grantable permission;
+  capability deliberately null) or `system` (note names the worker or webhook).
+- `appendAudit` refuses a wrong target, a missing or wrong capability, a capability on a self-service or
+  system action, a missing outcome summary, a missing prior state where required, and a missing reason.
+- `tests/audit-coverage.test.ts` enforces both directions against the server source: emitted-but-undeclared
+  and declared-but-unemitted both fail.
+- Verification decisions read the prior state through `admin.verification_decision_context`, a read-only
+  definer function, and emit `verification.approved|rejected|information_requested` explicitly; an unknown
+  review status throws.
+- `finance.trace_correlation` returns five JSON arrays keyed by link. Numerics are cast to text so the
+  transport matches the money contract. Empty sections are real answers. A missing-in-ledger difference
+  has no entry to join and is read from the run report.
+- `platform.audit_log` gains a `BEFORE TRUNCATE` guard for parity with the ledger; `UPDATE` and `DELETE`
+  were already rejected row by row.
+- The trace controller requires `admin.report.read` twice, audits the read as `finance.trace_read`, and is
+  registered in `app.module.ts`.
 

@@ -56,7 +56,7 @@
 | 29 | `EP-02-053` | Payout execution workflow and dual control | EP-02-043, EP-02-050, EP-02-035; CP-020 (not required for the user path). | **IN PROGRESS** — self-service withdrawal request/eligibility + automatic execution (reserve, provider call, reversal, idempotency, audit); manual approval out of scope per founder; HTTP endpoint and DB certification deferred | — | `execution-records/EP-02-053.md` |
 | 30 | `EP-02-054` | Payout eligibility gate in service and RLS | EP-02-030, EP-02-050, EP-02-053. | **COMPLETED** — RLS refuses disabled, unbound, mismatched, tier_0 and held payouts; service unchanged | 2026-11-27 | `execution-records/EP-02-054.md` |
 | 31 | `EP-02-055` | Reconciliation job and exception reporting | EP-02-043/044/052/053; worker. | **IN PROGRESS** — scheduled provider-versus-ledger run with an idempotent window, pure comparison, `SettlementSource` port and Paystack adapter, exception report API under `admin.report.read`, seeded-mismatch unit coverage and alerting; CI DB suite 7/7 and the schema diff green; one live test-mode window remains | — | `execution-records/EP-02-055.md` |
-| 32 | `EP-02-056` | Financial audit coverage and traceability | EP-02-015/016/031/052/053/055; EP-01-036; CP-005. | **PENDING** | — | — |
+| 32 | `EP-02-056` | Financial audit coverage and traceability | EP-02-015/016/031/052/053/055; EP-01-036; CP-005. | **IN PROGRESS** - 31-action declared audit catalogue with pre-insert shape enforcement, prior-state reads for verification decisions, correlation trace (`finance.trace_correlation`, `GET /v1/control/finance/trace/{correlationId}`) and the audit-log truncate guard; 24 new unit tests, full suite 893 passing; DB suite and schema diff pending CI | - | `execution-records/EP-02-056.md` |
 | 33 | `EP-02-060` | Verification centre UI | EP-02-013/015; design system; EP-01-052. | **IN PROGRESS** — six lanes with state, scan progress and actions, driven in a browser at three widths; required evidence per tier and pixel parity remain | — | `execution-records/EP-02-060.md` |
 | 34 | `EP-02-061` | Wallet and payout account UI | EP-02-032/035/050; design system. | **IN PROGRESS** — connected wallet screen in the slice (balances, deposit account, payout accounts, withdrawal, activity) with keyset-paginated statement (optional query params in the contract, generator sends them, two-page walk browser-proven at three widths); dedicated `tier_0` state and responsive evidence deferred | — | `execution-records/EP-02-061.md` |
 | 35 | `EP-02-062` | Financial action dialogs and deny-state UX | EP-02-013/050/053; prototype `FinancialActionDialog`. | **IN PROGRESS** — every refusal has copy (16 codes, test-enforced) and the dialog is wired to verification submit, withdrawal and binding; interaction tests and the statement variant remain | — | `execution-records/EP-02-062.md` |
@@ -74,9 +74,9 @@
 closure tasks (`071`–`073`). The runnable exit gate is green on staging; the remaining legs need
 founder-held inputs or a founder decision, so the phase cannot close on them.
 
-`EP-02-055` (reconciliation) and `EP-02-056` (financial audit traceability) are the only substantive
-unbuilt capabilities left; `071` must mark them and the parked VFD certification as unmet until they
-land or the founder accepts them.
+`EP-02-055` (reconciliation) and `EP-02-056` (financial audit traceability) are built: `055` awaits one
+live Paystack test-mode window, and `056` awaits the CI database suite and schema diff on its stacked PR.
+`071` must mark them and the parked VFD certification as unmet until they land or the founder accepts them.
 
 **VFD is parked** (founder, 30 November 2026). `042`–`045` and the VFD halves of `050`/`053` stay as the
 partial increments already recorded; Paystack is the only active rail, and no VFD work is scheduled until
@@ -136,7 +136,8 @@ Still open and blocking specific scopes:
 | 2026-12-05 | `EP-02-070` | `PENDING` | `IN PROGRESS` — exit gate green on staging `9e820097`; scanner sized at 4 GB, engine-first startup, scan retry backoff (migration `20261205000100`); the control-review, deposit and VFD legs recorded as blockers | `execution-records/EP-02-070.md` |
 | 2026-12-06 | `EP-02-070` | `IN PROGRESS` | `IN PROGRESS` — gate green twice on `e9df5b3` after two intermittent lane-card failures were traced to overlapping six-lane refreshes; the first guard attempt froze the screen and was replaced by a single-flight loop with coalescing and 6 unit tests | `execution-records/EP-02-070.md` |
 | 2026-12-07 | `EP-02-055` | `PENDING` | `IN PROGRESS` — scheduled run, idempotent write path (`20261207000100`), exception report endpoint; 29 new unit tests, full suite 869 passing; CI database job then passed all 7 DB tests and the schema diff after one fixture bug was fixed | `execution-records/EP-02-055.md` |
+| 2026-12-08 | `EP-02-056` | `PENDING` | `IN PROGRESS` — declared 31-action audit catalogue with pre-insert enforcement, prior-state reads for verification decisions, correlation trace (`20261208000300`, 93 paths) and the audit-log truncate guard; 24 new unit tests, full suite 893 passing; DB suite and schema diff pending CI | `execution-records/EP-02-056.md` |
 
 ---
 
-**Tracker status:** current to 2026-12-07. Every later status change requires a task document, an execution record and this table.
+**Tracker status:** current to 2026-12-08. Every later status change requires a task document, an execution record and this table.
