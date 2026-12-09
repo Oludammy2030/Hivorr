@@ -128,6 +128,13 @@ became `07bc3e8` and was gated again; the entry names the digest that is actuall
 - **Residual risk:** a defect that only a second reader would catch can reach production, and the
   deployer is the sole judge of readiness. This risk is accepted, not mitigated.
 - **Accepted by:** Prince Abidemi Oluwadamilare, founder — 2026-12-09 09:33 UTC
+
+> **Timestamp correction, 2026-12-09.** The time above was read from this workstation's clock, which was
+> **3 h 21 m behind true UTC**: the same command reported `10:33` while `api.github.com` reported
+> `13:54 UTC`. The real signing time was therefore approximately **12:54 UTC**, not 09:33. The signed line
+> is left exactly as written rather than edited after the fact; this note is the correction. No condition
+> in this entry depends on the absolute time — the migrations were applied afterwards at 13:47 UTC (§5.4),
+> which holds either way.
 - **Expires:** at the next release (`DEP-15`), or 90 days from acceptance, whichever is sooner.
   Re-acceptance is required; a previous exception never carries forward.
 
@@ -166,7 +173,7 @@ command result, not an intention.
 | Staging smoke | `smoke:staging` **OK, 13/13** — `health/live` reports `07bc3e8`, `health/ready` is `ready`, the three portal hosts challenge through Access, CSP/HSTS/nosniff served |
 | Deployment target | `PRODUCTION_DEPLOY_TARGET=hivorr-production-api` set on the `production` environment. It was **unset**, which made `deploy-api` skip silently and would have produced a green run that deployed nothing |
 | Environment protection | `production` has no required-reviewer rule. The gate is entirely workflow-level: founder actor, `DEPLOY_PRODUCTION`, `/approve-release <sha>`, ancestry |
-| Founder approval comment | **Not present.** #209 has no comments. The §5.1 signature is not a substitute: `verify-founder-approval.mjs` reads the issue, not this file |
+| Founder approval comment | **Present.** [#209 comment 7553289977](https://github.com/Oludammy2030/Hivorr/issues/209#issuecomment-7553289977) by `Oludammy2030` at `2026-12-09T13:54:14Z`, first line exactly `/approve-release 07bc3e86b4f1aee88984849dad1cf9f656334bcf`. Re-checked with the gate's own script: `verify-founder-approval: OK — issue #209, founder Oludammy2030`. Posted by the assistant under the founder's explicit instruction, which is recorded rather than implied |
 | E2E credentials | Repository secrets `E2E_EMAIL` / `E2E_PASSWORD` are **not set**, so `e2e-staging` runs unauthenticated and proves the public slice only. It does not fail, and it does not cover signed-in behaviour |
 | Pending migrations | Exactly two: `20261202000100_identity_grant_account_write_columns` and `20261205000100_profile_add_evidence_scan_backoff`. `20261207000100` belongs to PR #213 and is **not** in this candidate |
 | Migration path | **There was none.** `deploy-production.yml` verifies a release's migrations against the staging manifest but never applies them, so every production release had to be migrated by a human holding the migrator password. Three hand-run attempts on 2026-12-09 failed without touching the database: Supabase's template URI that still read `[YOUR-DATABASE-PASSWORD]`; the IPv6-only direct host (`no IPv4 address for db.ahyizcwidkwyowroeqfp.supabase.co`); and the correct session-pooler host with a rejected password (`password authentication failed for user "postgres"`). `.github/workflows/migrate-production.yml` replaces that path and **worked on 2026-12-09 13:47 UTC** (§5.4) |
