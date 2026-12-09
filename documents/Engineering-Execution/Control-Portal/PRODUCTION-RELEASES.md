@@ -86,23 +86,23 @@ Two conditions make the exception void, and both are checked before it is signed
 - **Disaster recovery.** A restore drill is evidence, not an approval, and is never waived by an
   exception.
 
-## 5. Release `07bc3e8` — draft, not yet authorised
+## 5. Release `07bc3e8` — signed, window pending
 
-This entry is prepared for the founder's signature. It does **not** authorise the release until the
-exception in §5.1 is signed, the rollback rehearsal in §5.2 is recorded, and the migrations are
-applied in the user-present window. Until then production stays on `b15780c1`.
+The `D-P0-1B` exception in §5.1 was signed on 2026-12-09 09:33 UTC. The release is authorised but not
+exercised: the two migrations are not applied, the dispatch has not run, and the `DEP-24` rehearsal is not
+recorded. Production stays on `b15780c1` until the window in §5.3.
 
-### Release 07bc3e8 — pending founder approval
+### Release 07bc3e8 — authorised by exception
 
 | Field | Value |
 |---|---|
 | Artifact digest | `sha256:9e45c1b6866e3c5a059243b245500e112fb0fb7d1674b07c53261bc246b0f72c` (verified locally against `release-manifest.json`; the workflow re-checks it at promotion) |
 | Staging verification | CI run [47663074489](https://github.com/Oludammy2030/Hivorr/actions/runs/47663074489) (`Staging deployment gate`, success); Fly staging release `v183`; exit gate 13/13 checks, 6/6 lanes on `07bc3e8`; `smoke:staging` green with `--expect-sha 07bc3e8` |
 | Reviewer | **Not appointed.** `DEP-14` is not met; the exception in §5.1 applies |
-| Approved at | *Pending — founder, UTC* |
+| Approved at | 2026-12-09 09:33 UTC — founder, `D-P0-1B` (§5.1) |
 | Migrations applied | **Not yet.** `20261202000100` and `20261205000100` are on staging only; production still has the previous set. Applied in the user-present migrator window with `migrations:verify` |
 | Rehearsed rollback | **Not yet performed.** See §5.2 |
-| Open findings at release | `minimatch` low advisory 115 (quarantine ends 7 December 2026); control-review, deposit match/mismatch and VFD legs recorded as blockers in `EP-02-070`; production ClamAV still sized `2048 MB / 1 cpu` until scaled |
+| Open findings at release | `minimatch` low advisory 115 — **below the High/Critical dependency gate**, so it does not block; the fix version was inside the release-age quarantine until 7 December 2026 and PR #214 clears it in the next release. Control-review, deposit match/mismatch and VFD legs recorded as blockers in `EP-02-070`; production ClamAV still sized `2048 MB / 1 cpu` until scaled |
 | Outcome | *Pending — deployed, rolled back, or aborted, with the reason* |
 
 **Why the candidate moved from `8ed9ae3` to `07bc3e8`.** Pre-flighting the promotion found
@@ -123,10 +123,10 @@ became `07bc3e8` and was gated again; the entry names the digest that is actuall
   - founder-only dispatch, the confirmation phrase, release-candidate issue check and main ancestry;
   - the exit gate run against the deployed digest, twice on the code commit and once on the candidate;
   - smoke against the promoted host with the expected SHA;
-  - rollback rehearsed and recorded before this entry is signed.
+  - rollback rehearsed and recorded in the same window, before this entry is closed.
 - **Residual risk:** a defect that only a second reader would catch can reach production, and the
   deployer is the sole judge of readiness. This risk is accepted, not mitigated.
-- **Accepted by:** ______________________, founder — ______________ UTC
+- **Accepted by:** Prince Abidemi Oluwadamilare, founder — 2026-12-09 09:33 UTC
 - **Expires:** at the next release (`DEP-15`), or 90 days from acceptance, whichever is sooner.
   Re-acceptance is required; a previous exception never carries forward.
 
@@ -146,3 +146,51 @@ release window with the founder present, because it touches production:
 Staging already proves the mechanism in the cheap direction: every deploy in this line rolled
 forward from a known image, and `scripts/staging-start.ps1` restores the worker and scanner after a
 deploy scales them to zero.
+
+**Ordering, stated plainly.** §3 lists the rehearsal among the conditions that precede an entry, but the
+rehearsal cannot precede the signature: step 4 has to redeploy the release image and confirm it reports
+`07bc3e8`, which only exists after the dispatch. The signature therefore comes first by necessity, and the
+entry is not complete until the rehearsal times and the Outcome are recorded. Until then the exception's
+last compensating control is asserted, not evidenced.
+
+### 5.3 Dispatch window — pre-flight checked 2026-12-09
+
+Everything that can be checked without production access was checked on 9 December 2026. Each row is a
+command result, not an intention.
+
+| Pre-flight | Result |
+|---|---|
+| Release issue | #209 open, labelled `release-candidate`, body carries the full SHA `07bc3e86b4f1aee88984849dad1cf9f656334bcf` |
+| Ancestry | `07bc3e8` is an ancestor of `main` at `75a0449`, so `verify-release-ancestry` will pass |
+| Staging smoke | `smoke:staging` **OK, 13/13** — `health/live` reports `07bc3e8`, `health/ready` is `ready`, the three portal hosts challenge through Access, CSP/HSTS/nosniff served |
+| Deployment target | `PRODUCTION_DEPLOY_TARGET=hivorr-production-api` set on the `production` environment. It was **unset**, which made `deploy-api` skip silently and would have produced a green run that deployed nothing |
+| Environment protection | `production` has no required-reviewer rule. The gate is entirely workflow-level: founder actor, `DEPLOY_PRODUCTION`, `/approve-release <sha>`, ancestry |
+| Founder approval comment | **Not present.** #209 has no comments. The §5.1 signature is not a substitute: `verify-founder-approval.mjs` reads the issue, not this file |
+| E2E credentials | Repository secrets `E2E_EMAIL` / `E2E_PASSWORD` are **not set**, so `e2e-staging` runs unauthenticated and proves the public slice only. It does not fail, and it does not cover signed-in behaviour |
+| Pending migrations | Exactly two: `20261202000100_identity_grant_account_write_columns` and `20261205000100_profile_add_evidence_scan_backoff`. `20261207000100` belongs to PR #213 and is **not** in this candidate |
+| Local production flyctl scope | This workstation's `flyctl` token is **not authorised** for `hivorr-production-worker` or `hivorr-production-clamav`, so the post-deploy scaling runs from the founder's authenticated `flyctl` or with `FLY_API_TOKEN_WORKER` / `FLY_API_TOKEN_CLAMAV` exported |
+
+**Sequence.** Steps 2 and 4–7 are mine to run; steps 1 and 3 need the founder account.
+
+1. Founder comments on #209, first line exactly:
+   `/approve-release 07bc3e86b4f1aee88984849dad1cf9f656334bcf`
+2. Apply the two migrations in the user-present window. Both scripts read `DATABASE_URL`, so point it at
+   the value of the `MIGRATOR_DATABASE_URL` secret for this window only — the application role cannot
+   create functions or triggers. Then `pnpm migrations:verify` against the same URI. `migrations:apply` is
+   idempotent, so running it twice is safe and is part of the check.
+3. Founder dispatches `Production deployment` with
+   `release_sha=07bc3e86b4f1aee88984849dad1cf9f656334bcf` and `confirmation=DEPLOY_PRODUCTION`. Only the
+   account in `FOUNDER_GITHUB_LOGIN` can start it.
+4. Watch `deploy-api`. It sets `RELEASE_SHA`, deploys `registry.fly.io/hivorr-staging-api:staging-<sha>`
+   to `hivorr-production-api` and waits for `/v1/health/ready` to report `ready` **and** that SHA.
+5. Post-deploy, which the workflow does **not** do: scale the scanner to
+   `flyctl scale vm shared-cpu-2x --vm-memory=4096 -a hivorr-production-clamav`, then deploy and start the
+   worker from `fly.production.worker.toml` and confirm its machine is running.
+6. Rehearse the rollback per §5.2 and record the wall-clock times.
+7. Verify `https://hivorr-production-api.fly.dev/v1/health/live` reports `07bc3e8` and
+   `/v1/health/ready` reports `ready`, then fill **Outcome** in the §5 table.
+
+**Abort rule.** If step 4 fails after the migrations are applied, production stays on the previous release:
+the migrations are additive and already applied there, and the previous image keeps running. If step 5
+fails, uploads fail closed (`503` at the scanner) rather than being accepted unscanned — record it and fix
+forward; do not widen the scanner check.
