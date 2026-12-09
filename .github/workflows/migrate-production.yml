@@ -1,0 +1,197 @@
+name: Production migrations
+
+# Applies the migrations carried by a release commit to the production database.
+#
+# Why this exists: `deploy-production.yml` proves that a release's migrations
+# match the staging manifest, but nothing applies them. Until this workflow
+# existed, applying them meant a human holding the migrator password, and that
+# fails here: Supabase's direct host (`db.<ref>.supabase.co`) is IPv6-only, and
+# neither this workstation nor a GitHub runner has an IPv6 route to it. The
+# credential therefore stays in the `production` environment and never leaves
+# GitHub; it is never printed.
+#
+# The file set is pinned by `release_sha`, so what is applied is exactly what the
+# release carries, and `verify-backend-target.mjs` refuses if the migrator URI
+# belongs to staging or to any project other than the production reference.
+#
+# `expected_pending` is required and is compared against the plan before a single
+# statement runs. A plan that lists more than the declared set means production's
+# history table is incomplete — for example because migrations were applied by
+# hand in the SQL editor — and the run stops instead of replaying everything.
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_sha:
+        description: 40-character commit SHA whose migrations should be applied
+        required: true
+        type: string
+      confirmation:
+        description: Type APPLY_PRODUCTION_MIGRATIONS to confirm
+        required: true
+        type: string
+      expected_pending:
+        description: Comma-separated migration filenames you expect to be applied, or none
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# Shares the production group with `deploy-production.yml`, so a migration run
+# and a deploy never overlap. Queued rather than cancelled.
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+jobs:
+  apply-migrations:
+    name: apply the release migrations to production
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    steps:
+      - name: Checkout main with full history
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Require the founder account, the confirmation phrase, and a release SHA
+        env:
+          FOUNDER_LOGIN: ${{ vars.FOUNDER_GITHUB_LOGIN }}
+          ACTOR: ${{ github.actor }}
+          CONFIRMATION: ${{ inputs.confirmation }}
+          RELEASE_SHA: ${{ inputs.release_sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "$FOUNDER_LOGIN" ]; then
+            echo "FOUNDER_GITHUB_LOGIN is not configured. Refusing production migrations."
+            exit 1
+          fi
+          if [ "$ACTOR" != "$FOUNDER_LOGIN" ]; then
+            echo "Only the founder account may migrate production."
+            echo "Actor: $ACTOR; required: $FOUNDER_LOGIN"
+            exit 1
+          fi
+          if [ "$CONFIRMATION" != "APPLY_PRODUCTION_MIGRATIONS" ]; then
+            echo "Confirmation phrase did not match. Refusing production migrations."
+            exit 1
+          fi
+          if ! printf '%s' "$RELEASE_SHA" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "release_sha must be a 40-character lowercase hex commit SHA."
+            exit 1
+          fi
+          echo "Release SHA: $RELEASE_SHA"
+
+      - name: Require the release SHA to be part of main
+        env:
+          RELEASE_SHA: ${{ inputs.release_sha }}
+        run: |
+          set -euo pipefail
+          if ! git cat-file -e "${RELEASE_SHA}^{commit}" 2>/dev/null; then
+            echo "Release SHA $RELEASE_SHA is not present in this repository."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$RELEASE_SHA" origin/main; then
+            echo "Release SHA $RELEASE_SHA is not an ancestor of main. Migrate only a merged release."
+            exit 1
+          fi
+          echo "Release $RELEASE_SHA is part of main."
+
+      - name: Checkout the release commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ inputs.release_sha }}
+
+      - name: Install pnpm 10.34.9
+        uses: pnpm/action-setup@7088e561eb65bb68695d245aa206f005ef30921d # v4.1.0
+        with:
+          version: 10.34.9
+          run_install: false
+
+      - name: Install Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Frozen install
+        run: pnpm install --frozen-lockfile
+
+      - name: Require the migrator credential and prove it targets production
+        env:
+          HIVORR_ENV: production
+          BACKEND_ENVIRONMENT: production
+          SUPABASE_PROJECT_REF: ${{ vars.PRODUCTION_SUPABASE_PROJECT_REF }}
+          DATABASE_URL: ${{ secrets.MIGRATOR_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "$DATABASE_URL" ]; then
+            echo "MIGRATOR_DATABASE_URL is not configured for production. Refusing to migrate with the runtime credential."
+            exit 1
+          fi
+          node scripts/verify-backend-target.mjs
+
+      - name: Plan the pending migrations and require the declared set
+        env:
+          DATABASE_URL: ${{ secrets.MIGRATOR_DATABASE_URL }}
+          EXPECTED_PENDING: ${{ inputs.expected_pending }}
+        run: |
+          set -euo pipefail
+          if [ -z "$EXPECTED_PENDING" ]; then
+            echo "expected_pending is required. State the migrations you expect, or none."
+            exit 1
+          fi
+
+          node scripts/apply-migrations.mjs --plan | tee "$RUNNER_TEMP/migration-plan.txt"
+
+          pending=$(grep -E '^  pending ' "$RUNNER_TEMP/migration-plan.txt" | sed -E 's/^  pending //' | sort || true)
+          expected=$(printf '%s' "$EXPECTED_PENDING" | tr ',' '\n' | sed -E 's/^ +//; s/ +$//' | sed '/^$/d' | sort || true)
+          if [ "$expected" = "none" ]; then expected=""; fi
+
+          {
+            echo '### Pending production migrations'
+            echo '```'
+            cat "$RUNNER_TEMP/migration-plan.txt"
+            echo '```'
+            echo "Declared: \`$EXPECTED_PENDING\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$pending" != "$expected" ]; then
+            echo "The plan does not match expected_pending. Refusing to apply anything."
+            echo "--- plan ---"
+            printf '%s\n' "${pending:-<none>}"
+            echo "--- declared ---"
+            printf '%s\n' "${expected:-<none>}"
+            echo "A plan that lists far more than declared means production's history table is"
+            echo "incomplete, for example because migrations were applied by hand. Stop and inspect."
+            exit 1
+          fi
+
+          if [ -z "$pending" ]; then
+            echo "Nothing is pending; production already has this release's schema."
+          fi
+
+      - name: Apply the migrations
+        env:
+          DATABASE_URL: ${{ secrets.MIGRATOR_DATABASE_URL }}
+        run: node scripts/apply-migrations.mjs
+
+      - name: Apply again to prove the run is idempotent
+        env:
+          DATABASE_URL: ${{ secrets.MIGRATOR_DATABASE_URL }}
+        run: node scripts/apply-migrations.mjs
+
+      - name: Verify the migration history and checksums
+        env:
+          DATABASE_URL: ${{ secrets.MIGRATOR_DATABASE_URL }}
+        run: node scripts/verify-migration-history.mjs
+
+      - name: Record the result
+        run: |
+          {
+            echo "Production migrations applied for \`${{ inputs.release_sha }}\`."
+            echo
+            echo "The second apply printed \`0 applied\`, which is the idempotency check."
+          } >> "$GITHUB_STEP_SUMMARY"

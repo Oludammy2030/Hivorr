@@ -100,7 +100,7 @@ recorded. Production stays on `b15780c1` until the window in §5.3.
 | Staging verification | CI run [47663074489](https://github.com/Oludammy2030/Hivorr/actions/runs/47663074489) (`Staging deployment gate`, success); Fly staging release `v183`; exit gate 13/13 checks, 6/6 lanes on `07bc3e8`; `smoke:staging` green with `--expect-sha 07bc3e8` |
 | Reviewer | **Not appointed.** `DEP-14` is not met; the exception in §5.1 applies |
 | Approved at | 2026-12-09 09:33 UTC — founder, `D-P0-1B` (§5.1) |
-| Migrations applied | **Not yet.** `20261202000100` and `20261205000100` are on staging only; production still has the previous set. Applied in the user-present migrator window with `migrations:verify` |
+| Migrations applied | **Not yet.** `20261202000100` and `20261205000100` are on staging only; production still has the previous set. Applied by dispatching `Production migrations` (§5.3 step 1), which verifies the history with `migrations:verify` and runs the apply twice to prove idempotency |
 | Rehearsed rollback | **Not yet performed.** See §5.2 |
 | Open findings at release | `minimatch` low advisory 115 — **below the High/Critical dependency gate**, so it does not block; the fix version was inside the release-age quarantine until 7 December 2026 and PR #214 clears it in the next release. Control-review, deposit match/mismatch and VFD legs recorded as blockers in `EP-02-070`; production ClamAV still sized `2048 MB / 1 cpu` until scaled |
 | Outcome | *Pending — deployed, rolled back, or aborted, with the reason* |
@@ -168,16 +168,22 @@ command result, not an intention.
 | Founder approval comment | **Not present.** #209 has no comments. The §5.1 signature is not a substitute: `verify-founder-approval.mjs` reads the issue, not this file |
 | E2E credentials | Repository secrets `E2E_EMAIL` / `E2E_PASSWORD` are **not set**, so `e2e-staging` runs unauthenticated and proves the public slice only. It does not fail, and it does not cover signed-in behaviour |
 | Pending migrations | Exactly two: `20261202000100_identity_grant_account_write_columns` and `20261205000100_profile_add_evidence_scan_backoff`. `20261207000100` belongs to PR #213 and is **not** in this candidate |
+| Migration path | **There was none.** `deploy-production.yml` verifies a release's migrations against the staging manifest but never applies them, so every production release had to be migrated by a human holding the migrator password. Three attempts on 2026-12-09 failed without touching the database: Supabase's template URI that still read `[YOUR-DATABASE-PASSWORD]`; the IPv6-only direct host (`no IPv4 address for db.ahyizcwidkwyowroeqfp.supabase.co`); and the correct session-pooler host with a rejected password (`password authentication failed for user "postgres"`). `.github/workflows/migrate-production.yml`, added in the same PR as this section, applies them from the stored secret instead |
 | Local production flyctl scope | This workstation's `flyctl` token is **not authorised** for `hivorr-production-worker` or `hivorr-production-clamav`, so the post-deploy scaling runs from the founder's authenticated `flyctl` or with `FLY_API_TOKEN_WORKER` / `FLY_API_TOKEN_CLAMAV` exported |
 
-**Sequence.** Steps 2 and 4–7 are mine to run; steps 1 and 3 need the founder account.
+**Sequence.** Steps 4, 6 and 7 are mine to run; steps 1–3 and 5 need the founder account or founder-held
+credentials.
 
-1. Founder comments on #209, first line exactly:
+1. Founder dispatches `Production migrations` with
+   `release_sha=07bc3e86b4f1aee88984849dad1cf9f656334bcf`,
+   `confirmation=APPLY_PRODUCTION_MIGRATIONS`, and
+   `expected_pending=20261202000100_identity_grant_account_write_columns,20261205000100_profile_add_evidence_scan_backoff`.
+   This is deliberately first: the new image expects the new schema, and the migrations are additive, so
+   the current image keeps running if a later step fails. The declared set is compared against the plan
+   before anything runs, so a plan listing more than these two stops the job — that would mean production's
+   history table is incomplete, not that more migrations are ready.
+2. Founder comments on #209, first line exactly:
    `/approve-release 07bc3e86b4f1aee88984849dad1cf9f656334bcf`
-2. Apply the two migrations in the user-present window. Both scripts read `DATABASE_URL`, so point it at
-   the value of the `MIGRATOR_DATABASE_URL` secret for this window only — the application role cannot
-   create functions or triggers. Then `pnpm migrations:verify` against the same URI. `migrations:apply` is
-   idempotent, so running it twice is safe and is part of the check.
 3. Founder dispatches `Production deployment` with
    `release_sha=07bc3e86b4f1aee88984849dad1cf9f656334bcf` and `confirmation=DEPLOY_PRODUCTION`. Only the
    account in `FOUNDER_GITHUB_LOGIN` can start it.
