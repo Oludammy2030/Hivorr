@@ -31,7 +31,7 @@ on:
         required: true
         type: string
       expected_pending:
-        description: Comma-separated migration filenames you expect to be applied, or none
+        description: Comma-separated migration filenames you expect to be applied, or none. A trailing .sql is ignored
         required: true
         type: string
 
@@ -146,8 +146,8 @@ jobs:
 
           node scripts/apply-migrations.mjs --plan | tee "$RUNNER_TEMP/migration-plan.txt"
 
-          pending=$(grep -E '^  pending ' "$RUNNER_TEMP/migration-plan.txt" | sed -E 's/^  pending //' | sort || true)
-          expected=$(printf '%s' "$EXPECTED_PENDING" | tr ',' '\n' | sed -E 's/^ +//; s/ +$//' | sed '/^$/d' | sort || true)
+          pending=$(grep -E '^  pending ' "$RUNNER_TEMP/migration-plan.txt" | sed -E 's/^  pending //; s/\.sql$//' | sort || true)
+          expected=$(printf '%s' "$EXPECTED_PENDING" | tr ',' '\n' | sed -E 's/^ +//; s/ +$//; s/\.sql$//' | sed '/^$/d' | sort || true)
           if [ "$expected" = "none" ]; then expected=""; fi
 
           {
@@ -159,13 +159,14 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
           if [ "$pending" != "$expected" ]; then
-            echo "The plan does not match expected_pending. Refusing to apply anything."
+            echo "The plan does not match the declared set. Nothing was applied."
             echo "--- plan ---"
             printf '%s\n' "${pending:-<none>}"
             echo "--- declared ---"
             printf '%s\n' "${expected:-<none>}"
-            echo "A plan that lists far more than declared means production's history table is"
-            echo "incomplete, for example because migrations were applied by hand. Stop and inspect."
+            echo "A longer plan means production's history table is incomplete, for example"
+            echo "because migrations were applied by hand, rather than more migrations being"
+            echo "ready. A shorter one means most of the declared set is already applied."
             exit 1
           fi
 
