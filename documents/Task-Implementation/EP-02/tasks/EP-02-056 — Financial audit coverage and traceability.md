@@ -140,11 +140,11 @@ Planned tests; no run is claimed until the execution record records the result.
 
 | Field | Value |
 |---|---|
-| **Status** | `IN PROGRESS` |
+| **Status** | `COMPLETED` |
 | **Execution date** | 2026-12-08 |
 | **Execution record** | `documents/Task-Implementation/EP-02/execution-records/EP-02-056.md` |
-| **Blocked by** | `EP-02-001` and the unresolved EP-02 entry gate; CI database and schema-diff evidence; the stacked `EP-02-055` branch |
-| **Notes** | The declared audit catalogue (`audit-actions.ts`), pre-insert enforcement (`assertDeclared`), prior-state read for verification decisions (`20261208000100`), correlation trace (`finance.trace_correlation`, `GET /v1/control/finance/trace/{correlationId}`) and the audit-log truncate guard (`20261208000200`) are built. Full `pnpm test` green (109 files, 893 tests); the trace contract regenerated to 93 paths. The DB suite (`tests/audit-trace-integration.test.ts`, 6 tests) is skipped locally and runs in CI. |
+| **Blocked by** | Nothing for this task. The phase gate (`EP-02-001` G5) and the merge order (`#213` before `#215`, both after the `07bc3e8` dispatch) remain open and are recorded in the execution record. |
+| **Notes** | The declared audit catalogue (`audit-actions.ts`), pre-insert enforcement (`assertDeclared`), prior-state read for verification decisions (`20261208000100`), correlation trace (`finance.trace_correlation`, `GET /v1/control/finance/trace/{correlationId}`) and the audit-log truncate guard (`20261208000200`) are built. Full `pnpm test` green (109 files, 893 tests); the trace contract regenerated to 93 paths. CI run `47999347572` at `054d2ec` passed every job, including the 6 audit-trace database tests and `db:diff: no schema change`. The first CI run failed on two test-fixture defects (autocommit versus the deferrable ledger balance trigger, and an order-dependent audit row), both fixed and recorded in the execution record §9. |
 
 ### 13.1 Implementation notes
 
