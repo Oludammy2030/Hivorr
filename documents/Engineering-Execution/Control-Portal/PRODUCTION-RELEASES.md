@@ -86,11 +86,12 @@ Two conditions make the exception void, and both are checked before it is signed
 - **Disaster recovery.** A restore drill is evidence, not an approval, and is never waived by an
   exception.
 
-## 5. Release `07bc3e8` — signed, window pending
+## 5. Release `07bc3e8` — signed, migrations applied, deploy pending
 
-The `D-P0-1B` exception in §5.1 was signed on 2026-12-09 09:33 UTC. The release is authorised but not
-exercised: the two migrations are not applied, the dispatch has not run, and the `DEP-24` rehearsal is not
-recorded. Production stays on `b15780c1` until the window in §5.3.
+The `D-P0-1B` exception in §5.1 was signed on 2026-12-09 09:33 UTC, and the two migrations were applied at
+13:47 UTC (§5.4). The release is authorised and the database is ready, but production is still on
+`b15780c1`: the deploy has not been dispatched and the `DEP-24` rehearsal is not recorded. The remaining
+window is steps 2–7 of §5.3.
 
 ### Release 07bc3e8 — authorised by exception
 
@@ -100,7 +101,7 @@ recorded. Production stays on `b15780c1` until the window in §5.3.
 | Staging verification | CI run [47663074489](https://github.com/Oludammy2030/Hivorr/actions/runs/47663074489) (`Staging deployment gate`, success); Fly staging release `v183`; exit gate 13/13 checks, 6/6 lanes on `07bc3e8`; `smoke:staging` green with `--expect-sha 07bc3e8` |
 | Reviewer | **Not appointed.** `DEP-14` is not met; the exception in §5.1 applies |
 | Approved at | 2026-12-09 09:33 UTC — founder, `D-P0-1B` (§5.1) |
-| Migrations applied | **Not yet.** `20261202000100` and `20261205000100` are on staging only; production still has the previous set. Applied by dispatching `Production migrations` (§5.3 step 1), which verifies the history with `migrations:verify` and runs the apply twice to prove idempotency |
+| Migrations applied | **Yes — 2026-12-09 13:47 UTC**, by `Production migrations` run [48316187977](https://github.com/Oludammy2030/Hivorr/actions/runs/48316187977). Plan: `2 pending, 76 applied`. Applied both. Re-run: `0 applied, 78 already present`. `migrations:verify: OK - 78 applied, 78 file(s)` |
 | Rehearsed rollback | **Not yet performed.** See §5.2 |
 | Open findings at release | `minimatch` low advisory 115 — **below the High/Critical dependency gate**, so it does not block; the fix version was inside the release-age quarantine until 7 December 2026 and PR #214 clears it in the next release. Control-review, deposit match/mismatch and VFD legs recorded as blockers in `EP-02-070`; production ClamAV still sized `2048 MB / 1 cpu` until scaled |
 | Outcome | *Pending — deployed, rolled back, or aborted, with the reason* |
@@ -168,20 +169,16 @@ command result, not an intention.
 | Founder approval comment | **Not present.** #209 has no comments. The §5.1 signature is not a substitute: `verify-founder-approval.mjs` reads the issue, not this file |
 | E2E credentials | Repository secrets `E2E_EMAIL` / `E2E_PASSWORD` are **not set**, so `e2e-staging` runs unauthenticated and proves the public slice only. It does not fail, and it does not cover signed-in behaviour |
 | Pending migrations | Exactly two: `20261202000100_identity_grant_account_write_columns` and `20261205000100_profile_add_evidence_scan_backoff`. `20261207000100` belongs to PR #213 and is **not** in this candidate |
-| Migration path | **There was none.** `deploy-production.yml` verifies a release's migrations against the staging manifest but never applies them, so every production release had to be migrated by a human holding the migrator password. Three attempts on 2026-12-09 failed without touching the database: Supabase's template URI that still read `[YOUR-DATABASE-PASSWORD]`; the IPv6-only direct host (`no IPv4 address for db.ahyizcwidkwyowroeqfp.supabase.co`); and the correct session-pooler host with a rejected password (`password authentication failed for user "postgres"`). `.github/workflows/migrate-production.yml`, added in the same PR as this section, applies them from the stored secret instead |
+| Migration path | **There was none.** `deploy-production.yml` verifies a release's migrations against the staging manifest but never applies them, so every production release had to be migrated by a human holding the migrator password. Three hand-run attempts on 2026-12-09 failed without touching the database: Supabase's template URI that still read `[YOUR-DATABASE-PASSWORD]`; the IPv6-only direct host (`no IPv4 address for db.ahyizcwidkwyowroeqfp.supabase.co`); and the correct session-pooler host with a rejected password (`password authentication failed for user "postgres"`). `.github/workflows/migrate-production.yml` replaces that path and **worked on 2026-12-09 13:47 UTC** (§5.4) |
 | Local production flyctl scope | This workstation's `flyctl` token is **not authorised** for `hivorr-production-worker` or `hivorr-production-clamav`, so the post-deploy scaling runs from the founder's authenticated `flyctl` or with `FLY_API_TOKEN_WORKER` / `FLY_API_TOKEN_CLAMAV` exported |
 
-**Sequence.** Steps 4, 6 and 7 are mine to run; steps 1–3 and 5 need the founder account or founder-held
-credentials.
+**Sequence.** Step 1 is done (§5.4). Steps 4, 6 and 7 are mine to run; steps 2, 3 and 5 need the founder
+account or founder-held credentials.
 
-1. Founder dispatches `Production migrations` with
-   `release_sha=07bc3e86b4f1aee88984849dad1cf9f656334bcf`,
-   `confirmation=APPLY_PRODUCTION_MIGRATIONS`, and
-   `expected_pending=20261202000100_identity_grant_account_write_columns,20261205000100_profile_add_evidence_scan_backoff`.
-   This is deliberately first: the new image expects the new schema, and the migrations are additive, so
-   the current image keeps running if a later step fails. The declared set is compared against the plan
-   before anything runs, so a plan listing more than these two stops the job — that would mean production's
-   history table is incomplete, not that more migrations are ready.
+1. ~~Founder dispatches `Production migrations`~~ — **done 2026-12-09 13:47 UTC**, run
+   [48316187977](https://github.com/Oludammy2030/Hivorr/actions/runs/48316187977). It applied
+   `20261202000100` and `20261205000100` and verified `78 applied, 78 file(s)` (§5.4). This was
+   deliberately first: the migrations are additive, so the current image kept running throughout.
 2. Founder comments on #209, first line exactly:
    `/approve-release 07bc3e86b4f1aee88984849dad1cf9f656334bcf`
 3. Founder dispatches `Production deployment` with
@@ -200,3 +197,31 @@ credentials.
 the migrations are additive and already applied there, and the previous image keeps running. If step 5
 fails, uploads fail closed (`503` at the scanner) rather than being accepted unscanned — record it and fix
 forward; do not widen the scanner check.
+
+### 5.4 Migration result — 2026-12-09 13:47 UTC
+
+Step 1 is done. `Production migrations` run [48316187977](https://github.com/Oludammy2030/Hivorr/actions/runs/48316187977)
+completed successfully, against `release_sha` `07bc3e8`:
+
+```
+apply-migrations: PLAN — 2 pending, 76 applied
+  pending 20261202000100_identity_grant_account_write_columns.sql
+  pending 20261205000100_profile_add_evidence_scan_backoff.sql
+apply-migrations: applied 20261202000100_identity_grant_account_write_columns.sql
+apply-migrations: applied 20261205000100_profile_add_evidence_scan_backoff.sql
+apply-migrations: OK — 2 applied, 76 already present
+apply-migrations: OK — 0 applied, 78 already present
+migrations:verify: OK - 78 applied, 78 file(s)
+```
+
+Two facts worth keeping. First, the history was **intact before this ran** — `76 applied, 2 pending`, no
+SQL-editor drift — so the declared-set guard was comparing against a clean database, not a reconstruction.
+Second, the stored `MIGRATOR_DATABASE_URL` is **valid and IPv4-reachable**, which is why the hand-run
+attempts failed and this did not: the stored URI is not the IPv6 direct host.
+
+**One dispatch failed first, and it is recorded rather than hidden.** Run
+[48314733702](https://github.com/Oludammy2030/Hivorr/actions/runs/48314733702) listed the same two
+migrations and then refused, because the plan prints filenames with `.sql` and the declared set omitted it.
+Nothing was applied: the guard runs before any DDL. The comparison now strips a trailing `.sql` on both
+sides, and the declaration above is accepted either way. That is a defect in the workflow, not in the
+database, and it cost one run rather than a half-applied schema.
