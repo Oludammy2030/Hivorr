@@ -104,7 +104,7 @@ window is steps 2–7 of §5.3.
 | Migrations applied | **Yes — 2026-12-09 13:47 UTC**, by `Production migrations` run [48316187977](https://github.com/Oludammy2030/Hivorr/actions/runs/48316187977). Plan: `2 pending, 76 applied`. Applied both. Re-run: `0 applied, 78 already present`. `migrations:verify: OK - 78 applied, 78 file(s)` |
 | Rehearsed rollback | **Not yet performed.** See §5.2 |
 | Open findings at release | `minimatch` low advisory 115 — **below the High/Critical dependency gate**, so it does not block; the fix version was inside the release-age quarantine until 7 December 2026 and PR #214 clears it in the next release. Control-review, deposit match/mismatch and VFD legs recorded as blockers in `EP-02-070`; production ClamAV still sized `2048 MB / 1 cpu` until scaled |
-| Outcome | *Pending — deployed, rolled back, or aborted, with the reason* |
+| Outcome | *Pending.* Two deploy dispatches failed **before** promotion on 2026-12-10, leaving production on `b15780c1`: the `production` `DATABASE_URL` secret is not a connection string `pg` can parse. Nothing was promoted, rolled back or changed. See §5.5 |
 
 **Why the candidate moved from `8ed9ae3` to `07bc3e8`.** Pre-flighting the promotion found
 `smoke-staging.mjs` asserting `status: "ok"` on `/v1/health/ready` while the API reports `ready`, so
@@ -232,3 +232,51 @@ migrations and then refused, because the plan prints filenames with `.sql` and t
 Nothing was applied: the guard runs before any DDL. The comparison now strips a trailing `.sql` on both
 sides, and the declaration above is accepted either way. That is a defect in the workflow, not in the
 database, and it cost one run rather than a half-applied schema.
+
+### 5.5 Deploy attempts — blocked on a production secret, 2026-12-10
+
+Step 3 has been dispatched twice and has not reached production either time. Production is **unchanged**:
+`/v1/health/ready` still reports `ready` on `b15780c1`.
+
+| Attempt | Outcome |
+|---|---|
+| [48321223473](https://github.com/Oludammy2030/Hivorr/actions/runs/48321223473) | Founder gate, ancestry, staging smoke, e2e slice and artifact digest all **pass**. `verify-backend-target` refuses: `DATABASE_URL does not belong to SUPABASE_PROJECT_REF`. Nothing promoted |
+| [48474725950](https://github.com/Oludammy2030/Hivorr/actions/runs/48474725950) | Identical, after #218 improved the message on `main` — because the deploy runs the policy script from `ref: inputs.release_sha`, so `07bc3e8` executes its own older copy (#219, #220) |
+
+That second point is a general property, not a one-off: **a frozen release is judged by the policy that
+shipped with it, and fixing `main` does not change what it executes.** Useful for build-once integrity,
+unhelpful when a refusal needs diagnosing.
+
+**The cause, measured rather than guessed.** Diagnostic runs
+[48475804967](https://github.com/Oludammy2030/Hivorr/actions/runs/48475804967) and
+[48477649776](https://github.com/Oludammy2030/Hivorr/actions/runs/48477649776) ran the current policy
+against the `production` environment. The second, after #220, reports:
+
+```
+verify-backend-target: REFUSED
+- connection: length=166 strict-parse=rejected claims-url=yes whitespace=yes invalid-percent-escape=no
+- driver view: unparseable
+- finding: the driver cannot parse this value either
+```
+
+The `driver view: unparseable` line is the finding. It is not the strict WHATWG parser being fussy: `pg`
+itself cannot parse this value, and #220 reproduces `pg-connection-string`'s exact pre-encoding ladder
+(`encodeURI` for spaces and invalid escapes, then parse relative to `postgres://base`) and was
+cross-checked against `pg` on eleven shapes. A string `pg` cannot parse cannot open a connection, so this
+secret is **not** the value the API runs on — the production API is healthy and connects. It is a copy
+that was never exercised, and the reason it was never exercised is that `deploy-api` skipped silently
+until `PRODUCTION_DEPLOY_TARGET` was set (§5.3).
+
+So the release is blocked on a **founder-held secret value**, not on code: the `production`
+`DATABASE_URL` must be replaced with a connection string that both the guard and `pg` accept — the session
+pooler URI in `<role>.<projectRef>` form, which preserves the least-privilege role recorded in
+`PRODUCTION-READINESS.md` §4a. The value is deliberately not written, echoed, or inferred anywhere.
+
+Two hypotheses are consistent with the markers above and neither is proven: a stray space inside the
+authority (the only realistic way a `pg`-rejected string arises after repair), or a placeholder committed
+from a document rather than from the dashboard. The fix is the same either way, so the window does not
+wait on distinguishing them.
+
+A third possibility was ruled out: the value is not a valid libpq `host=... user=...` conninfo string
+either, since `pg` does not support that form — it reads the whole value as a database name on host
+`base`, which would never have connected.
