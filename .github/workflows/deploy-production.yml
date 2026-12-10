@@ -249,13 +249,22 @@ jobs:
           echo "Staging reports release $RELEASE_SHA."
 
       - name: Verify the production backend target
-        if: vars.PRODUCTION_DEPLOY_TARGET != ''
         env:
           HIVORR_ENV: production
           BACKEND_ENVIRONMENT: production
+          PRODUCTION_DEPLOY_TARGET: ${{ vars.PRODUCTION_DEPLOY_TARGET }}
           SUPABASE_PROJECT_REF: ${{ vars.PRODUCTION_SUPABASE_PROJECT_REF }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
+          # Environment variables resolve in a step but NOT in `jobs.<id>.if`, where
+          # the environment has not been applied yet. A job-level check on
+          # `vars.PRODUCTION_DEPLOY_TARGET` therefore reads empty and skips the job.
+          # That produced a green run that deployed nothing on 2026-12-10, so the
+          # check lives here, where it works, and fails loudly instead of skipping.
+          if [ -z "$PRODUCTION_DEPLOY_TARGET" ]; then
+            echo "PRODUCTION_DEPLOY_TARGET is not configured. Refusing a production deployment."
+            exit 1
+          fi
           if [ -z "$SUPABASE_PROJECT_REF" ]; then
             echo "PRODUCTION_SUPABASE_PROJECT_REF is not configured. Refusing production deployment."
             exit 1
@@ -277,13 +286,23 @@ jobs:
     name: promote the verified image to production
     needs:
       - promote-release
-    # Inert until a production host is declared. The image promoted here is the one
-    # staging built and verified; nothing is rebuilt.
-    if: vars.PRODUCTION_DEPLOY_TARGET != ''
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: production
+    # No job-level `if` on `vars.PRODUCTION_DEPLOY_TARGET`: environment variables
+    # are not available there, so the job would skip while the run reports success.
+    # The first step checks it and fails loudly instead.
     steps:
+      - name: Require the production deploy target
+        env:
+          PRODUCTION_DEPLOY_TARGET: ${{ vars.PRODUCTION_DEPLOY_TARGET }}
+        run: |
+          if [ -z "$PRODUCTION_DEPLOY_TARGET" ]; then
+            echo "::error::PRODUCTION_DEPLOY_TARGET is empty: this job would deploy nothing. Refusing to pass."
+            exit 1
+          fi
+          echo "Production deploy target: $PRODUCTION_DEPLOY_TARGET"
+
       - name: Require the app deploy credential
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_API }}
@@ -304,16 +323,17 @@ jobs:
       - name: Stamp the release and deploy the promoted image
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_API }}
+          PRODUCTION_DEPLOY_TARGET: ${{ vars.PRODUCTION_DEPLOY_TARGET }}
           RELEASE_SHA: ${{ inputs.release_sha }}
         run: |
           set -euo pipefail
           image="registry.fly.io/hivorr-staging-api:staging-${RELEASE_SHA}"
           # The release identity is part of the runtime configuration, so it is set
           # before the image starts rather than after it is healthy.
-          bash scripts/flyctl-ci.sh secrets set --app hivorr-production-api --detach \
+          bash scripts/flyctl-ci.sh secrets set --app "$PRODUCTION_DEPLOY_TARGET" --detach \
             RELEASE_SHA="$RELEASE_SHA"
           bash scripts/flyctl-ci.sh deploy --image "$image" \
-            --config fly.production.api.toml --app hivorr-production-api
+            --config fly.production.api.toml --app "$PRODUCTION_DEPLOY_TARGET"
 
       - name: Smoke the production API
         env:

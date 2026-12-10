@@ -104,7 +104,7 @@ window is steps 2–7 of §5.3.
 | Migrations applied | **Yes — 2026-12-09 13:47 UTC**, by `Production migrations` run [48316187977](https://github.com/Oludammy2030/Hivorr/actions/runs/48316187977). Plan: `2 pending, 76 applied`. Applied both. Re-run: `0 applied, 78 already present`. `migrations:verify: OK - 78 applied, 78 file(s)` |
 | Rehearsed rollback | **Not yet performed.** See §5.2 |
 | Open findings at release | `minimatch` low advisory 115 — **below the High/Critical dependency gate**, so it does not block; the fix version was inside the release-age quarantine until 7 December 2026 and PR #214 clears it in the next release. Control-review, deposit match/mismatch and VFD legs recorded as blockers in `EP-02-070`; production ClamAV still sized `2048 MB / 1 cpu` until scaled |
-| Outcome | *Pending.* Two deploy dispatches failed **before** promotion on 2026-12-10, leaving production on `b15780c1`: the `production` `DATABASE_URL` secret is not a connection string `pg` can parse. Nothing was promoted, rolled back or changed. See §5.5 |
+| Outcome | *Pending.* Three deploy dispatches have not reached production. Two failed **before** promotion (the `production` `DATABASE_URL` secret was not a string `pg` could parse); the third was **green and deployed nothing** because `deploy-api` was skipped by a job-level condition on an environment variable. Production remains on `b15780c1`; nothing was promoted, rolled back or changed. See §5.5 |
 
 **Why the candidate moved from `8ed9ae3` to `07bc3e8`.** Pre-flighting the promotion found
 `smoke-staging.mjs` asserting `status: "ok"` on `/v1/health/ready` while the API reports `ready`, so
@@ -280,3 +280,45 @@ wait on distinguishing them.
 A third possibility was ruled out: the value is not a valid libpq `host=... user=...` conninfo string
 either, since `pg` does not support that form — it reads the whole value as a database name on host
 `base`, which would never have connected.
+
+**The secret was then replaced, and the guard passed** — `verify-backend-target: OK —
+environment=production projectRef=ahyizcwidkwyowroeqfp`, run
+[48481476278](https://github.com/Oludammy2030/Hivorr/actions/runs/48481476278). Two attempts to set it
+were recorded rather than glossed over: the first changed nothing (`updatedAt` still
+`2026-11-29T19:56:33Z`), and the second stored a 16-character value with no scheme — `length=16`,
+`claims-url=no` — which the local pre-check added afterwards would have refused. The third set the
+secret at `05:41:12Z` and the gate agreed.
+
+**Dispatch three was green and deployed nothing.** Run
+[48481595873](https://github.com/Oludammy2030/Hivorr/actions/runs/48481595873) reports
+`completed / success` with all five gates passing and **`deploy-api` skipped**. That is the second time
+this workflow has reported success without touching production, and this time the variable it depends on
+was set.
+
+The mechanism, proved by that run rather than assumed: inside `promote-release`, the step
+`Verify the production backend target` carries the same expression, `vars.PRODUCTION_DEPLOY_TARGET != ''`,
+and it **ran**; the job `deploy-api` carries it at job level and was **skipped**. Environment-scoped
+configuration variables resolve in a step but not in `jobs.<id>.if`, because the environment is applied
+when the job starts, after the condition is evaluated. So the variable set on 9 December (§5.3) could
+never have enabled the job: `if` read an empty string, which is exactly the silent skip §5.3 recorded as
+fixed.
+
+The fix removes the job-level condition and moves the requirement into the job's first step, where the
+variable does resolve, and makes it **fail** instead of skip:
+
+```
+if [ -z "$PRODUCTION_DEPLOY_TARGET" ]; then
+  echo "::error::PRODUCTION_DEPLOY_TARGET is empty: this job would deploy nothing. Refusing to pass."
+  exit 1
+fi
+```
+
+`deploy-api` also now passes `--app "$PRODUCTION_DEPLOY_TARGET"` instead of the hardcoded
+`hivorr-production-api`, so the declared target and the deployed app cannot drift apart. The workflow file
+is read from the dispatched ref, not the release, so this takes effect without re-cutting `07bc3e8`.
+
+**Latent duplicate, not fixed here.** `deploy-staging.yml` uses the same pattern
+(`if: vars.STAGING_DEPLOY_TARGET != ''`, job level). It is harmless today only because
+`STAGING_DEPLOY_TARGET` is declared at no scope at all, so the step skips as designed. The day it is set
+on the `staging` environment, that job will skip silently for the same reason. Recorded so it is a known
+trap rather than a surprise.
