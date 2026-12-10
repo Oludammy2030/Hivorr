@@ -86,7 +86,7 @@ Two conditions make the exception void, and both are checked before it is signed
 - **Disaster recovery.** A restore drill is evidence, not an approval, and is never waived by an
   exception.
 
-## 5. Release `07bc3e8` — signed, migrations applied, deploy pending
+## 5. Release `07bc3e8` — signed, migrations applied, deployed to production
 
 The `D-P0-1B` exception in §5.1 was signed on 2026-12-09 09:33 UTC, and the two migrations were applied at
 13:47 UTC (§5.4). The release is authorised and the database is ready, but production is still on
@@ -104,7 +104,7 @@ window is steps 2–7 of §5.3.
 | Migrations applied | **Yes — 2026-12-09 13:47 UTC**, by `Production migrations` run [48316187977](https://github.com/Oludammy2030/Hivorr/actions/runs/48316187977). Plan: `2 pending, 76 applied`. Applied both. Re-run: `0 applied, 78 already present`. `migrations:verify: OK - 78 applied, 78 file(s)` |
 | Rehearsed rollback | **Not yet performed.** See §5.2 |
 | Open findings at release | `minimatch` low advisory 115 — **below the High/Critical dependency gate**, so it does not block; the fix version was inside the release-age quarantine until 7 December 2026 and PR #214 clears it in the next release. Control-review, deposit match/mismatch and VFD legs recorded as blockers in `EP-02-070`; production ClamAV still sized `2048 MB / 1 cpu` until scaled |
-| Outcome | *Pending.* Five deploy dispatches have not reached production. Two failed before promotion on a `DATABASE_URL` that `pg` could not parse; one was **green and deployed nothing** (`deploy-api` skipped by a job-level condition on an environment variable); one failed at a rejected `FLY_API_TOKEN_API`; one stamped `RELEASE_SHA` and then could not pull the image, so production **claimed `07bc3e8` for ten minutes while running `b15780c1`**. That claim was corrected at 06:20:20 UTC and production reports `b15780c1` truthfully. Nothing was rolled back; §5.5 records every attempt |
+| Outcome | **Deployed — 2026-12-10 06:28:15 UTC**, by `Production deployment` run [48487270307](https://github.com/Oludammy2030/Hivorr/actions/runs/48487270307). Six dispatches were needed; five findings are recorded in §5.5, including a ten-minute window in which production claimed `07bc3e8` while still running `b15780c1`. Production now reports `ready` on `07bc3e8` and its machine runs `hivorr-staging-api:staging-07bc3e8…`, digest `sha256:afcb7d81…` — the same repository, tag and digest staging runs. Rollback rehearsal is still outstanding (§5.2) |
 
 **Why the candidate moved from `8ed9ae3` to `07bc3e8`.** Pre-flighting the promotion found
 `smoke-staging.mjs` asserting `status: "ok"` on `/v1/health/ready` while the API reports `ready`, so
@@ -364,3 +364,35 @@ The workflow now prevents a repeat of the false identity: it captures the live `
 stamping, and a `if: steps.deploy.outcome == 'failure'` step restores it if the deploy fails. The revert
 is scoped to the deploy step, not to the job, because a healthy image whose smoke test fails has the
 *right* identity and must not be reverted.
+
+**Dispatch six deployed.** With the org-scoped token and the corrected job, run
+[48487270307](https://github.com/Oludammy2030/Hivorr/actions/runs/48487270307) completed successfully. The
+steps that matter:
+
+```
+Capture the live release identity                         success   (b15780c1…)
+Stamp the release and deploy the promoted image           success
+Restore the previous release identity if the deploy failed skipped   (nothing to undo)
+Smoke the production API                                  success   Production is ready on 07bc3e8…
+```
+
+`Restore … skipped` is the correct result and is recorded as such: the rollback step exists for a failure
+that did not happen.
+
+**Verified independently of the claim.** `releaseSha` is the field that lied for ten minutes, so it is not
+the evidence used here. The machine itself reports:
+
+| App | Repository | Tag | Digest |
+|---|---|---|---|
+| `hivorr-production-api` | `hivorr-staging-api` | `staging-07bc3e8…` | `sha256:afcb7d81…` |
+| `hivorr-staging-api` | `hivorr-staging-api` | `staging-07bc3e8…` | `sha256:afcb7d81…` |
+
+Same repository, same tag, same digest: the promoted image is the one staging built. `/v1/health/ready`
+returns `ready` with `database: ok` at 06:34:29 UTC.
+
+The release artifact digest `sha256:9e45c1b6…` is **not** the container digest and never was: it is a
+content digest over the release artifact, computed by `verify-release-manifest.mjs`. The two hashes are
+different things, which is worth stating so the difference is not mistaken for drift later. A direct
+registry check of the manifest list was attempted and not obtained — `401` with the token as a bearer
+header, `404` with it as basic auth — so no claim is made about the image index beyond the tag-and-digest
+identity above.
