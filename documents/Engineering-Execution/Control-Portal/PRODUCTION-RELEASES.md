@@ -104,7 +104,7 @@ window is steps 2–7 of §5.3.
 | Migrations applied | **Yes — 2026-12-09 13:47 UTC**, by `Production migrations` run [48316187977](https://github.com/Oludammy2030/Hivorr/actions/runs/48316187977). Plan: `2 pending, 76 applied`. Applied both. Re-run: `0 applied, 78 already present`. `migrations:verify: OK - 78 applied, 78 file(s)` |
 | Rehearsed rollback | **Not yet performed.** See §5.2 |
 | Open findings at release | `minimatch` low advisory 115 — **below the High/Critical dependency gate**, so it does not block; the fix version was inside the release-age quarantine until 7 December 2026 and PR #214 clears it in the next release. Control-review, deposit match/mismatch and VFD legs recorded as blockers in `EP-02-070`; production ClamAV still sized `2048 MB / 1 cpu` until scaled |
-| Outcome | *Pending.* Three deploy dispatches have not reached production. Two failed **before** promotion (the `production` `DATABASE_URL` secret was not a string `pg` could parse); the third was **green and deployed nothing** because `deploy-api` was skipped by a job-level condition on an environment variable. Production remains on `b15780c1`; nothing was promoted, rolled back or changed. See §5.5 |
+| Outcome | *Pending.* Five deploy dispatches have not reached production. Two failed before promotion on a `DATABASE_URL` that `pg` could not parse; one was **green and deployed nothing** (`deploy-api` skipped by a job-level condition on an environment variable); one failed at a rejected `FLY_API_TOKEN_API`; one stamped `RELEASE_SHA` and then could not pull the image, so production **claimed `07bc3e8` for ten minutes while running `b15780c1`**. That claim was corrected at 06:20:20 UTC and production reports `b15780c1` truthfully. Nothing was rolled back; §5.5 records every attempt |
 
 **Why the candidate moved from `8ed9ae3` to `07bc3e8`.** Pre-flighting the promotion found
 `smoke-staging.mjs` asserting `status: "ok"` on `/v1/health/ready` while the API reports `ready`, so
@@ -322,3 +322,45 @@ is read from the dispatched ref, not the release, so this takes effect without r
 `STAGING_DEPLOY_TARGET` is declared at no scope at all, so the step skips as designed. The day it is set
 on the `staging` environment, that job will skip silently for the same reason. Recorded so it is a known
 trap rather than a surprise.
+
+**Dispatches four and five: the deploy credential, then a false release identity.** With the job no longer
+skipping, the real deploy was attempted twice.
+
+Run [48483139514](https://github.com/Oludammy2030/Hivorr/actions/runs/48483139514) reached the deploy step
+and stopped at the first command:
+
+```
+Error: Authenticate: token validation error (Request ID: 01M9F8CQVZG1MSXW7CXPRW4TVX-iad)
+```
+
+`FLY_API_TOKEN_API` was present but rejected by Fly — expired, revoked, or never valid. Nothing was
+stamped and nothing was deployed; the step failed before its first effect. The stored token was replaced
+with an **org-scoped** token (`AfriNova` / `personal`), created with a one-year expiry, validated against
+Fly before being stored, and never printed.
+
+Run [48485007664](https://github.com/Oludammy2030/Hivorr/actions/runs/48485007664) then got further and
+exposed a design defect. The first command, `secrets set RELEASE_SHA`, **succeeded and rolled the
+machines** — `Updating existing machines in 'hivorr-production-api' … update succeeded` — and only then the
+image failed to pull:
+
+```
+Error: failed to fetch an image or build from source: failed to run resolve_image: Not authorized to access this imageref
+```
+
+So for **06:10:32 → 06:20:20 UTC** production ran the `b15780c1` image while `/v1/health/live` and
+`/v1/health/ready` both reported `07bc3e86b4f1aee88984849dad1cf9f656334bcf`, with `status: ready`. Any
+check that trusts `releaseSha` — including this workflow's own smoke step — would have passed on a
+release that was never deployed. The identity was restored to
+`b15780c18123519cecc3cd9c6bbd769884183909` at 06:20:20 UTC and production reports truthfully again.
+
+The reason for the pull failure is scope, not staleness: the image lives in
+`registry.fly.io/hivorr-staging-api`, and an app-scoped token for the production app cannot read another
+app's registry. Cross-app promotion needs read on the source app, which is why the credential is now
+org-scoped. That is broader than least privilege and is a deliberate, recorded trade: the alternative is
+either pushing a copy into the production registry or teaching the pipeline to promote by digest within
+one app.
+
+The workflow now prevents a repeat of the false identity: it captures the live `releaseSha` before
+stamping, and a `if: steps.deploy.outcome == 'failure'` step restores it if the deploy fails. The revert
+is scoped to the deploy step, not to the job, because a healthy image whose smoke test fails has the
+*right* identity and must not be reverted.

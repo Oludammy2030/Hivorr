@@ -320,7 +320,18 @@ jobs:
       - name: Pull the pinned flyctl image
         run: docker pull flyio/flyctl:v0.5.5
 
+      - name: Capture the live release identity
+        env:
+          PRODUCTION_DEPLOY_TARGET: ${{ vars.PRODUCTION_DEPLOY_TARGET }}
+        run: |
+          set -uo pipefail
+          body="$(curl -fsS --max-time 10 "https://$PRODUCTION_DEPLOY_TARGET.fly.dev/v1/health/live" || true)"
+          previous="$(printf '%s' "$body" | sed -n 's/.*"releaseSha":"\([^"]*\)".*/\1/p')"
+          echo "PREVIOUS_RELEASE_SHA=$previous" >> "$GITHUB_ENV"
+          echo "Live release before this promotion: ${previous:-unknown}"
+
       - name: Stamp the release and deploy the promoted image
+        id: deploy
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_API }}
           PRODUCTION_DEPLOY_TARGET: ${{ vars.PRODUCTION_DEPLOY_TARGET }}
@@ -329,11 +340,31 @@ jobs:
           set -euo pipefail
           image="registry.fly.io/hivorr-staging-api:staging-${RELEASE_SHA}"
           # The release identity is part of the runtime configuration, so it is set
-          # before the image starts rather than after it is healthy.
+          # before the image starts rather than after it is healthy. That ordering
+          # has a failure mode, handled by the next step: if the deploy then fails,
+          # the app keeps running the old image while reporting the new SHA, and
+          # the smoke below would pass on a release that was never deployed.
           bash scripts/flyctl-ci.sh secrets set --app "$PRODUCTION_DEPLOY_TARGET" --detach \
             RELEASE_SHA="$RELEASE_SHA"
           bash scripts/flyctl-ci.sh deploy --image "$image" \
             --config fly.production.api.toml --app "$PRODUCTION_DEPLOY_TARGET"
+
+      - name: Restore the previous release identity if the deploy failed
+        if: steps.deploy.outcome == 'failure'
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_API }}
+          PRODUCTION_DEPLOY_TARGET: ${{ vars.PRODUCTION_DEPLOY_TARGET }}
+        run: |
+          set -uo pipefail
+          if [ -z "${PREVIOUS_RELEASE_SHA:-}" ]; then
+            echo "No previous identity was captured; leaving RELEASE_SHA unchanged."
+            exit 0
+          fi
+          echo "Deploy failed. Restoring RELEASE_SHA to $PREVIOUS_RELEASE_SHA so the app stops"
+          echo "claiming a release it is not running. This happened on 2026-12-10: production"
+          echo "reported 07bc3e8 for ten minutes while still running b15780c1."
+          bash scripts/flyctl-ci.sh secrets set --app "$PRODUCTION_DEPLOY_TARGET" --detach \
+            RELEASE_SHA="$PREVIOUS_RELEASE_SHA"
 
       - name: Smoke the production API
         env:
