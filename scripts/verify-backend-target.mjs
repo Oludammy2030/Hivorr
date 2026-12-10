@@ -12,6 +12,7 @@ import { readFileSync } from "node:fs"
 import path from "node:path"
 
 import { verifyBackendTarget } from "./lib/backend-target-policy.mjs"
+import { describeConnectionShape } from "./lib/connection-shape.mjs"
 
 const manifestPath = path.join(process.cwd(), "config", "backend-projects.json")
 const manifest = JSON.parse(readFileSync(manifestPath, "utf8"))
@@ -24,17 +25,26 @@ const result = verifyBackendTarget(process.env, {
 if (!result.ok) {
   console.error("verify-backend-target: REFUSED")
 
-  // Host and role only. The password, the query string and the path are never
-  // printed, and the value is never copied into an error message.
-  let shape = "DATABASE_URL is not a parsable URL"
-  try {
-    const url = new URL(process.env.DATABASE_URL ?? "")
-    const role = decodeURIComponent(url.username) || "<none>"
-    shape = `host=${url.hostname} port=${url.port || "5432"} role=${role}`
-  } catch {
-    // keep the fallback text
+  // Host, port and role only. The password, the query string, the path and the
+  // database name are never printed, and the value is never copied into a
+  // message. See lib/connection-shape.mjs for what each field means.
+  const shape = describeConnectionShape(process.env.DATABASE_URL)
+  console.error(
+    `- connection: length=${shape.length} strict-parse=${shape.strictParse} ` +
+      `claims-url=${shape.claimsUrl ? "yes" : "no"} ` +
+      `whitespace=${shape.whitespace ? "yes" : "no"} ` +
+      `invalid-percent-escape=${shape.invalidPercentEscape ? "yes" : "no"}`,
+  )
+  if (shape.form === "url") {
+    console.error(
+      `- driver view: host=${shape.host} port=${shape.port} role=${shape.role ?? "<none>"}`,
+    )
+  } else if (shape.form === "not-a-connection-string") {
+    console.error("- driver view: not a connection string")
+  } else {
+    console.error("- driver view: unparseable")
   }
-  console.error(`- ${shape}`)
+  if (shape.finding) console.error(`- finding: ${shape.finding}`)
 
   for (const issue of result.issues) console.error(`- ${issue}`)
   process.exit(1)
