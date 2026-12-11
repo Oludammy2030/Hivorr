@@ -105,12 +105,17 @@ jobs:
           retention-days: 90
 
       - name: Verify the staging backend target
-        if: vars.STAGING_DEPLOY_TARGET != ''
+        # This step used to be gated on `vars.STAGING_DEPLOY_TARGET`, a variable
+        # declared at no scope, so it never ran: run 48735600537 shows it skipped.
+        # It also read `secrets.STAGING_DATABASE_URL`, a name that is not defined -
+        # the environment secret is `DATABASE_URL`, as every other workflow uses.
+        # Both defects were invisible for the same reason: the step never executed.
+        # The gate now checks the database target it is about to migrate, always.
         env:
           HIVORR_ENV: staging
           BACKEND_ENVIRONMENT: staging
           SUPABASE_PROJECT_REF: ${{ vars.STAGING_SUPABASE_PROJECT_REF }}
-          DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
           if [ -z "$SUPABASE_PROJECT_REF" ]; then
             echo "STAGING_SUPABASE_PROJECT_REF is not configured. Refusing staging deployment."
@@ -131,7 +136,12 @@ jobs:
   release-request:
     name: create release request
     needs: build-staging-artifact
-    if: vars.STAGING_DEPLOY_TARGET != '' && vars.FOUNDER_GITHUB_LOGIN != ''
+    # `vars.STAGING_DEPLOY_TARGET` used to be required here, and it is declared at
+    # no scope, so this job - the one that files the release-candidate issue the
+    # production approval gate then looks for - silently skipped on every push.
+    # A staging-verified commit needs its candidate issue whether or not a host
+    # name happens to be configured, so only the founder identity is required.
+    if: vars.FOUNDER_GITHUB_LOGIN != ''
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
