@@ -368,11 +368,34 @@ fi
 `hivorr-production-api`, so the declared target and the deployed app cannot drift apart. The workflow file
 is read from the dispatched ref, not the release, so this takes effect without re-cutting `07bc3e8`.
 
-**Latent duplicate, not fixed here.** `deploy-staging.yml` uses the same pattern
-(`if: vars.STAGING_DEPLOY_TARGET != ''`, job level). It is harmless today only because
-`STAGING_DEPLOY_TARGET` is declared at no scope at all, so the step skips as designed. The day it is set
-on the `staging` environment, that job will skip silently for the same reason. Recorded so it is a known
-trap rather than a surprise.
+**Correction, 2026-12-11: the staging comparison written here was wrong.** An earlier revision of this
+paragraph said `deploy-staging.yml` used the same job-level condition to guard a *deploy* job. It is wrong on
+both counts, and the correction is recorded rather than quietly deleted.
+
+The Fly staging deploy is a different workflow, `deploy-fly-staging.yml` (`Staging Fly deployment`). It has no
+such guard, and on 2026-12-11 it deployed `staging-8c4da0b…` in full — `Apply staging migrations`,
+`Build the image once`, `Deploy the API`, `Deploy the worker`, `Smoke test the API and its release identity`,
+`Record the worker`, `Scale staging to its idle shape`, all green. So the deploy path was never inert.
+
+`deploy-staging.yml` is `Staging deployment gate`: it builds and verifies the release artifact and deploys the
+Pages portals. The condition does appear there, twice, and run
+[48735600537](https://github.com/Oludammy2030/Hivorr/actions/runs/48735600537) measured exactly what it does:
+
+| Step or job | Level | Result |
+|---|---|---|
+| `Verify the staging backend target` | step | **skipped** |
+| `create release request` | job | **skipped** |
+
+Both read `vars.STAGING_DEPLOY_TARGET`, which is declared at no scope. The consequence is not cosmetic: the
+staging backend-target check never runs inside the gate, and no `release-candidate` issue is filed
+automatically for a staging-verified commit. That job is what the production approval gate expects to find
+when it verifies the founder's command, so the next release needs either the variable set or the condition
+removed.
+
+Not changed here. It is staging tooling, it is outside the release window, and the correct fix depends on
+whether the gate is meant to be conditional at all — the variable names a deploy target, not a feature
+switch, so the honest reading is that the condition was copied from the production job without the reasoning
+travelling with it.
 
 **Dispatches four and five: the deploy credential, then a false release identity.** With the job no longer
 skipping, the real deploy was attempted twice.
