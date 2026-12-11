@@ -5,7 +5,7 @@
 | **Document** | `documents/Engineering-Execution/Control-Portal/PRODUCTION-RELEASES.md` |
 | **Date** | 15 November 2026 |
 | **Purpose** | The `DEP-23` record for every production release, and where a `DEP-14` single-reviewer exception is signed |
-| **Status** | **`07bc3e8` is released and recorded (§5).** `143cb3f` is signed; migrations and deploy pending (§6) |
+| **Status** | **`07bc3e8` is released and recorded (§5).** `143cb3f` is signed, migrated and deployed (§6) |
 
 > One entry per release. `DEP-15` applies: an entry authorises that release and no other.
 
@@ -547,12 +547,12 @@ classification is tested at `tests/clamav-scanner.test.ts` (declared-size overfl
 
 Engine version and signatures at the time of the checks: `ClamAV 1.5.5/28208/Fri Dec 11 06:28:04 2026`.
 
-## 6. Release `143cb3f` — signed, migrations and deploy pending
+## 6. Release `143cb3f` — signed, migrations applied, deployed to production
 
-`DEP-15` applies: this entry authorises `143cb3f` and no other release. Production is on `07bc3e8` —
-`/v1/health/live` reports `07bc3e86b4f1aee88984849dad1cf9f656334bcf` and `/v1/health/ready` reports
-`ready` with `database: ok` at 2026-12-11 08:16 UTC. The exception in §6.1 was signed at 08:21 UTC. The
-release is authorised; §6.4 and §6.5 are completed in the same window.
+`DEP-15` applies: this entry authorises `143cb3f` and no other release. The exception in §6.1 was signed at
+2026-12-11 08:21 UTC, the four migrations were applied at 08:23 UTC (§6.4), and the release was deployed at
+08:27 UTC (§6.6). Production was on `07bc3e8` before the window; it now runs `143cb3f` on both the API and
+the worker, and the `DEP-24` rehearsal for this pair took 36 s down and 36 s up (§6.5).
 
 ### Release 143cb3f — authorised by exception
 
@@ -562,10 +562,10 @@ release is authorised; §6.4 and §6.5 are completed in the same window.
 | Staging verification | Gate run [48741313677](https://github.com/Oludammy2030/Hivorr/actions/runs/48741313677) success — `Verify the staging backend target` **ran and passed** (`projectRef=hkswhaltyqfqkgswukfs`) and `create release request` filed issue #229. Fly deployment run [48741313672](https://github.com/Oludammy2030/Hivorr/actions/runs/48741313672) success; staging release `v186`, image `registry.fly.io/hivorr-staging-api:staging-143cb3f…`, and the staging host reports `143cb3f…`. CI run [48741313778](https://github.com/Oludammy2030/Hivorr/actions/runs/48741313778) success on the same commit |
 | Reviewer | **Not appointed.** `DEP-14` is not met; the exception in §6.1 applies |
 | Approved at | 2026-12-11 08:21 UTC — founder, `D-P0-1B` (§6.1) |
-| Migrations applied | **Not yet.** Four pending, listed in §6.4. `expected_pending` is the **filename list**, not a count: `20261207000100_finance_add_reconciliation_write_path`, `20261208000100_admin_add_verification_decision_context`, `20261208000200_platform_add_audit_log_truncate_guard`, `20261208000300_finance_add_audit_trace`. Production has `78 applied`; the release carries `82 file(s)` |
-| Rehearsed rollback | **Mechanism rehearsed 2026-12-11** (§5.2): down in 38 s, restored in 25 s. The pair for this release — `143cb3f` → `07bc3e8` — is rehearsed in this window and recorded in §6.5. The earlier rehearsal ran the previous pair, so it proves the mechanism rather than this pair. All four migrations are additive, so `07bc3e8` **is** a functionally safe down-leg, unlike the `b15780c1` down-leg in §5.2 |
+| Migrations applied | **Yes — 2026-12-11 08:23 UTC**, by `Production migrations` run [48744369351](https://github.com/Oludammy2030/Hivorr/actions/runs/48744369351). Plan: `4 pending, 78 applied`; all four applied; re-run `0 applied, 82 already present`; `migrations:verify: OK - 82 applied, 82 file(s)`. The declared set was the four filenames, not a count (§6.4) |
+| Rehearsed rollback | **Performed 2026-12-11 08:34–08:36 UTC** (§6.5): down to `staging-07bc3e8…` in **36 s**, restored to `staging-143cb3f…` in **36 s**. Both legs ended with `/v1/health/ready` `ready` and `/v1/health/live` truthful. All four migrations are additive, so `07bc3e8` **is** a functionally safe down-leg, unlike the `b15780c1` down-leg in §5.2 |
 | Open findings at release | `minimatch` low advisory 115 is cleared: the override is `11.0.10` and the dependency scan passed on `143cb3f`. **EP-02-055 ships inert**: no `PAYSTACK_SECRET_KEY_TEST` or `_LIVE` exists as a Fly secret or a GitHub environment secret, and both are `.optional()` in `config.ts`, so the app boots and reconciliation has no provider credential to query. `E2E_EMAIL` / `E2E_PASSWORD` are still unset, so e2e proves the public slice only. The intermittent new-connection timeout recorded in §5.2 is unexplained and unchanged. Control-review, deposit match/mismatch and VFD legs remain recorded as blockers in `EP-02-070` |
-| Outcome | *Pending — deployed, rolled back, or aborted, with the reason* |
+| Outcome | **Deployed — 2026-12-11 08:27 UTC**, by `Production deployment` run [48744837245](https://github.com/Oludammy2030/Hivorr/actions/runs/48744837245). API and worker both run `registry.fly.io/hivorr-staging-api:staging-143cb3f…`, repository `hivorr-staging-api`, digest `sha256:e41008f4…`. `/v1/health/live` reports `143cb3f…`, `/v1/health/ready` is `ready` with `database: ok`, and the worker's `/health/queue` is `ok` with `pending: 0`. The workflow deploys the API only; the worker was redeployed to the same image afterwards. Its first start reproduced the new-connection window for 3 m 40 s and then cleared (§6.6); no work was lost |
 
 **What the release carries.** Four merged pull requests since `07bc3e8`:
 
@@ -688,24 +688,104 @@ failure after a healthy deploy is not reverted, because the identity is then cor
 cannot be started, evidence scanning fails closed (`503` at the scanner) and the outbox remains durable;
 record it and fix forward.
 
-### 6.4 Migration result — pending
+### 6.4 Migration result — 2026-12-11 08:23 UTC
 
-To be filled from the `Production migrations` run: the plan line, the four applied filenames, the re-run
-line and `migrations:verify` output.
+`Production migrations` run [48744369351](https://github.com/Oludammy2030/Hivorr/actions/runs/48744369351)
+completed successfully against `release_sha` `143cb3f7f4ec54b8ca63636c82d2fdcce4b5737a`:
 
-### 6.5 Rollback rehearsal for this pair — pending
+```
+apply-migrations: PLAN — 4 pending, 78 applied
+  pending 20261207000100_finance_add_reconciliation_write_path.sql
+  pending 20261208000100_admin_add_verification_decision_context.sql
+  pending 20261208000200_platform_add_audit_log_truncate_guard.sql
+  pending 20261208000300_finance_add_audit_trace.sql
+apply-migrations: applied 20261207000100_finance_add_reconciliation_write_path.sql
+apply-migrations: applied 20261208000100_admin_add_verification_decision_context.sql
+apply-migrations: applied 20261208000200_platform_add_audit_log_truncate_guard.sql
+apply-migrations: applied 20261208000300_finance_add_audit_trace.sql
+apply-migrations: OK — 4 applied, 78 already present
+apply-migrations: OK — 0 applied, 82 already present
+migrations:verify: OK - 82 applied, 82 file(s)
+```
 
-`DEP-24` for `143cb3f` → `07bc3e8`. Both legs are timed against production in this window:
+The plan listed exactly the declared set — no more, no fewer — so the history table was intact before the
+run and the guard did not have to refuse. The re-run and `migrations:verify` prove the run is idempotent
+and that the applied history matches the 82 files the release carries.
+
+**Additivity, checked before the rehearsal.** Reading all four files for `revoke`, `drop`, `alter column`
+and `set not null` finds none against existing objects: they create new tables, functions and indexes, and
+their `revoke` statements are on the **new** functions only. `07bc3e8` therefore does not need them and
+is not broken by them, which is what §6.5 relies on.
+
+### 6.5 Rollback rehearsal — performed 2026-12-11
+
+`DEP-24` for `143cb3f` → `07bc3e8`. Both directions were timed against production, and both legs ended with
+`/v1/health/ready` returning `ready` with `database: ok` and `/v1/health/live` reporting the digest actually
+running:
 
 | Leg | Image | Started | Ready and truthful | Elapsed |
 |---|---|---|---|---|
-| Down | `staging-07bc3e8…` | *pending* | *pending* | *pending* |
-| Up | `staging-143cb3f…` | *pending* | *pending* | *pending* |
+| Down | `staging-07bc3e8…` | 08:34:53 UTC | 08:35:29 UTC | **36 s** |
+| Up | `staging-143cb3f…` | 08:35:37 UTC | 08:36:13 UTC | **36 s** |
 
-The 2026-12-11 rehearsal of `07bc3e8` → `b15780c1` took 38 s down and 25 s up (§5.2). That is the
-mechanism, not this pair, and it is not counted as this pair's evidence.
+Production was on the older release for 44 seconds, measured from the down-leg becoming ready to the up-leg
+starting. The stamp was set with `flyctl secrets set --stage` and the identity applied at the deploy rather
+than restarting the machine under the current image, as in §5.2. Verified directly: after staging
+`07bc3e8`, `/v1/health/live` still reported `143cb3f` until the down image started.
 
-### 6.6 Outcome — pending
+**The up-leg is the one that matters.** It restored the release and reported it truthfully, so the fallback
+is not merely documented — it was executed and timed in this window. The down-leg is functionally safe for a
+reason the previous pair did not have: no migration removes a privilege or a column the older image uses.
 
-To be filled after step 7: deployed, rolled back, or aborted, with the machine image digest, the
-worker's `/health/queue` response, and the rehearsal times.
+### 6.6 Outcome — deployed 2026-12-11 08:27 UTC
+
+`Production deployment` run [48744837245](https://github.com/Oludammy2030/Hivorr/actions/runs/48744837245)
+completed successfully. The steps that matter:
+
+| Step | Result |
+|---|---|
+| `Require the production deploy target` | success — the job fails closed rather than skipping (§5.5) |
+| `Require the app deploy credential` | success |
+| `Capture the live release identity` | success — previous SHA `07bc3e8…` |
+| `Stamp the release and deploy the promoted image` | success |
+| `Restore the previous release identity if the deploy failed` | skipped — correct, there was nothing to undo |
+| `Smoke the production API` | success — ready on `143cb3f…` |
+
+**Verified independently of `releaseSha`,** which is the field that lied for ten minutes in §5.5:
+
+| App | Repository | Tag | Digest |
+|---|---|---|---|
+| `hivorr-production-api` | `hivorr-staging-api` | `staging-143cb3f…` | `sha256:e41008f4…` |
+| `hivorr-production-worker` | `hivorr-staging-api` | `staging-143cb3f…` | `sha256:e41008f4…` |
+
+The workflow deploys the API only. The worker was redeployed to the same image afterwards with
+`fly.production.worker.toml` and `--image`, and its own listener proves it can query the database as the
+worker role:
+
+```
+GET /health/queue  200  {"status":"ok","environment":"production","pending":0,"leased":0,"deadLettered":0,"oldestPendingAt":null}
+```
+
+**The new-connection window recurred on the worker's first start, and this time it was bounded.** From the
+machine's first start at 08:28:32 until the last failure at 08:32:12 — **3 m 40 s** — both pollers failed
+every six seconds:
+
+```
+outbox poll failed          Connection terminated due to connection timeout
+evidence scan poll failed   Connection terminated due to connection timeout
+```
+
+At 08:34 the same machine connected with `pg` in **123 ms**, and the API connected in **114 ms** from its
+own machine. A raw TCP connect to the pooler had succeeded while the pollers were failing, so this is not
+DNS, routing or a credential. This is the fourth observation of the same signature (§5.2 records three), and
+it tracks a **freshly booted machine**, not this release: the connection path is unchanged, the API on the
+same image was ready in 36 s, and both rehearsal deploys that restarted the API caused no worker failures
+because its pool was already established.
+
+The suspicion remains pooler connection budget at startup — Supavisor queues new clients, and `pg` gives up
+after its 5 s `connectionTimeoutMillis` (`server/src/db/pool.ts`) while two pollers each fill a pool bounded
+at 10 — but it is still unmeasured, so it is recorded as an observation with a hypothesis rather than a
+cause. Nothing was lost: the outbox is durable and evidence-scan leases expire and requeue, which is why the
+worker recovered without intervention and `pending` is `0`. Because this is now a repeat rather than a
+one-off, sizing the pools against the provider's connection budget is the next engineering task, not another
+release note.
