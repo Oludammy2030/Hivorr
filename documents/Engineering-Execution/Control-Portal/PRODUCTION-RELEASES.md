@@ -104,7 +104,7 @@ window is steps 2–7 of §5.3.
 | Migrations applied | **Yes — 2026-12-09 13:47 UTC**, by `Production migrations` run [48316187977](https://github.com/Oludammy2030/Hivorr/actions/runs/48316187977). Plan: `2 pending, 76 applied`. Applied both. Re-run: `0 applied, 78 already present`. `migrations:verify: OK - 78 applied, 78 file(s)` |
 | Rehearsed rollback | **Not yet performed.** See §5.2 |
 | Open findings at release | `minimatch` low advisory 115 — **below the High/Critical dependency gate**, so it does not block; the fix version was inside the release-age quarantine until 7 December 2026 and PR #214 clears it in the next release. Control-review, deposit match/mismatch and VFD legs recorded as blockers in `EP-02-070`; production ClamAV still sized `2048 MB / 1 cpu` until scaled |
-| Outcome | **Deployed — 2026-12-10 06:28:15 UTC**, by `Production deployment` run [48487270307](https://github.com/Oludammy2030/Hivorr/actions/runs/48487270307). Six dispatches were needed; five findings are recorded in §5.5, including a ten-minute window in which production claimed `07bc3e8` while still running `b15780c1`. Production now reports `ready` on `07bc3e8` and its machine runs `hivorr-staging-api:staging-07bc3e8…`, digest `sha256:afcb7d81…` — the same repository, tag and digest staging runs. Rollback rehearsal is still outstanding (§5.2) |
+| Outcome | **Deployed — 2026-12-10 06:28:15 UTC**, by `Production deployment` run [48487270307](https://github.com/Oludammy2030/Hivorr/actions/runs/48487270307). Six dispatches were needed; five findings are recorded in §5.5, including a ten-minute window in which production claimed `07bc3e8` while still running `b15780c1`. Production now reports `ready` on `07bc3e8` and **both** machines — API and worker — run `hivorr-staging-api:staging-07bc3e8…`, digest `sha256:afcb7d81…`, the same repository, tag and digest staging runs. The worker and the scanner were brought to the release on 2026-12-11 (§5.6), where the worker image had been five days older and the scanner was still on a 2 GB machine the config had already outgrown. **One condition remains open:** the `DEP-24` rollback rehearsal (§5.2) has not been timed |
 
 **Why the candidate moved from `8ed9ae3` to `07bc3e8`.** Pre-flighting the promotion found
 `smoke-staging.mjs` asserting `status: "ok"` on `/v1/health/ready` while the API reports `ready`, so
@@ -396,3 +396,79 @@ different things, which is worth stating so the difference is not mistaken for d
 registry check of the manifest list was attempted and not obtained — `401` with the token as a bearer
 header, `404` with it as basic auth — so no claim is made about the image index beyond the tag-and-digest
 identity above.
+
+### 5.6 Worker and scanner - brought to the release, 2026-12-11
+
+The API was on `07bc3e8` and the worker was not. The machine list, not a document, showed it:
+
+| App | Machine | Image before | Image after |
+|---|---|---|---|
+| `hivorr-production-api` | `8edd239b335328` | `staging-07bc3e8…` | `staging-07bc3e8…` |
+| `hivorr-production-worker` | `2870014a6e53e8` | `staging-27b3e483…` | `staging-07bc3e8…` |
+
+**Worker.** Deployed the same promoted image with `fly.production.worker.toml` — no rebuild, because the
+image serves both entry points. The machine now reports repository `hivorr-staging-api`, tag
+`staging-07bc3e8…`, digest `sha256:afcb7d81…`, identical to the API's. The migrations between the two
+releases were additive, which is why the five-day gap had not failed anything; it was still a release
+identity mismatch in production.
+
+**A real outage during the first minutes, recorded rather than smoothed over.** The new worker started at
+06:33:00 and both pollers failed every six seconds from then until **06:50:24**:
+
+```
+outbox poll failed          Connection terminated due to connection timeout
+evidence scan poll failed   Connection terminated due to connection timeout
+```
+
+The first hypothesis was a bad `WORKER_DATABASE_URL`. It was wrong, and the checks that disproved it are
+worth keeping:
+
+- the secret parses to the same session pooler the API uses — `aws-1-eu-west-3.pooler.supabase.com:5432`,
+  user `hivorr_worker_login.<projectRef>`, 168 characters, password present;
+- from the same machine, **both** credentials timed out — including `DATABASE_URL`, which the API was
+  using successfully at that moment. So the credential was not the variable;
+- DNS resolved the pooler to its EU-West-3 IPv4 addresses, and a raw TCP connect to port 5432 returned
+  `ETIMEDOUT`.
+
+At 06:56 the same raw connect succeeded, and both credentials then connected in **85 ms** and **149 ms**.
+So this was a transient outbound failure from a freshly booted machine, lasting on the order of fifteen
+minutes, that cleared without intervention. The worker retried for the whole period and recovered by
+itself; no event was lost because the outbox is durable and the evidence-scan leases expire and requeue.
+
+**Two things this run ruled out, both of which had been assumed:**
+
+- `hivorr_worker_login` **exists and works**. It was never verified before, because the worker had never
+  been started from this image in production.
+- Falling back to `DATABASE_URL` is **not** an equivalent fix, which is why it was not used as one:
+  `hivorr_worker` holds `execute` on `platform.outbox_health()` and on the three evidence-scan functions,
+  while `hivorr_api` does not. A fallback would have polled the outbox and then failed on evidence
+  scanning with a permission error — a quieter failure than the one being fixed.
+
+**End-to-end proof** is the worker's own health listener, which queries the database as the worker role:
+
+```
+GET /health/queue  200  {"status":"ok","environment":"production","pending":0,"leased":0,"deadLettered":0,"oldestPendingAt":null}
+```
+
+**Scanner.** `fly.production.clamav.toml` has declared `memory = "4gb"`, `cpus = 2` with a comment
+recording that a 2 GB machine was OOM-killed at 1.9 GB during a signature reload — but the machine was
+created before that commit and was still `shared-cpu-1x:2048MB`. Scaled to `shared-cpu-2x` / 4096 MB; the
+machine restarted once at 06:56:59 and `/proc/meminfo` now reports `MemTotal: 4013288 kB`.
+
+The engine, exercised through the same private-network INSTREAM path the worker uses:
+
+| Check | Payload | Result |
+|---|---|---|
+| Clean | 25 bytes | `stream: OK` |
+| Malware | EICAR standard test string | `stream: Eicar-Test-Signature FOUND` |
+| Oversize | 26 MB | `stream: OK` |
+| Oversize | 110 MB | `INSTREAM size limit exceeded. ERROR` |
+
+The two oversize rows are recorded because the first was expected to fail and did not: `StreamMaxLength`
+is commented out in the image's `clamd.conf`, so the default is the binary's, which is above 26 MB. Rather
+than assert 25 MB, the entry states what was measured — accepted at 26 MB, rejected at 110 MB. The
+rejection is a **terminal** error, which the worker maps to `FAILED` and does not retry; the same
+classification is tested at `tests/clamav-scanner.test.ts` (declared-size overflow raises
+`TerminalScanError`) and `tests/evidence-scan-worker.test.ts` (a `TerminalScanError` finishes as `FAILED`).
+
+Engine version and signatures at the time of the checks: `ClamAV 1.5.5/28208/Fri Dec 11 06:28:04 2026`.
