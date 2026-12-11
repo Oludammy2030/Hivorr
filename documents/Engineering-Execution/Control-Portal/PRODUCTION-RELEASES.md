@@ -789,3 +789,12 @@ cause. Nothing was lost: the outbox is durable and evidence-scan leases expire a
 worker recovered without intervention and `pending` is `0`. Because this is now a repeat rather than a
 one-off, sizing the pools against the provider's connection budget is the next engineering task, not another
 release note.
+
+**Update, 2026-12-11, after the entry closed: staging gained the test key, production did not.** The
+"Open findings" row above describes the release moment, when no Paystack credential existed anywhere.
+Later that morning `PAYSTACK_SECRET_KEY_TEST` was staged on `hivorr-staging-api` and
+`hivorr-staging-worker`, and the scheduled worker completed a real test-mode reconciliation (run
+`01a26459-9a3a-726e-91fe-f28340218129`, `matched`, zero totals). Production is still `paystack` / `test`
+with no key, so its collections fail closed; `PAYSTACK_SECRET_KEY_LIVE` is set nowhere and the mode has
+not been switched. The register is `SECRET_MANAGEMENT.md` §2, and what the test key does and does not
+prove is recorded in `EP-02-055.md` §7 row 15.
