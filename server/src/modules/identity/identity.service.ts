@@ -1654,7 +1654,7 @@ export class IdentityService {
             action: "identity.kyc_tier_changed",
             targetType: "account",
             targetId: input.accountId,
-            beforeSummary: previous ? { tier: previous } : undefined,
+            beforeSummary: { tier: previous ?? null },
             afterSummary: { tier: row.kyc_tier },
             reason,
             capability: "admin.verification.review",

@@ -435,6 +435,48 @@
       "description": "Claims allowed before a file that no worker can finish is recorded failed. Defaults to 50."
     },
     {
+      "name": "RECONCILIATION_ENABLED",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Scheduled provider-versus-ledger reconciliation loop. Defaults to true; the loop disables itself when the active provider or its key is missing."
+    },
+    {
+      "name": "RECONCILIATION_INTERVAL_MS",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Delay between reconciliation windows. Defaults to 86400000 (one day)."
+    },
+    {
+      "name": "RECONCILIATION_WINDOW_MS",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Length of the period each run reconciles. Defaults to 86400000 (one day)."
+    },
+    {
+      "name": "RECONCILIATION_CURRENCY",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Currency reconciled by the scheduled loop. Defaults to NGN."
+    },
+    {
+      "name": "RECONCILIATION_OWNER_USER_ID",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Finance control user a mismatch is assigned to. Unset records the run with a system actor and an explicit unassigned note."
+    },
+    {
+      "name": "RECONCILIATION_INITIAL_DELAY_MS",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Delay before the first reconciliation run after worker start. Defaults to 0."
+    },
+    {
       "name": "EXPECTED_SUPABASE_PROJECT_REF",
       "source": "tooling",
       "classification": "public",

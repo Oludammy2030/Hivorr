@@ -85,6 +85,20 @@ export { DepositPostingService } from "./deposit-posting.service"
 export type { DepositPostingView, PostDepositInput } from "./deposit-posting.service"
 export { PAYOUT_ACCOUNT_NAME_RESOLVER, PayoutAccountService } from "./payout-account.service"
 export { PayoutRequestService } from "./payout-request.service"
+export {
+  MAXIMUM_TRACE_CORRELATION_LENGTH,
+  MINIMUM_TRACE_CORRELATION_LENGTH,
+  buildFinancialTrace,
+  readFinancialTrace,
+} from "./trace"
+export type {
+  FinancialTraceAuditView,
+  FinancialTraceEntryView,
+  FinancialTracePostingView,
+  FinancialTraceProviderReferenceView,
+  FinancialTraceReconciliationItemView,
+  FinancialTraceView,
+} from "./trace"
 export type {
   PayoutRequestRow,
   PayoutRequestView,
@@ -108,3 +122,47 @@ export {
   normalizeAccountNumber,
 } from "./payout-account-crypto"
 export type { EncryptedPayoutAccount, PayoutAccountKeys } from "./payout-account-crypto"
+export {
+  RECONCILIATION_ITEM_TYPES,
+  RECONCILIATION_RUN_STATUSES,
+  compareReconciliation,
+} from "./reconciliation"
+export type {
+  LedgerSettlementRecord,
+  LedgerSettlementStatus,
+  ProviderSettlementRecord,
+  ReconciliationComparison,
+  ReconciliationComparisonInput,
+  ReconciliationDirection,
+  ReconciliationItem,
+  ReconciliationItemType,
+  ReconciliationRunStatus,
+  SettlementStatus,
+} from "./reconciliation"
+export { ReconciliationService, SYSTEM_ACTOR_ID } from "./reconciliation.service"
+export type {
+  CompleteReconciliationRunInput,
+  OpenReconciliationRunInput,
+  ReadReconciliationLedgerInput,
+  ReconciliationDatabase,
+  ReconciliationLedgerRow,
+  ReconciliationLogger,
+  ReconciliationReport,
+  ReconciliationRunRow,
+  ReconciliationStore,
+  RecordReconciliationItemInput,
+  RunReconciliationInput,
+} from "./reconciliation.service"
+export {
+  RECONCILIATION_ITEM_PAGE_SIZE,
+  RECONCILIATION_RUN_PAGE_SIZE,
+  listReconciliationItems,
+  listReconciliationRuns,
+} from "./reconciliation-report"
+export type {
+  ReconciliationItemPage,
+  ReconciliationItemView,
+  ReconciliationRunPage,
+  ReconciliationRunQuery,
+  ReconciliationRunView,
+} from "./reconciliation-report"

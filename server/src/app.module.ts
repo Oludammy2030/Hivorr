@@ -31,6 +31,8 @@ import { VerificationLaneController } from "./api/verification-lane.controller"
 import { KycController } from "./api/kyc.controller"
 import { PaymentsController } from "./api/payments.controller"
 import { PaystackWebhookController } from "./api/paystack-webhook.controller"
+import { ReconciliationController } from "./api/reconciliation.controller"
+import { FinanceTraceController } from "./api/finance-trace.controller"
 import { GrantsController } from "./modules/identity/grants/grants.controller"
 import { GrantsService } from "./modules/identity/grants/grants.service"
 import { IdentityController } from "./modules/identity/identity.controller"
@@ -115,6 +117,8 @@ export class AppModule {
         KycController,
         PaymentsController,
         PaystackWebhookController,
+        ReconciliationController,
+        FinanceTraceController,
       ],
       providers: [
         { provide: API_CONFIG, useValue: config },

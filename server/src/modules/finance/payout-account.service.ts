@@ -345,6 +345,15 @@ export class PayoutAccountService {
           identity: { accountId: input.accountId, userId: input.userId },
         },
         async (transaction) => {
+          // Read the prior state under the same lock as the update so the audit
+          // row records the transition, not just its result (EP-02-056).
+          const prior = await transaction.query<{ status: string }>(
+            `select status
+               from finance.payout_accounts
+              where id = $1 and account_id = $2
+              for update`,
+            [input.id, input.accountId],
+          )
           const result = await transaction.query<PayoutAccountRow>(
             `update finance.payout_accounts
                 set status = 'disabled', updated_at = now()
@@ -367,6 +376,7 @@ export class PayoutAccountService {
             action: "finance.payout_account_disabled",
             targetType: "payout_account",
             targetId: view.id,
+            beforeSummary: { state: prior.rows[0]?.status ?? "unknown" },
             afterSummary: {
               accountNumberLast4: row.account_number_last4,
               state: view.state,

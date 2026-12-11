@@ -118,6 +118,9 @@ import {
   payoutRequestListResponse,
   payoutRequestViewResponse,
   withdrawRequest,
+  reconciliationReportResponse,
+  reconciliationRunListResponse,
+  financialTraceResponse,
 } from "../contracts/schemas"
 
 export type ApiAudience = PortalId | "public"
@@ -149,6 +152,7 @@ export interface ApiOperation {
     | "wallet"
     | "verification"
     | "payments"
+    | "finance"
   readonly audience: readonly ApiAudience[]
   readonly request?: {
     readonly schema: z.ZodType
@@ -1956,5 +1960,58 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
         schema: webhookAcceptedResponse,
       },
     ],
+  },
+  {
+    id: "listReconciliationRuns",
+    method: "get",
+    path: "/v1/control/finance/reconciliation",
+    summary: "Read reconciliation runs and their differences",
+    tag: "finance",
+    audience: ["control"],
+    optionalQueryParams: ["provider", "status", "currency", "cursor"],
+    success: [
+      {
+        status: 200,
+        description:
+          "A bounded page of provider-versus-ledger runs for a caller holding admin.report.read; each run carries its period, both totals, the generated difference, its owner and difference count; the read is itself audited and the next cursor is returned in x-next-cursor",
+        schema: reconciliationRunListResponse,
+      },
+    ],
+  },
+  {
+    id: "getReconciliationReport",
+    method: "get",
+    path: "/v1/control/finance/reconciliation/{id}",
+    summary: "Read one reconciliation report with every difference",
+    tag: "finance",
+    audience: ["control"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "One run and its difference rows for a caller holding admin.report.read; each difference keeps its provider reference, journal entry, both amounts, the generated difference and its resolution",
+        schema: reconciliationReportResponse,
+      },
+    ],
+    expected: [404],
+  },
+  {
+    id: "getFinancialTrace",
+    method: "get",
+    path: "/v1/control/finance/trace/{correlationId}",
+    summary: "Trace one action to its ledger, provider and reconciliation effects",
+    tag: "finance",
+    audience: ["control"],
+    pathParams: ["correlationId"],
+    success: [
+      {
+        status: 200,
+        description:
+          "One correlation id across the audit events, journal entries, postings, provider references and reconciliation differences it produced, for a caller holding admin.report.read; an empty section is evidence that the link does not exist, and the read is itself audited",
+        schema: financialTraceResponse,
+      },
+    ],
+    expected: [400],
   },
 ]

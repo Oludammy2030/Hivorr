@@ -14,5 +14,7 @@ export type {
 } from "./payouts"
 export { PaystackCollectionsClient, verifyPaystackSignature } from "./collections"
 export type { PaystackCollections, PaystackCollectionsOptions } from "./collections"
+export { PaystackSettlementClient } from "./settlements"
+export type { PaystackSettlementOptions } from "./settlements"
 
 export const PAYSTACK_PAYOUTS = "HIVORR_PAYSTACK_PAYOUTS" as const
