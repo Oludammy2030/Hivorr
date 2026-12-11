@@ -85,6 +85,20 @@ export { DepositPostingService } from "./deposit-posting.service"
 export type { DepositPostingView, PostDepositInput } from "./deposit-posting.service"
 export { PAYOUT_ACCOUNT_NAME_RESOLVER, PayoutAccountService } from "./payout-account.service"
 export { PayoutRequestService } from "./payout-request.service"
+export {
+  MAXIMUM_TRACE_CORRELATION_LENGTH,
+  MINIMUM_TRACE_CORRELATION_LENGTH,
+  buildFinancialTrace,
+  readFinancialTrace,
+} from "./trace"
+export type {
+  FinancialTraceAuditView,
+  FinancialTraceEntryView,
+  FinancialTracePostingView,
+  FinancialTraceProviderReferenceView,
+  FinancialTraceReconciliationItemView,
+  FinancialTraceView,
+} from "./trace"
 export type {
   PayoutRequestRow,
   PayoutRequestView,

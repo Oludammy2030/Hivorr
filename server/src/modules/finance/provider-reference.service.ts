@@ -361,6 +361,7 @@ export class ProviderReferenceService {
             action: "finance.provider_reference_linked",
             targetType: "provider_reference",
             targetId: view.id,
+            beforeSummary: { status: row.status, journalEntryId: row.journal_entry_id },
             afterSummary: {
               journalEntryId: view.journalEntryId,
               status: view.status,

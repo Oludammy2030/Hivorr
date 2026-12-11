@@ -86,6 +86,7 @@ describe("ten-module skeleton", () => {
       "reconciliation-report.ts",
       "reconciliation.service.ts",
       "reconciliation.ts",
+      "trace.ts",
       "wallet.service.ts",
     ])
   })

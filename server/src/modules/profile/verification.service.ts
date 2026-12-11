@@ -352,12 +352,13 @@ export class VerificationLaneService {
           }
         }
 
-        await this.audit(transaction, input, "profile.verification_started", {
-          lane,
-          from,
-          to,
-          ...(carried > 0 ? { carriedDocuments: carried } : {}),
-        })
+        await this.audit(
+          transaction,
+          input,
+          "profile.verification_started",
+          { state: from },
+          { state: to, ...(carried > 0 ? { carriedDocuments: carried } : {}) },
+        )
 
         return this.viewFromState(lane, to, null, true, carried)
       },
@@ -472,12 +473,13 @@ export class VerificationLaneService {
           [input.accountId, lane, to],
         )
 
-        await this.audit(transaction, input, "profile.verification_submitted", {
-          lane,
-          from,
-          to,
-          evidence: total,
-        })
+        await this.audit(
+          transaction,
+          input,
+          "profile.verification_submitted",
+          { state: from },
+          { state: to, evidence: total },
+        )
 
         await transaction.query("select * from admin.open_verification_review($1, $2, $3, $4)", [
           input.userId,
@@ -532,11 +534,13 @@ export class VerificationLaneService {
           [input.accountId, lane, to],
         )
 
-        await this.audit(transaction, input, "profile.verification_withdrawn", {
-          lane,
-          from,
-          to,
-        })
+        await this.audit(
+          transaction,
+          input,
+          "profile.verification_withdrawn",
+          { state: from },
+          { state: to },
+        )
 
         return this.viewFromState(lane, to, null, true, 0)
       },
@@ -583,7 +587,8 @@ export class VerificationLaneService {
     transaction: TransactionContext,
     input: LaneInput,
     action: string,
-    summary: Readonly<Record<string, unknown>>,
+    before: Readonly<Record<string, unknown>>,
+    after: Readonly<Record<string, unknown>>,
   ): Promise<void> {
     await appendAudit(transaction.client, {
       actorType: "user",
@@ -593,7 +598,8 @@ export class VerificationLaneService {
       action,
       targetType: "verification_lane",
       targetId: input.lane,
-      afterSummary: summary,
+      beforeSummary: before,
+      afterSummary: after,
       ip: input.context.ip,
       userAgent: input.context.userAgent,
       correlationId: input.context.correlationId,

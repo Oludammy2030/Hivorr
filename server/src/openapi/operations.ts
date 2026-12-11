@@ -120,6 +120,7 @@ import {
   withdrawRequest,
   reconciliationReportResponse,
   reconciliationRunListResponse,
+  financialTraceResponse,
 } from "../contracts/schemas"
 
 export type ApiAudience = PortalId | "public"
@@ -1994,5 +1995,23 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
       },
     ],
     expected: [404],
+  },
+  {
+    id: "getFinancialTrace",
+    method: "get",
+    path: "/v1/control/finance/trace/{correlationId}",
+    summary: "Trace one action to its ledger, provider and reconciliation effects",
+    tag: "finance",
+    audience: ["control"],
+    pathParams: ["correlationId"],
+    success: [
+      {
+        status: 200,
+        description:
+          "One correlation id across the audit events, journal entries, postings, provider references and reconciliation differences it produced, for a caller holding admin.report.read; an empty section is evidence that the link does not exist, and the read is itself audited",
+        schema: financialTraceResponse,
+      },
+    ],
+    expected: [400],
   },
 ]

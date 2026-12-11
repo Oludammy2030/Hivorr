@@ -1,0 +1,308 @@
+/**
+ * The EP-02 audit list (EP-02-056).
+ *
+ * One declared entry per verification or financial action. The list is the
+ * contract that `tests/audit-coverage.test.ts` enforces in both directions: an
+ * EP-02 action emitted without a declaration fails the test, and a declaration
+ * with no emit site fails it too. A new financial or verification mutation
+ * therefore cannot reach `main` without an audit record and a declared owner.
+ *
+ * `authority` records what allowed the action:
+ *
+ * - `capability` — a platform permission. `appendAudit` refuses the row unless
+ *   `capability` is exactly the declared key, so a record cannot claim authority
+ *   it did not use, and cannot quietly omit the authority it did use.
+ * - `self_service` — the account owner acting on their own record. No permission
+ *   is granted for this, so `capability` is deliberately null; the note is the
+ *   explanation a reviewer needs.
+ * - `system` — a scheduled or provider-driven action. The note says which.
+ *
+ * `reason` and `beforeSummary` are `required` only where the action carries a
+ * human decision or changes a state already held in the same transaction. A
+ * creation, a denial or a read has no prior state; it says so here rather than
+ * leaving the field silently absent.
+ *
+ * `afterSummary` is always required: an audit row that does not say what it
+ * changed is not evidence.
+ */
+export type AuditAuthority =
+  | { readonly kind: "capability"; readonly capability: string }
+  | { readonly kind: "self_service"; readonly note: string }
+  | { readonly kind: "system"; readonly note: string }
+
+export interface Ep02AuditAction {
+  readonly action: string
+  readonly targetType: string
+  readonly authority: AuditAuthority
+  readonly reason: "required" | "not_applicable"
+  readonly beforeSummary: "required" | "not_applicable"
+}
+
+const SELF_SERVICE_OWNER =
+  "the account owner acting on their own record; no platform permission is granted for this, so capability is null by design"
+
+const EP02_AUDIT_ACTIONS: readonly Ep02AuditAction[] = [
+  // --- Verification lanes and evidence (self-service) -----------------------
+  {
+    action: "profile.verification_started",
+    targetType: "verification_lane",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "profile.verification_submitted",
+    targetType: "verification_lane",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "profile.verification_withdrawn",
+    targetType: "verification_lane",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "verification.evidence_upload_granted",
+    targetType: "verification_evidence",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "verification.evidence_read_granted",
+    targetType: "verification_evidence",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+
+  // --- Verification decisions (control portal) ------------------------------
+  {
+    action: "verification.approved",
+    targetType: "case",
+    authority: { kind: "capability", capability: "admin.verification.review" },
+    reason: "required",
+    beforeSummary: "required",
+  },
+  {
+    action: "verification.rejected",
+    targetType: "case",
+    authority: { kind: "capability", capability: "admin.verification.review" },
+    reason: "required",
+    beforeSummary: "required",
+  },
+  {
+    action: "verification.information_requested",
+    targetType: "case",
+    authority: { kind: "capability", capability: "admin.verification.review" },
+    reason: "required",
+    beforeSummary: "required",
+  },
+  {
+    action: "verification.override_requested",
+    targetType: "case",
+    authority: { kind: "capability", capability: "admin.verification.review" },
+    reason: "required",
+    beforeSummary: "required",
+  },
+  {
+    action: "identity.kyc_tier_changed",
+    targetType: "account",
+    authority: { kind: "capability", capability: "admin.verification.review" },
+    reason: "required",
+    beforeSummary: "required",
+  },
+
+  // --- Finance --------------------------------------------------------------
+  {
+    action: "finance.collection_account_created",
+    targetType: "collection_account",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "finance.deposit_blocked_kyc_upgrade",
+    targetType: "account",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    // A denied attempt writes no ledger row; the hold it applies is idempotent
+    // and its resulting state is in afterSummary.
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "finance.deposit_posted",
+    targetType: "journal_entry",
+    authority: {
+      kind: "system",
+      note: "posted from a signature-verified provider webhook; the actor is the account the provider reference resolves to",
+    },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "finance.entry_posted",
+    targetType: "journal_entry",
+    authority: {
+      kind: "system",
+      note: "the ledger records the entry it has just validated; authorisation belongs to the action that asked for it",
+    },
+    reason: "not_applicable",
+    // The entry is created by this action.
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "finance.escrow_opened",
+    targetType: "escrow_account",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "finance.escrow_state_changed",
+    targetType: "escrow_account",
+    authority: {
+      kind: "system",
+      note: "no endpoint exposes an escrow transition; BD-D03 keeps release and refund closed",
+    },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "finance.limit_created",
+    targetType: "finance_limit",
+    authority: { kind: "capability", capability: "admin.configuration.write" },
+    reason: "required",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "finance.payout_account_bound",
+    targetType: "payout_account",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "finance.payout_account_disabled",
+    targetType: "payout_account",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "finance.payout_requested",
+    targetType: "payout_request",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "finance.payout_reserved",
+    targetType: "payout_request",
+    authority: {
+      kind: "system",
+      note: "the payout executor reserves the funds; the request itself was made by the owner",
+    },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "finance.payout_execution_started",
+    targetType: "payout_request",
+    authority: { kind: "system", note: "the payout executor has begun the provider call" },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "finance.payout_processing",
+    targetType: "payout_request",
+    authority: { kind: "system", note: "the provider holds the transfer without a final result" },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "finance.payout_paid",
+    targetType: "payout_request",
+    authority: { kind: "system", note: "the provider confirmed the transfer" },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "finance.payout_failed",
+    targetType: "payout_request",
+    authority: {
+      kind: "system",
+      note: "the provider refused the transfer or could not be reached",
+    },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "finance.provider_reference_recorded",
+    targetType: "provider_reference",
+    authority: {
+      kind: "system",
+      note: "an unposted deposit reference is recorded before posting so a replay can find it",
+    },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "finance.provider_reference_linked",
+    targetType: "provider_reference",
+    authority: {
+      kind: "system",
+      note: "the verified provider reference is linked to the journal entry it produced",
+    },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+
+  // --- Reconciliation -------------------------------------------------------
+  {
+    action: "finance.reconciliation_completed",
+    targetType: "reconciliation_run",
+    authority: { kind: "system", note: "the scheduled reconciliation worker" },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "finance.reconciliation_mismatch",
+    targetType: "reconciliation_run",
+    authority: { kind: "system", note: "the scheduled reconciliation worker" },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "finance.reconciliation_report_read",
+    targetType: "reconciliation_run",
+    authority: { kind: "capability", capability: "admin.report.read" },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "finance.trace_read",
+    targetType: "correlation",
+    authority: { kind: "capability", capability: "admin.report.read" },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+]
+
+const BY_ACTION = new Map(EP02_AUDIT_ACTIONS.map((entry) => [entry.action, entry]))
+
+/** Every declared EP-02 audit action, in declaration order. */
+export const EP02_AUDIT_ACTION_LIST = EP02_AUDIT_ACTIONS
+
+/** The declared action names, for the coverage test and for documentation. */
+export const EP02_AUDIT_ACTION_NAMES: readonly string[] = EP02_AUDIT_ACTIONS.map(
+  (entry) => entry.action,
+)
+
+/** The declaration for an action, or undefined when it is not an EP-02 action. */
+export function findEp02AuditAction(action: string): Ep02AuditAction | undefined {
+  return BY_ACTION.get(action)
+}

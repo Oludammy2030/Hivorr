@@ -26,6 +26,7 @@ import { KycController } from "../server/src/api/kyc.controller"
 import { PaymentsController } from "../server/src/api/payments.controller"
 import { PaystackWebhookController } from "../server/src/api/paystack-webhook.controller"
 import { ReconciliationController } from "../server/src/api/reconciliation.controller"
+import { FinanceTraceController } from "../server/src/api/finance-trace.controller"
 import { buildDocument } from "../server/src/openapi/build"
 import { scanControllerRoutes } from "../server/src/openapi/scan"
 
@@ -62,6 +63,7 @@ describe("OpenAPI route coverage", () => {
       PaymentsController,
       PaystackWebhookController,
       ReconciliationController,
+      FinanceTraceController,
     ]
       .flatMap((controller) => scanControllerRoutes(controller))
       .map((route) => `${route.method} ${route.path}`)

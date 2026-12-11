@@ -1,5 +1,7 @@
 import type { PoolClient } from "pg"
 
+import { findEp02AuditAction } from "./audit-actions"
+
 /**
  * The platform module owns `platform.audit_log`. Other modules write audit
  * records through this function and pass the client that holds their
@@ -65,11 +67,53 @@ const MINIMUM_REASON_LENGTH = 3
 
 /** True when the action may not be recorded without a reason. */
 export function requiresReason(action: string): boolean {
-  return REASON_REQUIRED_ACTIONS.has(action)
+  if (REASON_REQUIRED_ACTIONS.has(action)) return true
+  return findEp02AuditAction(action)?.reason === "required"
 }
 
 function hasReason(reason: string | undefined): boolean {
   return (reason ?? "").trim().length >= MINIMUM_REASON_LENGTH
+}
+
+/**
+ * Enforces the declared EP-02 audit contract (EP-02-056).
+ *
+ * A verification or financial action is written only in the shape its
+ * declaration promises: the same target type, the capability that actually
+ * authorised it (or none, for a self-service or system action), an outcome
+ * summary, and a prior state where the action changes one. Anything else is a
+ * defect, and it fails before the row is written rather than becoming evidence
+ * of the wrong shape.
+ */
+function assertDeclared(entry: AuditEntry): void {
+  const declared = findEp02AuditAction(entry.action)
+  if (!declared) return
+
+  if (declared.targetType !== entry.targetType) {
+    throw new Error(
+      `audit target mismatch for ${entry.action}: declared ${declared.targetType}, received ${entry.targetType}`,
+    )
+  }
+
+  if (declared.authority.kind === "capability") {
+    if (entry.capability !== declared.authority.capability) {
+      throw new Error(
+        `audit capability required for ${entry.action}: expected ${declared.authority.capability}`,
+      )
+    }
+  } else if (entry.capability) {
+    throw new Error(
+      `audit capability not applicable for ${entry.action}: ${declared.authority.kind} action claimed ${entry.capability}`,
+    )
+  }
+
+  if (!entry.afterSummary) {
+    throw new Error(`audit outcome summary required for ${entry.action}`)
+  }
+
+  if (declared.beforeSummary === "required" && !entry.beforeSummary) {
+    throw new Error(`audit prior-state summary required for ${entry.action}`)
+  }
 }
 
 export async function appendAudit(client: PoolClient, entry: AuditEntry): Promise<void> {
@@ -78,6 +122,8 @@ export async function appendAudit(client: PoolClient, entry: AuditEntry): Promis
       `audit reason required for ${entry.action}: a governed change cannot be recorded without one`,
     )
   }
+
+  assertDeclared(entry)
 
   const actorType =
     entry.actorType === "user" && entry.actorAudience === "control"

@@ -985,6 +985,81 @@ export const reconciliationReportResponse = z.object({
   items: reconciliationItemListResponse,
 })
 
+/**
+ * One correlation id across the action and its effect (EP-02-056). Sections are
+ * always present and may be empty; an empty section is evidence that the link
+ * does not exist, not that the read failed.
+ */
+export const financialTraceAuditSchema = z.object({
+  id: z.string().uuid(),
+  occurredAt: z.string(),
+  actorType: z.string(),
+  actorId: z.string().uuid().nullable(),
+  action: z.string(),
+  targetType: z.string().nullable(),
+  targetId: z.string().nullable(),
+  beforeSummary: z.record(z.string(), z.unknown()).nullable(),
+  afterSummary: z.record(z.string(), z.unknown()).nullable(),
+  reason: z.string().nullable(),
+  capability: z.string().nullable(),
+})
+
+export const financialTraceEntrySchema = z.object({
+  id: z.string().uuid(),
+  kind: z.string(),
+  reference: z.string(),
+  currency: currencyCodeSchema,
+  activityId: z.string().nullable(),
+  createdBy: z.string().uuid().nullable(),
+  reversesEntryId: z.string().uuid().nullable(),
+  createdAt: z.string(),
+})
+
+export const financialTracePostingSchema = z.object({
+  id: z.string().uuid(),
+  entryId: z.string().uuid(),
+  ledgerAccountId: z.string().uuid(),
+  direction: z.string(),
+  amount: moneyAmountSchema,
+  currency: currencyCodeSchema,
+  createdAt: z.string(),
+})
+
+export const financialTraceProviderReferenceSchema = z.object({
+  id: z.string().uuid(),
+  provider: z.string(),
+  providerReference: z.string(),
+  direction: z.string(),
+  status: z.string(),
+  amount: moneyAmountSchema,
+  currency: currencyCodeSchema,
+  journalEntryId: z.string().uuid().nullable(),
+  createdAt: z.string(),
+})
+
+export const financialTraceReconciliationItemSchema = z.object({
+  id: z.string().uuid(),
+  runId: z.string().uuid(),
+  providerReference: z.string().nullable(),
+  journalEntryId: z.string().uuid().nullable(),
+  itemType: z.string(),
+  providerAmount: moneyAmountSchema.nullable(),
+  ledgerAmount: moneyAmountSchema.nullable(),
+  difference: signedMoneyAmountSchema,
+  resolution: z.string().nullable(),
+  resolvedAt: z.string().nullable(),
+  createdAt: z.string(),
+})
+
+export const financialTraceResponse = z.object({
+  correlationId: z.string(),
+  audit: z.array(financialTraceAuditSchema),
+  entries: z.array(financialTraceEntrySchema),
+  postings: z.array(financialTracePostingSchema),
+  providerReferences: z.array(financialTraceProviderReferenceSchema),
+  reconciliationItems: z.array(financialTraceReconciliationItemSchema),
+})
+
 export const webhookAcceptedResponse = z.object({
   accepted: z.boolean(),
   posted: z.boolean(),
