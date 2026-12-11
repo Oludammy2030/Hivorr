@@ -104,7 +104,7 @@ window is steps 2–7 of §5.3.
 | Migrations applied | **Yes — 2026-12-09 13:47 UTC**, by `Production migrations` run [48316187977](https://github.com/Oludammy2030/Hivorr/actions/runs/48316187977). Plan: `2 pending, 76 applied`. Applied both. Re-run: `0 applied, 78 already present`. `migrations:verify: OK - 78 applied, 78 file(s)` |
 | Rehearsed rollback | **Not yet performed.** See §5.2 |
 | Open findings at release | `minimatch` low advisory 115 — **below the High/Critical dependency gate**, so it does not block; the fix version was inside the release-age quarantine until 7 December 2026 and PR #214 clears it in the next release. Control-review, deposit match/mismatch and VFD legs recorded as blockers in `EP-02-070`; production ClamAV still sized `2048 MB / 1 cpu` until scaled |
-| Outcome | **Deployed — 2026-12-10 06:28:15 UTC**, by `Production deployment` run [48487270307](https://github.com/Oludammy2030/Hivorr/actions/runs/48487270307). Six dispatches were needed; five findings are recorded in §5.5, including a ten-minute window in which production claimed `07bc3e8` while still running `b15780c1`. Production now reports `ready` on `07bc3e8` and **both** machines — API and worker — run `hivorr-staging-api:staging-07bc3e8…`, digest `sha256:afcb7d81…`, the same repository, tag and digest staging runs. The worker and the scanner were brought to the release on 2026-12-11 (§5.6), where the worker image had been five days older and the scanner was still on a 2 GB machine the config had already outgrown. **One condition remains open:** the `DEP-24` rollback rehearsal (§5.2) has not been timed |
+| Outcome | **Deployed — 2026-12-10 06:28:15 UTC**, by `Production deployment` run [48487270307](https://github.com/Oludammy2030/Hivorr/actions/runs/48487270307). Six dispatches were needed; five findings are recorded in §5.5, including a ten-minute window in which production claimed `07bc3e8` while still running `b15780c1`. Production now reports `ready` on `07bc3e8` and **both** machines — API and worker — run `hivorr-staging-api:staging-07bc3e8…`, digest `sha256:afcb7d81…`, the same repository, tag and digest staging runs. The worker and the scanner were brought to the release on 2026-12-11 (§5.6), and the `DEP-24` rollback rehearsal was performed the same day: down in 38 s, restored in 25 s (§5.2). The rehearsal also established that the previous release is **not** a functionally safe rollback target for account writes, because this release revoked the table grant it depends on — so the operative fallback is fix-forward |
 
 **Why the candidate moved from `8ed9ae3` to `07bc3e8`.** Pre-flighting the promotion found
 `smoke-staging.mjs` asserting `status: "ok"` on `/v1/health/ready` while the API reports `ready`, so
@@ -160,6 +160,57 @@ rehearsal cannot precede the signature: step 4 has to redeploy the release image
 `07bc3e8`, which only exists after the dispatch. The signature therefore comes first by necessity, and the
 entry is not complete until the rehearsal times and the Outcome are recorded. Until then the exception's
 last compensating control is asserted, not evidenced.
+
+**Rehearsal performed — 2026-12-11.** Both directions were timed against production, and both legs ended
+with `/v1/health/ready` returning `ready` and `/v1/health/live` reporting the digest actually running.
+
+| Leg | Image | Started | Ready and truthful | Elapsed |
+|---|---|---|---|---|
+| Down | `staging-b15780c1…` | 07:11:50 UTC | 07:12:28 UTC | **38 s** |
+| Up | `staging-07bc3e8…` | 07:14:01 UTC | 07:14:26 UTC | **25 s** |
+
+Production was on the older release for 118 seconds, most of which was the gap between the two legs rather
+than the deploy itself. It ended on `staging-07bc3e8…`, digest `sha256:afcb7d81…`, release `v29`.
+
+**One change to the method, and why.** The stamp was set with `flyctl secrets set --stage`, which applies
+the value at the *next* deploy instead of restarting the machines immediately. The pipeline's order — stamp,
+then deploy — is what produced the ten-minute false identity in §5.5, because a stamp restart boots the
+*current* image with the *next* release's identity. Staging the secret removes that window without changing
+the deploy order. Verified directly: after staging `b15780c1`, `/v1/health/live` still reported `07bc3e8`.
+
+**What the down-leg actually proves, and what it does not.** It proves the previous image still serves,
+becomes `ready`, and can be reached in under a minute. It does **not** prove the previous release is
+functionally safe to run, because this release's migration made that impossible:
+
+```sql
+-- supabase/migrations/20261202000100_identity_grant_account_write_columns.sql
+revoke insert, update on identity.accounts from hivorr_api;
+grant insert (id) on identity.accounts to hivorr_api;
+```
+
+`b15780c1` writes that table directly — `update identity.accounts set financial_hold_reason = …` at
+`server/src/modules/identity/identity.service.ts:1713` — so for the 118 seconds it ran, the over-cap-deposit
+path that sets the KYC-upgrade hold would have failed with `permission denied for table accounts`. The
+grant change cannot be undone by redeploying old code, which is the definition of a forward-only migration.
+
+A live `has_table_privilege` probe was attempted during the window to evidence the denial directly and did
+not complete: the new database connection timed out (see the finding below). The claim above therefore rests
+on the migration statement and the old image's own code, both quoted, not on an observed failed request.
+
+**New finding, recorded rather than explained: new database connections from Fly are intermittently slow.**
+Three measurements, same host and credentials:
+
+| Time (UTC) | New connection from the worker machine | Pooled traffic |
+|---|---|---|
+| 06:47 | `timeout expired` for **both** credentials | worker failing both pollers |
+| 06:56 | connected in 85 ms and 149 ms | polls healthy |
+| 07:12 | `timeout expired` | polls healthy throughout |
+
+So the worker's established pool was working while a fresh connection hung past its timeout. TCP to the
+pooler resolved and connected in the same period, so this is not DNS or routing. The suspicion is connection
+budget at the pooler (each app bounds its pool at 10) but that has not been measured, so it is not asserted.
+What is asserted is the observation: new connections intermittently exceed 8 seconds while pooled ones do
+not, and nothing in the worker logs corresponds to the failed probes because the worker was not the client.
 
 ### 5.3 Dispatch window — pre-flight checked 2026-12-09
 
