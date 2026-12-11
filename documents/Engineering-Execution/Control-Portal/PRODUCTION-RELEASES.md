@@ -5,7 +5,7 @@
 | **Document** | `documents/Engineering-Execution/Control-Portal/PRODUCTION-RELEASES.md` |
 | **Date** | 15 November 2026 |
 | **Purpose** | The `DEP-23` record for every production release, and where a `DEP-14` single-reviewer exception is signed |
-| **Status** | **Draft entry for `07bc3e8`, awaiting the founder's signature and the rollback rehearsal.** No production release has happened |
+| **Status** | **`07bc3e8` is released and recorded (§5).** `143cb3f` is signed; migrations and deploy pending (§6) |
 
 > One entry per release. `DEP-15` applies: an entry authorises that release and no other.
 
@@ -546,3 +546,166 @@ classification is tested at `tests/clamav-scanner.test.ts` (declared-size overfl
 `TerminalScanError`) and `tests/evidence-scan-worker.test.ts` (a `TerminalScanError` finishes as `FAILED`).
 
 Engine version and signatures at the time of the checks: `ClamAV 1.5.5/28208/Fri Dec 11 06:28:04 2026`.
+
+## 6. Release `143cb3f` — signed, migrations and deploy pending
+
+`DEP-15` applies: this entry authorises `143cb3f` and no other release. Production is on `07bc3e8` —
+`/v1/health/live` reports `07bc3e86b4f1aee88984849dad1cf9f656334bcf` and `/v1/health/ready` reports
+`ready` with `database: ok` at 2026-12-11 08:16 UTC. The exception in §6.1 was signed at 08:21 UTC. The
+release is authorised; §6.4 and §6.5 are completed in the same window.
+
+### Release 143cb3f — authorised by exception
+
+| Field | Value |
+|---|---|
+| Artifact digest | `sha256:244285f9d6a0c38860f1f5e34e7ef1e966ce3f9e095c4693fa0e0e88abdbf260` — recomputed from the downloaded `release-manifest.json` and identical to the `release-digest-143cb3f…` artifact the gate produced; the workflow re-checks it at promotion |
+| Staging verification | Gate run [48741313677](https://github.com/Oludammy2030/Hivorr/actions/runs/48741313677) success — `Verify the staging backend target` **ran and passed** (`projectRef=hkswhaltyqfqkgswukfs`) and `create release request` filed issue #229. Fly deployment run [48741313672](https://github.com/Oludammy2030/Hivorr/actions/runs/48741313672) success; staging release `v186`, image `registry.fly.io/hivorr-staging-api:staging-143cb3f…`, and the staging host reports `143cb3f…`. CI run [48741313778](https://github.com/Oludammy2030/Hivorr/actions/runs/48741313778) success on the same commit |
+| Reviewer | **Not appointed.** `DEP-14` is not met; the exception in §6.1 applies |
+| Approved at | 2026-12-11 08:21 UTC — founder, `D-P0-1B` (§6.1) |
+| Migrations applied | **Not yet.** Four pending, listed in §6.4. `expected_pending` is the **filename list**, not a count: `20261207000100_finance_add_reconciliation_write_path`, `20261208000100_admin_add_verification_decision_context`, `20261208000200_platform_add_audit_log_truncate_guard`, `20261208000300_finance_add_audit_trace`. Production has `78 applied`; the release carries `82 file(s)` |
+| Rehearsed rollback | **Mechanism rehearsed 2026-12-11** (§5.2): down in 38 s, restored in 25 s. The pair for this release — `143cb3f` → `07bc3e8` — is rehearsed in this window and recorded in §6.5. The earlier rehearsal ran the previous pair, so it proves the mechanism rather than this pair. All four migrations are additive, so `07bc3e8` **is** a functionally safe down-leg, unlike the `b15780c1` down-leg in §5.2 |
+| Open findings at release | `minimatch` low advisory 115 is cleared: the override is `11.0.10` and the dependency scan passed on `143cb3f`. **EP-02-055 ships inert**: no `PAYSTACK_SECRET_KEY_TEST` or `_LIVE` exists as a Fly secret or a GitHub environment secret, and both are `.optional()` in `config.ts`, so the app boots and reconciliation has no provider credential to query. `E2E_EMAIL` / `E2E_PASSWORD` are still unset, so e2e proves the public slice only. The intermittent new-connection timeout recorded in §5.2 is unexplained and unchanged. Control-review, deposit match/mismatch and VFD legs remain recorded as blockers in `EP-02-070` |
+| Outcome | *Pending — deployed, rolled back, or aborted, with the reason* |
+
+**What the release carries.** Four merged pull requests since `07bc3e8`:
+
+- **EP-02-055 settlement reconciliation** — a provider-neutral `SettlementSource` port, a pure
+  comparison against ledger rows, idempotent runs keyed by provider reference, and a worker that settles
+  nothing it cannot match. **Unproven against a live provider**: there is no Paystack key in any
+  environment, so it is built and tested, not exercised.
+- **EP-02-056 audit trace** — a declared catalogue of 31 actions, pre-insert enforcement, prior-state
+  reads, a correlation-keyed trace and a truncate guard. Verification decisions gain a read-only
+  security-definer context function and `afterSummary`; an unknown status throws instead of producing
+  an undeclared `verification.<status>` event.
+- **`minimatch` 11.0.10** — clears advisory 115, which was inside its release-age quarantine at the
+  previous release.
+- **The staging gate fix** — `Verify the staging backend target` now runs unconditionally against
+  `secrets.DATABASE_URL`, and `create release request` requires only `vars.FOUNDER_GITHUB_LOGIN`.
+  Issue #229 exists because the fixed job filed it on its first real run, not because it was created
+  by hand.
+
+**The application code is the code staging tested at `8c4da0b`.** `git diff --stat 8c4da0b 143cb3f`
+reports exactly one file: `.github/workflows/deploy-staging.yml`, 13 insertions and 3 deletions. The
+finance and audit code, the four migrations and the bundles are byte-identical to the staging-verified
+`8c4da0b`; the only delta is CI configuration, which does not ship in the image.
+
+### 6.1 `DEP-14` exception — release `143cb3f` (`D-P0-1B`)
+
+- **Rule:** `DEP-14` — a named reviewer, not the deployer, with no ability to affect the release.
+- **Status: NOT MET.** No second qualified reviewer exists. The deployer is the only reviewer.
+- **Compensating controls relied on:**
+  - build-once promotion: the artifact verified on staging is the artifact released, by digest, and the
+    application code is unchanged from `8c4da0b`, which staged and passed;
+  - CI on the exact commit: typecheck, lint, format, migrations, database suites, bundles, OpenAPI,
+    secret and dependency scan;
+  - independent review passes recorded per package (`REVIEW-BATCH-A/B/C.md`), with the finding-to-package
+    check in §6.2;
+  - founder-only dispatch, the confirmation phrase, release-candidate issue check and main ancestry;
+  - smoke against the promoted host with the expected SHA, and image-digest verification independent of
+    the `releaseSha` field that lied in §5.5;
+  - rollback rehearsed against this pair and recorded in §6.5, before this entry is closed.
+- **Residual risk:** a defect that only a second reader would catch can reach production, and the
+  deployer is the sole judge of readiness. This risk is accepted, not mitigated.
+- **Accepted by:** Prince Abidemi Oluwadamilare, founder — 2026-12-11 08:21 UTC
+- **Expires:** at the next release (`DEP-15`), or 90 days from acceptance, whichever is sooner.
+  Re-acceptance is required; a previous exception never carries forward.
+
+### 6.2 The two voiding conditions, checked
+
+**1. A second qualified person has become available.** No. The founder remains the only reviewer, and
+the deployer is the same person. The exception is still the only route, and it may not be cited as
+satisfying `DEP-14`.
+
+**2. A High or Medium finding is open against a package this release changes.** Checked finding by
+finding, against the diff rather than against the tracker:
+
+| Batch | Package scope | Finding | Severity | Package changed by `143cb3f`? |
+|---|---|---|---|---|
+| A | `CP-002`–`CP-008`, governance authorization | F-A-01 scoped permissions on two endpoints | Medium | **No.** The only `identity.service.ts` change adds `beforeSummary: { tier: … }` to a KYC tier audit event; no authorization path |
+| A | same | F-A-02 explicit denials cannot be created | Medium | **No.** Permission and denial tables are untouched |
+| B | `CP-010`–`CP-015`, staff, roles, account governance | F-B-01 offboarding leaves grants | Medium | **No.** Staff lifecycle code is not in the diff |
+| B | same | F-B-02 staff status has no last-manager guard | Medium | **No.** Same |
+| C | `CP-016`, case spine | F-C-01 case access has no resource scope | **High** | **No.** `cases.service.ts` is not in the diff |
+| C | `CP-017`, evidence | F-C-02 evidence readable with the case permission | **High** | **No.** `evidence.service.ts` is not in the diff |
+| C | `CP-018`, case decisions | F-C-03 recommend is gated by assign | Medium | **No.** `admin.request_case_decision` is untouched; the modified `admin/verification.service.ts` is the verification decision, a different boundary |
+
+The changed packages are finance reconciliation, the audit platform, and the verification decision
+context — and no High or Medium finding is open against those. The two Highs are in the case spine and
+evidence, neither of which this release modifies. The exception therefore covers this release.
+
+This is not a sign-off. "No package signed off" remains true for all three batches, and the exception is
+a recorded risk acceptance rather than a review. If the mapping above is disputed for any finding, the
+release waits until it is resolved.
+
+**One correction to the planning note, recorded rather than silently fixed.** An earlier note said
+`expected_pending=4`. The workflow's input is a **comma-separated filename list**, and it compares the
+list to the plan before running a single statement; a bare count would be refused. The list is in the
+entry table and in §6.4.
+
+### 6.3 Dispatch window — pre-flight checked 2026-12-11
+
+| Pre-flight | Result |
+|---|---|
+| Release issue | #229 open, labelled `release-candidate`, body carries the full SHA `143cb3f7f4ec54b8ca63636c82d2fdcce4b5737a` |
+| Ancestry | `143cb3f` is in `main`'s history at `6851af0` (`git rev-list origin/main` lists it), so `verify-release-ancestry` will pass |
+| Staging smoke | Gate run 48741313677 green, including smoke against the staging host; staging `/v1/health/live` reports `143cb3f…` |
+| Deployment target | `PRODUCTION_DEPLOY_TARGET=hivorr-production-api` is set, and since §5.5 `deploy-api` fails closed if it is empty instead of skipping |
+| Environment protection | `production` still has no required-reviewer rule; the gate is workflow-level — founder actor, `DEPLOY_PRODUCTION`, `/approve-release <sha>`, ancestry |
+| Founder approval comment | **Pending.** It must be the first line of a comment on #229: `/approve-release 143cb3f7f4ec54b8ca63636c82d2fdcce4b5737a` |
+| E2E credentials | Still unset, so the e2e leg proves the public slice only and does not fail on the missing login |
+| Pending migrations | Exactly four, and they are listed by filename above. `20261207000100` was excluded from the previous release as "belongs to PR #213 and is not in this candidate"; it is in this candidate |
+| Migration path | `.github/workflows/migrate-production.yml` worked on 2026-12-09 (§5.4) and is pinned by `release_sha` |
+| Local `flyctl` scope | The token is org-scoped and can act on `hivorr-production-api`, `-worker` and `-clamav`; the worker and scanner steps do not need founder-held credentials |
+| Artifact availability | `registry.fly.io/hivorr-staging-api:staging-143cb3f…` exists and is the image the staging machine runs; cross-app read is covered by the org-scoped token |
+
+**Sequence.** Steps 1–3 need the founder account; 4–7 are mine to run.
+
+1. Founder comments on #229, first line exactly:
+   `/approve-release 143cb3f7f4ec54b8ca63636c82d2fdcce4b5737a`
+2. Founder dispatches `Production migrations` with
+   `release_sha=143cb3f7f4ec54b8ca63636c82d2fdcce4b5737a`,
+   `confirmation=APPLY_PRODUCTION_MIGRATIONS`, and `expected_pending` set to the four filenames above.
+   The plan must read `4 pending, 78 applied`; a larger plan means the history table is incomplete and
+   the run stops before any DDL.
+3. Founder dispatches `Production deployment` with
+   `release_sha=143cb3f7f4ec54b8ca63636c82d2fdcce4b5737a` and `confirmation=DEPLOY_PRODUCTION`.
+4. Watch `deploy-api`. It stamps `RELEASE_SHA`, deploys
+   `registry.fly.io/hivorr-staging-api:staging-143cb3f…`, and waits for `/v1/health/ready` to report
+   `ready` **and** that SHA. `releaseSha` is not the evidence: read the machine's repository, tag and
+   digest, as §5.6 did.
+5. Redeploy the **worker** to the same image. The workflow deploys the API only, and after the previous
+   release the worker lagged the API by five days (§5.6). The scanner needs no change: its image, memory
+   and CPU are already the ones §5.6 recorded.
+6. Rehearse the rollback for this pair: down to `staging-07bc3e8…` (digest `sha256:afcb7d81…`), then up
+   to `143cb3f`, recording wall-clock times and confirming `/v1/health/live` truthfully reports the digest
+   running at each end. Record in §6.5.
+7. Verify `/v1/health/live`, `/v1/health/ready` and the worker's `/health/queue`, then fill **Outcome**.
+
+**Abort rule.** If step 4 fails, production stays on `07bc3e8`: the four migrations are additive, so the
+running image keeps working — this is the first release since `07bc3e8` where that sentence is true
+without qualification. The workflow restores the previous `RELEASE_SHA` on a failed deploy; a smoke
+failure after a healthy deploy is not reverted, because the identity is then correct. If the worker
+cannot be started, evidence scanning fails closed (`503` at the scanner) and the outbox remains durable;
+record it and fix forward.
+
+### 6.4 Migration result — pending
+
+To be filled from the `Production migrations` run: the plan line, the four applied filenames, the re-run
+line and `migrations:verify` output.
+
+### 6.5 Rollback rehearsal for this pair — pending
+
+`DEP-24` for `143cb3f` → `07bc3e8`. Both legs are timed against production in this window:
+
+| Leg | Image | Started | Ready and truthful | Elapsed |
+|---|---|---|---|---|
+| Down | `staging-07bc3e8…` | *pending* | *pending* | *pending* |
+| Up | `staging-143cb3f…` | *pending* | *pending* | *pending* |
+
+The 2026-12-11 rehearsal of `07bc3e8` → `b15780c1` took 38 s down and 25 s up (§5.2). That is the
+mechanism, not this pair, and it is not counted as this pair's evidence.
+
+### 6.6 Outcome — pending
+
+To be filled after step 7: deployed, rolled back, or aborted, with the machine image digest, the
+worker's `/health/queue` response, and the rehearsal times.
