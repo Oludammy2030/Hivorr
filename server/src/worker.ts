@@ -1,6 +1,8 @@
 import { ConfigurationError, loadConfig } from "./config"
 import { createLogger } from "./common/logger"
 import { createDatabasePool } from "./db/pool"
+import { withTransaction } from "./db/transaction"
+import { PaystackSettlementClient } from "./integrations/paystack"
 import {
   ClamAvScanner,
   UnconfiguredMalwareScanner,
@@ -11,11 +13,20 @@ import {
   UnconfiguredObjectStorage,
   type ObjectStorage,
 } from "./integrations/storage"
+import {
+  ReconciliationService,
+  type ReconciliationDatabase,
+} from "./modules/finance/reconciliation.service"
 import { EvidenceScanRepository } from "./worker/evidence-scan-repository"
 import { EvidenceScanWorker } from "./worker/evidence-scan-worker"
 import { OutboxHandlers, type OutboxLogger } from "./worker/outbox"
 import { OutboxRepository } from "./worker/outbox-repository"
 import { OutboxWorker } from "./worker/outbox-worker"
+import { ReconciliationRepository } from "./worker/reconciliation-repository"
+import {
+  ReconciliationWorker,
+  type ResolvedReconciliationRunner,
+} from "./worker/reconciliation-worker"
 import { startWorkerHealthServer, stopWorkerHealthServer } from "./worker/health"
 
 /**
@@ -123,25 +134,75 @@ async function bootstrap(): Promise<void> {
         )
       : undefined
 
+  const reconciliationRepository = new ReconciliationRepository(pool)
+  const reconciliationDatabase: ReconciliationDatabase = {
+    withTransaction: (options, work) => withTransaction(pool, options, work),
+  }
+
+  const reconciliation = config.reconciliation.enabled
+    ? new ReconciliationWorker(
+        {
+          resolveRunner: async (): Promise<ResolvedReconciliationRunner | null> => {
+            const active = await reconciliationRepository.activeProvider()
+            if (active.provider !== "paystack") return null
+            const secretKey =
+              active.mode === "live" ? config.paystack.secretKeyLive : config.paystack.secretKeyTest
+            if (!secretKey) return null
+            return {
+              provider: "paystack",
+              runner: new ReconciliationService(
+                reconciliationDatabase,
+                reconciliationRepository,
+                new PaystackSettlementClient({
+                  baseUrl: config.paystack.baseUrl,
+                  mode: active.mode,
+                  secretKey,
+                  requestTimeoutMs: config.vfd.requestTimeoutMs,
+                  maxRetries: config.vfd.maxRetries,
+                  retryBaseMs: config.vfd.retryBaseMs,
+                }),
+                outboxLogger,
+              ),
+            }
+          },
+        },
+        {
+          intervalMs: config.reconciliation.intervalMs,
+          windowMs: config.reconciliation.windowMs,
+          currency: config.reconciliation.currency,
+          ownerUserId: config.reconciliation.ownerUserId ?? null,
+          initialDelayMs: config.reconciliation.initialDelayMs,
+          environment: config.environment,
+          logger: outboxLogger,
+        },
+      )
+    : undefined
+
   worker.start()
   evidenceScan?.start()
+  reconciliation?.start()
   if (!evidenceScan) {
     logger.warn("worker.evidence_scan_disabled", {
       storage: storage.configured,
       scanner: scanner.configured,
     })
   }
+  if (!reconciliation) {
+    logger.warn("worker.reconciliation_disabled", { reason: "RECONCILIATION_ENABLED=false" })
+  }
   logger.info("worker.started", {
     environment: config.environment,
     workerId: config.worker.workerId,
     health: health.url,
     evidenceScan: evidenceScan !== undefined,
+    reconciliation: reconciliation !== undefined,
   })
 
   const shutdown = async (signal: string): Promise<void> => {
     logger.info("worker.stopping", { signal })
     await worker.stop()
     await evidenceScan?.stop()
+    await reconciliation?.stop()
     await stopWorkerHealthServer(health.server, outboxLogger)
     await pool.end()
     process.exit(0)

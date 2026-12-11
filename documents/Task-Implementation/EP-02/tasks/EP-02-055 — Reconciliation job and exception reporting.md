@@ -132,9 +132,23 @@ Planned tests; no run is claimed until the execution record records the result.
 
 | Field | Value |
 |---|---|
-| **Status** | `PENDING` |
-| **Execution date** | — |
-| **Execution record** | — |
-| **Blocked by** | `EP-02-001` and the unresolved EP-02 entry gate |
-| **Notes** | Task documentation issued; implementation has not started. |
+| **Status** | `IN PROGRESS` |
+| **Execution date** | 2026-12-07 |
+| **Execution record** | `documents/Task-Implementation/EP-02/execution-records/EP-02-055.md` |
+| **Blocked by** | `EP-02-001` and the unresolved EP-02 entry gate; one live Paystack test-mode window |
+| **Notes** | Scheduled provider-versus-ledger run (`reconciliation.ts`, `reconciliation.service.ts`, `worker/reconciliation-worker.ts`), the `SettlementSource` port and Paystack adapter, the idempotent write path (`20261207000100`) and the exception report API (`GET /v1/control/finance/reconciliation[/{id}]`) are built. Full `pnpm test` green (106 files, 869 tests); the CI database job applied the migrations twice, verified the history, matched the schema baseline byte-for-byte and passed all 7 reconciliation DB tests on run `47990718273`. Only a live Paystack window remains. |
+
+### 13.1 Implementation notes
+
+- A run is one row per `(provider, period_start, period_end, currency)`. A completed window returns its
+  stored report; an incomplete one is resumed, and a provider failure leaves it `running`.
+- The comparison is pure and money is integer minor units; the difference is signed in the contract
+  while totals stay unsigned.
+- Differences are upserted through `reconciliation_items_dedupe_idx`; a resumed run cannot duplicate
+  evidence. Neither application role has a table grant on either table.
+- `admin.report.read` is enforced at the controller edge and again inside the read functions; reads are
+  audited.
+- A mismatch writes the run, an item set, an audit row and one `logger.warn` alert. Without
+  `RECONCILIATION_OWNER_USER_ID` it is recorded against `system` with an explicit unassigned note.
+
 

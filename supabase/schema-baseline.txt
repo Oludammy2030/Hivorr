@@ -1284,7 +1284,7 @@ profile | verification_submissions | verification_submissions_reason_code_check 
 profile | verification_submissions | verification_submissions_requested_kyc_tier_check | c | CHECK (requested_kyc_tier IS NULL OR (requested_kyc_tier = ANY (ARRAY['tier_1'::text, 'tier_2'::text, 'tier_3'::text])))
 profile | verification_submissions | verification_submissions_state_check | c | CHECK (state = ANY (ARRAY['DRAFT'::text, 'SUBMITTED'::text, 'UNDER_REVIEW'::text, 'APPROVED'::text, 'REJECTED'::text, 'EXPIRED'::text]))
 
-## indexes (231)
+## indexes (232)
 admin | access_denials | access_denials_active_unique | CREATE UNIQUE INDEX access_denials_active_unique ON admin.access_denials USING btree (user_id, permission_key, COALESCE(scope_type, ''::text), COALESCE(scope_id, '00000000-0000-0000-0000-000000000000'::uuid)) WHERE (revoked_at IS NULL)
 admin | access_denials | access_denials_pkey | CREATE UNIQUE INDEX access_denials_pkey ON admin.access_denials USING btree (id)
 admin | access_denials | access_denials_user_active_idx | CREATE INDEX access_denials_user_active_idx ON admin.access_denials USING btree (user_id, permission_key) WHERE (revoked_at IS NULL)
@@ -1430,6 +1430,7 @@ finance | provider_references | provider_references_entry_idx | CREATE INDEX pro
 finance | provider_references | provider_references_pkey | CREATE UNIQUE INDEX provider_references_pkey ON finance.provider_references USING btree (id)
 finance | provider_references | provider_references_provider_provider_reference_key | CREATE UNIQUE INDEX provider_references_provider_provider_reference_key ON finance.provider_references USING btree (provider, provider_reference)
 finance | provider_references | provider_references_status_idx | CREATE INDEX provider_references_status_idx ON finance.provider_references USING btree (provider, status, created_at)
+finance | reconciliation_items | reconciliation_items_dedupe_idx | CREATE UNIQUE INDEX reconciliation_items_dedupe_idx ON finance.reconciliation_items USING btree (run_id, COALESCE(provider_reference, ''::text), COALESCE(journal_entry_id, '00000000-0000-0000-0000-000000000000'::uuid), item_type)
 finance | reconciliation_items | reconciliation_items_entry_idx | CREATE INDEX reconciliation_items_entry_idx ON finance.reconciliation_items USING btree (journal_entry_id) WHERE (journal_entry_id IS NOT NULL)
 finance | reconciliation_items | reconciliation_items_pkey | CREATE UNIQUE INDEX reconciliation_items_pkey ON finance.reconciliation_items USING btree (id)
 finance | reconciliation_items | reconciliation_items_run_idx | CREATE INDEX reconciliation_items_run_idx ON finance.reconciliation_items USING btree (run_id, created_at)
@@ -1694,7 +1695,7 @@ profile | verification_submissions | verification_submissions_insert | PERMISSIV
 profile | verification_submissions | verification_submissions_select | PERMISSIVE | {public} | SELECT | (account_id = platform.current_account_id()) | -
 profile | verification_submissions | verification_submissions_update | PERMISSIVE | {public} | UPDATE | (account_id = platform.current_account_id()) | (account_id = platform.current_account_id())
 
-## table-grants (653)
+## table-grants (655)
 admin | access_denials | hivorr_api | SELECT | NO
 admin | access_denials | postgres | DELETE | YES
 admin | access_denials | postgres | INSERT | YES
@@ -2183,6 +2184,8 @@ identity | users | postgres | UPDATE | YES
 platform | audit_log | hivorr_api | INSERT | NO
 platform | audit_log | hivorr_api | SELECT | NO
 platform | audit_log | hivorr_readonly | SELECT | NO
+platform | audit_log | hivorr_worker | INSERT | NO
+platform | audit_log | hivorr_worker | SELECT | NO
 platform | audit_log | postgres | DELETE | YES
 platform | audit_log | postgres | INSERT | YES
 platform | audit_log | postgres | REFERENCES | YES
@@ -2349,7 +2352,7 @@ profile | verification_submissions | postgres | TRIGGER | YES
 profile | verification_submissions | postgres | TRUNCATE | YES
 profile | verification_submissions | postgres | UPDATE | YES
 
-## functions (110)
+## functions (118)
 admin | accept_staff_invite | p_token_hash text, p_password_hash text, p_display_name text | true | v | search_path=""
 admin | actor_has_platform_permission | p_permission text | true | s | search_path=""
 admin | actor_holds_platform_permission | p_actor_user_id uuid, p_permission text | true | s | search_path=""
@@ -2407,7 +2410,14 @@ admin | set_staff_department | p_user_id uuid, p_department_key text, p_reason t
 admin | set_staff_status | p_user_id uuid, p_status text, p_reason text | true | v | search_path=""
 admin | staff_status_of | p_actor_user_id uuid, p_user_id uuid | true | s | search_path=""
 admin | supersede_case_evidence | p_actor_user_id uuid, p_evidence_id uuid, p_replacement_id uuid, p_reason text | true | v | search_path=""
+finance | complete_reconciliation_run | p_run_id uuid, p_provider_total numeric, p_ledger_total numeric, p_status text, p_notes text | true | v | search_path=""
 finance | ensure_ledger_account | p_kind text, p_owner_type text, p_owner_id uuid, p_currency text | true | v | search_path=""
+finance | list_reconciliation_items | p_actor_user_id uuid, p_run_id uuid, p_limit integer | true | s | search_path=""
+finance | list_reconciliation_runs | p_actor_user_id uuid, p_run_id uuid, p_limit integer, p_provider text, p_status text, p_currency text, p_before timestamp with time zone, p_before_id uuid | true | s | search_path=""
+finance | open_reconciliation_run | p_provider text, p_period_start timestamp with time zone, p_period_end timestamp with time zone, p_currency text, p_owner_user_id uuid | true | v | search_path=""
+finance | reconciliation_ledger_rows | p_provider text, p_period_start timestamp with time zone, p_period_end timestamp with time zone, p_currency text | true | s | search_path=""
+finance | record_reconciliation_item | p_run_id uuid, p_provider_reference text, p_journal_entry_id uuid, p_item_type text, p_provider_amount numeric, p_ledger_amount numeric, p_resolution text | true | v | search_path=""
+finance | resolve_reconciliation_item | p_item_id uuid, p_resolution text | true | v | search_path=""
 identity | actor_has_grant | p_actor_user_id uuid, p_scope text, p_environment text | true | s | search_path=identity, pg_temp
 identity | create_grant | p_actor_user_id uuid, p_email text, p_grant_type text, p_scope text, p_environment text, p_expires_at timestamp with time zone | true | v | search_path=identity, pg_temp
 identity | find_email_verification_token | p_token_hash text | true | s | search_path=identity, pg_temp
@@ -2422,6 +2432,7 @@ identity | revoke_grant | p_actor_user_id uuid, p_grant_id uuid, p_environment t
 identity | set_grant_department | p_actor_user_id uuid, p_grant_id uuid, p_department_key text, p_environment text | true | v | search_path=identity, pg_temp
 identity | set_kyc_tier | p_actor_user_id uuid, p_account_id uuid, p_tier text, p_reason text | true | v | search_path=""
 identity | set_kyc_upgrade_hold | p_account_id uuid | true | v | search_path=""
+platform | active_payment_provider |  | true | s | search_path=""
 platform | create_taxonomy_attribute | p_actor_user_id uuid, p_node_id uuid, p_key text, p_label text, p_data_type text, p_is_required boolean, p_enum_values text[], p_unit text, p_sort_order integer | true | v | search_path=""
 platform | create_taxonomy_node | p_actor_user_id uuid, p_taxonomy text, p_level text, p_parent_id uuid, p_slug text, p_name text, p_description text, p_version integer, p_effective_from timestamp with time zone | true | v | search_path=""
 platform | current_account_id |  | true | s | search_path=private, pg_temp

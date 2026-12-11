@@ -120,6 +120,37 @@ const baseConfigSchema = z.object({
   EVIDENCE_SCAN_LEASE_MS: z.coerce.number().int().min(10_000).max(3_600_000).default(120_000),
   EVIDENCE_SCAN_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(500).default(50),
   /**
+   * Scheduled provider-versus-ledger reconciliation (EP-02-055). The loop is on
+   * by default; it disables itself when the active provider or its key is
+   * missing. The owner is the finance control user a mismatch is assigned to;
+   * unset records the run with a system actor and an explicit unassigned note.
+   */
+  RECONCILIATION_ENABLED: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((value) => value === "true"),
+  RECONCILIATION_INTERVAL_MS: z.coerce
+    .number()
+    .int()
+    .min(60_000)
+    .max(604_800_000)
+    .default(86_400_000),
+  RECONCILIATION_WINDOW_MS: z.coerce
+    .number()
+    .int()
+    .min(60_000)
+    .max(2_678_400_000)
+    .default(86_400_000),
+  RECONCILIATION_CURRENCY: z
+    .string()
+    .regex(/^[A-Z]{3}$/)
+    .default("NGN"),
+  RECONCILIATION_OWNER_USER_ID: z.preprocess(
+    (value) => (value === "" || value === undefined ? undefined : value),
+    z.string().uuid().optional(),
+  ),
+  RECONCILIATION_INITIAL_DELAY_MS: z.coerce.number().int().min(0).max(3_600_000).default(0),
+  /**
    * The wallet account that funds a payout. Optional: the adapter refuses to
    * send while it is unset. Never a credential, but financial data, so it is
    * classified secret in the configuration contract.
@@ -443,6 +474,16 @@ export interface ScannerConfig {
   readonly maxAttempts: number
 }
 
+/** Scheduled reconciliation. A missing owner is recorded, never invented. */
+export interface ReconciliationConfig {
+  readonly enabled: boolean
+  readonly intervalMs: number
+  readonly windowMs: number
+  readonly currency: string
+  readonly ownerUserId: string | undefined
+  readonly initialDelayMs: number
+}
+
 export interface ApiConfig {
   readonly environment: DeploymentEnvironment
   readonly backendEnvironment: DeploymentEnvironment
@@ -473,6 +514,7 @@ export interface ApiConfig {
   readonly payout: PayoutConfig
   readonly storage: StorageConfig
   readonly scanner: ScannerConfig
+  readonly reconciliation: ReconciliationConfig
 }
 
 export class ConfigurationError extends Error {
@@ -577,6 +619,14 @@ export function parseConfig(environment: NodeJS.ProcessEnv): ApiConfig {
       timeoutMs: value.CLAMAV_TIMEOUT_MS,
       leaseMs: value.EVIDENCE_SCAN_LEASE_MS,
       maxAttempts: value.EVIDENCE_SCAN_MAX_ATTEMPTS,
+    },
+    reconciliation: {
+      enabled: value.RECONCILIATION_ENABLED,
+      intervalMs: value.RECONCILIATION_INTERVAL_MS,
+      windowMs: value.RECONCILIATION_WINDOW_MS,
+      currency: value.RECONCILIATION_CURRENCY,
+      ownerUserId: value.RECONCILIATION_OWNER_USER_ID,
+      initialDelayMs: value.RECONCILIATION_INITIAL_DELAY_MS,
     },
   }
 }
