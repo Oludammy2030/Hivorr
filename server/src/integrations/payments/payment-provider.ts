@@ -34,6 +34,12 @@ export interface CollectionAccount {
   readonly bankName: string | null
   readonly currency: string
   readonly status: "active" | "pending"
+  /**
+   * Provider-side customer id, when the provider exposes one. Paystack reports
+   * the customer code in the webhook instead of the DVA number for some
+   * channels, so the deposit lookup needs it stored.
+   */
+  readonly customerCode?: string | null
 }
 
 export interface DepositEvent {
