@@ -57,6 +57,7 @@
     "smoke:staging": "node scripts/smoke-staging.mjs",
     "e2e:slice": "node scripts/e2e-slice.mjs",
     "e2e:exit-gate": "node scripts/e2e-exit-gate.mjs",
+    "e2e:deposit-lane": "node scripts/e2e-deposit-lane.mjs",
     "test:identity": "vitest run tests/identity-integration.test.ts",
     "test:tier-gates": "vitest run tests/tier-gates-integration.test.ts",
     "test:integration": "vitest run --no-file-parallelism tests/account-governance.test.ts tests/approvals.test.ts tests/audit-trace-integration.test.ts tests/case-permissions.test.ts tests/case-visibility.test.ts tests/cases.test.ts tests/denials.test.ts tests/directory-search.test.ts tests/grants-integration.test.ts tests/partner-isolation.test.ts tests/partners.test.ts tests/reconciliation-integration.test.ts tests/roles-integration.test.ts tests/staff-lifecycle.test.ts tests/verification.test.ts",

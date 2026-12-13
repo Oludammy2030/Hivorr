@@ -99,9 +99,89 @@ describe("Paystack collections adapter", () => {
       accountNumber: "1234567890",
       bankName: "Titan Trust Bank",
       status: "active",
+      customerCode: "CUS_1",
     })
     expect(calls).toHaveLength(2)
     expect(calls[1]?.url).toContain("/dedicated_account")
+
+    const customerBody = JSON.parse(String(calls[0]?.init?.body))
+    expect(customerBody).toMatchObject({
+      email: "user@example.com",
+      first_name: "Kuti",
+      last_name: "Sema",
+    })
+
+    const accountBody = JSON.parse(String(calls[1]?.init?.body))
+    expect(accountBody).toMatchObject({
+      customer: "CUS_1",
+      preferred_bank: "test-bank",
+      first_name: "Kuti",
+      last_name: "Sema",
+    })
+  })
+
+  it("reuses a single-word display name as the last name", async () => {
+    const { client, calls } = harness(async (url) => {
+      if (url.endsWith("/customer")) {
+        return jsonResponse({ status: true, data: { customer_code: "CUS_2" } })
+      }
+      return jsonResponse({
+        status: true,
+        data: {
+          account_number: "1234567890",
+          account_name: "Hivorr / Prince",
+          bank: { name: "Test Bank" },
+        },
+      })
+    })
+
+    await client.provisionCollectionAccount(
+      {
+        reference: "COL-2",
+        accountName: "Prince",
+        email: "user@example.com",
+        currency: "NGN",
+      },
+      { idempotencyKey: "collection-2" },
+    )
+
+    expect(JSON.parse(String(calls[0]?.init?.body))).toMatchObject({
+      first_name: "Prince",
+      last_name: "Prince",
+    })
+  })
+
+  it("keeps the configured bank in live mode", async () => {
+    const { client, calls } = harness(
+      async (url) => {
+        if (url.endsWith("/customer")) {
+          return jsonResponse({ status: true, data: { customer_code: "CUS_3" } })
+        }
+        return jsonResponse({
+          status: true,
+          data: {
+            account_number: "1234567890",
+            account_name: "Hivorr / Kuti",
+            bank: { name: "Titan Trust Bank" },
+          },
+        })
+      },
+      { mode: "live" },
+    )
+
+    await client.provisionCollectionAccount(
+      {
+        reference: "COL-3",
+        accountName: "Kuti Sema",
+        email: "user@example.com",
+        currency: "NGN",
+      },
+      { idempotencyKey: "collection-3" },
+    )
+
+    expect(JSON.parse(String(calls[1]?.init?.body))).toMatchObject({
+      preferred_bank: "titan-paystack",
+    })
   })
 
   it("normalises a charge into a neutral deposit event", () => {

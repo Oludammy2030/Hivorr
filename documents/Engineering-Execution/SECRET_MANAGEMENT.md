@@ -34,6 +34,7 @@ The contract is authoritative. Re-derive this summary with `pnpm config:check`.
 | --- | --- | --- |
 | Secret, runtime | `DATABASE_URL`, `MFA_ENCRYPTION_KEY`, `WORKER_DATABASE_URL`, `EDGE_SHARED_SECRET` | GitHub environment secret → Fly secret at deploy |
 | Secret, runtime (optional) | `ZEPTOMAIL_TOKEN` | GitHub environment secret → Fly secret at deploy; unset keeps transactional email off |
+| Secret, runtime (optional) | `PAYSTACK_SECRET_KEY_TEST`, `PAYSTACK_SECRET_KEY_LIVE` | Fly secret on the app that needs it; the mode in `platform.payment_provider_setting` selects which key is used |
 | Secret, deployment | `FLY_API_TOKEN` | GitHub environment secret; read only by the deploy workflow |
 | Public, runtime | `HIVORR_ENV`, `BACKEND_ENVIRONMENT`, `SUPABASE_PROJECT_REF`, `API_*`, `LOG_LEVEL`, `SESSION_ISSUER`, `TRUST_PROXY`, `CORS_ALLOWED_ORIGINS`, `AUTH_*`, `WORKER_*`, `DATABASE_SSL_CA` | GitHub environment variable or Fly environment |
 | Public, tooling | `EXPECTED_SUPABASE_PROJECT_REF`, `STAGING_SUPABASE_PROJECT_REF`, `PRODUCTION_SUPABASE_PROJECT_REF` | GitHub environment variable |
@@ -49,6 +50,14 @@ Rules:
   verified sender (`MAIL_FROM_ADDRESS`) and `PUBLIC_APP_ORIGIN`.
 - Staging and production never share a value, including `MFA_ENCRYPTION_KEY`. A staging ciphertext
   must not be readable in production.
+- The **active mode** in `platform.payment_provider_setting` selects the Paystack key, not the
+  environment name. `PAYSTACK_SECRET_KEY_TEST` is set on `hivorr-staging-api` and
+  `hivorr-staging-worker` (2026-12-11); `PAYSTACK_SECRET_KEY_LIVE` is set nowhere. Setting `_TEST` on
+  production, or `_LIVE` on staging, is forbidden even though no code prevents it — a test key in
+  production would create test DVAs for real users, and a live key in staging could move real money.
+- Production is `paystack` / `test` with no key, so collections fail closed with `503`. Adding
+  `PAYSTACK_SECRET_KEY_LIVE` alone changes nothing: the mode has to be switched, and that is a business
+  go-live decision, not a secret rotation.
 - `SESSION_ISSUER` is a label, not a key. Sessions are opaque random tokens stored as hashes; there is
   no `SESSION_SIGNING_KEY`.
 
@@ -149,6 +158,7 @@ credential is rotated afterwards even if it was read-only.
 | Repository scan | `pnpm security:secrets` | No credential pattern in tracked content |
 | Client bundle | `pnpm config:check` | No secret key name in client source |
 | Deployment target | `pnpm verify:backend-target` | The deployment owns its project reference |
+| Provider credential (staging) | `flyctl secrets list`; a read-only `GET /bank` from the machine; the worker's run log | The name and digest are present without reading the value, the key authenticates against Paystack test (`200`, `299` banks), and the scheduled reconciliation completed a run |
 
 `config:check` runs in CI before typecheck. It reads only committed names and placeholders; it never
 contacts a provider.

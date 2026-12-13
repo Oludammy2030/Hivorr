@@ -96,6 +96,18 @@ function valueOf(value: unknown): string | null {
   return null
 }
 
+/**
+ * Paystack creates a DVA only for a customer that has a first and last name,
+ * and it refuses a DVA when `last_name` is empty. Hivorr stores one free-text
+ * display name, so split on the first space; a single-word name is reused as
+ * the last name rather than sent empty.
+ */
+function splitDisplayName(accountName: string): { firstName: string; lastName: string } {
+  const [first, ...rest] = accountName.trim().split(/\s+/).filter(Boolean)
+  if (!first) return { firstName: "Hivorr", lastName: "Customer" }
+  return { firstName: first, lastName: rest.join(" ") || first }
+}
+
 function koboToMoney(value: unknown): string {
   const kobo =
     typeof value === "number" && Number.isFinite(value)
@@ -152,12 +164,15 @@ export class PaystackCollectionsClient implements PaystackCollections {
       throw failure("PROVIDER_INVALID_PAYLOAD", "A collection account needs a reference.", false)
     }
 
+    const name = splitDisplayName(input.accountName)
     const customer = await this.send<PaystackCustomerData>({
       method: "POST",
       path: "/customer",
       body: {
         email: input.email,
-        first_name: input.accountName,
+        first_name: name.firstName,
+        last_name: name.lastName,
+        ...(input.phone ? { phone: input.phone } : {}),
       },
     })
     const customerCode = valueOf(customer.data?.customer_code)
@@ -165,12 +180,22 @@ export class PaystackCollectionsClient implements PaystackCollections {
       throw failure("PROVIDER_REJECTED", "Paystack did not create a customer.", false)
     }
 
+    // Paystack serves `test-bank` as the only DVA provider for a test key; the
+    // live provider (titan-paystack) answers "not available in test mode". The
+    // mode therefore selects the bank, exactly as it selects the secret key.
+    const preferredBank = this.options.mode === "live" ? this.options.preferredBank : "test-bank"
+
     const account = await this.send<PaystackDedicatedAccountData>({
       method: "POST",
       path: "/dedicated_account",
       body: {
         customer: customerCode,
-        preferred_bank: this.options.preferredBank,
+        preferred_bank: preferredBank,
+        // Repairs a customer created before the name split existed: Paystack
+        // refuses a DVA whose customer has no last name.
+        first_name: name.firstName,
+        last_name: name.lastName,
+        ...(input.phone ? { phone: input.phone } : {}),
       },
     })
     const accountNumber = valueOf(account.data?.account_number)
@@ -191,6 +216,7 @@ export class PaystackCollectionsClient implements PaystackCollections {
       bankName: valueOf(account.data?.bank?.name),
       currency: input.currency,
       status: "active",
+      customerCode,
     }
   }
 
