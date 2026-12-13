@@ -147,8 +147,9 @@ export class CollectionAccountService {
           const inserted = await transaction.query<CollectionAccountRow>(
             `insert into finance.collection_accounts
                (account_id, owner_user_id, provider, reference,
-                account_number, account_name, bank_name, currency)
-             values ($1, $2, 'paystack', $3, $4, $5, $6, $7)
+                provider_customer_code, account_number, account_name,
+                bank_name, currency)
+             values ($1, $2, 'paystack', $3, $4, $5, $6, $7, $8)
              on conflict (account_id, provider) do nothing
              returning id, provider, reference, account_number, account_name,
                        bank_name, currency, status`,
@@ -156,6 +157,7 @@ export class CollectionAccountService {
               input.accountId,
               input.userId,
               account.reference,
+              account.customerCode ?? null,
               account.accountNumber,
               account.accountName,
               account.bankName,
