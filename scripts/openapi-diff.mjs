@@ -21,6 +21,7 @@ const args = process.argv.slice(2)
 let basePath = ""
 let headPath = ""
 let out = ""
+let allowPath = ""
 let failOnBreaking = false
 let failOnAny = false
 
@@ -30,6 +31,9 @@ for (let index = 0; index < args.length; index += 1) {
     index += 1
   } else if (args[index] === "--head" && args[index + 1]) {
     headPath = args[index + 1]
+    index += 1
+  } else if (args[index] === "--allow" && args[index + 1]) {
+    allowPath = args[index + 1]
     index += 1
   } else if (args[index] === "--out" && args[index + 1]) {
     out = args[index + 1]
@@ -340,8 +344,65 @@ for (const name of Object.keys(baseSchemas)) {
   }
 }
 
+/**
+ * Approved breaking changes.
+ *
+ * A breaking contract change fails the build. When the founder approves one,
+ * the approval is recorded in the committed allow-file and the diff reports the
+ * finding as accepted instead of failing. The file is a decision register, not
+ * a mute button: the report still names each accepted change and its approval.
+ */
+function loadApprovals(file) {
+  if (!file) return []
+  if (!existsSync(file)) {
+    console.error(`openapi:diff: the allow-file \`${file}\` does not exist`)
+    process.exit(1)
+  }
+  let parsed
+  try {
+    parsed = JSON.parse(readFileSync(file, "utf8"))
+  } catch (error) {
+    console.error(`openapi:diff: the allow-file \`${file}\` is not valid JSON: ${error.message}`)
+    process.exit(1)
+  }
+  if (!Array.isArray(parsed)) {
+    console.error(`openapi:diff: the allow-file \`${file}\` must hold an array of approvals`)
+    process.exit(1)
+  }
+  return parsed.map((entry) => {
+    if (
+      !entry ||
+      typeof entry.where !== "string" ||
+      typeof entry.message !== "string" ||
+      typeof entry.decision !== "string"
+    ) {
+      console.error(
+        `openapi:diff: every approval needs \`where\`, \`message\` and \`decision\`; \`${file}\` has one that does not`,
+      )
+      process.exit(1)
+    }
+    return entry
+  })
+}
+
+const approvals = loadApprovals(allowPath)
+const accepted = []
+for (const finding of findings) {
+  if (finding.severity !== "breaking") continue
+  const approval = approvals.find(
+    (entry) => entry.where === finding.where && entry.message === finding.message,
+  )
+  if (approval) {
+    finding.severity = "accepted"
+    finding.approval = approval
+    accepted.push(finding)
+  }
+}
+
 const breaking = findings.filter((finding) => finding.severity === "breaking")
-const additive = findings.filter((finding) => finding.severity !== "breaking")
+const additive = findings.filter(
+  (finding) => finding.severity !== "breaking" && finding.severity !== "accepted",
+)
 
 const report = [
   "# OpenAPI diff",
@@ -350,11 +411,21 @@ const report = [
   `- Head: \`${head.file}\``,
   `- Breaking changes: **${breaking.length}**`,
   `- Additive changes: **${additive.length}**`,
+  `- Approved breaking changes: **${accepted.length}**`,
   "",
   "## Breaking changes",
   "",
   ...(breaking.length
     ? breaking.map((finding) => `- \`${finding.where}\` — ${finding.message}`)
+    : ["_None._"]),
+  "",
+  "## Approved breaking changes",
+  "",
+  ...(accepted.length
+    ? accepted.map(
+        (finding) =>
+          `- \`${finding.where}\` — ${finding.message}\n  - Decision: ${finding.approval.decision}\n  - Approved by: ${finding.approval.approvedBy ?? "unrecorded"} on ${finding.approval.approvedAt ?? "an unrecorded date"}`,
+      )
     : ["_None._"]),
   "",
   "## Additive changes",

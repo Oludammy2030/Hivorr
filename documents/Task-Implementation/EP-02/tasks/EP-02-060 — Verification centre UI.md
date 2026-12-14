@@ -131,9 +131,9 @@ Planned tests; no run is claimed until the execution record records the result.
 
 | Field | Value |
 |---|---|
-| **Status** | `PENDING` |
-| **Execution date** | — |
-| **Execution record** | — |
-| **Blocked by** | `EP-02-001` and the unresolved EP-02 entry gate |
-| **Notes** | Task documentation issued; implementation has not started. |
+| **Status** | `IN PROGRESS` |
+| **Execution date** | 2026-11-30 (built); 2026-12-14 (requirements and client path closed) |
+| **Execution record** | `execution-records/EP-02-060.md` |
+| **Blocked by** | - (the EP-02 entry gate remains open at phase level; it is not a task DoD) |
+| **Notes** | Six lanes with state, per-tier evidence requirements, scan progress and actions, driven in a browser at three widths and against the staging API by the exit gate. Submit now goes through the generated client after the contract declared the `Idempotency-Key` header it always required; that breaking contract change carries a recorded founder approval. The remaining item is showing requirements before an attempt starts. |
 

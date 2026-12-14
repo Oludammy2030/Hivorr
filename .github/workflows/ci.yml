@@ -223,7 +223,7 @@ jobs:
           else
             printf '{}' > /tmp/openapi-base.json
           fi
-          pnpm openapi:diff -- --base /tmp/openapi-base.json --head openapi/openapi.json --fail-on-breaking --out /tmp/openapi-diff.md
+          pnpm openapi:diff -- --base /tmp/openapi-base.json --head openapi/openapi.json --allow openapi/breaking-change-approvals.json --fail-on-breaking --out /tmp/openapi-diff.md
           {
             echo "### OpenAPI diff"
             cat /tmp/openapi-diff.md

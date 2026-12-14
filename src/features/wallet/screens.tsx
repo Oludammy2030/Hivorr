@@ -320,13 +320,18 @@ export function WalletScreen() {
     setError(undefined)
 
     try {
-      await apiClient.requestWithdrawal({
-        payoutAccountId: selectedAccount,
+      await apiClient.requestWithdrawal(
+        {
+          payoutAccountId: selectedAccount,
 
-        amount: amount.trim(),
+          amount: amount.trim(),
 
-        currency: "NGN",
-      })
+          currency: "NGN",
+        },
+        // The API refuses a withdrawal without this header, so the client
+        // sends a fresh key with every confirmed request.
+        { "Idempotency-Key": crypto.randomUUID() },
+      )
 
       setAmount("")
 
