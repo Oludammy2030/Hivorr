@@ -71,7 +71,10 @@ function operationObject(operation: ApiOperation): OpenApiOperation {
       : operation.audience.map((audience) => ({
           [`${audience}Session`]: [],
         })),
-    ...(operation.pathParams || operation.queryParams || operation.optionalQueryParams
+    ...(operation.pathParams ||
+    operation.queryParams ||
+    operation.optionalQueryParams ||
+    operation.requiredHeaders
       ? {
           parameters: [
             ...(operation.pathParams ?? []).map((name) => ({
@@ -90,6 +93,13 @@ function operationObject(operation: ApiOperation): OpenApiOperation {
               name,
               in: "query" as const,
               required: false,
+              schema: { type: "string" as const },
+            })),
+            ...(operation.requiredHeaders ?? []).map((name) => ({
+              name,
+              in: "header" as const,
+              required: true,
+              description: "Request header the endpoint refuses to run without.",
               schema: { type: "string" as const },
             })),
           ],

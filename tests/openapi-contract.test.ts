@@ -98,6 +98,29 @@ describe("OpenAPI 3.1 contract", () => {
     expect(committedClient).toContain("staffInviteDetails: (query: { token: string }) =>")
   })
 
+  it("declares the required Idempotency-Key header where the server enforces it", () => {
+    for (const [operationPath, method, operationId] of [
+      ["/v1/verification/{lane}/submit", "post", "submitVerificationLane"],
+      ["/v1/wallet/withdrawals", "post", "requestWithdrawal"],
+    ] as const) {
+      const parameters = document.paths[operationPath]?.[method]?.parameters ?? []
+      const header = parameters.find((parameter) => parameter.name === "Idempotency-Key")
+      expect(header, operationId).toBeDefined()
+      expect(header?.in, operationId).toBe("header")
+      expect(header?.required, operationId).toBe(true)
+    }
+  })
+
+  it("generates a client that sends the declared header", () => {
+    expect(committedClient).toContain(
+      'submitVerificationLane: (params: { lane: string }, headers: { "Idempotency-Key": string }) =>',
+    )
+    expect(committedClient).toContain(
+      'requestWithdrawal: (input: RequestWithdrawalRequest, headers: { "Idempotency-Key": string }) =>',
+    )
+    expect(committedClient).toContain("headers?: Record<string, string>,")
+  })
+
   it("sends only the query values the caller provides", async () => {
     const requested: string[] = []
     const client = createHivorrClient({

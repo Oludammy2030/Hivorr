@@ -265,6 +265,103 @@ check("OpenAPI gate accepts an additive change", () => {
   )
 })
 
+const requiredHeaderHead = {
+  ...baseSpec,
+  paths: {
+    "/v1/things": {
+      get: {
+        responses: { 200: { description: "ok" } },
+        parameters: [
+          {
+            name: "Idempotency-Key",
+            in: "header",
+            required: true,
+            schema: { type: "string" },
+          },
+        ],
+      },
+    },
+  },
+}
+
+check("OpenAPI gate blocks an unapproved required header", () => {
+  const base = path.join(temp, "openapi-base-3.json")
+  const head = path.join(temp, "openapi-required-header.json")
+  write(base, JSON.stringify(baseSpec))
+  write(head, JSON.stringify(requiredHeaderHead))
+  expectExit(
+    nodeRun("scripts/openapi-diff.mjs", ["--base", base, "--head", head, "--fail-on-breaking"]),
+    1,
+    "unapproved required header",
+  )
+})
+
+check("OpenAPI gate accepts a founder-approved breaking change", () => {
+  const base = path.join(temp, "openapi-base-4.json")
+  const head = path.join(temp, "openapi-required-header-2.json")
+  const allow = path.join(temp, "openapi-approvals.json")
+  write(base, JSON.stringify(baseSpec))
+  write(head, JSON.stringify(requiredHeaderHead))
+  write(
+    allow,
+    JSON.stringify([
+      {
+        where: "GET /v1/things",
+        message: "required parameter `header:Idempotency-Key` was added",
+        decision: "Fixture approval for the gate proof.",
+        approvedBy: "founder",
+        approvedAt: "2026-12-14",
+      },
+    ]),
+  )
+  expectExit(
+    nodeRun("scripts/openapi-diff.mjs", [
+      "--base",
+      base,
+      "--head",
+      head,
+      "--allow",
+      allow,
+      "--fail-on-breaking",
+    ]),
+    0,
+    "approved breaking change",
+  )
+})
+
+check("OpenAPI gate still fails when the approval names another change", () => {
+  const base = path.join(temp, "openapi-base-5.json")
+  const head = path.join(temp, "openapi-required-header-3.json")
+  const allow = path.join(temp, "openapi-approvals-2.json")
+  write(base, JSON.stringify(baseSpec))
+  write(head, JSON.stringify(requiredHeaderHead))
+  write(
+    allow,
+    JSON.stringify([
+      {
+        where: "GET /v1/things",
+        message: "required parameter `header:Something-Else` was added",
+        decision: "Approval for a different header; must not match.",
+        approvedBy: "founder",
+        approvedAt: "2026-12-14",
+      },
+    ]),
+  )
+  expectExit(
+    nodeRun("scripts/openapi-diff.mjs", [
+      "--base",
+      base,
+      "--head",
+      head,
+      "--allow",
+      allow,
+      "--fail-on-breaking",
+    ]),
+    1,
+    "mismatched approval",
+  )
+})
+
 // --- Visual diff -----------------------------------------------------------
 
 function image(pixel) {

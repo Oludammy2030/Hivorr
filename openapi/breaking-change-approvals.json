@@ -1,0 +1,16 @@
+[
+  {
+    "where": "POST /v1/verification/{lane}/submit",
+    "message": "required parameter `header:Idempotency-Key` was added",
+    "decision": "The endpoint has always refused a submit without an Idempotency-Key header, but the published contract never declared it, so the generated client could not send one and the screen had to bypass the client with a hand-written fetch (an API-01 defect). Declaring the header corrects the contract to match the server.",
+    "approvedBy": "founder",
+    "approvedAt": "2026-12-14"
+  },
+  {
+    "where": "POST /v1/wallet/withdrawals",
+    "message": "required parameter `header:Idempotency-Key` was added",
+    "decision": "The endpoint has always refused a withdrawal without an Idempotency-Key header, but the published contract never declared it, so the generated client sent none and every withdrawal from the wallet screen would have been refused with VALIDATION_FAILED. Declaring the header corrects the contract to match the server.",
+    "approvedBy": "founder",
+    "approvedAt": "2026-12-14"
+  }
+]

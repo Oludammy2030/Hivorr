@@ -50604,6 +50604,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Request header the endpoint refuses to run without.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -54482,6 +54491,17 @@
         "security": [
           {
             "appSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Request header the endpoint refuses to run without.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {

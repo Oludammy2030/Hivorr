@@ -120,4 +120,27 @@ describe("generated API client", () => {
     const readiness = await client.healthReady()
     expect(readiness.status).toBe("not_ready")
   })
+
+  it("sends the required Idempotency-Key header on a verification submit", async () => {
+    const { client, calls } = harness(jsonResponse({ lane: "identity" }))
+    await client.submitVerificationLane({ lane: "identity" }, { "Idempotency-Key": "key-1" })
+
+    expect(calls[0]?.url).toBe("https://api.test/v1/verification/identity/submit")
+    expect(calls[0]?.init?.headers).toMatchObject({ "Idempotency-Key": "key-1" })
+    expect(calls[0]?.init?.body).toBeUndefined()
+  })
+
+  it("merges the Idempotency-Key header with the JSON content type on a withdrawal", async () => {
+    const { client, calls } = harness(jsonResponse({ id: "payout-1" }, 201))
+    await client.requestWithdrawal(
+      { payoutAccountId: "acct-1", amount: "100.0000", currency: "NGN" },
+      { "Idempotency-Key": "key-2" },
+    )
+
+    expect(calls[0]?.url).toBe("https://api.test/v1/wallet/withdrawals")
+    expect(calls[0]?.init?.headers).toMatchObject({
+      "content-type": "application/json",
+      "Idempotency-Key": "key-2",
+    })
+  })
 })
