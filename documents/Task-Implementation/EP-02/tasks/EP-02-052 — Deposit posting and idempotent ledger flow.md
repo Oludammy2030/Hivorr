@@ -136,5 +136,5 @@ Planned tests; no run is claimed until the execution record records the result.
 | **Execution date** | 2026-11-26 |
 | **Execution record** | `execution-records/EP-02-052.md` |
 | **Blocked by** | — (founder-authorised increment; open items are listed in the record) |
-| **Notes** | Exactly-once posting, the CBN cap/hold and in-transaction audit are built and the ledger invariants pass the database gate. Payer-name matching (`EP-02-051`) and reconciliation are deferred. |
+| **Notes** | Exactly-once posting, the CBN cap/hold and in-transaction audit are built and the ledger invariants pass the database gate; a real delivered Paystack charge posted on staging without replay (`EP-02-070` §5b). Reconciliation is no longer deferred — `EP-02-055` compares provider charges with the ledger and matched. Payer-name matching (`EP-02-051`) remains deferred. |
 
