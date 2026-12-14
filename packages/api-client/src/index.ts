@@ -370,11 +370,16 @@ export function createHivorrClient(options: HivorrClientOptions) {
     path: string,
     body: unknown,
     expected: readonly number[],
+    headers?: Record<string, string>,
   ): Promise<T> {
+    const requestHeaders: Record<string, string> = {
+      ...(body === undefined ? {} : { "content-type": "application/json" }),
+      ...headers,
+    }
     const response = await fetchImpl(`${baseUrl}${path}`, {
       method,
       credentials,
-      headers: body === undefined ? undefined : { "content-type": "application/json" },
+      headers: Object.keys(requestHeaders).length > 0 ? requestHeaders : undefined,
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
 
@@ -1052,12 +1057,13 @@ export function createHivorrClient(options: HivorrClientOptions) {
         input,
         [200],
       ),
-    submitVerificationLane: (params: { lane: string }) =>
+    submitVerificationLane: (params: { lane: string }, headers: { "Idempotency-Key": string }) =>
       request<SubmitVerificationLaneResponse>(
         "POST",
         `/v1/verification/${encodeURIComponent(params.lane)}/submit`,
         undefined,
         [200],
+        headers,
       ),
     withdrawVerificationLane: (params: { lane: string }) =>
       request<WithdrawVerificationLaneResponse>(
@@ -1101,12 +1107,13 @@ export function createHivorrClient(options: HivorrClientOptions) {
         undefined,
         [201],
       ),
-    requestWithdrawal: (input: RequestWithdrawalRequest) =>
+    requestWithdrawal: (input: RequestWithdrawalRequest, headers: { "Idempotency-Key": string }) =>
       request<RequestWithdrawalResponse>(
         "POST",
         "/v1/wallet/withdrawals",
         input,
         [201],
+        headers,
       ),
     assignKycTier: (params: { id: string }, input: AssignKycTierRequest) =>
       request<AssignKycTierResponse>(

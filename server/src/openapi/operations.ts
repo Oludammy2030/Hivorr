@@ -167,6 +167,13 @@ export interface ApiOperation {
   /** Required query parameters, declared in the published contract. */
   readonly queryParams?: readonly string[]
   /**
+   * Required request headers, declared in the published contract and sent by
+   * the generated client. `Idempotency-Key` is the only one today; the server
+   * already refuses these requests without it, so the contract was incomplete
+   * until it was declared.
+   */
+  readonly requiredHeaders?: readonly string[]
+  /**
    * Optional query parameters, declared in the published contract. The client
    * sends one only when the caller provides a value; the server treats a
    * missing one as unfiltered or defaulted, never as an error.
@@ -1763,6 +1770,7 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
     tag: "verification",
     audience: ["app"],
     pathParams: ["lane"],
+    requiredHeaders: ["Idempotency-Key"],
     success: [
       {
         status: 200,
@@ -1884,6 +1892,7 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
       schema: withdrawRequest,
       description: "Destination, amount and currency",
     },
+    requiredHeaders: ["Idempotency-Key"],
     success: [
       {
         status: 201,

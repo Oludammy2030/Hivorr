@@ -137,6 +137,9 @@ export function buildClient(document: OpenApiDocument): string {
       const queryParameters = (operation.parameters ?? []).filter(
         (parameter) => parameter.in === "query",
       )
+      const headerParameters = (operation.parameters ?? []).filter(
+        (parameter) => parameter.in === "header",
+      )
       const args: string[] = []
       if (pathParameters.length > 0) {
         args.push(
@@ -156,6 +159,15 @@ export function buildClient(document: OpenApiDocument): string {
         const optional = operation.requestBody?.required === false
         args.push(`input${optional ? "?" : ""}: ${name}Request`)
       }
+      if (headerParameters.length > 0) {
+        const fields = headerParameters
+          .map(
+            (parameter) =>
+              `${JSON.stringify(parameter.name)}${parameter.required ? "" : "?"}: string`,
+          )
+          .join("; ")
+        args.push(`headers: { ${fields} }`)
+      }
 
       const statuses = responseStatuses(operation).join(", ")
       methods.push(
@@ -166,6 +178,7 @@ export function buildClient(document: OpenApiDocument): string {
           `        ${pathExpression(path, pathParameters, queryParameters)},`,
           `        ${request ? "input" : "undefined"},`,
           `        [${statuses}],`,
+          ...(headerParameters.length > 0 ? ["        headers,"] : []),
           `      ),`,
         ].join("\n"),
       )
@@ -228,11 +241,16 @@ export function buildClient(document: OpenApiDocument): string {
     "    path: string,",
     "    body: unknown,",
     "    expected: readonly number[],",
+    "    headers?: Record<string, string>,",
     "  ): Promise<T> {",
+    "    const requestHeaders: Record<string, string> = {",
+    '      ...(body === undefined ? {} : { "content-type": "application/json" }),',
+    "      ...headers,",
+    "    }",
     "    const response = await fetchImpl(`${baseUrl}${path}`, {",
     "      method,",
     "      credentials,",
-    '      headers: body === undefined ? undefined : { "content-type": "application/json" },',
+    "      headers: Object.keys(requestHeaders).length > 0 ? requestHeaders : undefined,",
     "      ...(body === undefined ? {} : { body: JSON.stringify(body) }),",
     "    })",
     "",

@@ -7,7 +7,7 @@ import { Button, Pill, colorTokens, fontTokens, radiusTokens, shadowTokens } fro
 import { useSession } from "@hivorr/app-shell"
 
 import { FinancialActionDialog, denialFrom } from "../finance/action-dialog"
-import { denialFor, type DenialCopy } from "../finance/denials"
+import { type DenialCopy } from "../finance/denials"
 import { requiredEvidenceKinds } from "@hivorr/shared"
 
 import { apiClient } from "../identity/client"
@@ -191,25 +191,15 @@ export function VerificationScreen() {
     setError(undefined)
     setNotice(undefined)
     try {
-      // The generated client has no header parameter, and submit requires one.
-      const response = await fetch(`/api/v1/verification/${encodeURIComponent(lane)}/submit`, {
-        method: "POST",
-        credentials: "include",
-        headers: { "idempotency-key": crypto.randomUUID() },
-      })
-      if (!response.ok) {
-        const body = (await response.json().catch(() => undefined)) as
-          | { error?: { code?: string; message?: string } }
-          | undefined
-        // A refusal is explained in the dialog, not thrown away as a toast.
-        setDenial(denialFor(body?.error?.code, body?.error?.message))
-        return
-      }
+      // Submit is idempotent by contract: the client now sends the required
+      // `Idempotency-Key` header the server refuses to run without.
+      await apiClient.submitVerificationLane({ lane }, { "Idempotency-Key": crypto.randomUUID() })
       await refresh()
       setConfirmLane(undefined)
       setDenial(undefined)
       setNotice("Submitted for review.")
     } catch (value) {
+      // A refusal is explained in the dialog, not thrown away as a toast.
       setDenial(denialFrom(value))
     } finally {
       setBusyLane(undefined)

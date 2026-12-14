@@ -135,5 +135,5 @@ Planned tests; no run is claimed until the execution record records the result.
 | **Execution date** | 2026-11-26 |
 | **Execution record** | `execution-records/EP-02-061.md` |
 | **Blocked by** | — (founder-authorised increment; open items are listed in the record) |
-| **Notes** | A connected wallet screen in the integrated slice covers balances, deposit account, payout accounts, withdrawal and recent activity. A dedicated `tier_0` state, pagination and responsive evidence are deferred. |
+| **Notes** | A connected wallet screen in the integrated slice covers balances, deposit account, payout accounts, withdrawal and recent activity, with keyset-paginated activity proven in a two-page browser walk. Withdrawal now sends the `Idempotency-Key` header the API requires and the contract had omitted, so a confirmed withdrawal is no longer refused. A dedicated `tier_0` state and responsive evidence remain deferred. |
 
