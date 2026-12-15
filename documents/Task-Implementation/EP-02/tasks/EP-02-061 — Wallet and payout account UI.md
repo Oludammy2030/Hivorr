@@ -131,9 +131,9 @@ Planned tests; no run is claimed until the execution record records the result.
 
 | Field | Value |
 |---|---|
-| **Status** | `IN PROGRESS` |
-| **Execution date** | 2026-11-26 |
+| **Status** | `COMPLETED` |
+| **Execution date** | 2026-11-26 (built); 2026-12-15 (refusals browser-proven) |
 | **Execution record** | `execution-records/EP-02-061.md` |
-| **Blocked by** | — (founder-authorised increment; open items are listed in the record) |
-| **Notes** | A connected wallet screen in the integrated slice covers balances, deposit account, payout accounts, withdrawal and recent activity, with keyset-paginated activity proven in a two-page browser walk. Withdrawal now sends the `Idempotency-Key` header the API requires and the contract had omitted, so a confirmed withdrawal is no longer refused. A dedicated `tier_0` state and responsive evidence remain deferred. |
+| **Blocked by** | - (founder-authorised increment; the open items it carried are recorded and closed) |
+| **Notes** | A connected wallet screen in the integrated slice covers balances, deposit account, payout accounts, withdrawal and recent activity, with keyset-paginated activity proven in a two-page browser walk. Withdrawal sends the `Idempotency-Key` header the API requires and the contract had omitted, proven live on staging. A dedicated `tier_0` state was already present and is tested, and the slice harness now drives a refused withdrawal and a refused payout binding to their explanations. Responsive pixel parity is `EP-02-063`'s remit. |
 
