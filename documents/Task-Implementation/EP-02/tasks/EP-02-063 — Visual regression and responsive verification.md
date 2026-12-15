@@ -141,9 +141,9 @@ Planned tests; no run is claimed until the execution record records the result.
 
 | Field | Value |
 |---|---|
-| **Status** | `PENDING` |
-| **Execution date** | — |
-| **Execution record** | — |
-| **Blocked by** | `EP-02-001` and the unresolved EP-02 entry gate |
-| **Notes** | Task documentation issued; implementation has not started. |
+| **Status** | `COMPLETED` |
+| **Execution date** | 2026-12-02 (built); 2026-12-15 (determinism and baseline re-proven) |
+| **Execution record** | `execution-records/EP-02-063.md` |
+| **Blocked by** | - (the EP-02 entry gate remains open at phase level; it is not a task DoD) |
+| **Notes** | Every EP-02 screen — verification, wallet and a denial state — is captured at 375/768/1280 and compared in CI at zero threshold; a seeded single pixel fails the gate, proven in `test:gates`. Google Fonts was the noise source and is now vendored and served offline, so captures are bit-identical; a font that fails to load fails the run instead of entering a fallback. Sign-in parity against the prototype is CI-enforced. The prototype's statement dialog variant is not ported and therefore has no baseline; that is recorded as a product decision, not hidden. |
 

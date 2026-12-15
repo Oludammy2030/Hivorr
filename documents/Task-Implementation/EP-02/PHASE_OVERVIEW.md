@@ -12,8 +12,8 @@
 | **Entry record** | `EP-02-ENTRY-RECORD.md` — `PARTIAL START`, 2026-11-15 |
 | **Phase status at this overview** | **`In build`** — the verification, KYC ladder, wallet, Paystack collections and payout scope is delivered, per-tier evidence requirements are rendered, and the deposit path is proven end to end in Paystack test mode; the payer-name rule, the control-review MFA leg, retention, VFD certification and production parity remain open |
 | **Total tasks** | **40** (`001`–`073`, per the approved plan §10) |
-| **Completed** | 27 (`EP-02-001`, `EP-02-002`, `EP-02-010`, `EP-02-011`, `EP-02-012`, `EP-02-013`, `EP-02-014`, `EP-02-015`, `EP-02-016`, `EP-02-020`, `EP-02-021`, `EP-02-022`, `EP-02-030`, `EP-02-031`, `EP-02-032`, `EP-02-033`, `EP-02-034`, `EP-02-035`, `EP-02-036`, `EP-02-040`, `EP-02-041`, `EP-02-054`, `EP-02-055`, `EP-02-056`, `EP-02-060`, `EP-02-061`, `EP-02-062`) |
-| **In progress** | 8 (`EP-02-042`, `EP-02-043`, `EP-02-044`, `EP-02-050`, `EP-02-052`, `EP-02-053`, `EP-02-063`, `EP-02-070`) |
+| **Completed** | 28 (`EP-02-001`, `EP-02-002`, `EP-02-010`, `EP-02-011`, `EP-02-012`, `EP-02-013`, `EP-02-014`, `EP-02-015`, `EP-02-016`, `EP-02-020`, `EP-02-021`, `EP-02-022`, `EP-02-030`, `EP-02-031`, `EP-02-032`, `EP-02-033`, `EP-02-034`, `EP-02-035`, `EP-02-036`, `EP-02-040`, `EP-02-041`, `EP-02-054`, `EP-02-055`, `EP-02-056`, `EP-02-060`, `EP-02-061`, `EP-02-062`, `EP-02-063`) |
+| **In progress** | 7 (`EP-02-042`, `EP-02-043`, `EP-02-044`, `EP-02-050`, `EP-02-052`, `EP-02-053`, `EP-02-070`) |
 | **Blocked** | None. Verification and the KYC ladder are delivered; the retention period and production parity are open decisions, not code blockers |
 | **Pending** | 5 (`EP-02-045`, `EP-02-051`, `EP-02-071`, `EP-02-072`, `EP-02-073`) |
 | **Closure authority** | Founder, on the architect’s recommendation, through G5 (`EP-02-073`) |
@@ -159,7 +159,7 @@ EP-02 builds the trust, identity and financial-integrity layer that makes a stra
 | 33 | `EP-02-060` | Verification centre UI | EP-02-013/015; design system; EP-01-052. | **COMPLETED** — six lanes with state, per-tier requirements before and during an attempt, actions at three widths; submit through the generated client; zero-threshold baseline |
 | 34 | `EP-02-061` | Wallet and payout account UI | EP-02-032/035/050; design system. | **COMPLETED** — connected wallet screen with keyset statement, dedicated `tier_0` state, and browser-proven withdrawal and binding refusals; withdrawal sends the required header |
 | 35 | `EP-02-062` | Financial action dialogs and deny-state UX | EP-02-013/050/053; prototype `FinancialActionDialog`. | **COMPLETED** - refusal copy for 16 codes, dialog wired to submit/withdrawal/binding, keyboard focus in, ring, Tab containment, Escape and restore proven |
-| 36 | `EP-02-063` | Visual regression and responsive verification | EP-02-060/061/062; EP-01-050. | **IN PROGRESS** — deterministic slice baseline gated in CI at zero threshold; sign-in parity enforced; the prototype's statement dialog is not ported and is not a baseline item |
+| 36 | `EP-02-063` | Visual regression and responsive verification | EP-02-060/061/062; EP-01-050. | **COMPLETED** - deterministic slice baseline at three widths gated in CI at zero threshold, seeded 1 px failure proven, fonts vendored for bit-identical runs, sign-in parity enforced |
 | 37 | `EP-02-070` | EP-02 E2E suite and staging verification | EP-02-015/016/045/052/053/054/055/060/061; staging deployment. | **IN PROGRESS** — exit gate green on staging; deposit path proven end to end with a real delivery; control review and VFD certification remain |
 | 38 | `EP-02-071` | Phase evidence pack and traceability index | Every EP-02 item. | **PENDING** |
 | 39 | `EP-02-072` | Phase security and quality review | EP-02-071; second reviewer; OWASP and standards checklists. | **PENDING** |
