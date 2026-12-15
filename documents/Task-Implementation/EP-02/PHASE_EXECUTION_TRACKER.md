@@ -6,11 +6,11 @@
 | **Phase** | `EP-02` |
 | **Governing plan** | `documents/Engineering-Execution/Engineering-Phase-Plan/EP-02 — Trust, Identity & Financial Integrity Engine.md` |
 | **Phase record** | `documents/Engineering-Execution/Engineering-Phase-Records/EP-02/EP-02-ENTRY-RECORD.md` |
-| **Tracker updated** | 2026-12-14 |
+| **Tracker updated** | 2026-12-15 |
 | **Phase status** | `In build` — partial scope: non-provider finance foundation, payout-account binding and VFD payout adapter |
 | **Tasks total** | 40 |
-| **Completed** | 27 |
-| **In progress** | 8 |
+| **Completed** | 28 |
+| **In progress** | 7 |
 | **Requires review** | 0 |
 | **Blocked** | 0 |
 | **Pending** | 5 |
@@ -60,7 +60,7 @@
 | 33 | `EP-02-060` | Verification centre UI | EP-02-013/015; design system; EP-01-052. | **COMPLETED** — six lanes with state, per-tier evidence requirements before and during an attempt, scan progress and actions, browser-driven at three widths and against staging by the exit gate; submit uses the generated client after the contract declared the header it required (approved breaking change, gate proven live on `ff497f8`); verification and denial screens in the zero-threshold baseline | 2026-12-14 | `execution-records/EP-02-060.md` |
 | 34 | `EP-02-061` | Wallet and payout account UI | EP-02-032/035/050; design system. | **COMPLETED** — connected wallet screen in the slice (balances, deposit account, payout accounts, withdrawal, activity) with keyset-paginated statement (optional query params in the contract, generator sends them, two-page walk browser-proven at three widths); withdrawal sends the required `Idempotency-Key` through the generated client (proven live on staging `ff497f8`); dedicated `tier_0` state tested; withdrawal and binding refusals browser-proven | 2026-12-15 | `execution-records/EP-02-061.md` |
 | 35 | `EP-02-062` | Financial action dialogs and deny-state UX | EP-02-013/050/053; prototype `FinancialActionDialog`. | **COMPLETED** — every refusal has copy (16 codes, test-enforced, unknown codes never echoed); the dialog is wired to verification submit, withdrawal and payout binding; browser-proven focus in, visible keyboard ring, Tab containment, Escape and focus return; no client calculation | 2026-12-15 | `execution-records/EP-02-062.md` |
-| 36 | `EP-02-063` | Visual regression and responsive verification | EP-02-060/061/062; EP-01-050. | **IN PROGRESS** — deterministic slice baseline committed and gated in CI at zero threshold (a 1 px change fails, proven in `test:gates`); fonts vendored after the CDN's per-request A/B proved to be the noise source; sign-in pixel parity CI-enforced; the prototype's statement dialog is not ported and is not a baseline item | — | `execution-records/EP-02-063.md` |
+| 36 | `EP-02-063` | Visual regression and responsive verification | EP-02-060/061/062; EP-01-050. | **COMPLETED** — deterministic slice baseline committed and gated in CI at zero threshold (a 1 px change fails, proven in `test:gates`); fonts vendored after the CDN's per-request A/B proved to be the noise source; sign-in pixel parity CI-enforced; re-verified bit-identical on 2026-12-15; the prototype's statement dialog is not ported and is not a baseline item | 2026-12-15 | `execution-records/EP-02-063.md` |
 | 37 | `EP-02-070` | EP-02 E2E suite and staging verification | EP-02-015/016/045/052/053/054/055/060/061; staging deployment. | **IN PROGRESS** - exit gate green twice on staging `e9df5b3` (13/13 checks, 6/6 lane submissions with real scan verdicts) after two intermittent lane-card failures were traced to overlapping six-lane refreshes and fixed by serialising them (`refresh-loop.ts`, 6 unit tests); the gate now names a failing lane and keeps its screenshot. It found and forced fixes for the CSP block, the dropped `docKind`, the ClamAV OOM at 2 GB, the worker-before-engine ordering and the retry backoff (migration `20261205000100`). The deposit leg is now proven end to end — four real collection-account defects fixed in `2b6634c`, and a real Paystack delivery (₦50, `200` at 11:37:10Z) posted without replay and reconciled at `261.0000` / `261.0000`; control review and VFD certification remain recorded blockers | - | `execution-records/EP-02-070.md` |
 | 38 | `EP-02-071` | Phase evidence pack and traceability index | Every EP-02 item. | **PENDING** | — | — |
 | 39 | `EP-02-072` | Phase security and quality review | EP-02-071; second reviewer; OWASP and standards checklists. | **PENDING** | — | — |
@@ -70,9 +70,9 @@
 
 ## 2. Next eligible task
 
-**`EP-02-063` (visual and responsive verification) is the last unblocked implementation item**, then
-the closure tasks (`071`-`073`). `060`, `061` and `062` moved to `COMPLETED` once their last UI items
-were proven; `055` and `056` are complete. `070` stays
+**The unblocked implementation work in this phase is finished**: `063` was the last item, and the
+remaining work is the closure sequence (`071`-`073`). `060`, `061`, `062` and `063` moved to
+`COMPLETED` once their last UI and proof items were met; `055` and `056` are complete. `070` stays
 `IN PROGRESS` on two legs only, both needing founder-held inputs or a founder decision: a real
 MFA-enrolled control review, and the parked VFD certification. `071` must mark the parked VFD
 certification, and any leg that never lands, as unmet until the founder accepts it.
@@ -143,6 +143,7 @@ Still open and blocking specific scopes:
 | 2026-12-14 | `EP-02-061` | `IN PROGRESS` | `IN PROGRESS` — withdrawal sends the required `Idempotency-Key` through the generated client, closing a latent `VALIDATION_FAILED` on every confirmed withdrawal; the same staging probe proves the gate is enforced and passable on `ff497f8` | `execution-records/EP-02-061.md` |
 | 2026-12-15 | `EP-02-061` | `IN PROGRESS` | `COMPLETED` — the "no dedicated `tier_0` state" note was stale (banner plus disabled controls, tested); the real gap was UI deny proof, now covered by the slice driving a refused withdrawal (`INSUFFICIENT_FUNDS`) and a refused payout binding (`PROVIDER_ERROR`) to their explanations with the confirm removed | `execution-records/EP-02-061.md` |
 | 2026-12-15 | `EP-02-062` | `IN PROGRESS` | `COMPLETED` — the only unmet clause was "keyboard focus is visible", which had no artefact: the dialog now takes focus, contains Tab, closes on Escape unless busy, moves focus to the refusal, returns it on close, and a base `:focus-visible` rule gives a 2 px brand ring. Proven in Chromium at three widths with no baseline movement | `execution-records/EP-02-062.md` |
+| 2026-12-15 | `EP-02-063` | `IN PROGRESS` | `COMPLETED` — every EP-02 screen (verification, wallet, denial state) is baselined at 375/768/1280 and gated at zero threshold; re-verified today: two captures bit-identical and both match the committed baseline, so the `062` focus ring moved no pixel. The unported statement-dialog variant is recorded as a product decision, not a coverage gap | `execution-records/EP-02-063.md` |
 
 ---
 
