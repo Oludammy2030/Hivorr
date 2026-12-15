@@ -9,11 +9,11 @@
 | **Tracker updated** | 2026-12-15 |
 | **Phase status** | `In build` — partial scope: non-provider finance foundation, payout-account binding and VFD payout adapter |
 | **Tasks total** | 40 |
-| **Completed** | 28 |
+| **Completed** | 29 |
 | **In progress** | 7 |
 | **Requires review** | 0 |
 | **Blocked** | 0 |
-| **Pending** | 5 |
+| **Pending** | 4 |
 
 > **Partial start.** `EP-02-002` and the finance foundation (`030`–`036`) are eligible. Verification (`010`–`016`) is blocked on the KYC ladder and vendor. VFD adapter and dependent deposit/payout tasks are blocked on written VFD confirmation. `EP-02-050`, `EP-02-043` and `EP-02-053` were founder-authorised for partial increments: binding/encryption/name enquiry, the documented payout adapter, and payout request/eligibility respectively.
 
@@ -62,7 +62,7 @@
 | 35 | `EP-02-062` | Financial action dialogs and deny-state UX | EP-02-013/050/053; prototype `FinancialActionDialog`. | **COMPLETED** — every refusal has copy (16 codes, test-enforced, unknown codes never echoed); the dialog is wired to verification submit, withdrawal and payout binding; browser-proven focus in, visible keyboard ring, Tab containment, Escape and focus return; no client calculation | 2026-12-15 | `execution-records/EP-02-062.md` |
 | 36 | `EP-02-063` | Visual regression and responsive verification | EP-02-060/061/062; EP-01-050. | **COMPLETED** — deterministic slice baseline committed and gated in CI at zero threshold (a 1 px change fails, proven in `test:gates`); fonts vendored after the CDN's per-request A/B proved to be the noise source; sign-in pixel parity CI-enforced; re-verified bit-identical on 2026-12-15; the prototype's statement dialog is not ported and is not a baseline item | 2026-12-15 | `execution-records/EP-02-063.md` |
 | 37 | `EP-02-070` | EP-02 E2E suite and staging verification | EP-02-015/016/045/052/053/054/055/060/061; staging deployment. | **IN PROGRESS** - exit gate green twice on staging `e9df5b3` (13/13 checks, 6/6 lane submissions with real scan verdicts) after two intermittent lane-card failures were traced to overlapping six-lane refreshes and fixed by serialising them (`refresh-loop.ts`, 6 unit tests); the gate now names a failing lane and keeps its screenshot. It found and forced fixes for the CSP block, the dropped `docKind`, the ClamAV OOM at 2 GB, the worker-before-engine ordering and the retry backoff (migration `20261205000100`). The deposit leg is now proven end to end — four real collection-account defects fixed in `2b6634c`, and a real Paystack delivery (₦50, `200` at 11:37:10Z) posted without replay and reconciled at `261.0000` / `261.0000`; control review and VFD certification remain recorded blockers | - | `execution-records/EP-02-070.md` |
-| 38 | `EP-02-071` | Phase evidence pack and traceability index | Every EP-02 item. | **PENDING** | — | — |
+| 38 | `EP-02-071` | Phase evidence pack and traceability index | Every EP-02 item. | **COMPLETED** — one index links all 40 work packages and the 24 phase criteria to artefacts; 17 met, 3 partial, 4 unmet, each unmet row with its closure condition | 2026-12-15 | `execution-records/EP-02-071.md` |
 | 39 | `EP-02-072` | Phase security and quality review | EP-02-071; second reviewer; OWASP and standards checklists. | **PENDING** | — | — |
 | 40 | `EP-02-073` | G5 phase closure record | EP-02-071, EP-02-072. | **PENDING** | — | — |
 
@@ -70,12 +70,12 @@
 
 ## 2. Next eligible task
 
-**The unblocked implementation work in this phase is finished**: `063` was the last item, and the
-remaining work is the closure sequence (`071`-`073`). `060`, `061`, `062` and `063` moved to
-`COMPLETED` once their last UI and proof items were met; `055` and `056` are complete. `070` stays
-`IN PROGRESS` on two legs only, both needing founder-held inputs or a founder decision: a real
-MFA-enrolled control review, and the parked VFD certification. `071` must mark the parked VFD
-certification, and any leg that never lands, as unmet until the founder accepts it.
+**The evidence index is assembled (`071`), and the remaining work is the closure sequence.** `072` is
+next, but it needs a second reviewer who has not been appointed; until one is, `073` cannot be signed
+honestly, because a closure that skips an independent review is the one thing the index exists to
+prevent. `070` stays `IN PROGRESS` on two legs only, both needing founder-held inputs or a founder
+decision: a real MFA-enrolled control review, and the parked VFD certification. `071` marks the parked
+VFD certification, and any leg that never lands, as unmet until the founder accepts it.
 
 **VFD is parked** (founder, 30 November 2026). `042`–`045` and the VFD halves of `050`/`053` stay as the
 partial increments already recorded; Paystack is the only active rail, and no VFD work is scheduled until
@@ -85,12 +85,14 @@ Still open and blocking specific scopes:
 
 1. **Per-tier evidence rules (`EP-02-014`)** — which documents each tier requires is a product decision;
    the mechanism, tier source and financial gating are built.
-2. **Second reviewer (`D-P0-1`)** — not appointed. Each release carries the `D-P0-1B` founder-signed
+2. **Payer-name matching policy (entry decision 7)** — open. `EP-02-051` cannot be built honestly until
+   the legal-name source, normalisation and mismatch handling are ruled; criterion C12 stays unmet.
+3. **Second reviewer (`D-P0-1`)** — not appointed. Each release carries the `D-P0-1B` founder-signed
    exception in `PRODUCTION-RELEASES.md` §3 instead, which is a risk acceptance rather than compliance.
-3. **Retention mechanism** — `D-P0-4` decided the periods and assigned the mechanism to `CP-035`/`CP-038`.
+4. **Retention mechanism** — `D-P0-4` decided the periods and assigned the mechanism to `CP-035`/`CP-038`.
    Nothing is deleted anywhere until those land, by design.
-4. **CP-022 approval workflow** — taxonomy writes are permission-gated and audited, not approval-routed.
-5. **Production Pages and DNS** — the four production hosts do not exist yet; `hivorr.com` has no records.
+5. **CP-022 approval workflow** — taxonomy writes are permission-gated and audited, not approval-routed.
+6. **Production Pages and DNS** — the four production hosts do not exist yet; `hivorr.com` has no records.
 
 ## 3. Status history
 
@@ -144,7 +146,8 @@ Still open and blocking specific scopes:
 | 2026-12-15 | `EP-02-061` | `IN PROGRESS` | `COMPLETED` — the "no dedicated `tier_0` state" note was stale (banner plus disabled controls, tested); the real gap was UI deny proof, now covered by the slice driving a refused withdrawal (`INSUFFICIENT_FUNDS`) and a refused payout binding (`PROVIDER_ERROR`) to their explanations with the confirm removed | `execution-records/EP-02-061.md` |
 | 2026-12-15 | `EP-02-062` | `IN PROGRESS` | `COMPLETED` — the only unmet clause was "keyboard focus is visible", which had no artefact: the dialog now takes focus, contains Tab, closes on Escape unless busy, moves focus to the refusal, returns it on close, and a base `:focus-visible` rule gives a 2 px brand ring. Proven in Chromium at three widths with no baseline movement | `execution-records/EP-02-062.md` |
 | 2026-12-15 | `EP-02-063` | `IN PROGRESS` | `COMPLETED` — every EP-02 screen (verification, wallet, denial state) is baselined at 375/768/1280 and gated at zero threshold; re-verified today: two captures bit-identical and both match the committed baseline, so the `062` focus ring moved no pixel. The unported statement-dialog variant is recorded as a product decision, not a coverage gap | `execution-records/EP-02-063.md` |
+| 2026-12-15 | `EP-02-071` | `PENDING` | `COMPLETED` — the evidence index maps all 40 work packages and the 24 phase criteria to artefacts: 17 met, 3 partial and 4 unmet (payer match, VFD certification, review, closure), each unmet row with the condition that would close it. The phase stays open; the index is not a closure | `execution-records/EP-02-071.md` |
 
 ---
 
-**Tracker status:** current to 2026-12-14. Every later status change requires a task document, an execution record and this table.
+**Tracker status:** current to 2026-12-15. Every later status change requires a task document, an execution record and this table.
