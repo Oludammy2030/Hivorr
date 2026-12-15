@@ -419,6 +419,31 @@ try {
     await page.getByRole("button", { name: "Withdraw" }).click()
     const dialog = page.getByRole("dialog")
     await dialog.waitFor()
+
+    // Keyboard: focus moves into the dialog, Tab shows a visible ring, Escape
+    // closes it and gives focus back to the control that opened it.
+    check(
+      "the dialog takes focus when it opens",
+      await page.evaluate(() => Boolean(document.activeElement?.closest('[role="dialog"]'))),
+    )
+    await page.keyboard.press("Tab")
+    const ring = await page.evaluate(() => {
+      const element = document.activeElement
+      if (!element || !element.closest('[role="dialog"]')) return ""
+      const style = getComputedStyle(element)
+      return `${style.outlineStyle} ${style.outlineWidth}`
+    })
+    check("keyboard focus is visible in the dialog", ring === "solid 2px")
+    await page.keyboard.press("Escape")
+    await dialog.waitFor({ state: "detached" })
+    check("escape closes the dialog", true)
+    check(
+      "focus returns to the action that opened it",
+      await page.evaluate(() => document.activeElement?.textContent?.trim() === "Withdraw"),
+    )
+
+    await page.getByRole("button", { name: "Withdraw" }).click()
+    await dialog.waitFor()
     check("withdrawal opens a confirmation", await dialog.getByText("25000 NGN").isVisible())
     await dialog.getByRole("button", { name: "Confirm withdrawal" }).click()
     await dialog.waitFor({ state: "detached" })
