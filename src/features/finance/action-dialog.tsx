@@ -1,4 +1,4 @@
-import { type ReactNode } from "react"
+import { useEffect, useRef, type ReactNode } from "react"
 
 import { Link } from "react-router"
 
@@ -45,6 +45,54 @@ export function FinancialActionDialog({
   onConfirm,
   onClose,
 }: FinancialActionDialogProps) {
+  const panel = useRef<HTMLElement | null>(null)
+
+  // A dialog that opens without taking focus leaves a keyboard user behind the
+  // overlay. Move focus in, keep Tab inside, and give it back on close.
+  useEffect(() => {
+    const previouslyFocused = document.activeElement as HTMLElement | null
+    panel.current?.focus()
+    return () => previouslyFocused?.focus?.()
+  }, [])
+
+  // A refusal replaces the confirm button, so focus must follow it rather than
+  // fall to the page behind the dialog.
+  useEffect(() => {
+    if (denial) panel.current?.focus()
+  }, [denial])
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        if (busy) return
+        event.preventDefault()
+        onClose()
+        return
+      }
+      if (event.key !== "Tab" || !panel.current) return
+
+      const focusable = Array.from(
+        panel.current.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      )
+      if (focusable.length === 0) return
+
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      } else if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      }
+    }
+
+    document.addEventListener("keydown", onKeyDown)
+    return () => document.removeEventListener("keydown", onKeyDown)
+  }, [busy, onClose])
+
   return (
     <div
       role="dialog"
@@ -62,6 +110,8 @@ export function FinancialActionDialog({
       }}
     >
       <section
+        ref={panel}
+        tabIndex={-1}
         style={{
           width: "100%",
           maxWidth: 460,
