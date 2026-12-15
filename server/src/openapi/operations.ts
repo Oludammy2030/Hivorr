@@ -1826,7 +1826,7 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
     success: [
       {
         status: 201,
-        description: "The bound destination, last four only",
+        description: "The bound destination, last four only; rate limited",
         schema: payoutAccountViewResponse,
       },
     ],
@@ -1876,7 +1876,7 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
     success: [
       {
         status: 201,
-        description: "The created collection account",
+        description: "The created collection account; rate limited",
         schema: collectionAccountResponse,
       },
     ],
@@ -1896,7 +1896,7 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
     success: [
       {
         status: 201,
-        description: "The payout request and its current execution state",
+        description: "The payout request and its current execution state; rate limited",
         schema: payoutRequestViewResponse,
       },
     ],

@@ -2,7 +2,9 @@ import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req } from
 import type { FastifyRequest } from "fastify"
 
 import { Audience } from "../common/audience"
+import { ApiError } from "../common/errors"
 import { requireIdempotencyKey } from "../common/idempotency"
+import { FixedWindowRateLimiter } from "../common/rate-limiter"
 import { parseBody } from "../common/validation"
 import { API_CONFIG, type ApiConfig } from "../config"
 import { withdrawRequest } from "../contracts/schemas"
@@ -22,10 +24,22 @@ import { CollectionAccountService } from "../modules/finance"
  * A user withdraws their own funds; there is no staff approval. The service
  * applies KYC, destination, limit and balance checks. An unverified account is
  * refused with `KYC_REQUIRED`; no tier is inferred at the API edge.
+ *
+ * The provider-calling writes are rate limited per user: a name enquiry, a
+ * collection-account provision and a payout transfer each cost a provider call
+ * (EP-02-072 H-02).
  */
+const LIMITS = {
+  bindPayoutAccount: { windowMs: 15 * 60 * 1_000, max: 10 },
+  collectionAccount: { windowMs: 15 * 60 * 1_000, max: 5 },
+  withdraw: { windowMs: 15 * 60 * 1_000, max: 10 },
+} as const
+
 @Controller("wallet")
 @Audience("app")
 export class WalletController {
+  private readonly limiter = new FixedWindowRateLimiter()
+
   constructor(
     @Inject(IdentityService) private readonly identity: IdentityService,
     @Inject(PayoutRequestService)
@@ -99,6 +113,7 @@ export class WalletController {
   async bindPayoutAccount(@Body() body: unknown, @Req() request: FastifyRequest) {
     const input = parseBody(bindPayoutAccountRequest, body)
     const { session, context } = await this.loadSession(request)
+    this.limit(session.userId, "bindPayoutAccount")
     return this.payoutAccounts.bind({
       accountId: session.accountId,
       userId: session.userId,
@@ -142,6 +157,7 @@ export class WalletController {
   @HttpCode(201)
   async createCollection(@Req() request: FastifyRequest) {
     const { session, context } = await this.loadSession(request)
+    this.limit(session.userId, "collectionAccount")
     return this.collections.create({
       accountId: session.accountId,
       userId: session.userId,
@@ -157,6 +173,7 @@ export class WalletController {
     const input = parseBody(withdrawRequest, body)
     const idempotencyKey = requireIdempotencyKey(request)
     const { session, context } = await this.loadSession(request)
+    this.limit(session.userId, "withdraw")
 
     const created = await this.requests.request({
       accountId: session.accountId,
@@ -176,6 +193,15 @@ export class WalletController {
       requestId: created.id,
       context,
     })
+  }
+
+  private limit(userId: string, action: keyof typeof LIMITS): void {
+    const result = this.limiter.check(`${userId}:${action}`, LIMITS[action])
+    if (!result.allowed) {
+      throw new ApiError("RATE_LIMITED", "Too many wallet attempts. Try again later.", 429, {
+        "retry-after": String(result.retryAfterSeconds),
+      })
+    }
   }
 
   private async loadSession(request: FastifyRequest) {

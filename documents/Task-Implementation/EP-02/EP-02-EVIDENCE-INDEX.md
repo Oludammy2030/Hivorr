@@ -7,13 +7,14 @@
 | **Class** | `[REC]` |
 | **Status** | `Verified` for the index itself; it records both met and unmet criteria |
 | **Date** | 2026-12-15 |
-| **Verified commit** | `76408ac` (`docs(ep-02): close the visual gate on evidence, not on a promise`) |
+| **Verified commit** | `2ff89ec` — the `072` review base; the review and its remediation are recorded in `EP-02-072-REVIEW.md` |
 | **Green CI run** | <https://github.com/Oludammy2030/Hivorr/actions/runs/49430967977> at `b54ca94`, merged as `76408ac` |
 | **Staging digest** | `ff497f8` deployed, idle; the last full exit-gate run was on `e9df5b3` |
 
-> This index does not turn an unmet criterion into a met one. **C12, C14, C23 and C24 are unmet**;
-> **C3, C16 and C21 are partially met**, each with the reason stated below. EP-02 is therefore **not
-> closed**, and `EP-02-073` must not be signed until the founder accepts or resolves those rows.
+> This index does not turn an unmet criterion into a met one. **C12, C14 and C24 are unmet**;
+> **C3, C16 and C21 are partially met**, each with the reason stated below. `EP-02-072` is complete,
+> so **C23 is met**, but EP-02 is **not closed**: `EP-02-073` must not be signed until the founder
+> accepts or resolves the remaining rows.
 >
 > A criterion without an artefact is unmet. A phase is not `Completed` because its tasks are
 > `Completed` (phase plan §12).
@@ -66,7 +67,7 @@ the record that carries the evidence; §2 maps the phase criteria to the artefac
 | `063` | Visual regression and responsive verification | `COMPLETED` | `EP-02-063.md` |
 | `070` | E2E suite and staging verification | `IN PROGRESS` | `EP-02-070.md` |
 | `071` | This index | `COMPLETED` for the artefact | `EP-02-071.md` |
-| `072` | Phase security and quality review | `PENDING` | — |
+| `072` | Phase security and quality review | `COMPLETED` | `EP-02-072.md` |
 | `073` | G5 phase closure record | `PENDING` | — |
 
 ## 2. Phase completion criteria
@@ -97,10 +98,10 @@ Phase plan §12. Status is **Met**, **Partial** (with what is missing), or **UNM
 | **C20** | No marketplace flow | `tests/openapi-route-coverage.test.ts` — every controller route documented and nothing else; `tests/module-boundaries.test.ts` (ten modules, activity modules without code, finance tables only in approved migrations); `tests/bundle-targets.test.ts`; `tests/backend-target.test.ts` | **Met** |
 | **C21** | Staging E2E green | `EP-02-070` exit gate on staging `e9df5b3`: 13/13 checks, 6/6 lanes submitted, database ok, digest read from `/v1/health/ready` and written to `artifacts/e2e/exit-gate-digest.json` (gitignored) | **Partial** — green twice on a recorded digest, but the currently deployed `ff497f8` has not been re-gated; `070` remains `IN PROGRESS` |
 | **C22** | Quality gates honest | CI run `49430967977`: install, typecheck, lint/format, unit/contract/policy, database migrations, openapi diff, secret/dependency scan, seeded-failure gate proofs, build, visual regression — all pass; `pnpm test:gates` **27/27** seeded-failure proofs, including the visual gate at its wired tolerance | **Met** |
-| **C23** | Review complete | None. `EP-02-072` is `PENDING` | **UNMET** |
+| **C23** | Review complete | `EP-02-072-REVIEW.md` — method, checklist, findings by severity, deviations, residual risks and no unmitigated critical/high; `execution-records/EP-02-072.md`; `tests/wallet-api.test.ts`; `tests/finance-payout-execution.test.ts` ("serialises a reserve per account before reading the balance"); `scripts/ep02-payout-race-proof.mjs` | **Met** — review complete; `H-01` (concurrent overdraw) and `M-01` (missing wallet rate limit) were found and mitigated; the reviewer is not independent (`D-072-01`) |
 | **C24** | Closure signed | None. `EP-02-073` is `PENDING` | **UNMET** |
 
-**Tally:** 17 met, 3 partial, 4 unmet.
+**Tally:** 18 met, 3 partial, 3 unmet.
 
 ## 3. Run and probe index
 
@@ -109,7 +110,9 @@ Phase plan §12. Status is **Met**, **Partial** (with what is missing), or **UNM
 | Green PR run for this index's commit | <https://github.com/Oludammy2030/Hivorr/actions/runs/49430967977> (`b54ca94`) |
 | Green PR runs for the UI closures | `49427943905` (`EP-02-061`), `49429963202` (`EP-02-062`), `49426516605` (`EP-02-060`) |
 | Seeded-failure proofs | `pnpm test:gates` — **27/27**, 2026-12-15 |
-| Unit, contract, policy tests | `pnpm test` — **908 passed**, 129 skipped, 2026-12-15 |
+| Unit, contract, policy tests | `pnpm test` — **913 passed**, 129 skipped, 2026-12-15 (`072` adds the rate-limit and lock-order tests) |
+| Database suite | `node scripts/test-db-migrations.mjs` — **OK** on PostgreSQL 17, 2026-12-15; every migration and probe |
+| Payout race proof | `node scripts/ep02-payout-race-proof.mjs` — unlocked `-100.0000`, locked `0.0000`, 2026-12-15 |
 | Slice and visual gate | `pnpm test:slice` (24 checks × 375/768/1280); `visual:check: no visual change` twice on 2026-12-15 |
 | Staging deployment | run `49206653281`, digest `ff497f8`, health `ready` |
 | Staging exit gate | `EP-02-070` record: 13/13 checks, 6/6 lanes at `e9df5b3` |
@@ -126,8 +129,11 @@ Phase plan §12. Status is **Met**, **Partial** (with what is missing), or **UNM
 | C16 control review E2E | **Partial** | Needs a real MFA-enrolled control sign-in through Cloudflare Access; dual control itself is proven by tests | Run the six-lane control E2E and record it under `070` |
 | C21 staging E2E current digest | **Partial** | The gate passed twice on `e9df5b3`; `ff497f8` has not been re-gated | Re-run `pnpm e2e:exit-gate` against the deployed digest and record it |
 | C3 lane independence wording | **Partial** | Independence is structural, not proven by a decision-then-re-read test | Add a DB probe that decides one lane and asserts every other lane's state is unchanged |
-| C23 review | **UNMET** | `EP-02-072` has not run | Execute `072` with an independent reviewer and record findings |
 | C24 closure | **UNMET** | `EP-02-073` has not run; it depends on `071` and `072` | Founder G5 signature after `072` |
+
+`C23` was removed from this register by `EP-02-072`: the review ran, the record exists, and the two
+findings it raised are mitigated. The reviewer is not independent (`D-072-01`); that is a limitation
+on the review, not a missing review.
 
 ## 5. What this index deliberately does not claim
 
