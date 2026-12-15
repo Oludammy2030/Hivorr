@@ -247,6 +247,7 @@ export function VerificationScreen() {
           const state = status?.state ?? "NOT_STARTED"
           const counts = status?.evidence
           const draft = state === "DRAFT"
+          const canStart = state === "NOT_STARTED" || state === "REJECTED" || state === "EXPIRED"
           const busy = busyLane === lane.id
           // The kyc lane's requirements come from the tier being requested; the
           // others prove their own purpose (EP-02-014, standard ladder).
@@ -284,6 +285,22 @@ export function VerificationScreen() {
                   {counts.pending > 0 ? ` · ${counts.pending} scanning` : ""}
                   {counts.failed > 0 ? ` · ${counts.failed} failed` : ""}
                   {counts.infected > 0 ? ` · ${counts.infected} rejected` : ""}
+                </p>
+              ) : null}
+
+              {/* What starting costs, before it costs it (EP-02-060). The same
+                  ladder the draft checks against, so the two cannot drift. */}
+              {canStart ? (
+                <p style={{ fontSize: 12, marginTop: 10, color: colorTokens.mutedText }}>
+                  <span style={{ fontWeight: 700, color: colorTokens.ink }}>
+                    {lane.id === "kyc"
+                      ? `${tier.replace(/_/g, " ").replace(/^\w/, (letter) => letter.toUpperCase())} requires:`
+                      : "Requires:"}
+                  </span>{" "}
+                  {requiredKinds
+                    .map((kind) => KIND_LABELS[kind] ?? kind.replace(/_/g, " "))
+                    .join(", ")}
+                  . Anything already approved is reused.
                 </p>
               ) : null}
 
@@ -374,7 +391,7 @@ export function VerificationScreen() {
               ) : null}
 
               <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 14 }}>
-                {state === "NOT_STARTED" || state === "REJECTED" || state === "EXPIRED" ? (
+                {canStart ? (
                   <Button
                     size="sm"
                     disabled={busy}

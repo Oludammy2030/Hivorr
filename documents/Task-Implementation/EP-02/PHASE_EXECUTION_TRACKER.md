@@ -9,8 +9,8 @@
 | **Tracker updated** | 2026-12-14 |
 | **Phase status** | `In build` — partial scope: non-provider finance foundation, payout-account binding and VFD payout adapter |
 | **Tasks total** | 40 |
-| **Completed** | 24 |
-| **In progress** | 11 |
+| **Completed** | 25 |
+| **In progress** | 10 |
 | **Requires review** | 0 |
 | **Blocked** | 0 |
 | **Pending** | 5 |
@@ -57,7 +57,7 @@
 | 30 | `EP-02-054` | Payout eligibility gate in service and RLS | EP-02-030, EP-02-050, EP-02-053. | **COMPLETED** — RLS refuses disabled, unbound, mismatched, tier_0 and held payouts; service unchanged | 2026-11-27 | `execution-records/EP-02-054.md` |
 | 31 | `EP-02-055` | Reconciliation job and exception reporting | EP-02-043/044/052/053; worker. | **COMPLETED** — scheduled provider-versus-ledger run with an idempotent window, pure comparison, `SettlementSource` port and Paystack adapter, exception report API under `admin.report.read`, seeded-mismatch unit coverage and alerting; CI DB suite 7/7 and the schema diff green; the live test-mode leg is non-empty with a non-zero mismatch, then two non-zero matches (`211.0000`, then `261.0000` after a real delivered charge) | 2026-12-13 | `execution-records/EP-02-055.md` |
 | 32 | `EP-02-056` | Financial audit coverage and traceability | EP-02-015/016/031/052/053/055; EP-01-036; CP-005. | **COMPLETED** - 31-action declared audit catalogue with pre-insert shape enforcement, prior-state reads for verification decisions, correlation trace (`finance.trace_correlation`, `GET /v1/control/finance/trace/{correlationId}`) and the audit-log truncate guard; 24 new unit tests, full suite 893 passing; CI run `47999347572` green including the 6 database tests and `no schema change` | 2026-12-09 | `execution-records/EP-02-056.md` |
-| 33 | `EP-02-060` | Verification centre UI | EP-02-013/015; design system; EP-01-052. | **IN PROGRESS** — six lanes with state, per-tier evidence requirements, scan progress and actions, browser-driven at three widths and against staging by the exit gate; submit now uses the generated client after the contract declared the header it required (approved breaking change); showing requirements before an attempt starts remains | — | `execution-records/EP-02-060.md` |
+| 33 | `EP-02-060` | Verification centre UI | EP-02-013/015; design system; EP-01-052. | **COMPLETED** — six lanes with state, per-tier evidence requirements before and during an attempt, scan progress and actions, browser-driven at three widths and against staging by the exit gate; submit uses the generated client after the contract declared the header it required (approved breaking change, gate proven live on `ff497f8`); verification and denial screens in the zero-threshold baseline | 2026-12-14 | `execution-records/EP-02-060.md` |
 | 34 | `EP-02-061` | Wallet and payout account UI | EP-02-032/035/050; design system. | **IN PROGRESS** — connected wallet screen in the slice (balances, deposit account, payout accounts, withdrawal, activity) with keyset-paginated statement (optional query params in the contract, generator sends them, two-page walk browser-proven at three widths); withdrawal now sends the required `Idempotency-Key` through the generated client; dedicated `tier_0` state and responsive evidence deferred | — | `execution-records/EP-02-061.md` |
 | 35 | `EP-02-062` | Financial action dialogs and deny-state UX | EP-02-013/050/053; prototype `FinancialActionDialog`. | **IN PROGRESS** — every refusal has copy (16 codes, test-enforced) and the dialog is wired to verification submit, withdrawal and binding; interaction tests and the statement variant remain | — | `execution-records/EP-02-062.md` |
 | 36 | `EP-02-063` | Visual regression and responsive verification | EP-02-060/061/062; EP-01-050. | **IN PROGRESS** — deterministic slice baseline committed and gated in CI at zero threshold (a 1 px change fails, proven in `test:gates`); fonts vendored after the CDN's per-request A/B proved to be the noise source; sign-in pixel parity CI-enforced; statement dialog joins when `061` lands | — | `execution-records/EP-02-063.md` |
@@ -70,12 +70,12 @@
 
 ## 2. Next eligible task
 
-**`EP-02-060` (verification centre UI) is the largest unblocked item**, followed by `061`/`062`/`063`
-and then the closure tasks (`071`–`073`). `055` moved to `COMPLETED` once the live test-mode window
-landed; `056` is complete. `070` stays `IN PROGRESS` on two legs only, both needing founder-held
-inputs or a founder decision: a real MFA-enrolled control review, and the parked VFD certification.
-`071` must mark the parked VFD certification, and any leg that never lands, as unmet until the
-founder accepts it.
+**`EP-02-061` (wallet and payout account UI) is the largest unblocked item**, followed by `062`/`063`
+and then the closure tasks (`071`-`073`). `060` moved to `COMPLETED` once requirements were shown
+before an attempt starts; `055` and `056` are complete. `070` stays `IN PROGRESS` on two legs only, both
+needing founder-held inputs or a founder decision: a real MFA-enrolled control review, and the parked
+VFD certification. `071` must mark the parked VFD certification, and any leg that never lands, as unmet
+until the founder accepts it.
 
 **VFD is parked** (founder, 30 November 2026). `042`–`045` and the VFD halves of `050`/`053` stay as the
 partial increments already recorded; Paystack is the only active rail, and no VFD work is scheduled until
@@ -139,7 +139,7 @@ Still open and blocking specific scopes:
 | 2026-12-13 | `EP-02-055` | `IN PROGRESS` | `COMPLETED` — the live test-mode leg landed: `01a26f0c-…` recorded a non-zero `mismatch` (211.0000 provider vs 100.0000 ledger) naming the undelivered charge, `01a26f0e-…` matched 211.0000/211.0000, and after a real Paystack delivery `01a26f33-…` matched 261.0000/261.0000 with no replay | `execution-records/EP-02-055.md` |
 | 2026-12-13 | `EP-02-052` | `IN PROGRESS` | `IN PROGRESS` — the deposit leg is proven end to end by a real delivered charge; reconciliation no longer outstanding (`055`); payer-name matching (`051`) still deferred | `execution-records/EP-02-052.md` |
 | 2026-12-13 | `EP-02-070` | `IN PROGRESS` | `IN PROGRESS` — the deposit delivery/reconciliation leg is closed; a real Paystack `200` at 11:37:10Z posted without replay. Control review (needs a real MFA-enrolled sign-in) and VFD certification (parked) remain the only unmet legs | `execution-records/EP-02-070.md` |
-| 2026-12-14 | `EP-02-060` | `IN PROGRESS` | `IN PROGRESS` — requirements now render per tier, submit uses the generated client after the contract declared the `Idempotency-Key` header (a founder-approved breaking change with gate proofs), and the verification screen is in the zero-threshold visual baseline. The header gate is proven live on deployed staging `ff497f8` (`400 VALIDATION_FAILED` without it, `403 PAYOUT_ACCOUNT_REQUIRED` with it). Showing requirements before an attempt starts is the last item | `execution-records/EP-02-060.md` |
+| 2026-12-14 | `EP-02-060` | `IN PROGRESS` | `COMPLETED` — a lane that has not been started now names the documents its tier requires (and the KYC card names the tier), asserted in the slice harness alongside "no attach control there"; the verification and denial baselines were regenerated and a second capture is bit-identical at threshold 0 | `execution-records/EP-02-060.md` |
 | 2026-12-14 | `EP-02-061` | `IN PROGRESS` | `IN PROGRESS` — withdrawal sends the required `Idempotency-Key` through the generated client, closing a latent `VALIDATION_FAILED` on every confirmed withdrawal; the same staging probe proves the gate is enforced and passable on `ff497f8` | `execution-records/EP-02-061.md` |
 
 ---

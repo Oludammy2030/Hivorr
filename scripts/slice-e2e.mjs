@@ -424,6 +424,17 @@ try {
       "an approved document is not asked for again",
       await page.getByText("Already on file").first().isVisible(),
     )
+    // A lane that has not been started still says what it will ask for, so the
+    // cost of starting is visible before the start button is pressed.
+    const business = page.locator('section[aria-label="Business"]')
+    check(
+      "requirements are shown before an attempt starts",
+      await business.getByText(/Requires: Supporting document/).isVisible(),
+    )
+    check(
+      "a lane that has not started offers no attach control",
+      (await business.getByRole("button", { name: "Attach" }).count()) === 0,
+    )
     await page
       .getByText(/encrypted in transit/)
       .first()
