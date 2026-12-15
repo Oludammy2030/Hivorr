@@ -1,0 +1,139 @@
+# EP-02 Evidence Pack and Traceability Index
+
+| Field | Value |
+|---|---|
+| **Artefact for** | `EP-02-071` — Phase evidence pack and traceability index |
+| **Phase** | `EP-02` — Trust, Identity & Financial Integrity Engine |
+| **Class** | `[REC]` |
+| **Status** | `Verified` for the index itself; it records both met and unmet criteria |
+| **Date** | 2026-12-15 |
+| **Verified commit** | `76408ac` (`docs(ep-02): close the visual gate on evidence, not on a promise`) |
+| **Green CI run** | <https://github.com/Oludammy2030/Hivorr/actions/runs/49430967977> at `b54ca94`, merged as `76408ac` |
+| **Staging digest** | `ff497f8` deployed, idle; the last full exit-gate run was on `e9df5b3` |
+
+> This index does not turn an unmet criterion into a met one. **C12, C14, C23 and C24 are unmet**;
+> **C3, C16 and C21 are partially met**, each with the reason stated below. EP-02 is therefore **not
+> closed**, and `EP-02-073` must not be signed until the founder accepts or resolves those rows.
+>
+> A criterion without an artefact is unmet. A phase is not `Completed` because its tasks are
+> `Completed` (phase plan §12).
+
+---
+
+## 1. Work-package evidence
+
+Every EP-02 task has an execution record at
+`documents/Task-Implementation/EP-02/execution-records/EP-02-<nnn>.md`. The table records status and
+the record that carries the evidence; §2 maps the phase criteria to the artefacts inside them.
+
+| ID | Title (short) | Status | Record |
+|---|---|---|---|
+| `001` | Entry gate closure and decision register | `COMPLETED` (partial start) | `EP-02-001.md` |
+| `002` | Shared contracts, capability inputs, error semantics | `COMPLETED` | `EP-02-002.md` |
+| `010` | Verification schema, lane registry, constraints | `COMPLETED` | `EP-02-010.md` |
+| `011` | Lane state machines and submission domain | `COMPLETED` | `EP-02-011.md` |
+| `012` | Evidence storage, scanning and signed access | `COMPLETED` | `EP-02-012.md` |
+| `013` | Verification submission and status API | `COMPLETED` | `EP-02-013.md` |
+| `014` | KYC tier model and financial gating inputs | `COMPLETED` | `EP-02-014.md` |
+| `015` | Control review integration, immutable decision | `COMPLETED` | `EP-02-015.md` |
+| `016` | Verification override and dual control | `COMPLETED` | `EP-02-016.md` |
+| `020` | Taxonomy registry schema and hierarchy domain | `COMPLETED` | `EP-02-020.md` |
+| `021` | Taxonomy administration API and control UI | `COMPLETED` | `EP-02-021.md` |
+| `022` | Taxonomy seed data and read contracts | `COMPLETED` | `EP-02-022.md` |
+| `030` | Finance schema, ledger accounts and RLS | `COMPLETED` | `EP-02-030.md` |
+| `031` | Posting engine and double-entry invariants | `COMPLETED` | `EP-02-031.md` |
+| `032` | Wallet derived views and statement read model | `COMPLETED` | `EP-02-032.md` |
+| `033` | Escrow account model and state machine | `COMPLETED` | `EP-02-033.md` |
+| `034` | Money idempotency and provider reference model | `COMPLETED` | `EP-02-034.md` |
+| `035` | Financial limits, KYC gating, capability enforcement | `COMPLETED` | `EP-02-035.md` |
+| `036` | Dispute case record and evidence linkage | `COMPLETED` | `EP-02-036.md` |
+| `040` | PaymentProvider port and adapter contract | `COMPLETED` | `EP-02-040.md` |
+| `041` | VFD authentication and resilience client | `COMPLETED` | `EP-02-041.md` |
+| `042` | VFD collections adapter | `IN PROGRESS` (Paystack in force) | `EP-02-042.md` |
+| `043` | VFD payouts adapter | `IN PROGRESS` (partial) | `EP-02-043.md` |
+| `044` | VFD webhook intake, raw storage, dedupe | `IN PROGRESS` (Paystack webhook proven) | `EP-02-044.md` |
+| `045` | VFD sandbox certification and settlement evidence | `PENDING` (parked) | — |
+| `050` | Payout account binding, encryption, name enquiry | `IN PROGRESS` (partial) | `EP-02-050.md` |
+| `051` | Payer-name match rule and manual review path | `PENDING` | — |
+| `052` | Deposit posting and idempotent ledger flow | `IN PROGRESS` | `EP-02-052.md` |
+| `053` | Payout execution workflow and dual control | `IN PROGRESS` | `EP-02-053.md` |
+| `054` | Payout eligibility gate in service and RLS | `COMPLETED` | `EP-02-054.md` |
+| `055` | Reconciliation job and exception reporting | `COMPLETED` | `EP-02-055.md` |
+| `056` | Financial audit coverage and traceability | `COMPLETED` | `EP-02-056.md` |
+| `060` | Verification centre UI | `COMPLETED` | `EP-02-060.md` |
+| `061` | Wallet and payout account UI | `COMPLETED` | `EP-02-061.md` |
+| `062` | Financial action dialogs and deny-state UX | `COMPLETED` | `EP-02-062.md` |
+| `063` | Visual regression and responsive verification | `COMPLETED` | `EP-02-063.md` |
+| `070` | E2E suite and staging verification | `IN PROGRESS` | `EP-02-070.md` |
+| `071` | This index | `COMPLETED` for the artefact | `EP-02-071.md` |
+| `072` | Phase security and quality review | `PENDING` | — |
+| `073` | G5 phase closure record | `PENDING` | — |
+
+## 2. Phase completion criteria
+
+Phase plan §12. Status is **Met**, **Partial** (with what is missing), or **UNMET**.
+
+| # | Criterion | Artefact | Status |
+|---|---|---|---|
+| **C1** | Entry gate satisfied | `execution-records/EP-02-001.md` (EP-01 G5 signed 2026-11-15; partial-start decision); `EP-02-ENTRY-RECORD.md` decision register | **Met** |
+| **C2** | Six lanes implemented | `tests/ep02-contracts.test.ts` — "owns the six independent lanes and the approved states"; `tests/verification-lane-domain.test.ts` — "allows every approved pair and refuses the rest"; `scripts/test-db-migrations.mjs` transition-matrix probe (49 state pairs) | **Met** |
+| **C3** | Lane independence proven | One row per `(account_id, lane)` with the partial unique index `verification_submissions_active_lane_idx` (`20261127000100_profile_add_verification_lanes.sql:109`); single-submission updates; `tests/capability-registry.test.ts:105` derives capability per lane | **Partial** — no dedicated table-driven cross-lane test: independence is structural (per-lane rows, single-row transitions), not asserted by a test that decides lane X and re-reads lane Y |
+| **C4** | One active submission enforced | `scripts/test-db-migrations.mjs` — "one active submission per lane is enforced" (`23505`) and "a rejected attempt frees the lane for resubmission"; the partial unique index itself | **Met** |
+| **C5** | Decisions immutable | DB probes — "verification decisions are append-only" (`update` refused) and `verification_decisions: ["SELECT"]` grant at `test-db-migrations.mjs:644`; `tests/audit-trace-integration.test.ts` (append-only audit log, update/delete/truncate refused) | **Met** |
+| **C6** | Evidence private | `tests/verification-evidence-service.test.ts` — signed read audits the grant, another account's evidence is not revealed, bad digest/size/media refused, 21st file refused; `tests/storage-r2.test.ts`; live upload → scan → submit recorded in `EP-02-012`/`013` | **Met** |
+| **C7** | KYC gating proven | `tests/tier-gates-integration.test.ts` — `tier_0` deposit refused, over-cap deposit blocked with the KYC-upgrade hold and audit row, within-cap deposit blocked while held, withdrawal caps, direct tier write and account update refused; `tests/finance-limits.test.ts`; `tests/wallet-tier-zero.test.tsx`; the exit gate asserts both `tier_0` deny branches on staging | **Met** |
+| **C8** | Ledger balances | `tests/ledger-engine.test.ts` — "property: every generated balanced entry is accepted and nets to zero", reversal inversion, decimal round-trip, unbalanced/mixed-currency refusal; deferred balance invariant in the finance schema | **Met** |
+| **C9** | Ledger append-only | DB probes — "postings are append-only", "journal entries are append-only" (`test-db-migrations.mjs:1282`, `:1290`); `tests/ledger-service.test.ts` reversal path | **Met** |
+| **C10** | Idempotency proven | `tests/ledger-idempotency.test.ts` (key scoped by account, formatting and posting order normalised); `tests/idempotency.test.ts`; `tests/finance-payout-request.test.ts` — "replays the same idempotency key without a second request"; provider-reference replay | **Met** |
+| **C11** | Provider-agnostic | `tests/payment-provider.test.ts` — "keeps VFD out of the domain and ledger", contract suite against the fake; `tests/support/payment-provider-contract.ts`; Paystack adapters implement the same port; `tests/module-boundaries.test.ts` | **Met** |
+| **C12** | Payer match proven | None. `EP-02-051` is `PENDING`: `Payer Name == Entity Profile Name` is not implemented, and no mismatch → manual-review path exists. Deposits post exactly once (`052`) without a payer comparison | **UNMET** |
+| **C13** | Payout gate proven twice | Service: `tests/finance-payout-request.test.ts` (below-tier, unbound, unverified, held, over-balance, denied limit) and `tests/finance-payout-account.test.ts` (name mismatch, cap, encryption). RLS: `scripts/test-db-migrations.mjs` probes for eligible, disabled, unbound, mismatched, `tier_0` and held destinations | **Met** |
+| **C14** | VFD certified | None. `EP-02-045` is `PENDING` and VFD certification is parked by the founder's 30 November 2026 decision; Paystack is the only active rail | **UNMET** |
+| **C15** | Reconciliation proven | `tests/finance-reconciliation.test.ts` — clean run, seeded mismatch with both amounts and difference, provider-only, ledger-only, duplicate reference, status/direction disagreement, unreadable amount, owner attribution, completion race; live runs `01a26f0c-…` (mismatch 211.0000 provider vs 100.0000 ledger), `01a26f0e-…` (211/211), `01a26f33-…` (261/261) | **Met** |
+| **C16** | Control review proven | Dual control and no self-approval: `tests/approvals.test.ts`, `tests/admin-authorization.test.ts`, `tests/control-p0-matrix.test.ts`, `tests/verification.test.ts` (approve/refuse/request-information). A `control.` E2E for all six lanes needs a real MFA-enrolled sign-in and has not been run | **Partial** — dual control proven in tests; the six-lane control E2E is the missing leg, recorded in `EP-02-070` |
+| **C17** | Taxonomy admin-configurable | `tests/taxonomy-domain.test.ts` (hierarchy, cycles, cross-taxonomy, attributes); `tests/taxonomy-admin-contract.test.ts` (version-safe updates, enum values); `tests/taxonomy-read-contract.test.ts`; DB probes that add profession/product nodes and typed attributes and reject duplicate, orphan, cross-level and misplaced nodes; audit catalogue covers the admin actions. Nodes are rows, so a new vertical needs no deploy | **Met** |
+| **C18** | Audit complete | `tests/audit-coverage.test.ts` — no undeclared action emitted, no declared action without an emit site, every action declared once, every action has target/reason/prior-state, capability-authorised actions declare a real capability; `tests/audit-enforcement.test.ts`; `tests/audit-trace-integration.test.ts` (31-action catalogue, correlation trace) | **Met** |
+| **C19** | Visual identity preserved | `visual/slice-baseline/` (9 PNGs + manifest) compared by `scripts/slice-e2e.mjs` + `scripts/visual-diff.mjs` at `--threshold 0 --pixel-tolerance 2`; `scripts/slice-screen-parity.mjs` proves sign-in parity with the prototype; two captures on 2026-12-15 were bit-identical and matched the baseline | **Met** |
+| **C20** | No marketplace flow | `tests/openapi-route-coverage.test.ts` — every controller route documented and nothing else; `tests/module-boundaries.test.ts` (ten modules, activity modules without code, finance tables only in approved migrations); `tests/bundle-targets.test.ts`; `tests/backend-target.test.ts` | **Met** |
+| **C21** | Staging E2E green | `EP-02-070` exit gate on staging `e9df5b3`: 13/13 checks, 6/6 lanes submitted, database ok, digest read from `/v1/health/ready` and written to `artifacts/e2e/exit-gate-digest.json` (gitignored) | **Partial** — green twice on a recorded digest, but the currently deployed `ff497f8` has not been re-gated; `070` remains `IN PROGRESS` |
+| **C22** | Quality gates honest | CI run `49430967977`: install, typecheck, lint/format, unit/contract/policy, database migrations, openapi diff, secret/dependency scan, seeded-failure gate proofs, build, visual regression — all pass; `pnpm test:gates` **27/27** seeded-failure proofs, including the visual gate at its wired tolerance | **Met** |
+| **C23** | Review complete | None. `EP-02-072` is `PENDING` | **UNMET** |
+| **C24** | Closure signed | None. `EP-02-073` is `PENDING` | **UNMET** |
+
+**Tally:** 17 met, 3 partial, 4 unmet.
+
+## 3. Run and probe index
+
+| Purpose | Evidence |
+|---|---|
+| Green PR run for this index's commit | <https://github.com/Oludammy2030/Hivorr/actions/runs/49430967977> (`b54ca94`) |
+| Green PR runs for the UI closures | `49427943905` (`EP-02-061`), `49429963202` (`EP-02-062`), `49426516605` (`EP-02-060`) |
+| Seeded-failure proofs | `pnpm test:gates` — **27/27**, 2026-12-15 |
+| Unit, contract, policy tests | `pnpm test` — **908 passed**, 129 skipped, 2026-12-15 |
+| Slice and visual gate | `pnpm test:slice` (24 checks × 375/768/1280); `visual:check: no visual change` twice on 2026-12-15 |
+| Staging deployment | run `49206653281`, digest `ff497f8`, health `ready` |
+| Staging exit gate | `EP-02-070` record: 13/13 checks, 6/6 lanes at `e9df5b3` |
+| Live withdrawal header gate | `scripts/e2e-probe-withdraw-header.mjs` via `staging.hivorr.com/api`: `400 VALIDATION_FAILED` without `Idempotency-Key`, `403 PAYOUT_ACCOUNT_REQUIRED` with it |
+| Live deposit | real Paystack test charges delivered and posted once; wallet `261.0000`; DVA `1238461260` |
+| Reconciliation | `01a26f0c-…` mismatch, `01a26f0e-…` and `01a26f33-…` matched |
+
+## 4. Unmet register
+
+| Criterion | State | Why | What would close it |
+|---|---|---|---|
+| C12 payer match | **UNMET** | `EP-02-051` is not built; no payer-name comparison or manual-review queue exists | Build `051`: normalised exact match, mismatch rejected and queued, deny tests |
+| C14 VFD certification | **UNMET** | Parked by the founder on 30 November 2026; no sandbox certification record exists | Founder revisits VFD, or G5 records the criterion as an accepted residual gap |
+| C16 control review E2E | **Partial** | Needs a real MFA-enrolled control sign-in through Cloudflare Access; dual control itself is proven by tests | Run the six-lane control E2E and record it under `070` |
+| C21 staging E2E current digest | **Partial** | The gate passed twice on `e9df5b3`; `ff497f8` has not been re-gated | Re-run `pnpm e2e:exit-gate` against the deployed digest and record it |
+| C3 lane independence wording | **Partial** | Independence is structural, not proven by a decision-then-re-read test | Add a DB probe that decides one lane and asserts every other lane's state is unchanged |
+| C23 review | **UNMET** | `EP-02-072` has not run | Execute `072` with an independent reviewer and record findings |
+| C24 closure | **UNMET** | `EP-02-073` has not run; it depends on `071` and `072` | Founder G5 signature after `072` |
+
+## 5. What this index deliberately does not claim
+
+Phase plan §13 still holds: no marketplace transaction completes; escrow release, refund and dispute
+outcomes are not proven (BD-D03); fees and splits are not computed; multi-currency and FX do not
+exist; the platform is not production-ready (production runs `143cb3f` with an inert Paystack
+configuration); VFD sandbox behaviour is not production evidence; and KYC/AML applicability remains
+a counsel question. Verification and wallet surfaces on staging run against real APIs, but no real
+money has moved.
