@@ -10,10 +10,10 @@
 | **Phase record root** | `documents/Engineering-Execution/Engineering-Phase-Records/EP-02/` |
 | **Task documentation root** | `documents/Task-Implementation/EP-02/` |
 | **Entry record** | `EP-02-ENTRY-RECORD.md` — `PARTIAL START`, 2026-11-15 |
-| **Phase status at this overview** | **`In build`** — the verification, KYC ladder, wallet, Paystack collections and payout scope is delivered and the deposit path is proven end to end in Paystack test mode; the payer-name rule, per-tier evidence, the control-review MFA leg, retention, VFD certification and production parity remain open |
+| **Phase status at this overview** | **`In build`** — the verification, KYC ladder, wallet, Paystack collections and payout scope is delivered, per-tier evidence requirements are rendered, and the deposit path is proven end to end in Paystack test mode; the payer-name rule, the control-review MFA leg, retention, VFD certification and production parity remain open |
 | **Total tasks** | **40** (`001`–`073`, per the approved plan §10) |
-| **Completed** | 24 (`EP-02-001`, `EP-02-002`, `EP-02-010`, `EP-02-011`, `EP-02-012`, `EP-02-013`, `EP-02-014`, `EP-02-015`, `EP-02-016`, `EP-02-020`, `EP-02-021`, `EP-02-022`, `EP-02-030`, `EP-02-031`, `EP-02-032`, `EP-02-033`, `EP-02-034`, `EP-02-035`, `EP-02-036`, `EP-02-040`, `EP-02-041`, `EP-02-054`, `EP-02-055`, `EP-02-056`) |
-| **In progress** | 11 (`EP-02-042`, `EP-02-043`, `EP-02-044`, `EP-02-050`, `EP-02-052`, `EP-02-053`, `EP-02-060`, `EP-02-061`, `EP-02-062`, `EP-02-063`, `EP-02-070`) |
+| **Completed** | 25 (`EP-02-001`, `EP-02-002`, `EP-02-010`, `EP-02-011`, `EP-02-012`, `EP-02-013`, `EP-02-014`, `EP-02-015`, `EP-02-016`, `EP-02-020`, `EP-02-021`, `EP-02-022`, `EP-02-030`, `EP-02-031`, `EP-02-032`, `EP-02-033`, `EP-02-034`, `EP-02-035`, `EP-02-036`, `EP-02-040`, `EP-02-041`, `EP-02-054`, `EP-02-055`, `EP-02-056`, `EP-02-060`) |
+| **In progress** | 10 (`EP-02-042`, `EP-02-043`, `EP-02-044`, `EP-02-050`, `EP-02-052`, `EP-02-053`, `EP-02-061`, `EP-02-062`, `EP-02-063`, `EP-02-070`) |
 | **Blocked** | None. Verification and the KYC ladder are delivered; the retention period and production parity are open decisions, not code blockers |
 | **Pending** | 5 (`EP-02-045`, `EP-02-051`, `EP-02-071`, `EP-02-072`, `EP-02-073`) |
 | **Closure authority** | Founder, on the architect’s recommendation, through G5 (`EP-02-073`) |
@@ -156,7 +156,7 @@ EP-02 builds the trust, identity and financial-integrity layer that makes a stra
 | 30 | `EP-02-054` | Payout eligibility gate in service and RLS | EP-02-030, EP-02-050, EP-02-053. | **COMPLETED** — destination, tier and hold enforced in both |
 | 31 | `EP-02-055` | Reconciliation job and exception reporting | EP-02-043/044/052/053; worker. | **COMPLETED** — scheduled provider-versus-ledger run, exception report and alerting; live test-mode windows include a non-zero mismatch and two non-zero matches |
 | 32 | `EP-02-056` | Financial audit coverage and traceability | EP-02-015/016/031/052/053/055; EP-01-036; CP-005. | **COMPLETED** — 31-action audit catalogue, correlation trace endpoint, truncate guard; CI green |
-| 33 | `EP-02-060` | Verification centre UI | EP-02-013/015; design system; EP-01-052. | **IN PROGRESS** — six lanes with state, per-tier requirements and actions at three widths; submit through the generated client after an approved contract correction; pre-start requirements remain |
+| 33 | `EP-02-060` | Verification centre UI | EP-02-013/015; design system; EP-01-052. | **COMPLETED** — six lanes with state, per-tier requirements before and during an attempt, actions at three widths; submit through the generated client; zero-threshold baseline |
 | 34 | `EP-02-061` | Wallet and payout account UI | EP-02-032/035/050; design system. | **IN PROGRESS** — connected wallet screen with keyset statement; withdrawal sends the required header; `tier_0` state and responsive evidence deferred |
 | 35 | `EP-02-062` | Financial action dialogs and deny-state UX | EP-02-013/050/053; prototype `FinancialActionDialog`. | **IN PROGRESS** — refusal copy for 16 codes, dialog wired to three actions; interaction tests remain |
 | 36 | `EP-02-063` | Visual regression and responsive verification | EP-02-060/061/062; EP-01-050. | **IN PROGRESS** — deterministic slice baseline gated in CI at zero threshold; sign-in parity enforced; statement dialog pending `061` |
