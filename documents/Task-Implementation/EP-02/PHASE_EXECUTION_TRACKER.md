@@ -85,12 +85,14 @@ Still open and blocking specific scopes:
 
 1. **Per-tier evidence rules (`EP-02-014`)** — which documents each tier requires is a product decision;
    the mechanism, tier source and financial gating are built.
-2. **Second reviewer (`D-P0-1`)** — not appointed. Each release carries the `D-P0-1B` founder-signed
+2. **Payer-name matching policy (entry decision 7)** — open. `EP-02-051` cannot be built honestly until
+   the legal-name source, normalisation and mismatch handling are ruled; criterion C12 stays unmet.
+3. **Second reviewer (`D-P0-1`)** — not appointed. Each release carries the `D-P0-1B` founder-signed
    exception in `PRODUCTION-RELEASES.md` §3 instead, which is a risk acceptance rather than compliance.
-3. **Retention mechanism** — `D-P0-4` decided the periods and assigned the mechanism to `CP-035`/`CP-038`.
+4. **Retention mechanism** — `D-P0-4` decided the periods and assigned the mechanism to `CP-035`/`CP-038`.
    Nothing is deleted anywhere until those land, by design.
-4. **CP-022 approval workflow** — taxonomy writes are permission-gated and audited, not approval-routed.
-5. **Production Pages and DNS** — the four production hosts do not exist yet; `hivorr.com` has no records.
+5. **CP-022 approval workflow** — taxonomy writes are permission-gated and audited, not approval-routed.
+6. **Production Pages and DNS** — the four production hosts do not exist yet; `hivorr.com` has no records.
 
 ## 3. Status history
 
