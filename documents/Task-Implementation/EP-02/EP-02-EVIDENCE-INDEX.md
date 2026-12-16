@@ -7,8 +7,8 @@
 | **Class** | `[REC]` |
 | **Status** | `Verified` for the index itself; it records both met and unmet criteria |
 | **Date** | 2026-12-15 |
-| **Verified commit** | `2ff89ec` — the `072` review base; the review and its remediation are recorded in `EP-02-072-REVIEW.md` |
-| **Green CI run** | <https://github.com/Oludammy2030/Hivorr/actions/runs/49430967977> at `b54ca94`, merged as `76408ac` |
+| **Verified commit** | `62cfe07` (`Merge pull request #249` — the `072` review and its remediation) |
+| **Green CI run** | <https://github.com/Oludammy2030/Hivorr/actions/runs/49471937862> at `eba9b5e`, merged as `62cfe07` |
 | **Staging digest** | `ff497f8` deployed, idle; the last full exit-gate run was on `e9df5b3` |
 
 > This index does not turn an unmet criterion into a met one. **C12, C14 and C24 are unmet**;
@@ -107,7 +107,8 @@ Phase plan §12. Status is **Met**, **Partial** (with what is missing), or **UNM
 
 | Purpose | Evidence |
 |---|---|
-| Green PR run for this index's commit | <https://github.com/Oludammy2030/Hivorr/actions/runs/49430967977> (`b54ca94`) |
+| Green PR run for the `072` review and this index | <https://github.com/Oludammy2030/Hivorr/actions/runs/49471937862> (`eba9b5e`) |
+| Green PR run for the `071` index | <https://github.com/Oludammy2030/Hivorr/actions/runs/49430967977> (`b54ca94`) |
 | Green PR runs for the UI closures | `49427943905` (`EP-02-061`), `49429963202` (`EP-02-062`), `49426516605` (`EP-02-060`) |
 | Seeded-failure proofs | `pnpm test:gates` — **27/27**, 2026-12-15 |
 | Unit, contract, policy tests | `pnpm test` — **913 passed**, 129 skipped, 2026-12-15 (`072` adds the rate-limit and lock-order tests) |
