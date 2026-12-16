@@ -65,9 +65,29 @@ jobs:
           FOUNDER_GITHUB_LOGIN: ${{ vars.FOUNDER_GITHUB_LOGIN }}
         run: node scripts/verify-founder-approval.mjs
 
+  verify-main-change-approval:
+    name: verify main change approval
+    needs: verify-founder-approval
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout policy scripts
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Require the founder-accepted main-change issue for this release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PUSH_SHA: ${{ inputs.release_sha }}
+          GITHUB_REF_NAME: main
+          FOUNDER_GITHUB_LOGIN: ${{ vars.FOUNDER_GITHUB_LOGIN }}
+        run: node scripts/verify-main-approval.mjs --push
+
   verify-release-ancestry:
     name: verify release belongs to main
-    needs: verify-founder-approval
+    needs:
+      - verify-founder-approval
+      - verify-main-change-approval
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

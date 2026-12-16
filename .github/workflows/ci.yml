@@ -150,6 +150,9 @@ jobs:
       - name: Release manifest and approval policy
         run: pnpm test:release
 
+      - name: Main-change approval policy
+        run: pnpm test:main-approval
+
       - name: Environment topology policy
         run: pnpm test:topology
 

@@ -57,8 +57,15 @@ workflow does not duplicate an existing release issue.
 
 ## 4. Founder approval
 
-Approval is a comment on the `release-candidate` Issue from the account in the
-`FOUNDER_GITHUB_LOGIN` repository variable, whose first line is exactly:
+Two gates use founder comments from the account in the `FOUNDER_GITHUB_LOGIN` repository variable.
+
+**Main change.** Every pull request targeting `main` gets a `main-change` Issue. Before merge the
+founder's first-line comment must be exactly `/approve-main <40-character-head-sha>` for that pull
+request's current head SHA. A new head voids earlier approval; the source branch must be `staging`.
+See `BRANCH_PROTECTION.md` §3.1.
+
+**Production release.** Approval is a comment on the `release-candidate` Issue, whose first line is
+exactly:
 
 ```
 /approve-release <40-character-release-sha>
@@ -79,13 +86,15 @@ The verification rules are:
 
 1. Require the founder actor, `DEPLOY_PRODUCTION`, and a 40-hex `release_sha`.
 2. Verify the founder approval comment through the GitHub API.
-3. Require `release_sha` to be an ancestor of `main`.
-4. Resolve the successful `deploy-staging.yml` run for that exact SHA.
-5. Download `staging-build-<sha>` and `release-manifest-<sha>` from that run.
-6. Verify the downloaded artifact, backend source, and migrations against the staging manifest.
-7. If `PRODUCTION_DEPLOY_TARGET` is configured, verify the production backend target.
-8. Record the verified promotion.
-9. If `PRODUCTION_DEPLOY_TARGET` is configured, promote the image staging built — `registry.fly.io/hivorr-staging-api:staging-<sha>` — to `hivorr-production-api`, stamping `RELEASE_SHA` first so the process reports the release it is running. Then poll `/v1/health/ready` until it returns `ready` **and** that SHA.
+3. Require the founder-accepted `main-change` Issue for the pull request that carried `release_sha`
+   into `main`.
+4. Require `release_sha` to be an ancestor of `main`.
+5. Resolve the successful `deploy-staging.yml` run for that exact SHA.
+6. Download `staging-build-<sha>` and `release-manifest-<sha>` from that run.
+7. Verify the downloaded artifact, backend source, and migrations against the staging manifest.
+8. If `PRODUCTION_DEPLOY_TARGET` is configured, verify the production backend target.
+9. Record the verified promotion.
+10. If `PRODUCTION_DEPLOY_TARGET` is configured, promote the image staging built - `registry.fly.io/hivorr-staging-api:staging-<sha>` - to `hivorr-production-api`, stamping `RELEASE_SHA` first so the process reports the release it is running. Then poll `/v1/health/ready` until it returns `ready` **and** that SHA.
 
 Step 9 is the only step that changes production. It runs in the `production` environment with an
 app-scoped `FLY_API_TOKEN_API`, so the credential cannot deploy the worker, the engine or anything in

@@ -2980,6 +2980,92 @@ try {
     "the rejection is recorded as a decision",
   )
 
+  // ---- C3: table-driven cross-lane independence (EP-02-011) ----
+  // For every lane and both reviewer outcomes, decide one lane and re-read all
+  // six states: only the decided lane may move, and only its decision is written.
+  const laneKeys = ["identity", "kyc", "trade", "seller", "logistics", "business"]
+  const backgroundStates = ["DRAFT", "SUBMITTED", "APPROVED", "REJECTED", "EXPIRED"]
+  const decisionCases = [
+    { decision: "approve", expected: "APPROVED" },
+    { decision: "reject", expected: "REJECTED" },
+  ]
+  for (const targetLane of laneKeys) {
+    for (const { decision, expected } of decisionCases) {
+      const probeAccount = await testClient.query(
+        "insert into identity.accounts default values returning id",
+      )
+      const probeAccountId = probeAccount.rows[0].id
+      const before = {}
+      let backgroundIndex = 0
+      let probeReviewCaseId
+      for (const lane of laneKeys) {
+        if (lane === targetLane) {
+          const created = await testClient.query(
+            `insert into profile.verification_cases (account_id, lane, state)
+             values ($1, $2, 'SUBMITTED') returning id`,
+            [probeAccountId, lane],
+          )
+          const submission = await testClient.query(
+            `insert into profile.verification_submissions
+               (case_id, account_id, lane, state, submitted_at)
+             values ($1, $2, $3, 'SUBMITTED', now()) returning id`,
+            [created.rows[0].id, probeAccountId, lane],
+          )
+          const review = await testClient.query(
+            "select * from admin.open_verification_review($1, $2, $3, $4)",
+            [actorId, probeAccountId, submission.rows[0].id, `${lane} independence probe`],
+          )
+          probeReviewCaseId = review.rows[0].case_id
+          await testClient.query(
+            "update profile.verification_submissions set state = 'UNDER_REVIEW' where id = $1",
+            [submission.rows[0].id],
+          )
+          await testClient.query(
+            "update profile.verification_cases set state = 'UNDER_REVIEW' where id = $1",
+            [created.rows[0].id],
+          )
+          before[lane] = "UNDER_REVIEW"
+        } else {
+          const state = backgroundStates[backgroundIndex % backgroundStates.length]
+          backgroundIndex += 1
+          await testClient.query(
+            "insert into profile.verification_cases (account_id, lane, state) values ($1, $2, $3)",
+            [probeAccountId, lane, state],
+          )
+          before[lane] = state
+        }
+      }
+      await testClient.query("select * from admin.record_verification_decision($1, $2, $3, $4)", [
+        actorId,
+        probeReviewCaseId,
+        decision,
+        `table-driven ${decision} probe`,
+      ])
+      const afterRows = await testClient.query(
+        "select lane, state from profile.verification_cases where account_id = $1",
+        [probeAccountId],
+      )
+      const after = Object.fromEntries(afterRows.rows.map((row) => [row.lane, row.state]))
+      const untouched = laneKeys.filter((lane) => lane !== targetLane)
+      assert(
+        after[targetLane] === expected,
+        `table-driven: ${decision} of the ${targetLane} lane moves only that lane to ${expected}`,
+      )
+      assert(
+        untouched.every((lane) => after[lane] === before[lane]),
+        `table-driven: ${decision} of the ${targetLane} lane leaves every other lane state unchanged`,
+      )
+      const decisions = await testClient.query(
+        "select lane from profile.verification_decisions where account_id = $1",
+        [probeAccountId],
+      )
+      assert(
+        decisions.rowCount === 1 && decisions.rows[0].lane === targetLane,
+        `table-driven: ${decision} of the ${targetLane} lane records one decision for that lane only`,
+      )
+    }
+  }
+
   // ---- Verification override with dual control (EP-02-016) ----
   const approver = await testClient.query(
     "insert into identity.users (account_id, email, display_name) values ($1, 'approver@example.test', 'Approver') returning id",
