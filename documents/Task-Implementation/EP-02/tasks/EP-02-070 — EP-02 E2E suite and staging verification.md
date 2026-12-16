@@ -129,8 +129,8 @@ Planned tests; no run is claimed until the execution record records the result.
 | Field | Value |
 |---|---|
 | **Status** | `IN PROGRESS` |
-| **Execution date** | 2026-12-05 |
+| **Execution date** | 2026-12-05, re-run 2026-12-16 |
 | **Execution record** | `documents/Task-Implementation/EP-02/execution-records/EP-02-070.md` |
-| **Blocked by** | Control-review leg needs an MFA-enrolled reviewer account; deposit match/mismatch needs `PAYSTACK_SECRET_KEY_TEST`; VFD certification parked by the founder decision of 30 November 2026 |
-| **Notes** | The runnable exit gate passes on staging `9e820097`: 13/13 checks and 6/6 lane submissions. The gate found and forced fixes for the CSP block (#198) and the dropped `docKind` (#199), and exposed the ClamAV OOM at 2 GB and the worker-before-engine startup ordering. The retry backoff it identified now ships as migration `20261205000100`. The three blocked legs are recorded, not skipped. |
+| **Blocked by** | Control-review leg needs an MFA-enrolled reviewer account; VFD certification parked by the founder decision of 30 November 2026; the exit gate's own deposit sub-check needs `PAYSTACK_SECRET_KEY_TEST` (the deposit path itself was proven end to end in the record §5b) |
+| **Notes** | The runnable exit gate passes on the deployed staging digest `f6d133a` (2026-12-16: 12 `PASS` lines, 6/6 lanes submitted, database ok, digest read from `/v1/health/ready`); the earlier run on `e9df5b3` passed twice. The gate found and forced fixes for the CSP block (#198) and the dropped `docKind` (#199), and exposed the ClamAV OOM at 2 GB and the worker-before-engine startup ordering. The retry backoff it identified now ships as migration `20261205000100`. The deposit path is proven end to end (§5b); the control-review and VFD legs remain recorded blockers, not skips. |
 
