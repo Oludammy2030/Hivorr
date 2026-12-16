@@ -195,6 +195,14 @@ export class PayoutExecutionService {
             )
           }
 
+          // Serialise reserves for one account so the limit and balance reads and
+          // the reserve posting cannot interleave. Without this lock two READ
+          // COMMITTED transactions both observe the pre-reserve balance and both
+          // post, driving the wallet negative (EP-02-072 H-01).
+          await transaction.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [
+            input.accountId,
+          ])
+
           const request = await this.loadRequest(transaction, input.requestId, input.accountId)
           if (!request) {
             throw new ApiError("NOT_FOUND", "That payout request does not exist.", 404)

@@ -52402,7 +52402,7 @@
         },
         "responses": {
           "201": {
-            "description": "The bound destination, last four only",
+            "description": "The bound destination, last four only; rate limited",
             "content": {
               "application/json": {
                 "schema": {
@@ -53984,7 +53984,7 @@
         ],
         "responses": {
           "201": {
-            "description": "The created collection account",
+            "description": "The created collection account; rate limited",
             "content": {
               "application/json": {
                 "schema": {
@@ -54538,7 +54538,7 @@
         },
         "responses": {
           "201": {
-            "description": "The payout request and its current execution state",
+            "description": "The payout request and its current execution state; rate limited",
             "content": {
               "application/json": {
                 "schema": {

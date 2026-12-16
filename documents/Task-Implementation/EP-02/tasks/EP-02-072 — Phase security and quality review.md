@@ -128,9 +128,9 @@ Planned tests; no run is claimed until the execution record records the result.
 
 | Field | Value |
 |---|---|
-| **Status** | `PENDING` |
-| **Execution date** | — |
-| **Execution record** | — |
-| **Blocked by** | `EP-02-001` and the unresolved EP-02 entry gate |
-| **Notes** | Task documentation issued; implementation has not started. |
+| **Status** | `COMPLETED` |
+| **Execution date** | 2026-12-15 |
+| **Execution record** | `execution-records/EP-02-072.md` |
+| **Blocked by** | None. `EP-02-071` is complete and the review ran; the reviewer is not independent (`D-072-01`). |
+| **Notes** | Review complete. The full record is `documents/Engineering-Execution/Engineering-Phase-Records/EP-02/EP-02-072-REVIEW.md`. One high and one medium finding were mitigated in this task; the phase remains open on C12, C14, C24 and the partial C3/C16/C21. |
 
