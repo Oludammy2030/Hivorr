@@ -332,6 +332,11 @@ Going forward:
   ambiguous.
 - **Prototype fidelity.** When building a screen, match the prototype's structure, colour
   relationships, and hierarchy — not merely its general appearance.
+- **Main-change founder gate.** `main` is protected by founder acceptance. Anything coming to `main`
+  must have a `main-change` Issue, and the founder must comment the exact first line
+  `/approve-main <40-hex-head-sha>` on that Issue for the pull request's current head SHA before the
+  change may touch `main`. The source branch for `main` is `staging`. Never merge, push or bypass any
+  route into `main` without that acceptance.
 - **Audit readiness.** Before implementing a change that touches money, identity, personal data,
   authentication, authorisation, third parties, production infrastructure or the audit log, write the
   impact note in standards §19.3. Classify every requirement you rely on as R1–R5 (§19.2); never

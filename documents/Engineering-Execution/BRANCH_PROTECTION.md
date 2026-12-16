@@ -11,11 +11,16 @@ repository rulesets for this private repository. See §5.
 > `RELEASE_PIPELINE.md`. The four-portal, eight-deployment target still has no hosted environment, so
 > the rollout step remains unconfigured rather than simulated.
 
+> **Main-change founder gate — 2026-12-16.** Every pull request targeting `main` creates a
+> `main-change` Issue. The founder must comment `/approve-main <40-hex-head-sha>` on that Issue for
+> the pull request's current head before it may merge into `main`. A new head SHA voids an earlier
+> approval, and only `staging` may be the source branch. See §3.1.
+
 ## 1. Branch model
 
 | Branch | Role | Direct push | Update path |
 |---|---|---|---|
-| `main` | Production/release | **Blocked locally; detected in CI** | Pull request from `staging` |
+| `main` | Production/release | **Blocked locally; detected in CI** | Pull request from `staging`; founder accepts the linked `main-change` Issue |
 | `staging` | Integration/staging | **Blocked locally; detected in CI** | Pull request from a working branch |
 | `feature/*`, `fix/*`, `chore/*`, `docs/*`, `test/*` | Development | Allowed | Commit and push freely |
 | `dependabot/*` | Bot updates | Allowed | Pull request into `staging` or `main` |
@@ -28,6 +33,10 @@ feature/*  --PR-->  staging  --PR-->  main
 
 `main` and `staging` are listed once in `scripts/protected-branches.json`. The local hook and the
 documentation read the same source.
+
+Anything that comes to `main` — a pull request, a promotion from `staging`, a commit pushed by any
+route — must be accompanied by a `main-change` Issue the founder has accepted for that exact head
+SHA. The next section defines the gate and its honest limits.
 
 ## 2. Local pre-push control
 
@@ -88,6 +97,46 @@ histories are handled because GitHub associates the resulting commit with the PR
 
 The guard was tested with both a merged commit (`3b1def3`, passes) and a pushed commit with no PR
 (`b2e97c5`, fails).
+
+### 3.1 Main-change founder approval
+
+The founder acceptance gate for `main` lives in `.github/workflows/main-change-gate.yml` and the
+`scripts/*main-approval*` scripts.
+
+1. **Issue creation.** On every `pull_request_target` event for a pull request whose base is `main`
+   (`opened`, `synchronize`, `reopened`, `edited`, `ready_for_review`), `scripts/main-change-issue.mjs`
+   ensures the `main-change` label exists and creates or updates one issue per pull request, linked
+   by the hidden marker `<!-- main-change-pr:<number> -->`. The body records the PR number, URL,
+   source and target branches and the current head SHA. When a new commit changes the head SHA, the
+   body is updated and a comment records that any earlier approval is void.
+2. **Policy check.** `scripts/verify-main-approval.mjs` runs as the `main-change-approval` PR check.
+   It refuses unless the linked issue carries the `main-change` label, matches the PR number marker
+   and references the current head SHA; the pull request targets `main` from `staging` in this
+   repository (not a fork); and the latest founder comment command is exactly
+   `/approve-main <40-hex-head-sha>` on its own first line for that current head. Another author is
+   ignored. A new head SHA invalidates the earlier approval automatically.
+3. **Approval recheck.** `issue_comment` (`created`) triggers `scripts/recheck-main-approval.mjs`.
+   For a founder `/approve-main` command on a `main-change` issue, it re-evaluates the policy against
+   the linked open PR and, only when satisfied, re-runs the latest `pull_request_target` gate run for
+   that PR so its check turns green. Other comments are ignored without re-running anything.
+4. **Trusted execution.** The workflow runs from `main` (`pull_request_target`) and checks out the
+   base branch only; it never checks out or executes pull request code. Pull request text reaches the
+   scripts only through environment variables, and the issue title is stripped of HTML comment
+   markers before rendering.
+5. **After-merge detection.** On a push to `main`, `branch-guard.yml` runs
+   `verify-main-approval.mjs --push`. It finds the merged pull request into `main` associated with
+   the pushed commit and requires the same founder acceptance for that pull request's head. A main
+   push without acceptance fails the guard. `deploy-production.yml` runs the same check for the
+   release commit before any production promotion.
+6. **Bootstrap.** `pull_request_target` runs the workflow definition from the base branch, so the
+   gate cannot run for the very pull request that first introduces it. That promotion needs a
+   manually created `main-change` Issue in the same format and a founder `/approve-main <head-sha>`
+   comment before merge; afterwards the workflow creates issues automatically.
+
+The check is advisory on GitHub Free until rulesets can require it: a user with write access can
+still click merge with a red check. The after-merge guard and production refusal detect the bypass
+and block the release, but they cannot undo the commit on `main`. Do not merge a `main` pull request
+without the founder's approval comment.
 
 ## 4. Staging and production gates
 
@@ -157,14 +206,23 @@ These are stated so no reader mistakes the local hook for a server-side control:
    repositories.
 6. A commit SHA, a local secret or a hook cannot prove authorisation. Authorisation is the PR review
    and the founder decision.
+7. GitHub Free cannot require the `main-change-approval` check before merge. A privileged actor can
+   merge a `main` pull request before the founder accepts its `main-change` Issue; the after-merge
+   branch guard and the production gate fail that change, but the merge itself is not prevented.
+   This is why the founder instructs agents not to merge to `main`, and why the local hook, CI
+   checks and documented procedure are all required together.
 
 The controls in this repository are therefore **defence in depth against accidental pushes**, not a
 guarantee against a determined privileged actor.
 
 ## 7. Authorised maintainer management
 
-- Normal change: working branch → pull request → review → merge.
+- Normal change: working branch → pull request → review → `staging` → `main` pull request with a
+  founder-accepted `main-change` Issue for the current head SHA → merge.
 - Staging: merge the working PR into `staging`; the staging gate runs automatically.
+- Main: open the `staging → main` pull request. The gate creates the `main-change` Issue; the founder
+  comments `/approve-main <40-hex-head-sha>` on that Issue for the current PR head. Do not merge to
+  `main` until the founder accepts. A new commit on the PR voids the earlier approval.
 - Production: merge `staging` into `main` by PR; approve the `release-candidate` Issue with
   `/approve-release <sha>` from the founder account; run the production workflow with that SHA and the
   confirmation phrase. The workflow promotes the staging artifact without rebuilding.
@@ -189,6 +247,8 @@ guarantee against a determined privileged actor.
 | PR-merged staging push | Passes `verify-pr` and builds artifact | Protected branch guard run 42264089981; Staging deployment gate run 42264089978 |
 | PR-merged staging push (negative control) | Merged commit `3b1def3` passes the guard | `verify-pr-merge.mjs` output |
 | Production without founder/confirmation | Refused | Manual workflow test |
+| Main-change approval policy | Accepts exact founder `/approve-main <head-sha>` and refuses another author, stale head SHA, wrong branch, fork, wrong label, wrong PR marker or missing issue | `pnpm test:main-approval` output (32 checks pass) |
+| Main-change issue rendering | Carries the PR marker, head SHA and command; neutralises comment markers from the title | `pnpm test:main-approval` output |
 
 ## 9. Applied evidence — 2026-11-06
 
@@ -218,6 +278,12 @@ staging → main, with no direct push to either protected branch.
 - Revert `.githooks/pre-push`, `scripts/pre-push.mjs`, `scripts/lib/push-policy.mjs`,
   `scripts/protected-branches.json`, `scripts/install-git-hooks.mjs` and the branch-guard/deployment
   workflows.
+- Remove the main-change gate: `.github/workflows/main-change-gate.yml`,
+  `scripts/lib/main-approval.mjs`, `scripts/main-change-issue.mjs`,
+  `scripts/verify-main-approval.mjs`, `scripts/recheck-main-approval.mjs`,
+  `scripts/test-main-approval.mjs`, the `--push` check in `branch-guard.yml`, and the
+  `verify-main-change-approval` job in `deploy-production.yml`. Removing this gate is itself a change
+  to `main` and requires the founder's acceptance on a `main-change` Issue.
 - Deleting `staging` is a structure change and requires approval. It is not part of a routine rollback.
 
 No history is rewritten by any control in this document.

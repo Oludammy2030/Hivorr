@@ -66,11 +66,12 @@
     "test:worker-smoke": "node scripts/smoke-worker.mjs",
     "test:push-protection": "node scripts/test-push-protection.mjs",
     "test:release": "node scripts/test-release-pipeline.mjs",
+    "test:main-approval": "node scripts/test-main-approval.mjs",
     "test:topology": "node scripts/test-environment-topology.mjs",
     "test:watch": "vitest",
     "topology:verify": "node scripts/verify-environment-topology.mjs",
     "typecheck": "tsc --noEmit",
-    "verify": "pnpm check:toolchain && pnpm docs:check && pnpm lint && pnpm lint:boundaries && pnpm lint:migrations && pnpm topology:verify && pnpm config:check && pnpm typecheck && pnpm test && pnpm test:contracts && pnpm test:push-protection && pnpm test:release && pnpm test:topology && pnpm test:gates && pnpm openapi:check && pnpm openapi:diff && pnpm visual:check && pnpm build:all && pnpm bundles:check && pnpm build:server && pnpm test:api && pnpm test:worker-smoke"
+    "verify": "pnpm check:toolchain && pnpm docs:check && pnpm lint && pnpm lint:boundaries && pnpm lint:migrations && pnpm topology:verify && pnpm config:check && pnpm typecheck && pnpm test && pnpm test:contracts && pnpm test:push-protection && pnpm test:release && pnpm test:main-approval && pnpm test:topology && pnpm test:gates && pnpm openapi:check && pnpm openapi:diff && pnpm visual:check && pnpm build:all && pnpm bundles:check && pnpm build:server && pnpm test:api && pnpm test:worker-smoke"
   },
   "dependencies": {
     "@hivorr/api-client": "workspace:*",
