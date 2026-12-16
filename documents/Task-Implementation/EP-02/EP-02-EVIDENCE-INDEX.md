@@ -6,15 +6,16 @@
 | **Phase** | `EP-02` — Trust, Identity & Financial Integrity Engine |
 | **Class** | `[REC]` |
 | **Status** | `Verified` for the index itself; it records both met and unmet criteria |
-| **Date** | 2026-12-15 |
+| **Date** | 2026-12-16 |
 | **Verified commit** | `62cfe07` (`Merge pull request #249` — the `072` review and its remediation) |
 | **Green CI run** | <https://github.com/Oludammy2030/Hivorr/actions/runs/49471937862> at `eba9b5e`, merged as `62cfe07` |
-| **Staging digest** | `ff497f8` deployed, idle; the last full exit-gate run was on `e9df5b3` |
+| **Staging digest** | `f6d133a` deployed and ready; the exit gate passed on this digest 2026-12-16 (12 `PASS` lines, 6/6 lanes, database ok) |
 
 > This index does not turn an unmet criterion into a met one. **C12, C14 and C24 are unmet**;
-> **C3, C16 and C21 are partially met**, each with the reason stated below. `EP-02-072` is complete,
-> so **C23 is met**, but EP-02 is **not closed**: `EP-02-073` must not be signed until the founder
-> accepts or resolves the remaining rows.
+> **C16 is partially met**, with the reason stated below. `C3` and `C21` are now met: the
+> table-driven cross-lane DB probe passed on PostgreSQL 17 and the exit gate was re-run on the
+> deployed `f6d133a` digest. `EP-02-072` is complete, so **C23 is met**, but EP-02 is **not closed**:
+> `EP-02-073` must not be signed until the founder accepts or resolves the remaining rows.
 >
 > A criterion without an artefact is unmet. A phase is not `Completed` because its tasks are
 > `Completed` (phase plan §12).
@@ -78,7 +79,7 @@ Phase plan §12. Status is **Met**, **Partial** (with what is missing), or **UNM
 |---|---|---|---|
 | **C1** | Entry gate satisfied | `execution-records/EP-02-001.md` (EP-01 G5 signed 2026-11-15; partial-start decision); `EP-02-ENTRY-RECORD.md` decision register | **Met** |
 | **C2** | Six lanes implemented | `tests/ep02-contracts.test.ts` — "owns the six independent lanes and the approved states"; `tests/verification-lane-domain.test.ts` — "allows every approved pair and refuses the rest"; `scripts/test-db-migrations.mjs` transition-matrix probe (49 state pairs) | **Met** |
-| **C3** | Lane independence proven | One row per `(account_id, lane)` with the partial unique index `verification_submissions_active_lane_idx` (`20261127000100_profile_add_verification_lanes.sql:109`); single-submission updates; `tests/capability-registry.test.ts:105` derives capability per lane | **Partial** — no dedicated table-driven cross-lane test: independence is structural (per-lane rows, single-row transitions), not asserted by a test that decides lane X and re-reads lane Y |
+| **C3** | Lane independence proven | One row per `(account_id, lane)` with the partial unique index `verification_submissions_active_lane_idx` (`20261127000100_profile_add_verification_lanes.sql:109`); single-submission updates; `tests/capability-registry.test.ts:105` derives capability per lane; `scripts/test-db-migrations.mjs` table-driven cross-lane probe: for each of the six lanes and both reviewer outcomes (`approve`, `reject`), it decides lane X through `admin.record_verification_decision` and re-reads all six lane states, asserting only X moves to `APPROVED`/`REJECTED`, every other lane keeps its prior state, and exactly one decision row is written for X (12 cases; the suite **OK** on PostgreSQL 17, 2026-12-16) | **Met** — structural per-lane rows and a table-driven decide-then-re-read proof |
 | **C4** | One active submission enforced | `scripts/test-db-migrations.mjs` — "one active submission per lane is enforced" (`23505`) and "a rejected attempt frees the lane for resubmission"; the partial unique index itself | **Met** |
 | **C5** | Decisions immutable | DB probes — "verification decisions are append-only" (`update` refused) and `verification_decisions: ["SELECT"]` grant at `test-db-migrations.mjs:644`; `tests/audit-trace-integration.test.ts` (append-only audit log, update/delete/truncate refused) | **Met** |
 | **C6** | Evidence private | `tests/verification-evidence-service.test.ts` — signed read audits the grant, another account's evidence is not revealed, bad digest/size/media refused, 21st file refused; `tests/storage-r2.test.ts`; live upload → scan → submit recorded in `EP-02-012`/`013` | **Met** |
@@ -96,12 +97,12 @@ Phase plan §12. Status is **Met**, **Partial** (with what is missing), or **UNM
 | **C18** | Audit complete | `tests/audit-coverage.test.ts` — no undeclared action emitted, no declared action without an emit site, every action declared once, every action has target/reason/prior-state, capability-authorised actions declare a real capability; `tests/audit-enforcement.test.ts`; `tests/audit-trace-integration.test.ts` (31-action catalogue, correlation trace) | **Met** |
 | **C19** | Visual identity preserved | `visual/slice-baseline/` (9 PNGs + manifest) compared by `scripts/slice-e2e.mjs` + `scripts/visual-diff.mjs` at `--threshold 0 --pixel-tolerance 2`; `scripts/slice-screen-parity.mjs` proves sign-in parity with the prototype; two captures on 2026-12-15 were bit-identical and matched the baseline | **Met** |
 | **C20** | No marketplace flow | `tests/openapi-route-coverage.test.ts` — every controller route documented and nothing else; `tests/module-boundaries.test.ts` (ten modules, activity modules without code, finance tables only in approved migrations); `tests/bundle-targets.test.ts`; `tests/backend-target.test.ts` | **Met** |
-| **C21** | Staging E2E green | `EP-02-070` exit gate on staging `e9df5b3`: 13/13 checks, 6/6 lanes submitted, database ok, digest read from `/v1/health/ready` and written to `artifacts/e2e/exit-gate-digest.json` (gitignored) | **Partial** — green twice on a recorded digest, but the currently deployed `ff497f8` has not been re-gated; `070` remains `IN PROGRESS` |
+| **C21** | Staging E2E green | `EP-02-070` exit gate on deployed staging `f6d133a` (2026-12-16): 12 `PASS` lines, 6/6 lanes submitted, database ok; digest read from `GET /v1/health/ready` (`releaseSha: f6d133a0a4d8d0dd8476bb75f32e5b98c88a3c4e`, `status: "ready"`, `database: "ok"`), deploy run `49806098948` green; `artifacts/e2e/exit-gate-digest.json` (`ranAt: 2026-12-16T13:35:08.590Z`) and `exit-gate.png` rewritten (gitignored). The three gate `NOTE`s are recorded in `EP-02-070` §5c: deposit sub-check key, control-review MFA account, VFD parked | **Met** — run against the recorded deployed digest; `070` remains `IN PROGRESS` for the founder-gated legs |
 | **C22** | Quality gates honest | CI run `49430967977`: install, typecheck, lint/format, unit/contract/policy, database migrations, openapi diff, secret/dependency scan, seeded-failure gate proofs, build, visual regression — all pass; `pnpm test:gates` **27/27** seeded-failure proofs, including the visual gate at its wired tolerance | **Met** |
 | **C23** | Review complete | `EP-02-072-REVIEW.md` — method, checklist, findings by severity, deviations, residual risks and no unmitigated critical/high; `execution-records/EP-02-072.md`; `tests/wallet-api.test.ts`; `tests/finance-payout-execution.test.ts` ("serialises a reserve per account before reading the balance"); `scripts/ep02-payout-race-proof.mjs` | **Met** — review complete; `H-01` (concurrent overdraw) and `M-01` (missing wallet rate limit) were found and mitigated; the reviewer is not independent (`D-072-01`) |
 | **C24** | Closure signed | None. `EP-02-073` is `PENDING` | **UNMET** |
 
-**Tally:** 18 met, 3 partial, 3 unmet.
+**Tally:** 20 met, 1 partial, 3 unmet.
 
 ## 3. Run and probe index
 
@@ -112,11 +113,12 @@ Phase plan §12. Status is **Met**, **Partial** (with what is missing), or **UNM
 | Green PR runs for the UI closures | `49427943905` (`EP-02-061`), `49429963202` (`EP-02-062`), `49426516605` (`EP-02-060`) |
 | Seeded-failure proofs | `pnpm test:gates` — **27/27**, 2026-12-15 |
 | Unit, contract, policy tests | `pnpm test` — **913 passed**, 129 skipped, 2026-12-15 (`072` adds the rate-limit and lock-order tests) |
-| Database suite | `node scripts/test-db-migrations.mjs` — **OK** on PostgreSQL 17, 2026-12-15; every migration and probe |
+| Database suite | `node scripts/test-db-migrations.mjs` — **OK** on PostgreSQL 17, 2026-12-16; every migration and probe, including the table-driven `C3` cross-lane probe (6 lanes × 2 outcomes = 12 cases) |
+| Lane independence probe | `scripts/test-db-migrations.mjs` — for every lane and both reviewer outcomes, decides lane X and re-reads all six lane states; only X moves and one decision row is written; passed 2026-12-16 |
 | Payout race proof | `node scripts/ep02-payout-race-proof.mjs` — unlocked `-100.0000`, locked `0.0000`, 2026-12-15 |
 | Slice and visual gate | `pnpm test:slice` (24 checks × 375/768/1280); `visual:check: no visual change` twice on 2026-12-15 |
-| Staging deployment | run `49206653281`, digest `ff497f8`, health `ready` |
-| Staging exit gate | `EP-02-070` record: 13/13 checks, 6/6 lanes at `e9df5b3` |
+| Staging deployment | run `49806098948`, digest `f6d133a`, health `ready` (previous: run `49206653281`, `ff497f8`) |
+| Staging exit gate | `EP-02-070` record §5c: `pnpm e2e:exit-gate` against `f6d133a`, 2026-12-16 — 12 `PASS` lines, 6/6 lanes, database ok, digest read from `/v1/health/ready`; `artifacts/e2e/exit-gate-digest.json` (`ranAt: 2026-12-16T13:35:08.590Z`) and `exit-gate.png` (gitignored) |
 | Live withdrawal header gate | `scripts/e2e-probe-withdraw-header.mjs` via `staging.hivorr.com/api`: `400 VALIDATION_FAILED` without `Idempotency-Key`, `403 PAYOUT_ACCOUNT_REQUIRED` with it |
 | Live deposit | real Paystack test charges delivered and posted once; wallet `261.0000`; DVA `1238461260` |
 | Reconciliation | `01a26f0c-…` mismatch, `01a26f0e-…` and `01a26f33-…` matched |
@@ -128,13 +130,17 @@ Phase plan §12. Status is **Met**, **Partial** (with what is missing), or **UNM
 | C12 payer match | **UNMET** | `EP-02-051` is not built, and the payer-name policy that shapes it is an open entry-record decision (decision 7: legal-name source, normalisation, mismatch handling) | Founder/architect rule on decision 7, then build `051`: normalised exact match, mismatch rejected and queued, deny tests |
 | C14 VFD certification | **UNMET** | Parked by the founder on 30 November 2026; no sandbox certification record exists | Founder revisits VFD, or G5 records the criterion as an accepted residual gap |
 | C16 control review E2E | **Partial** | Needs a real MFA-enrolled control sign-in through Cloudflare Access; dual control itself is proven by tests | Run the six-lane control E2E and record it under `070` |
-| C21 staging E2E current digest | **Partial** | The gate passed twice on `e9df5b3`; `ff497f8` has not been re-gated | Re-run `pnpm e2e:exit-gate` against the deployed digest and record it |
-| C3 lane independence wording | **Partial** | Independence is structural, not proven by a decision-then-re-read test | Add a DB probe that decides one lane and asserts every other lane's state is unchanged |
 | C24 closure | **UNMET** | `EP-02-073` has not run; it depends on `071` and `072` | Founder G5 signature after `072` |
 
 `C23` was removed from this register by `EP-02-072`: the review ran, the record exists, and the two
 findings it raised are mitigated. The reviewer is not independent (`D-072-01`); that is a limitation
 on the review, not a missing review.
+
+`C3` and `C21` were removed from this register on 2026-12-16: the table-driven cross-lane database
+probe passed on PostgreSQL 17 (`node scripts/test-db-migrations.mjs` **OK**, 6 lanes × approve/reject
+= 12 cases), and `pnpm e2e:exit-gate` passed against the deployed staging digest `f6d133a` with the
+digest read from `/v1/health/ready` (12 `PASS` lines, 6/6 lanes, database ok). `EP-02-070` itself
+remains `IN PROGRESS` for the control-review and VFD legs; removing `C21` does not close `070`.
 
 ## 5. What this index deliberately does not claim
 
