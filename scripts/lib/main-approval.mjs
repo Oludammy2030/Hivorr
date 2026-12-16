@@ -1,0 +1,218 @@
+/**
+ * Founder approval policy for changes reaching `main`.
+ *
+ * Every pull request targeting `main` gets a linked issue labelled
+ * `main-change`. The founder accepts that exact change by commenting, on the
+ * issue, a first line that is exactly `/approve-main <40-hex-head-sha>`.
+ * Another author, a different SHA, an unlabelled issue, a stale head SHA, or a
+ * source branch other than `staging` is a refusal.
+ *
+ * Kept free of network and process access so the decision logic can be tested.
+ */
+
+export const MAIN_CHANGE_LABEL = "main-change"
+export const MAIN_APPROVAL_COMMAND = "/approve-main"
+export const MAIN_BRANCH = "main"
+export const MAIN_SOURCE_BRANCH = "staging"
+
+const APPROVAL_PATTERN = /^\/approve-main\s+([0-9a-f]{40})$/
+const SHA_PATTERN = /^[0-9a-f]{40}$/
+const MARKER_PATTERN = /<!--\s*main-change-pr:(\d+)\s*-->/
+const HEAD_SHA_PATTERN = /\*\*Head SHA:\*\*\s*`([0-9a-f]{40})`/
+
+/** The approved head SHA from a comment body, or null when it is not the command. */
+export function parseMainApprovalCommand(body) {
+  if (typeof body !== "string") return null
+  const firstLine = body.trim().split(/\r?\n/, 1)[0].trim()
+  const match = APPROVAL_PATTERN.exec(firstLine)
+  return match ? match[1] : null
+}
+
+/** Hidden marker that links one approval issue to one pull request. */
+export function issueMarker(prNumber) {
+  const number = Number(prNumber)
+  if (!Number.isInteger(number) || number <= 0) {
+    throw new Error(`invalid pull request number: ${prNumber}`)
+  }
+  return `<!-- main-change-pr:${number} -->`
+}
+
+/** Pull request number from an issue body marker, or null. */
+export function parseLinkedPrNumber(issue) {
+  const match = MARKER_PATTERN.exec(String(issue?.body ?? ""))
+  return match ? Number(match[1]) : null
+}
+
+/** Head SHA recorded in an issue body, or null. */
+export function parseIssueHeadSha(body) {
+  const match = HEAD_SHA_PATTERN.exec(String(body ?? ""))
+  return match ? match[1] : null
+}
+
+function sanitizeInline(value) {
+  return String(value ?? "")
+    .replace(/\r?\n/g, " ")
+    .replace(/<!--/g, "&lt;!--")
+    .replace(/-->/g, "--&gt;")
+    .trim()
+}
+
+/** Render the approval issue body for one pull request. */
+export function renderMainChangeIssueBody(input) {
+  const { prNumber, prTitle, prUrl, headSha, headRef, baseRef, author } = input ?? {}
+  const marker = issueMarker(prNumber)
+  const title = sanitizeInline(prTitle) || "(untitled pull request)"
+  return [
+    marker,
+    "",
+    "## Main change approval required",
+    "",
+    `Pull request: #${Number(prNumber)} — ${title}`,
+    `URL: ${sanitizeInline(prUrl)}`,
+    `Source: \`${sanitizeInline(headRef)}\` → Target: \`${sanitizeInline(baseRef)}\``,
+    `Opened by: \`${sanitizeInline(author)}\``,
+    "",
+    `**Head SHA:** \`${headSha}\``,
+    "",
+    "`main` is protected. The founder must accept this change on this issue before the pull request may be merged.",
+    "",
+    "Founder command (first line, exact):",
+    "",
+    "```text",
+    `/approve-main ${headSha}`,
+    "```",
+    "",
+    "The latest founder command on this issue wins. Any new commit on the pull request changes the head SHA and voids an earlier approval.",
+    "Only pull requests from `staging` can be approved for `main`.",
+    "",
+  ].join("\n")
+}
+
+/** The linked approval issue for a pull request, ignoring pull requests themselves. */
+export function findLinkedMainChangeIssue(issues, prNumber) {
+  const number = Number(prNumber)
+  if (!Number.isInteger(number) || number <= 0) return null
+  const marker = issueMarker(number)
+  return (
+    (issues ?? []).find(
+      (issue) => !issue?.pull_request && String(issue?.body ?? "").includes(marker),
+    ) ?? null
+  )
+}
+
+function labelNames(issue) {
+  return (issue?.labels ?? []).map((label) =>
+    (typeof label === "string" ? label : (label?.name ?? "")).toLowerCase(),
+  )
+}
+
+function commentTime(comment) {
+  const time = Date.parse(comment?.created_at ?? "")
+  return Number.isFinite(time) ? time : 0
+}
+
+/**
+ * Decide whether a linked issue and its comments authorise this exact change
+ * to `main`.
+ *
+ * The latest founder approval command wins. A founder commenting a new SHA
+ * supersedes an earlier approval, and a new pull request head SHA voids an
+ * approval for the old head.
+ *
+ * @returns {{ ok: boolean, issues: string[], approval: object | null }}
+ */
+export function evaluateMainApproval(input) {
+  const {
+    issue,
+    comments,
+    founderLogin,
+    prNumber,
+    headSha,
+    headRef,
+    baseRef,
+    repository,
+    headRepo,
+  } = input ?? {}
+  const issues = []
+  const number = Number(prNumber)
+
+  if (!Number.isInteger(number) || number <= 0) {
+    issues.push("prNumber must be a positive integer")
+  }
+  if (!SHA_PATTERN.test(headSha ?? "")) {
+    issues.push("headSha must be a 40-character lowercase hex commit SHA")
+  }
+  if (!founderLogin) {
+    issues.push("the founder GitHub login is not configured")
+  }
+  if (baseRef !== MAIN_BRANCH) {
+    issues.push(`the pull request must target ${MAIN_BRANCH}`)
+  }
+  if (headRef !== MAIN_SOURCE_BRANCH) {
+    issues.push(`main changes must come from ${MAIN_SOURCE_BRANCH}, not ${headRef ?? "(unknown)"}`)
+  }
+  if (repository && String(headRepo ?? "").toLowerCase() !== String(repository).toLowerCase()) {
+    issues.push(`the pull request head must be a branch in ${repository}, not a fork`)
+  }
+  if (!issue) {
+    issues.push(`no ${MAIN_CHANGE_LABEL} issue was found for pull request #${number}`)
+    return { ok: false, issues, approval: null }
+  }
+  if (issue.pull_request) {
+    issues.push("the linked item is a pull request, not an approval issue")
+  }
+
+  const labels = labelNames(issue)
+  if (!labels.includes(MAIN_CHANGE_LABEL)) {
+    issues.push(`the issue does not carry the ${MAIN_CHANGE_LABEL} label`)
+  }
+  if (
+    Number.isInteger(number) &&
+    number > 0 &&
+    !String(issue.body ?? "").includes(issueMarker(number))
+  ) {
+    issues.push(`the issue is not linked to pull request #${number}`)
+  }
+  if (!String(issue.body ?? "").includes(headSha ?? "")) {
+    issues.push("the issue body does not reference the current pull request head SHA")
+  }
+
+  const founder = String(founderLogin ?? "").toLowerCase()
+  const founderComments = (comments ?? [])
+    .filter((comment) => String(comment?.user?.login ?? "").toLowerCase() === founder)
+    .sort((a, b) => {
+      const delta = commentTime(a) - commentTime(b)
+      if (delta !== 0) return delta
+      return Number(a?.id ?? 0) - Number(b?.id ?? 0)
+    })
+
+  const commands = founderComments
+    .map((comment) => ({
+      comment,
+      sha: parseMainApprovalCommand(comment.body),
+    }))
+    .filter((entry) => entry.sha !== null)
+
+  const latest = commands.at(-1)
+  if (!latest) {
+    issues.push(`the founder has not commented ${MAIN_APPROVAL_COMMAND} <head-sha> on this issue`)
+    return { ok: false, issues, approval: null }
+  }
+
+  const approval = {
+    issueNumber: issue.number,
+    commentId: latest.comment.id,
+    login: latest.comment.user?.login ?? null,
+    sha: latest.sha,
+    prNumber: number,
+    createdAt: latest.comment.created_at ?? null,
+  }
+
+  if (latest.sha !== headSha) {
+    issues.push(
+      `the latest founder approval is for ${latest.sha}, not the current pull request head ${headSha}`,
+    )
+  }
+
+  return { ok: issues.length === 0, issues, approval }
+}
