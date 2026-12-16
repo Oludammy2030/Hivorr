@@ -6,14 +6,14 @@
 | **Phase** | `EP-02` |
 | **Governing plan** | `documents/Engineering-Execution/Engineering-Phase-Plan/EP-02 — Trust, Identity & Financial Integrity Engine.md` |
 | **Phase record** | `documents/Engineering-Execution/Engineering-Phase-Records/EP-02/EP-02-ENTRY-RECORD.md` |
-| **Tracker updated** | 2026-12-14 |
+| **Tracker updated** | 2026-12-15 |
 | **Phase status** | `In build` — partial scope: non-provider finance foundation, payout-account binding and VFD payout adapter |
 | **Tasks total** | 40 |
-| **Completed** | 24 |
-| **In progress** | 11 |
+| **Completed** | 30 |
+| **In progress** | 7 |
 | **Requires review** | 0 |
 | **Blocked** | 0 |
-| **Pending** | 5 |
+| **Pending** | 3 |
 
 > **Partial start.** `EP-02-002` and the finance foundation (`030`–`036`) are eligible. Verification (`010`–`016`) is blocked on the KYC ladder and vendor. VFD adapter and dependent deposit/payout tasks are blocked on written VFD confirmation. `EP-02-050`, `EP-02-043` and `EP-02-053` were founder-authorised for partial increments: binding/encryption/name enquiry, the documented payout adapter, and payout request/eligibility respectively.
 
@@ -57,25 +57,35 @@
 | 30 | `EP-02-054` | Payout eligibility gate in service and RLS | EP-02-030, EP-02-050, EP-02-053. | **COMPLETED** — RLS refuses disabled, unbound, mismatched, tier_0 and held payouts; service unchanged | 2026-11-27 | `execution-records/EP-02-054.md` |
 | 31 | `EP-02-055` | Reconciliation job and exception reporting | EP-02-043/044/052/053; worker. | **COMPLETED** — scheduled provider-versus-ledger run with an idempotent window, pure comparison, `SettlementSource` port and Paystack adapter, exception report API under `admin.report.read`, seeded-mismatch unit coverage and alerting; CI DB suite 7/7 and the schema diff green; the live test-mode leg is non-empty with a non-zero mismatch, then two non-zero matches (`211.0000`, then `261.0000` after a real delivered charge) | 2026-12-13 | `execution-records/EP-02-055.md` |
 | 32 | `EP-02-056` | Financial audit coverage and traceability | EP-02-015/016/031/052/053/055; EP-01-036; CP-005. | **COMPLETED** - 31-action declared audit catalogue with pre-insert shape enforcement, prior-state reads for verification decisions, correlation trace (`finance.trace_correlation`, `GET /v1/control/finance/trace/{correlationId}`) and the audit-log truncate guard; 24 new unit tests, full suite 893 passing; CI run `47999347572` green including the 6 database tests and `no schema change` | 2026-12-09 | `execution-records/EP-02-056.md` |
-| 33 | `EP-02-060` | Verification centre UI | EP-02-013/015; design system; EP-01-052. | **IN PROGRESS** — six lanes with state, per-tier evidence requirements, scan progress and actions, browser-driven at three widths and against staging by the exit gate; submit now uses the generated client after the contract declared the header it required (approved breaking change); showing requirements before an attempt starts remains | — | `execution-records/EP-02-060.md` |
-| 34 | `EP-02-061` | Wallet and payout account UI | EP-02-032/035/050; design system. | **IN PROGRESS** — connected wallet screen in the slice (balances, deposit account, payout accounts, withdrawal, activity) with keyset-paginated statement (optional query params in the contract, generator sends them, two-page walk browser-proven at three widths); withdrawal now sends the required `Idempotency-Key` through the generated client; dedicated `tier_0` state and responsive evidence deferred | — | `execution-records/EP-02-061.md` |
-| 35 | `EP-02-062` | Financial action dialogs and deny-state UX | EP-02-013/050/053; prototype `FinancialActionDialog`. | **IN PROGRESS** — every refusal has copy (16 codes, test-enforced) and the dialog is wired to verification submit, withdrawal and binding; interaction tests and the statement variant remain | — | `execution-records/EP-02-062.md` |
-| 36 | `EP-02-063` | Visual regression and responsive verification | EP-02-060/061/062; EP-01-050. | **IN PROGRESS** — deterministic slice baseline committed and gated in CI at zero threshold (a 1 px change fails, proven in `test:gates`); fonts vendored after the CDN's per-request A/B proved to be the noise source; sign-in pixel parity CI-enforced; statement dialog joins when `061` lands | — | `execution-records/EP-02-063.md` |
+| 33 | `EP-02-060` | Verification centre UI | EP-02-013/015; design system; EP-01-052. | **COMPLETED** — six lanes with state, per-tier evidence requirements before and during an attempt, scan progress and actions, browser-driven at three widths and against staging by the exit gate; submit uses the generated client after the contract declared the header it required (approved breaking change, gate proven live on `ff497f8`); verification and denial screens in the zero-threshold baseline | 2026-12-14 | `execution-records/EP-02-060.md` |
+| 34 | `EP-02-061` | Wallet and payout account UI | EP-02-032/035/050; design system. | **COMPLETED** — connected wallet screen in the slice (balances, deposit account, payout accounts, withdrawal, activity) with keyset-paginated statement (optional query params in the contract, generator sends them, two-page walk browser-proven at three widths); withdrawal sends the required `Idempotency-Key` through the generated client (proven live on staging `ff497f8`); dedicated `tier_0` state tested; withdrawal and binding refusals browser-proven | 2026-12-15 | `execution-records/EP-02-061.md` |
+| 35 | `EP-02-062` | Financial action dialogs and deny-state UX | EP-02-013/050/053; prototype `FinancialActionDialog`. | **COMPLETED** — every refusal has copy (16 codes, test-enforced, unknown codes never echoed); the dialog is wired to verification submit, withdrawal and payout binding; browser-proven focus in, visible keyboard ring, Tab containment, Escape and focus return; no client calculation | 2026-12-15 | `execution-records/EP-02-062.md` |
+| 36 | `EP-02-063` | Visual regression and responsive verification | EP-02-060/061/062; EP-01-050. | **COMPLETED** — deterministic slice baseline committed and gated in CI at zero threshold (a 1 px change fails, proven in `test:gates`); fonts vendored after the CDN's per-request A/B proved to be the noise source; sign-in pixel parity CI-enforced; re-verified bit-identical on 2026-12-15; the prototype's statement dialog is not ported and is not a baseline item | 2026-12-15 | `execution-records/EP-02-063.md` |
 | 37 | `EP-02-070` | EP-02 E2E suite and staging verification | EP-02-015/016/045/052/053/054/055/060/061; staging deployment. | **IN PROGRESS** - exit gate green twice on staging `e9df5b3` (13/13 checks, 6/6 lane submissions with real scan verdicts) after two intermittent lane-card failures were traced to overlapping six-lane refreshes and fixed by serialising them (`refresh-loop.ts`, 6 unit tests); the gate now names a failing lane and keeps its screenshot. It found and forced fixes for the CSP block, the dropped `docKind`, the ClamAV OOM at 2 GB, the worker-before-engine ordering and the retry backoff (migration `20261205000100`). The deposit leg is now proven end to end — four real collection-account defects fixed in `2b6634c`, and a real Paystack delivery (₦50, `200` at 11:37:10Z) posted without replay and reconciled at `261.0000` / `261.0000`; control review and VFD certification remain recorded blockers | - | `execution-records/EP-02-070.md` |
-| 38 | `EP-02-071` | Phase evidence pack and traceability index | Every EP-02 item. | **PENDING** | — | — |
-| 39 | `EP-02-072` | Phase security and quality review | EP-02-071; second reviewer; OWASP and standards checklists. | **PENDING** | — | — |
+| 38 | `EP-02-071` | Phase evidence pack and traceability index | Every EP-02 item. | **COMPLETED** — one index links all 40 work packages and the 24 phase criteria to artefacts; 17 met, 3 partial, 4 unmet, each unmet row with its closure condition | 2026-12-15 | `execution-records/EP-02-071.md` |
+| 39 | `EP-02-072` | Phase security and quality review | EP-02-071; OWASP and standards checklists. | **COMPLETED** — review record with method, OWASP checklist, findings and residual risks; found and mitigated a high concurrent-overdraw defect in the payout reserve path (per-account advisory lock, race proof, regression test) and a medium missing rate limit on provider-calling wallet writes (per-user limiter, four tests); C23 met, no unmitigated critical/high; reviewer non-independence recorded as `D-072-01` | 2026-12-15 | `execution-records/EP-02-072.md` |
 | 40 | `EP-02-073` | G5 phase closure record | EP-02-071, EP-02-072. | **PENDING** | — | — |
 
 ---
 
 ## 2. Next eligible task
 
-**`EP-02-060` (verification centre UI) is the largest unblocked item**, followed by `061`/`062`/`063`
-and then the closure tasks (`071`–`073`). `055` moved to `COMPLETED` once the live test-mode window
-landed; `056` is complete. `070` stays `IN PROGRESS` on two legs only, both needing founder-held
-inputs or a founder decision: a real MFA-enrolled control review, and the parked VFD certification.
-`071` must mark the parked VFD certification, and any leg that never lands, as unmet until the
-founder accepts it.
+**The review is complete (`072`); the remaining task is the closure record (`073`), and it is the
+founder's signature.** `072` found and fixed a high concurrent-overdraw defect in the payout reserve
+path and a medium missing rate limit on the provider-calling wallet writes; no unmitigated critical
+or high finding remains. `073` still cannot be signed honestly while `C12` and `C14` are unmet and
+`C3`, `C16` and `C21` are partial: the closure record must either close them or state the accepted
+residual, and this tracker does not decide that for the founder.
+
+**The review is not independent.** No second reviewer exists; that is the founder's standing
+position, not an unappointed role. The `072` review was performed by the implementing agent and
+records the limitation as `D-072-01`. It is not presented as a second opinion, and it is not a
+blocker to `073` — the founder's G5 signature is the authority in either case. Production releases
+continue to carry the `D-P0-1B` founder-signed exception in `PRODUCTION-RELEASES.md` §3.
+
+`070` stays `IN PROGRESS` on two legs only, both needing founder-held inputs or a founder decision:
+a real MFA-enrolled control review, and the parked VFD certification. `071` marks the parked VFD
+certification, and any leg that never lands, as unmet until the founder accepts it.
 
 **VFD is parked** (founder, 30 November 2026). `042`–`045` and the VFD halves of `050`/`053` stay as the
 partial increments already recorded; Paystack is the only active rail, and no VFD work is scheduled until
@@ -85,12 +95,16 @@ Still open and blocking specific scopes:
 
 1. **Per-tier evidence rules (`EP-02-014`)** — which documents each tier requires is a product decision;
    the mechanism, tier source and financial gating are built.
-2. **Second reviewer (`D-P0-1`)** — not appointed. Each release carries the `D-P0-1B` founder-signed
-   exception in `PRODUCTION-RELEASES.md` §3 instead, which is a risk acceptance rather than compliance.
-3. **Retention mechanism** — `D-P0-4` decided the periods and assigned the mechanism to `CP-035`/`CP-038`.
+2. **Payer-name matching policy (entry decision 7)** — open. `EP-02-051` cannot be built honestly until
+   the legal-name source, normalisation and mismatch handling are ruled; criterion C12 stays unmet.
+3. **Reviewer independence** — no second reviewer exists (founder, standing). The `072` review is
+   recorded as non-independent (`D-072-01`); this is a limitation on the review, not an outstanding
+   appointment. Production releases carry the `D-P0-1B` founder-signed exception instead, which is a
+   risk acceptance rather than compliance.
+4. **Retention mechanism** — `D-P0-4` decided the periods and assigned the mechanism to `CP-035`/`CP-038`.
    Nothing is deleted anywhere until those land, by design.
-4. **CP-022 approval workflow** — taxonomy writes are permission-gated and audited, not approval-routed.
-5. **Production Pages and DNS** — the four production hosts do not exist yet; `hivorr.com` has no records.
+5. **CP-022 approval workflow** — taxonomy writes are permission-gated and audited, not approval-routed.
+6. **Production Pages and DNS** — the four production hosts do not exist yet; `hivorr.com` has no records.
 
 ## 3. Status history
 
@@ -139,9 +153,14 @@ Still open and blocking specific scopes:
 | 2026-12-13 | `EP-02-055` | `IN PROGRESS` | `COMPLETED` — the live test-mode leg landed: `01a26f0c-…` recorded a non-zero `mismatch` (211.0000 provider vs 100.0000 ledger) naming the undelivered charge, `01a26f0e-…` matched 211.0000/211.0000, and after a real Paystack delivery `01a26f33-…` matched 261.0000/261.0000 with no replay | `execution-records/EP-02-055.md` |
 | 2026-12-13 | `EP-02-052` | `IN PROGRESS` | `IN PROGRESS` — the deposit leg is proven end to end by a real delivered charge; reconciliation no longer outstanding (`055`); payer-name matching (`051`) still deferred | `execution-records/EP-02-052.md` |
 | 2026-12-13 | `EP-02-070` | `IN PROGRESS` | `IN PROGRESS` — the deposit delivery/reconciliation leg is closed; a real Paystack `200` at 11:37:10Z posted without replay. Control review (needs a real MFA-enrolled sign-in) and VFD certification (parked) remain the only unmet legs | `execution-records/EP-02-070.md` |
-| 2026-12-14 | `EP-02-060` | `IN PROGRESS` | `IN PROGRESS` — requirements now render per tier, submit uses the generated client after the contract declared the `Idempotency-Key` header (a founder-approved breaking change with gate proofs), and the verification screen is in the zero-threshold visual baseline. Showing requirements before an attempt starts is the last item | `execution-records/EP-02-060.md` |
-| 2026-12-14 | `EP-02-061` | `IN PROGRESS` | `IN PROGRESS` — withdrawal sends the required `Idempotency-Key` through the generated client, closing a latent `VALIDATION_FAILED` on every confirmed withdrawal | `execution-records/EP-02-061.md` |
+| 2026-12-14 | `EP-02-060` | `IN PROGRESS` | `COMPLETED` — a lane that has not been started now names the documents its tier requires (and the KYC card names the tier), asserted in the slice harness alongside "no attach control there"; the verification and denial baselines were regenerated and a second capture is bit-identical at threshold 0 | `execution-records/EP-02-060.md` |
+| 2026-12-14 | `EP-02-061` | `IN PROGRESS` | `IN PROGRESS` — withdrawal sends the required `Idempotency-Key` through the generated client, closing a latent `VALIDATION_FAILED` on every confirmed withdrawal; the same staging probe proves the gate is enforced and passable on `ff497f8` | `execution-records/EP-02-061.md` |
+| 2026-12-15 | `EP-02-061` | `IN PROGRESS` | `COMPLETED` — the "no dedicated `tier_0` state" note was stale (banner plus disabled controls, tested); the real gap was UI deny proof, now covered by the slice driving a refused withdrawal (`INSUFFICIENT_FUNDS`) and a refused payout binding (`PROVIDER_ERROR`) to their explanations with the confirm removed | `execution-records/EP-02-061.md` |
+| 2026-12-15 | `EP-02-062` | `IN PROGRESS` | `COMPLETED` — the only unmet clause was "keyboard focus is visible", which had no artefact: the dialog now takes focus, contains Tab, closes on Escape unless busy, moves focus to the refusal, returns it on close, and a base `:focus-visible` rule gives a 2 px brand ring. Proven in Chromium at three widths with no baseline movement | `execution-records/EP-02-062.md` |
+| 2026-12-15 | `EP-02-063` | `IN PROGRESS` | `COMPLETED` — every EP-02 screen (verification, wallet, denial state) is baselined at 375/768/1280 and gated at zero threshold; re-verified today: two captures bit-identical and both match the committed baseline, so the `062` focus ring moved no pixel. The unported statement-dialog variant is recorded as a product decision, not a coverage gap | `execution-records/EP-02-063.md` |
+| 2026-12-15 | `EP-02-071` | `PENDING` | `COMPLETED` — the evidence index maps all 40 work packages and the 24 phase criteria to artefacts: 17 met, 3 partial and 4 unmet (payer match, VFD certification, review, closure), each unmet row with the condition that would close it. The phase stays open; the index is not a closure | `execution-records/EP-02-071.md` |
+| 2026-12-15 | `EP-02-072` | `PENDING` | `COMPLETED` — the phase review found a high concurrent-overdraw defect in the payout reserve path (two READ COMMITTED reserves read the same balance and both posted; reproduced at `-100.0000`, then serialised to `0.0000` by a per-account advisory lock) and a medium missing rate limit on the provider-calling wallet writes. Both are mitigated with tests and a reproducible race proof; no unmitigated critical/high remains. C23 met; the reviewer is not independent (`D-072-01`) | `execution-records/EP-02-072.md` |
 
 ---
 
-**Tracker status:** current to 2026-12-14. Every later status change requires a task document, an execution record and this table.
+**Tracker status:** current to 2026-12-15. Every later status change requires a task document, an execution record and this table.

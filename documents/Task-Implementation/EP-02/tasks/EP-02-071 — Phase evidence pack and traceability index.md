@@ -128,9 +128,9 @@ Planned tests; no run is claimed until the execution record records the result.
 
 | Field | Value |
 |---|---|
-| **Status** | `PENDING` |
-| **Execution date** | — |
-| **Execution record** | — |
-| **Blocked by** | `EP-02-001` and the unresolved EP-02 entry gate |
-| **Notes** | Task documentation issued; implementation has not started. |
+| **Status** | `COMPLETED` |
+| **Execution date** | 2026-12-15 |
+| **Execution record** | `execution-records/EP-02-071.md` |
+| **Blocked by** | - (the index records the phase's real blockers rather than blocking on them) |
+| **Notes** | `documents/Task-Implementation/EP-02/EP-02-EVIDENCE-INDEX.md` maps all 40 work packages and the 24 phase completion criteria to artefacts: 17 met, 3 partial (lane-independence wording, the six-lane control E2E, the staging re-gate) and 4 unmet (payer-name match, VFD certification, `072`, `073`), each with the condition that would close it. The phase is explicitly not closed by this task. |
 

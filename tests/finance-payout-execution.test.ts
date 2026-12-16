@@ -123,6 +123,8 @@ function harness(
   const ledgerCalls: LedgerCall[] = []
   const providerCalls: ProviderCall[] = []
   const limitChecks: unknown[] = []
+  const queries: string[] = []
+  const lockKeys: unknown[] = []
 
   const transaction = {
     client: {
@@ -134,8 +136,13 @@ function harness(
       },
     },
     async query(text: string, values?: readonly unknown[]) {
+      queries.push(text)
       if (text.includes("select financial_hold_reason from identity.accounts")) {
         return { rows: [{ financial_hold_reason: options.hold ?? null }] }
+      }
+      if (text.includes("pg_advisory_xact_lock")) {
+        lockKeys.push(values?.[0])
+        return { rows: [{ pg_advisory_xact_lock: null }], rowCount: 1 }
       }
       if (text.includes("from finance.payout_requests pr")) {
         return {
@@ -290,6 +297,8 @@ function harness(
     ledgerCalls,
     providerCalls,
     limitChecks,
+    queries,
+    lockKeys,
     get status() {
       return state.status
     },
@@ -350,6 +359,19 @@ describe("payout execution", () => {
       statusCode: 409,
     })
     expect(test.ledgerCalls).toHaveLength(0)
+  })
+
+  it("serialises a reserve per account before reading the balance", async () => {
+    const test = harness()
+
+    await test.service.execute(executeInput())
+
+    const lock = test.queries.findIndex((text) => text.includes("pg_advisory_xact_lock"))
+    const balance = test.queries.findIndex((text) => text.includes("from finance.wallet_balances"))
+
+    expect(lock).toBeGreaterThanOrEqual(0)
+    expect(balance).toBeGreaterThan(lock)
+    expect(test.lockKeys).toEqual([ACCOUNT_ID])
   })
 
   it("refuses when payout encryption is not configured", async () => {

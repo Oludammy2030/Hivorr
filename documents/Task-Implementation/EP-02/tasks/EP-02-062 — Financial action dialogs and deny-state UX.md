@@ -131,9 +131,9 @@ Planned tests; no run is claimed until the execution record records the result.
 
 | Field | Value |
 |---|---|
-| **Status** | `PENDING` |
-| **Execution date** | — |
-| **Execution record** | — |
-| **Blocked by** | `EP-02-001` and the unresolved EP-02 entry gate |
-| **Notes** | Task documentation issued; implementation has not started. |
+| **Status** | `COMPLETED` |
+| **Execution date** | 2026-11-30 (built); 2026-12-15 (keyboard behaviour proven) |
+| **Execution record** | `execution-records/EP-02-062.md` |
+| **Blocked by** | - (the EP-02 entry gate remains open at phase level; it is not a task DoD) |
+| **Notes** | Sixteen stable refusal codes each map to a title, explanation and fix link; unknown codes are never echoed. The approved dialog is wired to verification submit, withdrawal and payout binding, and refuses without leaving the confirm beside the denial. Keyboard behaviour is proven in Chromium at three widths: focus enters the dialog, Tab and Shift+Tab stay inside, Escape closes unless a request is in flight, a refusal moves focus to the alert, closing returns focus to the trigger, and a keyboard-only ring is visible. Nothing is computed in the component; eligibility and limits are the server's. |
 

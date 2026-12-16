@@ -246,6 +246,10 @@ function laneStatus(lane) {
 /** Set while a scenario wants the next submit refused. */
 let submitRefusal = null
 
+/** Set while a scenario wants the next money action refused. */
+let withdrawRefusal = null
+let bindRefusal = null
+
 async function mockApi(page) {
   // Everything the page needs comes from this machine: the built slice, the
   // fixtures, and the vendored webfonts. Google Fonts is intercepted because
@@ -283,7 +287,14 @@ async function mockApi(page) {
       return json({ accountNumber: "0123456789", bankName: "Titan" })
     if (pathname === "/v1/wallet/statement") return json(statementPage(url))
     if (pathname === "/v1/wallet/withdrawals" && method === "POST") {
+      if (withdrawRefusal) {
+        return json({ error: { code: withdrawRefusal, message: "refused" } }, 403)
+      }
       return json({ id: "44444444-4444-4444-8444-444444444444", state: "requested" }, 201)
+    }
+    if (pathname === "/v1/wallet/payout-accounts" && method === "POST") {
+      if (bindRefusal) return json({ error: { code: bindRefusal, message: "refused" } }, 502)
+      return json({ id: "55555555-5555-4555-8555-555555555555", state: "pending" }, 201)
     }
 
     const statusMatch = /^\/v1\/verification\/([a-z]+)\/status$/.exec(pathname)
@@ -408,10 +419,76 @@ try {
     await page.getByRole("button", { name: "Withdraw" }).click()
     const dialog = page.getByRole("dialog")
     await dialog.waitFor()
+
+    // Keyboard: focus moves into the dialog, Tab shows a visible ring, Escape
+    // closes it and gives focus back to the control that opened it.
+    check(
+      "the dialog takes focus when it opens",
+      await page.evaluate(() => Boolean(document.activeElement?.closest('[role="dialog"]'))),
+    )
+    await page.keyboard.press("Tab")
+    const ring = await page.evaluate(() => {
+      const element = document.activeElement
+      if (!element || !element.closest('[role="dialog"]')) return ""
+      const style = getComputedStyle(element)
+      return `${style.outlineStyle} ${style.outlineWidth}`
+    })
+    check("keyboard focus is visible in the dialog", ring === "solid 2px")
+    await page.keyboard.press("Escape")
+    await dialog.waitFor({ state: "detached" })
+    check("escape closes the dialog", true)
+    check(
+      "focus returns to the action that opened it",
+      await page.evaluate(() => document.activeElement?.textContent?.trim() === "Withdraw"),
+    )
+
+    await page.getByRole("button", { name: "Withdraw" }).click()
+    await dialog.waitFor()
     check("withdrawal opens a confirmation", await dialog.getByText("25000 NGN").isVisible())
     await dialog.getByRole("button", { name: "Confirm withdrawal" }).click()
     await dialog.waitFor({ state: "detached" })
     check("confirming closes the dialog", true)
+
+    // A money refusal is explained and the confirm is not left to retry blindly.
+    withdrawRefusal = "INSUFFICIENT_FUNDS"
+    await page.getByLabel("Amount").fill("25000")
+    await page.getByRole("button", { name: "Withdraw" }).click()
+    const refused = page.getByRole("dialog")
+    await refused.waitFor()
+    await refused.getByRole("button", { name: "Confirm withdrawal" }).click()
+    await refused.getByText("Not enough withdrawable money").waitFor()
+    check("a refused withdrawal explains why", await refused.getByRole("alert").isVisible())
+    check(
+      "the withdrawal confirm is gone after refusal",
+      (await refused.getByRole("button", { name: "Confirm withdrawal" }).count()) === 0,
+    )
+    await refused.getByRole("button", { name: "Close" }).click()
+    await refused.waitFor({ state: "detached" })
+    withdrawRefusal = null
+
+    // The bank's refusal on a new payout account is explained the same way.
+    bindRefusal = "PROVIDER_ERROR"
+    await page.getByRole("button", { name: "Add account" }).click()
+    await page.getByLabel("Bank code").fill("058")
+    await page.getByLabel("Bank name").fill("Guaranty Trust Bank")
+    await page.getByLabel("Account number").fill("0123456789")
+    await page.getByRole("button", { name: "Bind account" }).click()
+    const refusedBind = page.getByRole("dialog")
+    await refusedBind.waitFor()
+    check(
+      "binding asks before it is sent",
+      await refusedBind.getByText("Bind this payout account?").isVisible(),
+    )
+    await refusedBind.getByRole("button", { name: "Bind account" }).click()
+    await refusedBind.getByText("The bank did not accept it").waitFor()
+    check(
+      "a refused payout account says nothing was moved",
+      await refusedBind.getByText(/Nothing was moved/).isVisible(),
+    )
+    await refusedBind.getByRole("button", { name: "Close" }).click()
+    await refusedBind.waitFor({ state: "detached" })
+    bindRefusal = null
+    await page.getByRole("button", { name: "Cancel" }).click()
 
     // A refusal is explained in the dialog, not thrown away.
     await open(page, "/verification")
@@ -423,6 +500,17 @@ try {
     check(
       "an approved document is not asked for again",
       await page.getByText("Already on file").first().isVisible(),
+    )
+    // A lane that has not been started still says what it will ask for, so the
+    // cost of starting is visible before the start button is pressed.
+    const business = page.locator('section[aria-label="Business"]')
+    check(
+      "requirements are shown before an attempt starts",
+      await business.getByText(/Requires: Supporting document/).isVisible(),
+    )
+    check(
+      "a lane that has not started offers no attach control",
+      (await business.getByRole("button", { name: "Attach" }).count()) === 0,
     )
     await page
       .getByText(/encrypted in transit/)

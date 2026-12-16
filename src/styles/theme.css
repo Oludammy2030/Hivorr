@@ -249,6 +249,16 @@
     line-height: 1.5;
   }
 
+  /*
+   * Keyboard focus must be visible (EP-02-062, WCAG 2.4.7). The primitives use
+   * inline styles, so the ring lives here as a base rule; it uses the approved
+   * brand token and only appears for keyboard focus, never for a mouse click.
+   */
+  :focus-visible {
+    outline: 2px solid var(--hivorr-blue);
+    outline-offset: 2px;
+  }
+
   button {
     font-family: var(--hivorr-font-display);
     font-size: var(--text-base);
