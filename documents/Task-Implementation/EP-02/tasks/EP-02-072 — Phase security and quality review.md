@@ -132,5 +132,5 @@ Planned tests; no run is claimed until the execution record records the result.
 | **Execution date** | 2026-12-15 |
 | **Execution record** | `execution-records/EP-02-072.md` |
 | **Blocked by** | None. `EP-02-071` is complete and the review ran; the reviewer is not independent (`D-072-01`). |
-| **Notes** | Review complete. The full record is `documents/Engineering-Execution/Engineering-Phase-Records/EP-02/EP-02-072-REVIEW.md`. One high and one medium finding were mitigated in this task; the phase remains open on C12, C14, C24 and the partial C3/C16/C21. |
+| **Notes** | Review complete. The full record is `documents/Engineering-Execution/Engineering-Phase-Records/EP-02/EP-02-072-REVIEW.md`. One high and one medium finding were mitigated in this task; the phase remains open on C14 and C24 and the partial C16 (`C3`, `C12` and `C21` have since moved to met; see the 2026-12-18 addendum in the record). |
 

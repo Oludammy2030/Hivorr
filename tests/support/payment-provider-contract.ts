@@ -71,7 +71,7 @@ export function describePaymentProviderContract(
       expect(event.provider).toBe(harness.provider.provider)
       expect(event.amount).toMatch(/^\d+\.\d{4}$/)
       expect(event.currency).toMatch(/^[A-Z]{3}$/)
-      expect(event.payerName.length).toBeGreaterThan(0)
+      expect(event.payerName?.length ?? 0).toBeGreaterThan(0)
       expect(event.occurredAt.length).toBeGreaterThan(0)
 
       expect(() => harness.provider.normaliseDepositEvent(harness.invalidDepositPayload)).toThrow(

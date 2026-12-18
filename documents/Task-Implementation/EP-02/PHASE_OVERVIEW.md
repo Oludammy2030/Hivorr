@@ -10,12 +10,12 @@
 | **Phase record root** | `documents/Engineering-Execution/Engineering-Phase-Records/EP-02/` |
 | **Task documentation root** | `documents/Task-Implementation/EP-02/` |
 | **Entry record** | `EP-02-ENTRY-RECORD.md` — `PARTIAL START`, 2026-11-15 |
-| **Phase status at this overview** | **`In build`** — the verification, KYC ladder, wallet, Paystack collections and payout scope is delivered, per-tier evidence requirements are rendered, the deposit path is proven end to end in Paystack test mode, the phase security review is complete with its two findings mitigated, and the exit gate is green on the deployed staging digest `f6d133a`; the payer-name rule, the control-review MFA leg, retention, VFD certification and production parity remain open |
+| **Phase status at this overview** | **`In build`** — the verification, KYC ladder, wallet, payer-name-matched Paystack deposits and payout scope is delivered, per-tier evidence requirements are rendered, the deposit path is proven end to end in Paystack test mode, the phase security review is complete with its two findings mitigated, and the exit gate is green on the deployed staging digest `f6d133a`; the control-review MFA leg, retention, VFD certification and production parity remain open |
 | **Total tasks** | **40** (`001`–`073`, per the approved plan §10) |
-| **Completed** | 30 (`EP-02-001`, `EP-02-002`, `EP-02-010`, `EP-02-011`, `EP-02-012`, `EP-02-013`, `EP-02-014`, `EP-02-015`, `EP-02-016`, `EP-02-020`, `EP-02-021`, `EP-02-022`, `EP-02-030`, `EP-02-031`, `EP-02-032`, `EP-02-033`, `EP-02-034`, `EP-02-035`, `EP-02-036`, `EP-02-040`, `EP-02-041`, `EP-02-054`, `EP-02-055`, `EP-02-056`, `EP-02-060`, `EP-02-061`, `EP-02-062`, `EP-02-063`, `EP-02-071`, `EP-02-072`) |
-| **In progress** | 7 (`EP-02-042`, `EP-02-043`, `EP-02-044`, `EP-02-050`, `EP-02-052`, `EP-02-053`, `EP-02-070`) |
+| **Completed** | 32 (`EP-02-001`, `EP-02-002`, `EP-02-010`, `EP-02-011`, `EP-02-012`, `EP-02-013`, `EP-02-014`, `EP-02-015`, `EP-02-016`, `EP-02-020`, `EP-02-021`, `EP-02-022`, `EP-02-030`, `EP-02-031`, `EP-02-032`, `EP-02-033`, `EP-02-034`, `EP-02-035`, `EP-02-036`, `EP-02-040`, `EP-02-041`, `EP-02-051`, `EP-02-052`, `EP-02-054`, `EP-02-055`, `EP-02-056`, `EP-02-060`, `EP-02-061`, `EP-02-062`, `EP-02-063`, `EP-02-071`, `EP-02-072`) |
+| **In progress** | 6 (`EP-02-042`, `EP-02-043`, `EP-02-044`, `EP-02-050`, `EP-02-053`, `EP-02-070`) |
 | **Blocked** | None. Verification and the KYC ladder are delivered; the retention period and production parity are open decisions, not code blockers |
-| **Pending** | 3 (`EP-02-045`, `EP-02-051`, `EP-02-073`) |
+| **Pending** | 2 (`EP-02-045`, `EP-02-073`) |
 | **Closure authority** | Founder, on the architect’s recommendation, through G5 (`EP-02-073`) |
 
 > **Why this file exists.** The approved phase plan defines what EP-02 must achieve. This overview, the tracker and the task documents turn that plan into the execution record required by the development protocol. They do not open the phase.
@@ -145,13 +145,13 @@ EP-02 builds the trust, identity and financial-integrity layer that makes a stra
 | 19 | `EP-02-036` | Dispute case record and evidence linkage | EP-02-030; CP-016, CP-017. | **COMPLETED** — typed dispute, procedural statuses, audited access |
 | 20 | `EP-02-040` | PaymentProvider port and adapter contract | EP-02-031, EP-02-034. | **COMPLETED** — neutral port, fake, contract suite |
 | 21 | `EP-02-041` | VFD authentication and resilience client | EP-02-040; VFD sandbox credentials. | **COMPLETED** — bounded token client, mode guard |
-| 22 | `EP-02-042` | VFD collections adapter | EP-02-041, EP-02-050. | **IN PROGRESS** — Paystack collections adapter, DVA storage and owner endpoint; VFD collections, payer-name matching and sandbox certification deferred |
+| 22 | `EP-02-042` | VFD collections adapter | EP-02-041, EP-02-050. | **IN PROGRESS** — Paystack collections adapter, DVA storage and owner endpoint; VFD collections and sandbox certification deferred |
 | 23 | `EP-02-043` | VFD payouts adapter | EP-02-041, EP-02-053. | **IN PROGRESS** — partial: documented transfer/status/recipient/source adapter with SHA-512 signer; sandbox deferred |
 | 24 | `EP-02-044` | VFD webhook intake, raw storage and dedupe | EP-02-042, EP-02-043, EP-02-034; founder approval for the new inbound webhook. | **IN PROGRESS** — signed Paystack webhook verified and proven by a real delivery; raw storage and asynchronous processing deferred |
 | 25 | `EP-02-045` | VFD sandbox certification and settlement evidence | EP-02-042/043/044. | **PENDING** |
 | 26 | `EP-02-050` | Payout account binding, encryption and name enquiry | EP-02-035, EP-02-040, EP-02-043. | **IN PROGRESS** — partial: binding, encryption, name enquiry; execution/`043`/`014` deferred |
-| 27 | `EP-02-051` | Payer-name match rule and manual review path | EP-02-042, EP-02-050; G0 payer-name ruling. | **PENDING** |
-| 28 | `EP-02-052` | Deposit posting and idempotent ledger flow | EP-02-031, EP-02-034, EP-02-051. | **IN PROGRESS** — exactly-once posting, cap/hold and audit, proven end to end by a real delivered charge; payer-name matching (`051`) deferred |
+| 27 | `EP-02-051` | Payer-name match rule and manual review path | EP-02-042, EP-02-050; G0 payer-name ruling. | **COMPLETED** — decision 7 recorded; exact normalised token-multiset match, allow/deny audit, failure reason and idempotent manual-review queue; `C12` met |
+| 28 | `EP-02-052` | Deposit posting and idempotent ledger flow | EP-02-031, EP-02-034, EP-02-051. | **COMPLETED** — exactly-once posting, cap/hold and audit, payer-name gate and mismatch review path, proven end to end by a real delivered charge; over-cap recovery remains a recorded residual |
 | 29 | `EP-02-053` | Payout execution workflow and dual control | EP-02-043, EP-02-050, EP-02-035; CP-020 (not required for the user path). | **IN PROGRESS** — self-service withdrawal + automatic execution with reserve/reversal; manual approval out of scope |
 | 30 | `EP-02-054` | Payout eligibility gate in service and RLS | EP-02-030, EP-02-050, EP-02-053. | **COMPLETED** — destination, tier and hold enforced in both |
 | 31 | `EP-02-055` | Reconciliation job and exception reporting | EP-02-043/044/052/053; worker. | **COMPLETED** — scheduled provider-versus-ledger run, exception report and alerting; live test-mode windows include a non-zero mismatch and two non-zero matches |
@@ -161,7 +161,7 @@ EP-02 builds the trust, identity and financial-integrity layer that makes a stra
 | 35 | `EP-02-062` | Financial action dialogs and deny-state UX | EP-02-013/050/053; prototype `FinancialActionDialog`. | **COMPLETED** - refusal copy for 16 codes, dialog wired to submit/withdrawal/binding, keyboard focus in, ring, Tab containment, Escape and restore proven |
 | 36 | `EP-02-063` | Visual regression and responsive verification | EP-02-060/061/062; EP-01-050. | **COMPLETED** - deterministic slice baseline at three widths gated in CI at zero threshold, seeded 1 px failure proven, fonts vendored for bit-identical runs, sign-in parity enforced |
 | 37 | `EP-02-070` | EP-02 E2E suite and staging verification | EP-02-015/016/045/052/053/054/055/060/061; staging deployment. | **IN PROGRESS** — exit gate green on deployed staging `f6d133a` (12 `PASS` lines, 6/6 lanes, database ok); deposit path proven end to end with a real delivery; control review and VFD certification remain |
-| 38 | `EP-02-071` | Phase evidence pack and traceability index | Every EP-02 item. | **COMPLETED** - index links all 40 work packages and 24 criteria; 20 met, 1 partial, 3 unmet with closure conditions |
+| 38 | `EP-02-071` | Phase evidence pack and traceability index | Every EP-02 item. | **COMPLETED** - index links all 40 work packages and 24 criteria; 21 met, 1 partial, 2 unmet with closure conditions |
 | 39 | `EP-02-072` | Phase security and quality review | EP-02-071; OWASP and standards checklists. | **COMPLETED** — review record with checklist and residual risks; high concurrent-overdraw defect and medium wallet rate-limit gap mitigated with tests and a race proof; C23 met |
 | 40 | `EP-02-073` | G5 phase closure record | EP-02-071, EP-02-072. | **PENDING** |
 
@@ -189,7 +189,7 @@ EP-02 builds the trust, identity and financial-integrity layer that makes a stra
 - `PHASE_OVERVIEW.md` and `PHASE_EXECUTION_TRACKER.md` cover all 40 tasks.
 - Every task has a document in `tasks/` using the standard 13-section format.
 - `EP-02-001` was the first executed task; its record now reflects the closed entry gate.
-- As of 2026-12-15: 30 tasks `COMPLETED`, 7 `IN PROGRESS`, 3 `PENDING` (`045`, `051`, `073`).
+- As of 2026-12-18: 32 tasks `COMPLETED`, 6 `IN PROGRESS`, 2 `PENDING` (`045`, `073`).
 - Each executed task has an execution record in `execution-records/`.
 
 ### 7.1 Governance finding

@@ -100,7 +100,6 @@ export class FakePaymentProvider implements PaymentProvider {
       "collectionAccountReference",
       "amount",
       "currency",
-      "payerName",
       "occurredAt",
     ] as const
 
@@ -115,6 +114,14 @@ export class FakePaymentProvider implements PaymentProvider {
 
     if (record.event !== undefined && record.event !== "deposit") {
       throw new PaymentProviderError("PROVIDER_INVALID_PAYLOAD", "That event is not a deposit.")
+    }
+
+    if (
+      record.payerName !== undefined &&
+      record.payerName !== null &&
+      typeof record.payerName !== "string"
+    ) {
+      throw new PaymentProviderError("PROVIDER_INVALID_PAYLOAD", "A payer name must be text.")
     }
 
     const amount = moneyToMinorUnits(record.amount as string)
@@ -151,7 +158,7 @@ export class FakePaymentProvider implements PaymentProvider {
       collectionAccountReference: record.collectionAccountReference as string,
       amount: minorUnitsToMoney(amount),
       currency: record.currency as string,
-      payerName: record.payerName as string,
+      payerName: typeof record.payerName === "string" ? record.payerName : null,
       payerAccountLast4: (last4 as string | null | undefined) ?? null,
       status: status as DepositEvent["status"],
       occurredAt: record.occurredAt as string,

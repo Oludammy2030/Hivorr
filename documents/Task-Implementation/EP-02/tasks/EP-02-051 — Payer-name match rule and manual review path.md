@@ -84,11 +84,31 @@ The task DoD must record what was inspected and why nothing existing served the 
 
 Anticipated paths; update this section if implementation reveals more.
 
-- `server/src/modules/finance/**`
-- `server/src/integrations/vfd/**`
-- `server/src/contracts/schemas.ts` and `server/src/openapi/operations.ts`
-- `server/src/worker/**` reconciliation handler
-- `tests/finance*.test.ts`, `tests/reconciliation*.test.ts`
+Actual paths changed (the anticipated list was a starting point; the rule is implemented in finance
+with the identity legal-name read reusing `IdentityService`):
+
+- `server/src/modules/finance/payer-name-match.ts`
+- `server/src/modules/finance/deposit-posting.service.ts`
+- `server/src/modules/finance/index.ts`
+- `server/src/modules/identity/identity.service.ts`
+- `server/src/modules/platform/audit-actions.ts`
+- `server/src/integrations/payments/payment-provider.ts`
+- `server/src/integrations/payments/fake-payment-provider.ts`
+- `server/src/integrations/paystack/collections.ts`
+- `supabase/migrations/20261216000100_finance_add_payer_name_review.sql`
+- `supabase/schema-baseline.txt`
+- `scripts/test-db-migrations.mjs`
+- `tests/payer-name-match.test.ts`
+- `tests/finance-deposit-posting.test.ts`
+- `tests/paystack-collections.test.ts`
+- `tests/support/payment-provider-contract.ts`
+- `tests/module-boundaries.test.ts`
+- `documents/Engineering-Execution/Engineering-Phase-Records/EP-02/EP-02-ENTRY-RECORD.md`
+- `documents/Task-Implementation/EP-02/execution-records/EP-02-051.md`
+- `documents/Task-Implementation/EP-02/PHASE_EXECUTION_TRACKER.md`
+- `documents/Task-Implementation/EP-02/PHASE_OVERVIEW.md`
+- `documents/Task-Implementation/EP-02/EP-02-EVIDENCE-INDEX.md`
+- related EP-02 task and execution records updated for the ruled policy
 
 ## 9. Definition of Done
 
@@ -132,9 +152,9 @@ Planned tests; no run is claimed until the execution record records the result.
 
 | Field | Value |
 |---|---|
-| **Status** | `PENDING` |
-| **Execution date** | — |
-| **Execution record** | — |
-| **Blocked by** | `EP-02-001` and the unresolved EP-02 entry gate |
-| **Notes** | Task documentation issued; implementation has not started. |
+| **Status** | `COMPLETED` |
+| **Execution date** | 2026-12-18 |
+| **Execution record** | `documents/Task-Implementation/EP-02/execution-records/EP-02-051.md` |
+| **Blocked by** | — (entry decision 7 ruled 2026-12-16; the phase remains `In build` for other unmet criteria) |
+| **Notes** | Founder decision 7 is recorded in the entry record. The exact normalised token-multiset matcher, nullable payer-name extraction with no email fallback, in-transaction legal-name read, `failure_reason`, allow/deny audit actions and the database-backed idempotent manual-review queue (`finance.queue_deposit_review`) are implemented. Local gates pass — `pnpm test` 112 files / 933 tests passed, `pnpm test:db` OK on PostgreSQL 17, schema diff `0 removed, 7 added` then `no schema change` after baseline update. `C12` is met; the manual-resolution action remains a separate audited privileged action. |
 
