@@ -272,10 +272,7 @@ export class PaystackCollectionsClient implements PaystackCollections {
       collectionAccountReference,
       amount: koboToMoney(data.amount),
       currency: valueOf(data.currency) ?? "NGN",
-      payerName:
-        valueOf(data.authorization?.sender_name) ??
-        valueOf(data.customer?.email) ??
-        "PAYSTACK CUSTOMER",
+      payerName: valueOf(data.authorization?.sender_name),
       payerAccountLast4,
       status,
       occurredAt: valueOf(data.paid_at) ?? valueOf(data.created_at) ?? new Date().toISOString(),

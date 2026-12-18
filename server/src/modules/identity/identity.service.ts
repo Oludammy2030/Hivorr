@@ -1588,6 +1588,21 @@ export class IdentityService {
   }
 
   /**
+   * The verified legal name read on the caller's transaction, so a deposit's
+   * payer-name match and its posting share one snapshot with the reference.
+   */
+  async getAccountLegalNameInTransaction(
+    transaction: TransactionContext,
+    accountId: string,
+  ): Promise<string | null> {
+    const result = await transaction.query<{ legal_name: string | null }>(
+      "select legal_name from identity.accounts where id = $1",
+      [accountId],
+    )
+    return result.rows[0]?.legal_name ?? null
+  }
+
+  /**
    * The active fund-transaction hold, or null. A deposit above the tier's CBN
    * cap sets `kyc_upgrade_required`; every fund transaction must check it.
    */

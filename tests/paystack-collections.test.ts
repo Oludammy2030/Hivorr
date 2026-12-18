@@ -200,6 +200,22 @@ describe("Paystack collections adapter", () => {
     })
   })
 
+  it("does not derive a payer name from the customer email when sender_name is absent", () => {
+    const { client } = harness(async () => jsonResponse({}))
+    const deposit = client.normaliseDepositEvent({
+      ...event,
+      data: {
+        ...event.data,
+        authorization: {
+          sender_bank_account_number: event.data.authorization.sender_bank_account_number,
+          receiver_bank_account_number: event.data.authorization.receiver_bank_account_number,
+        },
+      },
+    })
+
+    expect(deposit.payerName).toBeNull()
+  })
+
   it("verifies a transaction with Paystack", async () => {
     const { client, calls } = harness(async () => jsonResponse({ status: true, data: event.data }))
 

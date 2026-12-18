@@ -136,7 +136,7 @@ Planned tests; no run is claimed until the execution record records the result.
 | **Execution date** | 2026-11-23 |
 | **Execution record** | `documents/Task-Implementation/EP-02/execution-records/EP-02-050.md` |
 | **Blocked by** | `EP-02-043` (payout execution, not built); `EP-02-014` (trusted tier and legal-name source, not built); the approved destination count **[OPEN]** |
-| **Notes** | Founder-authorised partial start. Binding, field-level encryption, provider name enquiry, name match, disable and audit are implemented. Payout execution, payer-name matching, deposits and reconciliation remain deferred. |
+| **Notes** | Founder-authorised partial start. Binding, field-level encryption, provider name enquiry, name match, disable and audit are implemented. Payout execution and sandbox certification remain deferred; payer-name matching (`051`), deposit posting (`052`) and reconciliation (`055`) have since been delivered. |
 
 ## 14. Partial increment record
 
@@ -162,8 +162,8 @@ Planned tests; no run is claimed until the execution record records the result.
   binding; no number is invented.
 - `EP-02-014` must supply the verified KYC tier and populate the legal name. The service accepts the
   tier at the session boundary and refuses an empty legal name.
-- `EP-02-043` must exist before payout execution, payer matching (`051`) and deposit posting (`052`)
-  can proceed.
+- `EP-02-043` payout execution remains open; payer-name matching (`051`) and deposit posting (`052`)
+  were delivered on 2026-12-18.
 - The VFD recipient endpoint does not enumerate `transfer_type`; `inter` is used for every bank code
   and must be confirmed during `EP-02-045` sandbox certification.
 - No HTTP endpoint or UI exposes binding yet.

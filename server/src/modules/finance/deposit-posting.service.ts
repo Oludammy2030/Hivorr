@@ -15,17 +15,22 @@ import { PaymentProviderSettingsService } from "../platform"
 import { appendAudit } from "../platform"
 import { DepositEligibilityService } from "./deposit-eligibility.service"
 import { LedgerService } from "./ledger.service"
+import { canonicalPayerName, matchPayerName } from "./payer-name-match"
 
 /**
- * Deposit posting and Paystack webhook intake (EP-02-042/044/052).
+ * Deposit posting and Paystack webhook intake (EP-02-042/044/051/052).
  *
  * The webhook is a trigger, not an authority: the signature is verified and the
  * transaction is checked with Paystack before a deposit can post. The provider
  * reference is the idempotency key; the wallet debit and clearing credit share
  * one transaction with it.
  *
- * An over-limit deposit is recorded as failed and does not credit the wallet.
- * The account is put on the KYC-upgrade hold by the eligibility gate.
+ * A deposit credits the wallet only when the provider's payer name matches the
+ * account's verified legal name exactly after normalisation (founder decision 7,
+ * 2026-12-16). A missing payer name, a missing legal name or a mismatch records
+ * the reference as failed, queues one idempotent manual-review case and credits
+ * nothing. An over-limit deposit is likewise recorded as failed; the account is
+ * put on the KYC-upgrade hold by the eligibility gate.
  */
 export interface PostDepositInput {
   readonly accountId: string
@@ -35,6 +40,8 @@ export interface PostDepositInput {
   readonly amount: string
   readonly currency: string
   readonly occurredAt: string
+  /** The provider's payer name, exactly as received. Null when it supplied none. */
+  readonly payerName: string | null
   readonly context: RequestContext
 }
 
@@ -139,6 +146,7 @@ export class DepositPostingService {
       amount: verified.amount,
       currency: verified.currency,
       occurredAt: verified.occurredAt,
+      payerName: verified.payerName,
       context: {
         audience: "app",
         environment: this.config.environment === "production" ? "production" : "staging",
@@ -157,6 +165,9 @@ export class DepositPostingService {
       return await this.database.withTransaction(
         { identity: { accountId: input.accountId, userId: input.userId } },
         async (transaction) => {
+          const rawPayerName = typeof input.payerName === "string" ? input.payerName : null
+          const normalizedPayerName = canonicalPayerName(rawPayerName)
+
           const inserted = await transaction.query<{
             id: string
             status: string
@@ -164,8 +175,8 @@ export class DepositPostingService {
           }>(
             `insert into finance.provider_references
                (account_id, provider, provider_reference, direction, status,
-                amount, currency)
-             values ($1, $2, $3, 'deposit', 'received', $4::numeric, $5)
+                amount, currency, payer_name_raw, payer_name_normalized)
+             values ($1, $2, $3, 'deposit', 'received', $4::numeric, $5, $6, $7)
              on conflict (provider, provider_reference) do nothing
              returning id, status, journal_entry_id`,
             [
@@ -174,6 +185,8 @@ export class DepositPostingService {
               input.providerReference,
               input.amount,
               input.currency,
+              rawPayerName,
+              normalizedPayerName,
             ],
           )
 
@@ -188,9 +201,13 @@ export class DepositPostingService {
               amount: string
               currency: string
               journal_entry_id: string | null
+              payer_name_raw: string | null
+              payer_name_normalized: string | null
+              failure_reason: string | null
             }>(
               `select id, account_id, direction, status, amount::text as amount,
-                      currency, journal_entry_id
+                      currency, journal_entry_id, payer_name_raw,
+                      payer_name_normalized, failure_reason
                  from finance.provider_references
                 where provider = $1 and provider_reference = $2
                 for update`,
@@ -212,6 +229,20 @@ export class DepositPostingService {
                 409,
               )
             }
+            // A reference recorded before this rule (or by a provider replay that
+            // omitted the payer name) gains the names once, never overwritten.
+            if (
+              (row.payer_name_raw === null && rawPayerName !== null) ||
+              (row.payer_name_normalized === null && normalizedPayerName !== null)
+            ) {
+              await transaction.query(
+                `update finance.provider_references
+                    set payer_name_raw = coalesce(payer_name_raw, $2),
+                        payer_name_normalized = coalesce(payer_name_normalized, $3)
+                  where id = $1`,
+                [row.id, rawPayerName, normalizedPayerName],
+              )
+            }
             if (row.journal_entry_id) {
               return {
                 reference: input.providerReference,
@@ -230,11 +261,94 @@ export class DepositPostingService {
                 currency: input.currency,
                 status: "blocked",
                 journalEntryId: null,
-                reason: "kyc_upgrade_required",
+                reason: row.failure_reason ?? "kyc_upgrade_required",
               }
             }
             referenceId = row.id
             priorStatus = row.status
+          }
+
+          const legalName = await this.identity.getAccountLegalNameInTransaction(
+            transaction,
+            input.accountId,
+          )
+          const match = matchPayerName(rawPayerName, legalName)
+
+          if (match.matched) {
+            await appendAudit(transaction.client, {
+              actorType: "user",
+              actorId: input.userId,
+              actorAudience: input.context.audience,
+              environment: input.context.environment,
+              action: "finance.deposit_payer_name_matched",
+              targetType: "provider_reference",
+              targetId: referenceId,
+              reason: match.reason,
+              beforeSummary: { status: priorStatus },
+              afterSummary: {
+                provider: input.provider,
+                providerReference: input.providerReference,
+                payerNameRaw: match.rawPayerName,
+                payerNameNormalized: match.normalizedPayerName,
+                legalNameNormalized: match.normalizedLegalName,
+              },
+              ip: input.context.ip,
+              userAgent: input.context.userAgent,
+              correlationId: input.context.correlationId,
+            })
+          } else {
+            const queued = await transaction.query<{
+              case_id: string
+              case_reference: string
+              created: boolean
+            }>(
+              `select case_id, case_reference, created
+                 from finance.queue_deposit_review($1, $2, $3, $4, $5)`,
+              [
+                referenceId,
+                match.reason,
+                match.rawPayerName,
+                match.normalizedPayerName,
+                match.normalizedLegalName,
+              ],
+            )
+            const review = queued.rows[0]
+            if (!review) {
+              throw new Error("The deposit review item could not be queued.")
+            }
+            await appendAudit(transaction.client, {
+              actorType: "user",
+              actorId: input.userId,
+              actorAudience: input.context.audience,
+              environment: input.context.environment,
+              action: "finance.deposit_payer_name_rejected",
+              targetType: "provider_reference",
+              targetId: referenceId,
+              reason: match.reason,
+              beforeSummary: { status: priorStatus },
+              afterSummary: {
+                provider: input.provider,
+                providerReference: input.providerReference,
+                payerNameRaw: match.rawPayerName,
+                payerNameNormalized: match.normalizedPayerName,
+                legalNameNormalized: match.normalizedLegalName,
+                caseId: review.case_id,
+                caseReference: review.case_reference,
+                caseCreated: review.created,
+              },
+              ip: input.context.ip,
+              userAgent: input.context.userAgent,
+              correlationId: input.context.correlationId,
+            })
+            return {
+              reference: input.providerReference,
+              accountId: input.accountId,
+              amount: input.amount,
+              currency: input.currency,
+              status: "blocked",
+              journalEntryId: null,
+              reason: match.reason,
+            }
           }
 
           const tier = await this.identity.getKycTierInTransaction(transaction, input.accountId)
@@ -249,9 +363,9 @@ export class DepositPostingService {
           if (!decision.allowed) {
             await transaction.query(
               `update finance.provider_references
-                  set status = 'failed', updated_at = now()
+                  set status = 'failed', failure_reason = $2, updated_at = now()
                 where id = $1`,
-              [referenceId],
+              [referenceId, decision.reason],
             )
             return {
               reference: input.providerReference,

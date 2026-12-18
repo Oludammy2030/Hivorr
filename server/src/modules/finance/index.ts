@@ -83,6 +83,12 @@ export type {
 } from "./collection-account.service"
 export { DepositPostingService } from "./deposit-posting.service"
 export type { DepositPostingView, PostDepositInput } from "./deposit-posting.service"
+export { canonicalPayerName, matchPayerName } from "./payer-name-match"
+export type {
+  PayerNameMatchReason,
+  PayerNameMatchResult,
+  PayerNameRejectReason,
+} from "./payer-name-match"
 export { PAYOUT_ACCOUNT_NAME_RESOLVER, PayoutAccountService } from "./payout-account.service"
 export { PayoutRequestService } from "./payout-request.service"
 export {

@@ -49,7 +49,7 @@ export interface DepositEvent {
   readonly collectionAccountReference: string
   readonly amount: string
   readonly currency: string
-  readonly payerName: string
+  readonly payerName: string | null
   readonly payerAccountLast4: string | null
   readonly status: "received" | "pending" | "failed" | "reversed"
   readonly occurredAt: string

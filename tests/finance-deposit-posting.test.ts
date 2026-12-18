@@ -15,6 +15,8 @@ const ACCOUNT_ID = "11111111-1111-4111-8111-111111111111"
 const USER_ID = "22222222-2222-4222-8222-222222222222"
 const REFERENCE_ID = "33333333-3333-4333-8333-333333333333"
 const ENTRY_ID = "44444444-4444-4444-8444-444444444444"
+const CASE_ID = "55555555-5555-4555-8555-555555555555"
+const CASE_REFERENCE = "CASE-000000001"
 const TEST_KEY = "sk_test_deposit_posting"
 const LIVE_KEY = "sk_live_deposit_posting"
 
@@ -50,6 +52,13 @@ interface HarnessOptions {
   readonly existing?: Record<string, unknown> | null
   readonly collection?: CollectionOwner | null
   readonly decision?: DepositDecision
+  /** The verified legal name; `null` is an explicit missing name. */
+  readonly legalName?: string | null
+  readonly queue?: {
+    readonly case_id: string
+    readonly case_reference: string
+    readonly created: boolean
+  }
   readonly throwCode?: string
   readonly baseUrl?: string
   readonly secretKeyTest?: string
@@ -77,7 +86,14 @@ function harness(options: HarnessOptions = {}) {
   const queries: QueryCall[] = []
   const audits: unknown[][] = []
   const ledgerCalls: unknown[] = []
+  const queueCalls: unknown[][] = []
+  const eligibilityCalls: unknown[] = []
   const ledgerIds = ["ledger-wallet", "ledger-clearing"]
+  const queueResult = options.queue ?? {
+    case_id: CASE_ID,
+    case_reference: CASE_REFERENCE,
+    created: true,
+  }
 
   const transaction = {
     client: {
@@ -94,6 +110,10 @@ function harness(options: HarnessOptions = {}) {
       }
       queries.push({ text, values })
 
+      if (text.includes("finance.queue_deposit_review")) {
+        queueCalls.push(values ?? [])
+        return { rows: [queueResult], rowCount: 1 }
+      }
       if (text.includes("insert into finance.provider_references")) {
         return {
           rows:
@@ -134,10 +154,15 @@ function harness(options: HarnessOptions = {}) {
 
   const identity = {
     getKycTierInTransaction: async () => "tier_1",
+    getAccountLegalNameInTransaction: async () =>
+      options.legalName === undefined ? "KUTI SEMA" : options.legalName,
   } as unknown as IdentityService
 
   const eligibility = {
-    checkInTransaction: async () => options.decision ?? { allowed: true, reason: "within_limit" },
+    checkInTransaction: async (_transaction: unknown, input: unknown) => {
+      eligibilityCalls.push(input)
+      return options.decision ?? { allowed: true, reason: "within_limit" }
+    },
   } as unknown as DepositEligibilityService
 
   const ledger = {
@@ -160,7 +185,7 @@ function harness(options: HarnessOptions = {}) {
     settings,
   )
 
-  return { service, queries, audits, ledgerCalls }
+  return { service, queries, audits, ledgerCalls, queueCalls, eligibilityCalls }
 }
 
 function depositInput(overrides: Record<string, unknown> = {}) {
@@ -172,6 +197,7 @@ function depositInput(overrides: Record<string, unknown> = {}) {
     amount: "50.0000",
     currency: "NGN",
     occurredAt: "2026-11-26T10:00:00.000Z",
+    payerName: "Kuti Sema",
     context,
     ...overrides,
   }
@@ -186,6 +212,9 @@ function existingRow(overrides: Record<string, unknown> = {}) {
     amount: "50.0000",
     currency: "NGN",
     journal_entry_id: null,
+    payer_name_raw: null,
+    payer_name_normalized: null,
+    failure_reason: null,
     ...overrides,
   }
 }
@@ -223,14 +252,21 @@ describe("deposit posting", () => {
         (call) => call.text.includes("set status = 'posted'") && call.values?.[1] === ENTRY_ID,
       ),
     ).toBe(true)
-    expect(audits).toHaveLength(1)
-    expect(audits[0]).toContain("finance.deposit_posted")
+    expect(audits).toHaveLength(2)
+    expect(audits[0]).toContain("finance.deposit_payer_name_matched")
+    expect(audits[0]).toContain("exact_normalised_match")
+    expect(audits[1]).toContain("finance.deposit_posted")
   })
 
   it("replays an already posted reference without posting again", async () => {
     const { service, ledgerCalls, queries } = harness({
       insert: "none",
-      existing: existingRow({ status: "posted", journal_entry_id: ENTRY_ID }),
+      existing: existingRow({
+        status: "posted",
+        journal_entry_id: ENTRY_ID,
+        payer_name_raw: "Kuti Sema",
+        payer_name_normalized: "KUTI SEMA",
+      }),
     })
 
     const result = await service.postDeposit(depositInput())
@@ -238,9 +274,13 @@ describe("deposit posting", () => {
     expect(result.status).toBe("replayed")
     expect(result.journalEntryId).toBe(ENTRY_ID)
     expect(ledgerCalls).toHaveLength(0)
-    expect(queries.some((call) => call.text.includes("update finance.provider_references"))).toBe(
-      false,
-    )
+    expect(
+      queries.some(
+        (call) =>
+          call.text.includes("update finance.provider_references") &&
+          call.text.includes("set status = 'posted'"),
+      ),
+    ).toBe(false)
   })
 
   it("keeps a held reference blocked without posting it", async () => {
@@ -257,8 +297,31 @@ describe("deposit posting", () => {
     expect(audits).toHaveLength(0)
   })
 
+  it("returns the stored failure reason for a failed reference replay", async () => {
+    const { service, ledgerCalls, audits, queueCalls } = harness({
+      insert: "none",
+      existing: existingRow({
+        status: "failed",
+        failure_reason: "payer_name_mismatch",
+        payer_name_raw: "Wrong Payer",
+        payer_name_normalized: "PAYER WRONG",
+      }),
+    })
+
+    const result = await service.postDeposit(depositInput())
+
+    expect(result).toMatchObject({
+      status: "blocked",
+      reason: "payer_name_mismatch",
+      journalEntryId: null,
+    })
+    expect(ledgerCalls).toHaveLength(0)
+    expect(audits).toHaveLength(0)
+    expect(queueCalls).toHaveLength(0)
+  })
+
   it("refuses an over-cap deposit and marks the reference failed", async () => {
-    const { service, queries, audits, ledgerCalls } = harness({
+    const { service, queries, audits, ledgerCalls, queueCalls } = harness({
       decision: { allowed: false, reason: "kyc_upgrade_required" },
     })
 
@@ -268,8 +331,122 @@ describe("deposit posting", () => {
     expect(result.reason).toBe("kyc_upgrade_required")
     expect(result.journalEntryId).toBeNull()
     expect(ledgerCalls).toHaveLength(0)
-    expect(audits).toHaveLength(0)
-    expect(queries.some((call) => call.text.includes("set status = 'failed'"))).toBe(true)
+    expect(audits).toHaveLength(1)
+    expect(audits[0]).toContain("finance.deposit_payer_name_matched")
+    expect(queueCalls).toHaveLength(0)
+    expect(
+      queries.some(
+        (call) =>
+          call.text.includes("set status = 'failed'") &&
+          call.text.includes("failure_reason = $2") &&
+          call.values?.[1] === "kyc_upgrade_required",
+      ),
+    ).toBe(true)
+  })
+
+  it("queues a manual review and credits nothing when the payer name mismatches", async () => {
+    const { service, queries, audits, ledgerCalls, queueCalls, eligibilityCalls } = harness()
+
+    const result = await service.postDeposit(depositInput({ payerName: "Wrong Payer" }))
+
+    expect(result).toMatchObject({
+      status: "blocked",
+      reason: "payer_name_mismatch",
+      journalEntryId: null,
+    })
+    expect(ledgerCalls).toHaveLength(0)
+    expect(eligibilityCalls).toHaveLength(0)
+    expect(queueCalls).toEqual([
+      [REFERENCE_ID, "payer_name_mismatch", "Wrong Payer", "PAYER WRONG", "KUTI SEMA"],
+    ])
+    expect(
+      queries.some(
+        (call) =>
+          call.text.includes("insert into finance.provider_references") &&
+          call.values?.[5] === "Wrong Payer" &&
+          call.values?.[6] === "PAYER WRONG",
+      ),
+    ).toBe(true)
+    expect(audits).toHaveLength(1)
+    expect(audits[0]).toContain("finance.deposit_payer_name_rejected")
+    expect(audits[0]).toContain("payer_name_mismatch")
+  })
+
+  it("queues a manual review when the verified legal name is missing", async () => {
+    const { service, ledgerCalls, audits, queueCalls } = harness({ legalName: null })
+
+    const result = await service.postDeposit(depositInput())
+
+    expect(result).toMatchObject({
+      status: "blocked",
+      reason: "legal_name_missing",
+      journalEntryId: null,
+    })
+    expect(ledgerCalls).toHaveLength(0)
+    expect(queueCalls).toEqual([
+      [REFERENCE_ID, "legal_name_missing", "Kuti Sema", "KUTI SEMA", null],
+    ])
+    expect(audits).toHaveLength(1)
+    expect(audits[0]).toContain("finance.deposit_payer_name_rejected")
+    expect(audits[0]).toContain("legal_name_missing")
+  })
+
+  it("queues a manual review when the provider sent no payer name", async () => {
+    const { service, ledgerCalls, audits, queueCalls } = harness()
+
+    const result = await service.postDeposit(depositInput({ payerName: null }))
+
+    expect(result).toMatchObject({
+      status: "blocked",
+      reason: "payer_name_missing",
+      journalEntryId: null,
+    })
+    expect(ledgerCalls).toHaveLength(0)
+    expect(queueCalls).toEqual([[REFERENCE_ID, "payer_name_missing", null, null, "KUTI SEMA"]])
+    expect(audits).toHaveLength(1)
+    expect(audits[0]).toContain("finance.deposit_payer_name_rejected")
+    expect(audits[0]).toContain("payer_name_missing")
+  })
+
+  it("allows a reordered payer name and stores its canonical form", async () => {
+    const { service, queries, audits, ledgerCalls } = harness()
+
+    const result = await service.postDeposit(depositInput({ payerName: "  Sema   Kuti " }))
+
+    expect(result.status).toBe("posted")
+    expect(ledgerCalls).toHaveLength(1)
+    expect(
+      queries.some(
+        (call) =>
+          call.text.includes("insert into finance.provider_references") &&
+          call.values?.[5] === "  Sema   Kuti " &&
+          call.values?.[6] === "KUTI SEMA",
+      ),
+    ).toBe(true)
+    expect(audits.map((values) => values[4])).toEqual([
+      "finance.deposit_payer_name_matched",
+      "finance.deposit_posted",
+    ])
+  })
+
+  it("backfills missing payer names on a pre-migration reference replay", async () => {
+    const { service, queries, ledgerCalls } = harness({
+      insert: "none",
+      existing: existingRow(),
+    })
+
+    const result = await service.postDeposit(depositInput())
+
+    expect(result.status).toBe("posted")
+    expect(ledgerCalls).toHaveLength(1)
+    expect(
+      queries.some(
+        (call) =>
+          call.text.includes("set payer_name_raw = coalesce(payer_name_raw, $2)") &&
+          call.values?.[1] === "Kuti Sema" &&
+          call.values?.[2] === "KUTI SEMA",
+      ),
+    ).toBe(true)
   })
 
   it("refuses a deposit when the account is not KYC verified", async () => {
@@ -330,6 +507,7 @@ describe("Paystack webhook intake", () => {
   let baseUrl: string
   let verifyCalls = 0
   let authorization: string | undefined
+  let senderName: string | undefined = "KUTI SEMA"
 
   beforeAll(async () => {
     server = createServer((request, response) => {
@@ -347,7 +525,7 @@ describe("Paystack webhook intake", () => {
               status: "success",
               paid_at: "2026-11-26T10:00:00.000Z",
               customer: { email: "user@example.com", customer_code: "CUS_1" },
-              authorization: { sender_name: "KUTI SEMA" },
+              authorization: senderName === undefined ? {} : { sender_name: senderName },
               dedicated_account: { account_number: "1234567890" },
             },
           }),
@@ -444,6 +622,7 @@ describe("Paystack webhook intake", () => {
   it("verifies a signed deposit, resolves the owner and posts it", async () => {
     verifyCalls = 0
     authorization = undefined
+    senderName = "KUTI SEMA"
     const { service, ledgerCalls } = webhookHarness({
       collection: { account_id: ACCOUNT_ID, owner_user_id: USER_ID },
     })
@@ -461,6 +640,31 @@ describe("Paystack webhook intake", () => {
         { direction: "credit", amount: "50.0000" },
       ],
     })
+  })
+
+  it("does not fall back to email when the sender name is missing", async () => {
+    verifyCalls = 0
+    senderName = undefined
+    try {
+      const { service, ledgerCalls, queueCalls } = webhookHarness({
+        collection: { account_id: ACCOUNT_ID, owner_user_id: USER_ID },
+      })
+
+      const result = await service.handlePaystackWebhook(
+        Buffer.from(depositBody),
+        sign(depositBody),
+      )
+
+      expect(result).toEqual({
+        accepted: true,
+        posted: false,
+        reason: "payer_name_missing",
+      })
+      expect(ledgerCalls).toHaveLength(0)
+      expect(queueCalls).toEqual([[REFERENCE_ID, "payer_name_missing", null, null, "KUTI SEMA"]])
+    } finally {
+      senderName = "KUTI SEMA"
+    }
   })
 
   it("accepts a deposit it cannot attribute to a collection account", async () => {

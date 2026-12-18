@@ -279,3 +279,16 @@ advisory lock (the fix).
 | Created | `tests/wallet-api.test.ts` — four rate-limit tests |
 | Created | `scripts/ep02-payout-race-proof.mjs` — reproducible race proof |
 | Created | This review |
+
+---
+
+## 10. Post-review addendum — 2026-12-18
+
+The findings, checklist and sign-off above are unchanged. After this review: `C3` and `C21` moved to
+met on 2026-12-16 (table-driven cross-lane DB probe; staging `f6d133a` exit gate), and `C12` moved to
+met on 2026-12-18 after founder decision 7 was ruled on 2026-12-16 and `EP-02-051` was implemented
+(`execution-records/EP-02-051.md`). `EP-02-052` is now `COMPLETED`. The remaining closure gaps are
+`C14` (parked VFD certification), `C16` (real MFA-enrolled control sign-in) and `C24` (`EP-02-073`,
+still unsigned). The standing instruction not to sign `073` while `C12` was open is satisfied by
+this ruling and implementation; the remaining conditions still stand. The reviewer remains
+non-independent (`D-072-01`).

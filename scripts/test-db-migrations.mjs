@@ -3383,10 +3383,380 @@ try {
     await testClient.query("rollback to savepoint verification_insert_guard")
   }
   assert(crossAccountInsertRejected, "rls refuses a case written for another account")
+  // ---- Deposit payer-name match and manual review (EP-02-051) ----
+  const payerNameColumns = await testClient.query(
+    `select column_name
+       from information_schema.columns
+      where table_schema = 'finance'
+        and table_name = 'provider_references'
+        and column_name in ('payer_name_raw', 'payer_name_normalized', 'failure_reason')`,
+  )
+  assert(
+    payerNameColumns.rowCount === 3,
+    "provider_references stores the raw payer name, its normalised form and the failure reason",
+  )
+
+  for (const column of ["payer_name_raw", "payer_name_normalized", "failure_reason"]) {
+    const granted = await testClient.query(
+      `select has_column_privilege('hivorr_api', 'finance.provider_references', '${column}', 'update') as allowed`,
+    )
+    assert(granted.rows[0].allowed === true, `api role may write provider reference ${column}`)
+  }
+  for (const column of [
+    "provider",
+    "provider_reference",
+    "direction",
+    "amount",
+    "currency",
+    "account_id",
+    "created_at",
+  ]) {
+    const granted = await testClient.query(
+      `select has_column_privilege('hivorr_api', 'finance.provider_references', '${column}', 'update') as allowed`,
+    )
+    assert(
+      granted.rows[0].allowed === false,
+      `api role cannot rewrite provider reference ${column}`,
+    )
+  }
+  for (const column of ["status", "journal_entry_id", "updated_at"]) {
+    const granted = await testClient.query(
+      `select has_column_privilege('hivorr_api', 'finance.provider_references', '${column}', 'update') as allowed`,
+    )
+    assert(granted.rows[0].allowed === true, `api role keeps its narrow update on ${column}`)
+  }
+
+  const payerExceptionIndex = await testClient.query(
+    `select indexdef
+       from pg_indexes
+      where schemaname = 'admin'
+        and tablename = 'cases'
+        and indexname = 'cases_provider_reference_exception_unique'`,
+  )
+  assert(
+    payerExceptionIndex.rowCount === 1 &&
+      /case_type = 'financial_exception'/i.test(payerExceptionIndex.rows[0].indexdef) &&
+      /subject_type = 'provider_reference'/i.test(payerExceptionIndex.rows[0].indexdef),
+    "one financial-exception case exists per provider reference",
+  )
+
+  const reviewFunction = await testClient.query(
+    `select p.prosecdef as secdef,
+            p.proconfig as config
+       from pg_proc p
+       join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'finance' and p.proname = 'queue_deposit_review'`,
+  )
+  assert(reviewFunction.rowCount === 1, "finance.queue_deposit_review exists")
+  assert(reviewFunction.rows[0].secdef === true, "queue_deposit_review is security definer")
+  assert(
+    Array.isArray(reviewFunction.rows[0].config) &&
+      reviewFunction.rows[0].config.some((entry) => String(entry).startsWith("search_path=")),
+    "queue_deposit_review pins its search path",
+  )
+  const reviewPublicExecute = await testClient.query(
+    "select has_function_privilege('public', 'finance.queue_deposit_review(uuid,text,text,text,text)', 'execute') as allowed",
+  )
+  assert(
+    reviewPublicExecute.rows[0].allowed === false,
+    "queue_deposit_review is not executable by public",
+  )
+  const reviewApiExecute = await testClient.query(
+    "select has_function_privilege('hivorr_api', 'finance.queue_deposit_review(uuid,text,text,text,text)', 'execute') as allowed",
+  )
+  assert(reviewApiExecute.rows[0].allowed === true, "api role may queue a deposit review")
+  const reviewReadonlyExecute = await testClient.query(
+    "select has_function_privilege('hivorr_readonly', 'finance.queue_deposit_review(uuid,text,text,text,text)', 'execute') as allowed",
+  )
+  assert(
+    reviewReadonlyExecute.rows[0].allowed === false,
+    "readonly role cannot queue a deposit review",
+  )
+
+  await testClient.query("reset role")
+
+  const reviewReferenceRow = await testClient.query(
+    `insert into finance.provider_references
+       (account_id, provider, provider_reference, direction, status, amount,
+        currency, payer_name_raw, payer_name_normalized)
+     values ($1, 'paystack', 'PS-REVIEW-0001', 'deposit', 'received', 10.0000,
+             'NGN', 'Wrong Payer', 'PAYER WRONG')
+     returning id`,
+    [accountId],
+  )
+  const reviewReferenceId = reviewReferenceRow.rows[0].id
+
+  const constraintReferenceRow = await testClient.query(
+    `insert into finance.provider_references
+       (account_id, provider, provider_reference, direction, status, amount, currency)
+     values ($1, 'paystack', 'PS-REVIEW-CONSTRAINT-1', 'deposit', 'received', 10.0000, 'NGN')
+     returning id`,
+    [accountId],
+  )
+  const constraintReferenceId = constraintReferenceRow.rows[0].id
+
+  await testClient.query("begin")
+
+  let invalidFailureReasonRejected = false
+  await testClient.query("savepoint invalid_failure_reason")
+  try {
+    await testClient.query(
+      `update finance.provider_references
+          set status = 'failed', failure_reason = 'not-a-reason'
+        where id = $1`,
+      [constraintReferenceId],
+    )
+  } catch (error) {
+    invalidFailureReasonRejected = error?.code === "23514"
+    await testClient.query("rollback to savepoint invalid_failure_reason")
+  }
+  assert(invalidFailureReasonRejected, "provider reference failure reasons are constrained")
+
+  let strandedFailureReasonRejected = false
+  await testClient.query("savepoint stranded_failure_reason")
+  try {
+    await testClient.query(
+      "update finance.provider_references set failure_reason = 'kyc_required' where id = $1",
+      [constraintReferenceId],
+    )
+  } catch (error) {
+    strandedFailureReasonRejected = error?.code === "23514"
+    await testClient.query("rollback to savepoint stranded_failure_reason")
+  }
+  assert(strandedFailureReasonRejected, "only a failed reference carries a failure reason")
+
+  await testClient.query("commit")
+
+  const payoutReferenceRow = await testClient.query(
+    `insert into finance.provider_references
+       (account_id, provider, provider_reference, direction, status, amount, currency)
+     values ($1, 'paystack', 'PS-PAYOUT-0001', 'payout', 'received', 10.0000, 'NGN')
+     returning id`,
+    [accountId],
+  )
+  const payoutReferenceId = payoutReferenceRow.rows[0].id
+
+  const failedReferenceRow = await testClient.query(
+    `insert into finance.provider_references
+       (account_id, provider, provider_reference, direction, status, amount,
+        currency, failure_reason)
+     values ($1, 'paystack', 'PS-FAILED-0001', 'deposit', 'failed', 10.0000,
+             'NGN', 'kyc_required')
+     returning id`,
+    [accountId],
+  )
+  const failedReferenceId = failedReferenceRow.rows[0].id
+
+  await testClient.query("begin")
+  await testClient.query("set role hivorr_api")
+  await testClient.query("select platform.set_identity_context($1, $2)", [accountId, userId])
+
+  let invalidReviewReasonRejected = false
+  await testClient.query("savepoint review_invalid_reason")
+  try {
+    await testClient.query(
+      "select * from finance.queue_deposit_review($1, 'not_a_review_reason', null, null, null)",
+      [reviewReferenceId],
+    )
+  } catch (error) {
+    invalidReviewReasonRejected = error?.code === "22023"
+    await testClient.query("rollback to savepoint review_invalid_reason")
+  }
+  assert(invalidReviewReasonRejected, "queue_deposit_review accepts only the three review reasons")
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    secondAccountId,
+    secondUserId,
+  ])
+  let foreignReviewRejected = false
+  await testClient.query("savepoint review_foreign_account")
+  try {
+    await testClient.query(
+      `select * from finance.queue_deposit_review(
+         $1, 'payer_name_mismatch', 'Wrong Payer', 'PAYER WRONG', 'KUTI SEMA')`,
+      [reviewReferenceId],
+    )
+  } catch (error) {
+    foreignReviewRejected = error?.code === "P0002"
+    await testClient.query("rollback to savepoint review_foreign_account")
+  }
+  assert(foreignReviewRejected, "queue_deposit_review refuses a reference owned by another account")
+  await testClient.query("select platform.set_identity_context($1, $2)", [accountId, userId])
+
+  const firstReview = await testClient.query(
+    `select case_id, case_reference, created
+       from finance.queue_deposit_review(
+         $1, 'payer_name_mismatch', 'Wrong Payer', 'PAYER WRONG', 'KUTI SEMA')`,
+    [reviewReferenceId],
+  )
+  assert(firstReview.rowCount === 1, "queue_deposit_review returns the review case")
+  assert(
+    firstReview.rows[0].created === true &&
+      /^CASE-[0-9A-Z]{9}$/.test(firstReview.rows[0].case_reference),
+    "queue_deposit_review creates a case with a CASE reference",
+  )
+  const reviewCaseId = firstReview.rows[0].case_id
+  const reviewCaseReference = firstReview.rows[0].case_reference
+
+  const replayReview = await testClient.query(
+    `select case_id, case_reference, created
+       from finance.queue_deposit_review(
+         $1, 'payer_name_mismatch', 'Another Name', 'ANOTHER NAME', 'KUTI SEMA')`,
+    [reviewReferenceId],
+  )
+  assert(
+    replayReview.rows[0].case_id === reviewCaseId &&
+      replayReview.rows[0].case_reference === reviewCaseReference &&
+      replayReview.rows[0].created === false,
+    "a repeated review keeps the first case, event and links",
+  )
+
+  let conflictingReviewReasonRejected = false
+  await testClient.query("savepoint review_reason_conflict")
+  try {
+    await testClient.query(
+      "select * from finance.queue_deposit_review($1, 'legal_name_missing', null, null, 'KUTI SEMA')",
+      [reviewReferenceId],
+    )
+  } catch (error) {
+    conflictingReviewReasonRejected = error?.code === "23514"
+    await testClient.query("rollback to savepoint review_reason_conflict")
+  }
+  assert(conflictingReviewReasonRejected, "a reference cannot change its review reason")
+
+  let postedReviewRejected = false
+  await testClient.query("savepoint review_posted_reference")
+  try {
+    await testClient.query(
+      `select * from finance.queue_deposit_review(
+         $1, 'payer_name_mismatch', 'Wrong Payer', 'PAYER WRONG', 'KUTI SEMA')`,
+      [providerReferenceRow.rows[0].id],
+    )
+  } catch (error) {
+    postedReviewRejected = error?.code === "23514"
+    await testClient.query("rollback to savepoint review_posted_reference")
+  }
+  assert(postedReviewRejected, "a posted provider reference cannot be queued for review")
+
+  let payoutReviewRejected = false
+  await testClient.query("savepoint review_payout_reference")
+  try {
+    await testClient.query(
+      `select * from finance.queue_deposit_review(
+         $1, 'payer_name_mismatch', 'Wrong Payer', 'PAYER WRONG', 'KUTI SEMA')`,
+      [payoutReferenceId],
+    )
+  } catch (error) {
+    payoutReviewRejected = error?.code === "23514"
+    await testClient.query("rollback to savepoint review_payout_reference")
+  }
+  assert(payoutReviewRejected, "a payout provider reference cannot be queued for deposit review")
+
+  let conflictingFailureReasonRejected = false
+  await testClient.query("savepoint review_failure_conflict")
+  try {
+    await testClient.query(
+      `select * from finance.queue_deposit_review(
+         $1, 'payer_name_mismatch', 'Wrong Payer', 'PAYER WRONG', 'KUTI SEMA')`,
+      [failedReferenceId],
+    )
+  } catch (error) {
+    conflictingFailureReasonRejected = error?.code === "23514"
+    await testClient.query("rollback to savepoint review_failure_conflict")
+  }
+  assert(conflictingFailureReasonRejected, "a failed reference keeps its existing failure reason")
+
+  await testClient.query("reset role")
+
+  const queuedReference = await testClient.query(
+    `select status, failure_reason, payer_name_raw, payer_name_normalized
+       from finance.provider_references
+      where id = $1`,
+    [reviewReferenceId],
+  )
+  assert(
+    queuedReference.rows[0].status === "failed" &&
+      queuedReference.rows[0].failure_reason === "payer_name_mismatch" &&
+      queuedReference.rows[0].payer_name_raw === "Wrong Payer" &&
+      queuedReference.rows[0].payer_name_normalized === "PAYER WRONG",
+    "queue_deposit_review fails the reference and keeps the first recorded payer name",
+  )
+
+  const queuedCase = await testClient.query(
+    `select id, reference, case_type, category, status, priority, severity,
+            sensitivity, subject_type, subject_id, queue_key, created_by
+       from admin.cases
+      where id = $1`,
+    [reviewCaseId],
+  )
+  assert(queuedCase.rowCount === 1, "the financial-exception case exists")
+  assert(
+    queuedCase.rows[0].reference === reviewCaseReference &&
+      queuedCase.rows[0].case_type === "financial_exception" &&
+      queuedCase.rows[0].status === "OPEN" &&
+      queuedCase.rows[0].priority === "high" &&
+      queuedCase.rows[0].severity === "high" &&
+      queuedCase.rows[0].sensitivity === "sensitive" &&
+      queuedCase.rows[0].subject_type === "provider_reference" &&
+      queuedCase.rows[0].subject_id === reviewReferenceId &&
+      queuedCase.rows[0].queue_key === "finance.deposit_review" &&
+      queuedCase.rows[0].created_by === null,
+    "the review case is a system-opened sensitive financial exception",
+  )
+
+  const queuedCaseCount = await testClient.query(
+    `select count(*)::int as count
+       from admin.cases
+      where case_type = 'financial_exception'
+        and subject_type = 'provider_reference'
+        and subject_id = $1::text`,
+    [reviewReferenceId],
+  )
+  assert(queuedCaseCount.rows[0].count === 1, "the reference has exactly one review case")
+
+  const queuedEvents = await testClient.query(
+    `select event_type, summary, detail
+       from admin.case_events
+      where case_id = $1`,
+    [reviewCaseId],
+  )
+  assert(
+    queuedEvents.rowCount === 1 && queuedEvents.rows[0].event_type === "created",
+    "the review case has one created event",
+  )
+  const eventDetail = queuedEvents.rows[0].detail
+  assert(
+    eventDetail.reason === "payer_name_mismatch" &&
+      eventDetail.provider_reference_id === reviewReferenceId &&
+      eventDetail.provider_reference === "PS-REVIEW-0001" &&
+      eventDetail.payer_name_raw === "Wrong Payer" &&
+      eventDetail.payer_name_normalized === "PAYER WRONG" &&
+      eventDetail.legal_name_normalized === "KUTI SEMA",
+    "the created event records the match inputs and reason",
+  )
+
+  const queuedLinks = await testClient.query(
+    `select entity_type, entity_id, link_role
+       from admin.case_links
+      where case_id = $1
+      order by entity_type`,
+    [reviewCaseId],
+  )
+  assert(
+    queuedLinks.rowCount === 2 &&
+      queuedLinks.rows[0].entity_type === "account" &&
+      queuedLinks.rows[0].entity_id === accountId &&
+      queuedLinks.rows[0].link_role === "payer_account" &&
+      queuedLinks.rows[1].entity_type === "provider_reference" &&
+      queuedLinks.rows[1].entity_id === reviewReferenceId &&
+      queuedLinks.rows[1].link_role === "subject",
+    "the review case links the provider reference and its payer account",
+  )
+
   await testClient.query("rollback")
 
   console.log(
-    "database: OK — schemas, platform tables, identity spine, roles, and append-only audit verified",
+    "database: OK — schemas, platform tables, identity spine, roles, append-only audit verified",
   )
 } finally {
   if (testClient) await testClient.end()
