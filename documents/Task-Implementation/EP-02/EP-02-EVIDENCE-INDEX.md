@@ -128,6 +128,7 @@ Phase plan §12. Status is **Met**, **Partial** (with what is missing), or **UNM
 | Payer-name database probes | `DATABASE_URL=… pnpm test:db` on PostgreSQL 17 (2026-12-18) — **OK**, 83 migrations applied; new columns, constraints, grants, partial index, security-definer function, reason/ownership/state denials and idempotent case/event/links proved |
 | Payer-name schema baseline | `pnpm migrations:apply` on fresh `hivorr_schema_snapshot_051` (83 applied); diff `0 removed, 7 added`; baseline replaced; re-snapshot `db:diff --fail-on-change` — **no schema change** |
 | EP-02-051 local gates | `pnpm format:check` (14 files), `pnpm typecheck`, `pnpm lint` (0 new), `pnpm lint:migrations` (83 checked), `pnpm lint:boundaries` (195 files / 10 modules), `pnpm docs:check` (3 plans / 93 identifiers) — **Pass** on 2026-12-18 |
+| Payer-name PR CI finding | PR #259 run `50236557305` at `f4bfd15`: implementation gates passed; `secret and dependency scan` failed on critical Vite advisory `GHSA-p4f5-76q4-ffq7` against 6.4.5. Remediated without bypass: Vite bumped to patched 6.4.6 (published 2026-11-09) in `package.json` and the three workspace apps; lockfile regenerated; `pnpm install --frozen-lockfile` and `pnpm security:deps` pass (2 moderate below the high gate); local gates and `pnpm build` rerun pass. Recorded in `execution-records/EP-02-051.md` §7.1; the next PR CI run verifies it |
 
 ## 4. Unmet register
 
