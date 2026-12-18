@@ -7,9 +7,9 @@
 | **Class** | `[REC]` |
 | **Status** | `Verified` for the index itself; it records both met and unmet criteria |
 | **Date** | 2026-12-18 |
-| **Verified commit** | `27609a6` (`origin/staging` base) plus the `EP-02-051` branch; local gates and PostgreSQL 17 database run executed 2026-12-18 |
-| **Green CI run** | Prior baseline: <https://github.com/Oludammy2030/Hivorr/actions/runs/49471937862> at `eba9b5e`, merged as `62cfe07`; the `EP-02-051` PR run is recorded on the PR |
-| **Staging digest** | `f6d133a` deployed and ready (latest deployed before the `EP-02-051` PR); the exit gate passed on this digest 2026-12-16 (12 `PASS` lines, 6/6 lanes, database ok) |
+| **Verified commit** | `ef0d193` — merge of PR #259 (`f4bfd15`, `6dd678d`, `cb38b80`) into staging; local gates and PostgreSQL 17 database run executed 2026-12-18 |
+| **Green CI run** | **Pass** — <https://github.com/Oludammy2030/Hivorr/actions/runs/50238037192> at `cb38b80` (all gates including secret and dependency scan, database migrations, typecheck, unit/contract/policy tests, visual regression and build); prior baseline <https://github.com/Oludammy2030/Hivorr/actions/runs/49471937862> at `eba9b5e`, merged as `62cfe07` |
+| **Staging digest** | `ef0d193` deployed and ready 2026-12-18 — staging gate run `50238467673`, Fly deployment run `50238467796`; `/api/v1/health/ready` returned `releaseSha: ef0d1931a7c9e9ea874c2262917d76bd5f14447a`, `status: ready`, `database: ok`. Prior exit-gate digest: `f6d133a` (12 `PASS` lines, 6/6 lanes, database ok, 2026-12-16) |
 
 > This index does not turn an unmet criterion into a met one. **C14 and C24 are unmet**; **C16 is
 > partially met**, with the reason stated below. `C12` is now met: founder decision 7 was ruled on
@@ -127,8 +127,10 @@ Phase plan §12. Status is **Met**, **Partial** (with what is missing), or **UNM
 | Payer-name rule and review queue | `pnpm test` (2026-12-18) — 112 files passed, 17 skipped; 933 tests passed, 129 skipped; `tests/payer-name-match.test.ts`, `tests/finance-deposit-posting.test.ts`, `tests/paystack-collections.test.ts` pass |
 | Payer-name database probes | `DATABASE_URL=… pnpm test:db` on PostgreSQL 17 (2026-12-18) — **OK**, 83 migrations applied; new columns, constraints, grants, partial index, security-definer function, reason/ownership/state denials and idempotent case/event/links proved |
 | Payer-name schema baseline | `pnpm migrations:apply` on fresh `hivorr_schema_snapshot_051` (83 applied); diff `0 removed, 7 added`; baseline replaced; re-snapshot `db:diff --fail-on-change` — **no schema change** |
-| EP-02-051 local gates | `pnpm format:check` (14 files), `pnpm typecheck`, `pnpm lint` (0 new), `pnpm lint:migrations` (83 checked), `pnpm lint:boundaries` (195 files / 10 modules), `pnpm docs:check` (3 plans / 93 identifiers) — **Pass** on 2026-12-18 |
-| Payer-name PR CI finding | PR #259 run `50236557305` at `f4bfd15`: implementation gates passed; `secret and dependency scan` failed on critical Vite advisory `GHSA-p4f5-76q4-ffq7` against 6.4.5. Remediated without bypass: Vite bumped to patched 6.4.6 (published 2026-11-09) in `package.json` and the three workspace apps; lockfile regenerated; `pnpm install --frozen-lockfile` and `pnpm security:deps` pass (2 moderate below the high gate); local gates and `pnpm build` rerun pass. Recorded in `execution-records/EP-02-051.md` §7.1; the next PR CI run verifies it |
+| EP-02-051 local gates | `pnpm format:check` (14 files), `pnpm typecheck`, `pnpm lint` (0 new), `pnpm lint:migrations` (83 checked), `pnpm lint:boundaries` (195 files / 10 modules), `pnpm docs:check` (3 plans / 93 identifiers), `pnpm security:deps` (2 moderate below high gate), `pnpm install --frozen-lockfile`, `pnpm build` — **Pass** on 2026-12-18 |
+| Payer-name PR CI finding | PR #259 run `50236557305` at `f4bfd15`: implementation gates passed; `secret and dependency scan` failed on critical Vite advisory `GHSA-p4f5-76q4-ffq7` against 6.4.5. Remediated without bypass: Vite bumped to patched 6.4.6 (published 2026-11-09) in `package.json` and the three workspace apps; lockfile regenerated; `pnpm install --frozen-lockfile` and `pnpm security:deps` pass; local gates and `pnpm build` rerun pass. Recorded in `execution-records/EP-02-051.md` §7.1 |
+| EP-02-051 PR CI | PR #259 run <https://github.com/Oludammy2030/Hivorr/actions/runs/50238037192> at `cb38b80` — **all pass**: install (frozen lockfile), lint/format, typecheck, unit/contract/policy, database migrations, secret and dependency scan, openapi diff, seeded-failure gate proofs, visual regression, build, `ci-complete` |
+| EP-02-051 staging deploy | PR #259 merged to staging as `ef0d193`; staging gate run `50238467673` and Fly deployment run `50238467796` passed; `GET /api/v1/health/ready` at 2026-12-18T06:18:35.037Z returned `releaseSha: ef0d1931a7c9e9ea874c2262917d76bd5f14447a`, `status: ready`, `configuration: ok`, `database: ok` |
 
 ## 4. Unmet register
 
