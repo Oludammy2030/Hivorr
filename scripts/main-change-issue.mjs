@@ -4,48 +4,56 @@
 // One issue per pull request, linked by a hidden marker in the issue body. The
 // issue carries the current head SHA and the exact founder command. When a new
 // commit changes the head SHA, the body is updated and a comment records that
-// the earlier approval is void.
+// the earlier approval is void. The issue closes as completed once the founder
+// approval policy is satisfied and reopens if the head changes or a closed
+// issue has no valid approval.
 //
 // This script never checks out or executes pull request code; it only runs from
 // the trusted base branch. Pull request text is passed through environment
 // variables, never interpolated into a shell.
 //
 // Required environment:
-//   GITHUB_TOKEN, GITHUB_REPOSITORY, PR_NUMBER, PR_TITLE, PR_URL,
-//   PR_HEAD_SHA, PR_HEAD_REF, PR_BASE_REF, PR_AUTHOR
+//   GITHUB_TOKEN, GITHUB_REPOSITORY, FOUNDER_GITHUB_LOGIN, PR_NUMBER, PR_TITLE,
+//   PR_URL, PR_HEAD_SHA, PR_HEAD_REF, PR_BASE_REF, PR_HEAD_REPO, PR_AUTHOR
 
 import { appendFileSync } from "node:fs"
 
 import {
   MAIN_CHANGE_LABEL,
+  evaluateMainApproval,
   findLinkedMainChangeIssue,
+  mainChangeIssueStateAction,
   parseIssueHeadSha,
   renderMainChangeIssueBody,
 } from "./lib/main-approval.mjs"
 
 const token = process.env.GITHUB_TOKEN
 const repository = process.env.GITHUB_REPOSITORY
+const founderLogin = process.env.FOUNDER_GITHUB_LOGIN
 const prNumberRaw = process.env.PR_NUMBER
 const prTitle = process.env.PR_TITLE
 const prUrl = process.env.PR_URL
 const headSha = process.env.PR_HEAD_SHA
 const headRef = process.env.PR_HEAD_REF
 const baseRef = process.env.PR_BASE_REF
+const headRepo = process.env.PR_HEAD_REPO
 const author = process.env.PR_AUTHOR
 
 if (
   !token ||
   !repository ||
+  !founderLogin ||
   !prNumberRaw ||
   prTitle === undefined ||
   !prUrl ||
   !headSha ||
   !headRef ||
   !baseRef ||
+  !headRepo ||
   !author
 ) {
   console.error(
-    "main-change-issue: missing GITHUB_TOKEN, GITHUB_REPOSITORY, PR_NUMBER, PR_TITLE, PR_URL, PR_HEAD_SHA, PR_HEAD_REF, PR_BASE_REF or PR_AUTHOR",
+    "main-change-issue: missing GITHUB_TOKEN, GITHUB_REPOSITORY, FOUNDER_GITHUB_LOGIN, PR_NUMBER, PR_TITLE, PR_URL, PR_HEAD_SHA, PR_HEAD_REF, PR_BASE_REF, PR_HEAD_REPO or PR_AUTHOR",
   )
   process.exit(2)
 }
@@ -96,6 +104,17 @@ async function listAllIssues() {
     if (batch.length < 100) break
   }
   return issues
+}
+
+async function listComments(issueNumber) {
+  const comments = []
+  for (let page = 1; page <= 10; page += 1) {
+    const batch = await request("GET", `/issues/${issueNumber}/comments?per_page=100&page=${page}`)
+    if (!Array.isArray(batch) || batch.length === 0) break
+    comments.push(...batch)
+    if (batch.length < 100) break
+  }
+  return comments
 }
 
 async function ensureLabel() {
@@ -164,6 +183,10 @@ try {
       await request("POST", `/issues/${existing.number}/labels`, {
         labels: [MAIN_CHANGE_LABEL],
       })
+      issue = {
+        ...issue,
+        labels: [...(issue.labels ?? []), { name: MAIN_CHANGE_LABEL }],
+      }
       console.log(
         `main-change-issue: restored ${MAIN_CHANGE_LABEL} label on issue #${existing.number}`,
       )
@@ -187,6 +210,29 @@ try {
         `main-change-issue: issue #${existing.number} already up to date for PR #${prNumber}`,
       )
     }
+  }
+
+  const approvalResult = evaluateMainApproval({
+    issue,
+    comments: await listComments(issue.number),
+    founderLogin,
+    prNumber,
+    headSha,
+    headRef,
+    baseRef,
+    repository,
+    headRepo,
+  })
+  const issueAction = mainChangeIssueStateAction(issue, approvalResult)
+  if (issueAction !== "none") {
+    const nextState =
+      issueAction === "close"
+        ? { state: "closed", state_reason: "completed" }
+        : { state: "open", state_reason: "reopened" }
+    issue = await request("PATCH", `/issues/${issue.number}`, nextState)
+    console.log(
+      `main-change-issue: ${issueAction === "close" ? "closed" : "reopened"} issue #${issue.number} (${approvalResult.ok ? "founder approval verified" : "founder approval required"} for head ${headSha})`,
+    )
   }
 
   if (process.env.GITHUB_OUTPUT) {

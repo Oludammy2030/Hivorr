@@ -14,7 +14,8 @@ repository rulesets for this private repository. See §5.
 > **Main-change founder gate — 2026-12-16.** Every pull request targeting `main` creates a
 > `main-change` Issue. The founder must comment `/approve-main <40-hex-head-sha>` on that Issue for
 > the pull request's current head before it may merge into `main`. A new head SHA voids an earlier
-> approval, and only `staging` may be the source branch. See §3.1.
+> approval, and only `staging` may be the source branch. The Issue closes as completed once the
+> approval is verified and reopens if a new head SHA needs approval. See §3.1.
 
 ## 1. Branch model
 
@@ -108,20 +109,25 @@ The founder acceptance gate for `main` lives in `.github/workflows/main-change-g
    ensures the `main-change` label exists and creates or updates one issue per pull request, linked
    by the hidden marker `<!-- main-change-pr:<number> -->`. The body records the PR number, URL,
    source and target branches and the current head SHA. When a new commit changes the head SHA, the
-   body is updated and a comment records that any earlier approval is void.
+   body is updated and a comment records that any earlier approval is void. A closed issue whose
+   approval is no longer valid for the current head is reopened; once the approval policy is
+   satisfied for the current head, the issue is closed as completed.
 2. **Policy check.** `scripts/verify-main-approval.mjs` runs as the `main-change-approval` PR check.
    It refuses unless the linked issue carries the `main-change` label, matches the PR number marker
    and references the current head SHA; the pull request targets `main` from `staging` in this
    repository (not a fork); and the latest founder comment command is exactly
    `/approve-main <40-hex-head-sha>` on its own first line for that current head. Another author is
-   ignored. A new head SHA invalidates the earlier approval automatically.
+   ignored. A new head SHA invalidates the earlier approval automatically. The linked issue is
+   looked up across all states, so closing an approved issue does not weaken the merge or push
+   checks.
 3. **Approval recheck.** `issue_comment` (`created`) triggers `scripts/recheck-main-approval.mjs`.
    For a founder `/approve-main` command on a `main-change` issue, it re-evaluates the policy against
    the linked open PR and, only when satisfied, re-runs the latest `pull_request_target` gate run for
-   that PR so its check turns green. Other comments are ignored without re-running anything. The
-   lookup queries `pull_request_target` runs by event without a head-branch filter, pages through
-   results, and selects the latest run linked to the PR. `pull_request_target` runs record the pull
-   request's head branch (`staging`) in `head_branch`, not the base branch `main`.
+   that PR so its check turns green and closes the approval issue as completed. Other comments are
+   ignored without re-running anything. The lookup queries `pull_request_target` runs by event
+   without a head-branch filter, pages through results, and selects the latest run linked to the PR.
+   `pull_request_target` runs record the pull request's head branch (`staging`) in `head_branch`,
+   not the base branch `main`.
 4. **Trusted execution.** The workflow runs from `main` (`pull_request_target`) and checks out the
    base branch only; it never checks out or executes pull request code. Pull request text reaches the
    scripts only through environment variables, and the issue title is stripped of HTML comment
@@ -253,7 +259,8 @@ guarantee against a determined privileged actor.
 - Staging: merge the working PR into `staging`; the staging gate runs automatically.
 - Main: open the `staging → main` pull request. The gate creates the `main-change` Issue; the founder
   comments `/approve-main <40-hex-head-sha>` on that Issue for the current PR head. Do not merge to
-  `main` until the founder accepts. A new commit on the PR voids the earlier approval.
+  `main` until the founder accepts. A new commit on the PR voids the earlier approval and reopens the
+  Issue; a verified approval closes it as completed.
 - Production: merge `staging` into `main` by PR; approve the `release-candidate` Issue with
   `/approve-release <sha>` from the founder account; run the production workflow with that SHA and the
   confirmation phrase. The workflow promotes the staging artifact without rebuilding.
@@ -281,6 +288,7 @@ guarantee against a determined privileged actor.
 | Main-change approval policy | Accepts exact founder `/approve-main <head-sha>` and refuses another author, stale head SHA, wrong branch, fork, wrong label, wrong PR marker or missing issue | `pnpm test:main-approval` output (39 checks pass) |
 | Main-change approval recheck lookup | Queries `pull_request_target` runs by event without a head-branch filter; selects the latest run linked to the PR and ignores comment-triggered or other-PR runs | `pnpm test:main-approval` output |
 | Main-change issue rendering | Carries the PR marker, head SHA and command; neutralises comment markers from the title | `pnpm test:main-approval` output |
+| Main-change issue lifecycle | Approved open issue closes as completed; approved closed issue stays closed; closed issue without valid approval reopens; open issue without approval stays open | `pnpm test:main-approval` output |
 
 ## 9. Applied evidence — 2026-11-06
 
@@ -316,6 +324,7 @@ staging → main, with no direct push to either protected branch.
 | Gate check after verified approval | Gate run `50456884662` manually rerun after approval verification: `main-change-approval` passed; fresh run `50457931156` passed |
 | PR #263 promotion | `staging` → `main` merged at `2026-12-19T07:07:38Z` with `--match-head-commit a132944c39779e485cb24c650b3f2a6ccb40c206`; merge commit `730f1ab73938fe5a2cd8797e3bd6a9008495a543` |
 | Post-merge detection and CI | Protected branch guard run `50458045608` passed both checks; main CI run `50458045613` at `730f1ab` passed all jobs including secret and dependency scan, database migrations, tests, visual regression and build |
+| Approval issue lifecycle | Open approved issues #258, #264 and #268 closed as completed on 2026-12-19 after verified approval and merge; gate and recheck now close an approved issue and reopen it when approval is required |
 | Production | Untouched; production remains at `143cb3f` and no production deployment was run |
 
 ## 10. Rollback
