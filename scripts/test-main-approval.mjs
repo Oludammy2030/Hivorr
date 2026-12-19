@@ -15,6 +15,11 @@ import {
   parseMainApprovalCommand,
   renderMainChangeIssueBody,
 } from "./lib/main-approval.mjs"
+import {
+  MAIN_CHANGE_GATE_RUNS_PAGE_SIZE,
+  mainChangeGateRunsPath,
+  selectLatestGateRun,
+} from "./lib/main-approval-gate-runs.mjs"
 
 const SHA = "0123456789abcdef0123456789abcdef01234567"
 const OTHER_SHA = "fedcba9876543210fedcba9876543210fedcba98"
@@ -233,6 +238,76 @@ try {
   markerThrew = true
 }
 check("issueMarker rejects an invalid PR number", markerThrew)
+
+const gatePath = mainChangeGateRunsPath(1)
+check(
+  "gate run lookup queries the event without filtering on head_branch",
+  gatePath.includes("event=pull_request_target") &&
+    gatePath.includes(`per_page=${MAIN_CHANGE_GATE_RUNS_PAGE_SIZE}`) &&
+    gatePath.includes("page=1") &&
+    !gatePath.includes("branch="),
+  gatePath,
+)
+check("gate run lookup pages through later results", mainChangeGateRunsPath(2).endsWith("&page=2"))
+
+const gateRuns = [
+  {
+    id: 10,
+    event: "pull_request_target",
+    created_at: "2026-12-19T07:06:26Z",
+    head_branch: "staging",
+    pull_requests: [{ number: 263 }],
+  },
+  {
+    id: 11,
+    event: "pull_request_target",
+    created_at: "2026-12-19T07:10:00Z",
+    head_branch: "staging",
+    pull_requests: [{ number: 263 }],
+  },
+  {
+    id: 12,
+    event: "issue_comment",
+    created_at: "2026-12-19T07:11:00Z",
+    head_branch: "main",
+    pull_requests: [],
+  },
+  {
+    id: 13,
+    event: "pull_request_target",
+    created_at: "2026-12-19T07:12:00Z",
+    head_branch: "staging",
+    pull_requests: [{ number: 264 }],
+  },
+]
+const latestGateRun = selectLatestGateRun(gateRuns, 263)
+check(
+  "latest gate run is selected by event and linked pull request regardless of its head branch",
+  latestGateRun?.id === 11,
+)
+check(
+  "a comment-triggered run cannot stand in for the pull request gate run",
+  selectLatestGateRun([gateRuns[2]], 263) === null,
+)
+check(
+  "gate run selection ignores another pull request",
+  selectLatestGateRun([gateRuns[3]], 263) === null,
+)
+check(
+  "gate run selection refuses an invalid pull request number",
+  selectLatestGateRun(gateRuns, 0) === null,
+)
+check(
+  "gate run selection rejects an invalid page",
+  (() => {
+    try {
+      mainChangeGateRunsPath(0)
+      return false
+    } catch {
+      return true
+    }
+  })(),
+)
 
 if (failures.length) {
   console.error(`\n${failures.length} main-approval check(s) failed.`)
