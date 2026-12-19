@@ -68,7 +68,7 @@ No row is decided by this record. `ARCHITECTURE.md` §16.4 remains the single co
 | 4 | Verification vendor — review queue only, or identity provider | `ARCHITECTURE.md` §16.4 #15 | **OPEN** | Blocks identity/KYC lane implementation | Founder |
 | 5 | Second reviewer / reviewer capacity | EES §11.2 #2; `DEV-003` | **OPEN** | Blocks G2 on verification and finance changes | Founder / architect |
 | 6 | Taxonomy depth — two levels or five-level model | `VISION.md` §10 Q10; EP-02 plan §5.3 | **OPEN** | Shapes the registry and seed data | Founder / architect |
-| 7 | Payer-name matching policy — verified legal name, normalisation, mismatch handling | `AGENTS.md` Rule 3; matrix §7.5; EP-02 plan §5.3 | **OPEN** | Shapes deposit matching and review | Founder / architect |
+| 7 | Payer-name matching policy — verified legal name, normalisation, mismatch handling | `AGENTS.md` Rule 3; matrix §7.5; EP-02 plan §5.3 | **DECIDED 2026-12-16** — only the verified legal name in `identity.accounts.legal_name` is read, through `IdentityService`; NFKC, trim, collapse whitespace and uppercase, then compare whitespace tokens as a sorted multiset (order ignored, duplicates counted, punctuation/titles preserved); no fuzzy, initial or partial match; reason precedence `payer_name_missing` → `legal_name_missing` → exact compare; a missing name or mismatch credits nothing, preserves the provider reference, records raw and normalised names, queues one idempotent manual-review case and audits both allow and deny; any resolution is a separate audited privileged action | Closes the policy gap; implemented by `EP-02-051` (`C12` met) | Founder / architect |
 | 8 | Escrow release timing, dispute outcomes and refund rules | BD-D03; `ARCHITECTURE.md` §16.4 #11 | **PARTIALLY DECIDED 2026-11-21** — daily, weekly, monthly, milestone and completion arrangements, with client review of before-and-after evidence; dispute outcomes and refunds remain open | Release policy is recorded; transitions stay disabled until the release workflow exists | Founder |
 | 9 | Fee and take-rate numbers | BD-D02 | **OPEN** | Out of EP-02 scope; no fee computation | Founder |
 | 10 | Currency model | `ARCHITECTURE.md` §16.4 #8; BD-D07 | **OPEN** | Ledger carries a currency dimension; no conversion | Founder |
@@ -88,7 +88,7 @@ The approved plan §5.3 records readings that need confirmation before implement
 |---|---|---|
 | 1 | Taxonomy depth | **Open** — the phase scope names five levels; `VISION.md` §10 Q10 still records two vs five as open. The registry will support the confirmed depth; no production reference data is seeded. |
 | 2 | Six verification lanes | **Proposed** — KYC is a review lane and an account-level tier; it is not an activity lane. |
-| 3 | Payer name | **Proposed** — match the verified legal name, normalised for case/whitespace/order, exact only; mismatch goes to review. |
+| 3 | Payer name | **Ruled 2026-12-16** — exact normalised match against the verified legal name, token order ignored, duplicates counted, no fuzzy/initial/partial matching; any missing name or mismatch is rejected from automatic posting and queued for manual review (`EP-02-051`). |
 | 4 | Control portal reuse | **Proposed** — CP-016/017/019/020 own the case, evidence, review and approval surfaces; EP-02 owns lane submission, decision effect and immutable record. |
 | 5 | Escrow policy | **Proposed** — build the account and state model; disable release and refund until BD-D03. |
 | 6 | Limits | **Proposed** — configuration with effective dates; unset configuration denies. |
@@ -150,6 +150,29 @@ change which tasks are buildable; they are not a claim that the entry gate is me
 | `EP-02-033` escrow release | Release **policy** is recorded; the transition remains disabled until the job/evidence/approval workflow exists, because enabling metadata release without that workflow would be a half-control. Dispute outcomes and refunds remain open. |
 | Verification lanes (`010`–`016`) | Still need the CBN tier table and a verification vendor. |
 | Fees, currency model, retention | Unchanged and open. |
+
+### 4B.4 Resolution of decision 7 — 2026-12-16
+
+The founder ruled the payer-name matching policy (register decision 7). This is recorded here without
+altering the historical entry-gate table or claiming that every entry condition is met.
+
+- **Legal-name source:** only the verified legal name in `identity.accounts.legal_name`, read through
+  `IdentityService`. No display name, email, trading name or business name may substitute. A null or
+  blank legal name means no automatic posting and manual review with reason `legal_name_missing`.
+- **Normalisation:** NFKC, trim, collapse internal whitespace, uppercase; split on whitespace and
+  compare token multisets so order is ignored and duplicate tokens are counted. Punctuation and
+  titles are preserved. Null or empty never matches. No fuzzy, initial or partial matching.
+- **Mismatch handling:** never credit the wallet automatically. Preserve the provider reference and
+  event identity, record the raw and normalised payer names, and queue one idempotent manual-review
+  item with reason `payer_name_mismatch`, `legal_name_missing` or `payer_name_missing`. Audit both
+  allow and deny decisions with the reason. Any resolution is a separate audited privileged action.
+- **Precedence:** `payer_name_missing` → `legal_name_missing` → exact compare. The canonical form is
+  the sorted normalised tokens joined by a single space.
+- **Provider extraction:** Paystack's normaliser reads only `authorization.sender_name`; a missing
+  sender name yields no payer name (no email or placeholder fallback).
+
+`EP-02-051` implements this rule and closes criterion `C12`; the implementation record is
+`documents/Task-Implementation/EP-02/execution-records/EP-02-051.md`.
 
 ---
 

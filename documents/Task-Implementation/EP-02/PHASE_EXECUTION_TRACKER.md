@@ -6,14 +6,14 @@
 | **Phase** | `EP-02` |
 | **Governing plan** | `documents/Engineering-Execution/Engineering-Phase-Plan/EP-02 — Trust, Identity & Financial Integrity Engine.md` |
 | **Phase record** | `documents/Engineering-Execution/Engineering-Phase-Records/EP-02/EP-02-ENTRY-RECORD.md` |
-| **Tracker updated** | 2026-12-16 |
-| **Phase status** | `In build` — partial scope: non-provider finance foundation, payout-account binding and VFD payout adapter |
+| **Tracker updated** | 2026-12-18 |
+| **Phase status** | `In build` — partial scope: non-provider finance foundation, payer-name-matched deposits, payout-account binding and VFD payout adapter |
 | **Tasks total** | 40 |
-| **Completed** | 30 |
-| **In progress** | 7 |
+| **Completed** | 32 |
+| **In progress** | 6 |
 | **Requires review** | 0 |
 | **Blocked** | 0 |
-| **Pending** | 3 |
+| **Pending** | 2 |
 
 > **Partial start.** `EP-02-002` and the finance foundation (`030`–`036`) are eligible. Verification (`010`–`016`) is blocked on the KYC ladder and vendor. VFD adapter and dependent deposit/payout tasks are blocked on written VFD confirmation. `EP-02-050`, `EP-02-043` and `EP-02-053` were founder-authorised for partial increments: binding/encryption/name enquiry, the documented payout adapter, and payout request/eligibility respectively.
 
@@ -46,13 +46,13 @@
 | 19 | `EP-02-036` | Dispute case record and evidence linkage | EP-02-030; CP-016, CP-017. | **COMPLETED** — admin-owned typed dispute, procedural statuses, audited evidence access; signed URL pending EP-02-012 | 2026-11-19 | `execution-records/EP-02-036.md` |
 | 20 | `EP-02-040` | PaymentProvider port and adapter contract | EP-02-031, EP-02-034. | **COMPLETED** — provider-neutral port, typed errors, fake adapter, reusable contract suite | 2026-11-19 | `execution-records/EP-02-040.md` |
 | 21 | `EP-02-041` | VFD authentication and resilience client | EP-02-040; VFD sandbox credentials. | **COMPLETED** — bounded token client, cache/refresh, retry/redaction, test/live mode guard | 2026-11-21 | `execution-records/EP-02-041.md` |
-| 22 | `EP-02-042` | VFD collections adapter | EP-02-041, EP-02-050. | **IN PROGRESS** — Paystack collections adapter, DVA storage and owner endpoint built; VFD collections, payer-name matching and sandbox certification deferred | — | `execution-records/EP-02-042.md` |
+| 22 | `EP-02-042` | VFD collections adapter | EP-02-041, EP-02-050. | **IN PROGRESS** — Paystack collections adapter, DVA storage and owner endpoint built; VFD collections and sandbox certification deferred | — | `execution-records/EP-02-042.md` |
 | 23 | `EP-02-043` | VFD payouts adapter | EP-02-041, EP-02-053. | **IN PROGRESS** — founder-authorised partial: documented transfer/status/recipient/source adapter with SHA-512 signer and `VFD_PAYOUTS` wiring; sandbox certification, amount unit and bank list deferred | — | `execution-records/EP-02-043.md` |
 | 24 | `EP-02-044` | VFD webhook intake, raw storage and dedupe | EP-02-042, EP-02-043, EP-02-034; founder approval for the new inbound webhook. | **IN PROGRESS** — signed Paystack webhook, status verification and idempotent posting; raw storage and asynchronous processing deferred (deviation recorded) | — | `execution-records/EP-02-044.md` |
 | 25 | `EP-02-045` | VFD sandbox certification and settlement evidence | EP-02-042/043/044. | **PENDING** | — | — |
 | 26 | `EP-02-050` | Payout account binding, encryption and name enquiry | EP-02-035, EP-02-040, EP-02-043. | **IN PROGRESS** — founder-authorised partial: binding, encryption, name enquiry, disable and audit; payout execution, `043` and `014` deferred; destination count [OPEN] | — | `execution-records/EP-02-050.md` |
-| 27 | `EP-02-051` | Payer-name match rule and manual review path | EP-02-042, EP-02-050; G0 payer-name ruling. | **PENDING** | — | — |
-| 28 | `EP-02-052` | Deposit posting and idempotent ledger flow | EP-02-031, EP-02-034, EP-02-051. | **IN PROGRESS** — exactly-once posting, CBN cap/hold and audit, proven end to end on staging by a real delivered Paystack charge; reconciliation now exists and matches (`055`); payer-name matching (`051`) deferred | — | `execution-records/EP-02-052.md` |
+| 27 | `EP-02-051` | Payer-name match rule and manual review path | EP-02-042, EP-02-050; G0 payer-name ruling. | **COMPLETED** — decision 7 recorded (2026-12-16): verified legal name only, exact normalised token multiset (order ignored, duplicates counted, no fuzzy); nullable payer name with no email fallback; match/deny audit, constrained `failure_reason`, and idempotent security-definer `finance.queue_deposit_review` case/event/link; unit tests 933 passed and PostgreSQL 17 DB suite OK; `C12` met | 2026-12-18 | `execution-records/EP-02-051.md` |
+| 28 | `EP-02-052` | Deposit posting and idempotent ledger flow | EP-02-031, EP-02-034, EP-02-051. | **COMPLETED** — exactly-once posting, CBN cap/hold, audit, payer-name gate and mismatch review path; proven end to end on staging by a real delivered Paystack charge; reconciliation matches (`055`); over-cap recovery and manual resolution remain recorded residuals | 2026-12-18 | `execution-records/EP-02-052.md` |
 | 29 | `EP-02-053` | Payout execution workflow and dual control | EP-02-043, EP-02-050, EP-02-035; CP-020 (not required for the user path). | **IN PROGRESS** — self-service withdrawal request/eligibility + automatic execution (reserve, provider call, reversal, idempotency, audit); manual approval out of scope per founder; HTTP endpoint and DB certification deferred | — | `execution-records/EP-02-053.md` |
 | 30 | `EP-02-054` | Payout eligibility gate in service and RLS | EP-02-030, EP-02-050, EP-02-053. | **COMPLETED** — RLS refuses disabled, unbound, mismatched, tier_0 and held payouts; service unchanged | 2026-11-27 | `execution-records/EP-02-054.md` |
 | 31 | `EP-02-055` | Reconciliation job and exception reporting | EP-02-043/044/052/053; worker. | **COMPLETED** — scheduled provider-versus-ledger run with an idempotent window, pure comparison, `SettlementSource` port and Paystack adapter, exception report API under `admin.report.read`, seeded-mismatch unit coverage and alerting; CI DB suite 7/7 and the schema diff green; the live test-mode leg is non-empty with a non-zero mismatch, then two non-zero matches (`211.0000`, then `261.0000` after a real delivered charge) | 2026-12-13 | `execution-records/EP-02-055.md` |
@@ -62,7 +62,7 @@
 | 35 | `EP-02-062` | Financial action dialogs and deny-state UX | EP-02-013/050/053; prototype `FinancialActionDialog`. | **COMPLETED** — every refusal has copy (16 codes, test-enforced, unknown codes never echoed); the dialog is wired to verification submit, withdrawal and payout binding; browser-proven focus in, visible keyboard ring, Tab containment, Escape and focus return; no client calculation | 2026-12-15 | `execution-records/EP-02-062.md` |
 | 36 | `EP-02-063` | Visual regression and responsive verification | EP-02-060/061/062; EP-01-050. | **COMPLETED** — deterministic slice baseline committed and gated in CI at zero threshold (a 1 px change fails, proven in `test:gates`); fonts vendored after the CDN's per-request A/B proved to be the noise source; sign-in pixel parity CI-enforced; re-verified bit-identical on 2026-12-15; the prototype's statement dialog is not ported and is not a baseline item | 2026-12-15 | `execution-records/EP-02-063.md` |
 | 37 | `EP-02-070` | EP-02 E2E suite and staging verification | EP-02-015/016/045/052/053/054/055/060/061; staging deployment. | **IN PROGRESS** — exit gate green on the deployed staging digest `f6d133a` (2026-12-16: 12 `PASS` lines, 6/6 lane submissions with real scan verdicts, database ok, digest read from `/v1/health/ready`), after green twice on `e9df5b3`; earlier intermittent lane-card failures were traced to overlapping six-lane refreshes and fixed by serialising them (`refresh-loop.ts`, 6 unit tests), and the gate now names a failing lane and keeps its screenshot. It found and forced fixes for the CSP block, the dropped `docKind`, the ClamAV OOM at 2 GB, the worker-before-engine ordering and the retry backoff (migration `20261205000100`). The deposit leg is proven end to end — four real collection-account defects fixed in `2b6634c`, and a real Paystack delivery (₦50, `200` at 11:37:10Z) posted without replay and reconciled at `261.0000` / `261.0000`; control review and VFD certification remain recorded blockers | - | `execution-records/EP-02-070.md` |
-| 38 | `EP-02-071` | Phase evidence pack and traceability index | Every EP-02 item. | **COMPLETED** — one index links all 40 work packages and the 24 phase criteria to artefacts; 20 met, 1 partial and 3 unmet, each unmet row with its closure condition (`C3` and `C21` moved to met on 2026-12-16 evidence) | 2026-12-15 | `execution-records/EP-02-071.md` |
+| 38 | `EP-02-071` | Phase evidence pack and traceability index | Every EP-02 item. | **COMPLETED** — one index links all 40 work packages and the 24 phase criteria to artefacts; current tally 21 met, 1 partial and 2 unmet (`C3` and `C21` moved to met on 2026-12-16 evidence, `C12` on 2026-12-18), each unmet row with its closure condition | 2026-12-15 | `execution-records/EP-02-071.md` |
 | 39 | `EP-02-072` | Phase security and quality review | EP-02-071; OWASP and standards checklists. | **COMPLETED** — review record with method, OWASP checklist, findings and residual risks; found and mitigated a high concurrent-overdraw defect in the payout reserve path (per-account advisory lock, race proof, regression test) and a medium missing rate limit on provider-calling wallet writes (per-user limiter, four tests); C23 met, no unmitigated critical/high; reviewer non-independence recorded as `D-072-01` | 2026-12-15 | `execution-records/EP-02-072.md` |
 | 40 | `EP-02-073` | G5 phase closure record | EP-02-071, EP-02-072. | **PENDING** | — | — |
 
@@ -73,9 +73,10 @@
 **The review is complete (`072`); the remaining task is the closure record (`073`), and it is the
 founder's signature.** `072` found and fixed a high concurrent-overdraw defect in the payout reserve
 path and a medium missing rate limit on the provider-calling wallet writes; no unmitigated critical
-or high finding remains. `073` still cannot be signed honestly while `C12` and `C14` are unmet and
-`C16` is partial: the closure record must either close them or state the accepted residual, and this
-tracker does not decide that for the founder.
+or high finding remains. `EP-02-051` closed the payer-match gap: decision 7 was ruled on
+2026-12-16 and `EP-02-051` closed `C12` on 2026-12-18. `073` still cannot be signed honestly while
+`C14` is unmet and `C16` is partial: the closure record must either close them or state the accepted
+residual, and this tracker does not decide that for the founder.
 
 **The review is not independent.** No second reviewer exists; that is the founder's standing
 position, not an unappointed role. The `072` review was performed by the implementing agent and
@@ -95,8 +96,9 @@ Still open and blocking specific scopes:
 
 1. **Per-tier evidence rules (`EP-02-014`)** — which documents each tier requires is a product decision;
    the mechanism, tier source and financial gating are built.
-2. **Payer-name matching policy (entry decision 7)** — open. `EP-02-051` cannot be built honestly until
-   the legal-name source, normalisation and mismatch handling are ruled; criterion C12 stays unmet.
+2. **Manual resolution of a payer-name review** — `EP-02-051` queues failed references in the admin
+   spine and credits nothing; no separate privileged resolution action exists, and none is implied
+   by the queue. Any resolution must be separately audited.
 3. **Reviewer independence** — no second reviewer exists (founder, standing). The `072` review is
    recorded as non-independent (`D-072-01`); this is a limitation on the review, not an outstanding
    appointment. Production releases carry the `D-P0-1B` founder-signed exception instead, which is a
@@ -161,7 +163,9 @@ Still open and blocking specific scopes:
 | 2026-12-15 | `EP-02-071` | `PENDING` | `COMPLETED` — the evidence index maps all 40 work packages and the 24 phase criteria to artefacts: 17 met, 3 partial and 4 unmet (payer match, VFD certification, review, closure), each unmet row with the condition that would close it. The phase stays open; the index is not a closure | `execution-records/EP-02-071.md` |
 | 2026-12-15 | `EP-02-072` | `PENDING` | `COMPLETED` — the phase review found a high concurrent-overdraw defect in the payout reserve path (two READ COMMITTED reserves read the same balance and both posted; reproduced at `-100.0000`, then serialised to `0.0000` by a per-account advisory lock) and a medium missing rate limit on the provider-calling wallet writes. Both are mitigated with tests and a reproducible race proof; no unmitigated critical/high remains. C23 met; the reviewer is not independent (`D-072-01`) | `execution-records/EP-02-072.md` |
 | 2026-12-16 | `EP-02-070` | `IN PROGRESS` | `IN PROGRESS` — staging promoted from `main` (`25effa9`) to `f6d133a` in #251 (deploy run `49806098948`); exit gate re-run on the deployed digest: 12 `PASS` lines, 6/6 lanes, database ok, digest read from `/v1/health/ready`. `C21` met; a table-driven DB probe for `C3` passed on PostgreSQL 17 (6 lanes × approve/reject) and `C3` met in the evidence index. Control review and VFD certification remain recorded blockers | `execution-records/EP-02-070.md` |
+| 2026-12-18 | `EP-02-051` | `PENDING` | `COMPLETED` — decision 7 recorded (2026-12-16); exact normalised token-multiset matcher, nullable payer-name extraction with no email fallback, in-transaction legal-name read, constrained `failure_reason`, allow/deny audit and idempotent `finance.queue_deposit_review`; PostgreSQL 17 DB suite OK, schema diff `0/7` then `no schema change`; `C12` met | `execution-records/EP-02-051.md` |
+| 2026-12-18 | `EP-02-052` | `IN PROGRESS` | `COMPLETED` — payer-name gate and mismatch review path integrated, closing the last named blocker from `051`; full unit suite 933 passed and DB suite OK; over-cap recovery and manual resolution remain recorded residuals | `execution-records/EP-02-052.md` |
 
 ---
 
-**Tracker status:** current to 2026-12-16. Every later status change requires a task document, an execution record and this table.
+**Tracker status:** current to 2026-12-18. Every later status change requires a task document, an execution record and this table.

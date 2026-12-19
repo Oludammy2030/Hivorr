@@ -136,5 +136,5 @@ Planned tests; no run is claimed until the execution record records the result.
 | **Execution date** | 2026-11-26 |
 | **Execution record** | `execution-records/EP-02-042.md` |
 | **Blocked by** | — (founder-authorised increment; open items are listed in the record) |
-| **Notes** | Paystack collections adapter, collection-account storage and the owner-facing DVA endpoint are built under the 26 November 2026 provider directive. VFD collections, payer-name matching and sandbox certification are deferred. |
+| **Notes** | Paystack collections adapter, collection-account storage and the owner-facing DVA endpoint are built under the 26 November 2026 provider directive. VFD collections and sandbox certification are deferred. Payer-name extraction (`EP-02-051`, 2026-12-18) now uses only `authorization.sender_name` with no email fallback. |
 

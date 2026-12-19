@@ -92,7 +92,7 @@ profile | verification_evidence
 profile | verification_lanes
 profile | verification_submissions
 
-## columns (741)
+## columns (744)
 admin | access_denials | id | uuid | uuid | NO | platform.uuidv7()
 admin | access_denials | user_id | uuid | uuid | NO | -
 admin | access_denials | permission_key | text | text | NO | -
@@ -527,6 +527,9 @@ finance | provider_references | journal_entry_id | uuid | uuid | YES | -
 finance | provider_references | created_at | timestamp with time zone | timestamptz | NO | now()
 finance | provider_references | updated_at | timestamp with time zone | timestamptz | NO | now()
 finance | provider_references | account_id | uuid | uuid | NO | -
+finance | provider_references | payer_name_raw | text | text | YES | -
+finance | provider_references | payer_name_normalized | text | text | YES | -
+finance | provider_references | failure_reason | text | text | YES | -
 finance | reconciliation_items | id | uuid | uuid | NO | platform.uuidv7()
 finance | reconciliation_items | run_id | uuid | uuid | NO | -
 finance | reconciliation_items | provider_reference | text | text | YES | -
@@ -835,7 +838,7 @@ profile | verification_submissions | created_at | timestamp with time zone | tim
 profile | verification_submissions | updated_at | timestamp with time zone | timestamptz | NO | now()
 profile | verification_submissions | requested_kyc_tier | text | text | YES | -
 
-## constraints (447)
+## constraints (449)
 admin | access_denials | access_denials_created_by_fkey | f | FOREIGN KEY (created_by) REFERENCES identity.users(id) ON DELETE SET NULL
 admin | access_denials | access_denials_expiry_after_creation | c | CHECK (expires_at IS NULL OR expires_at > created_at)
 admin | access_denials | access_denials_permission_key_fkey | f | FOREIGN KEY (permission_key) REFERENCES admin.permissions(key) ON DELETE CASCADE
@@ -1120,6 +1123,8 @@ finance | provider_references | provider_references_amount_check | c | CHECK (am
 finance | provider_references | provider_references_check | c | CHECK (status <> 'posted'::text OR journal_entry_id IS NOT NULL)
 finance | provider_references | provider_references_currency_check | c | CHECK (currency ~ '^[A-Z]{3}$'::text)
 finance | provider_references | provider_references_direction_check | c | CHECK (direction = ANY (ARRAY['deposit'::text, 'payout'::text, 'refund'::text]))
+finance | provider_references | provider_references_failure_reason_check | c | CHECK (failure_reason IS NULL OR (failure_reason = ANY (ARRAY['kyc_upgrade_required'::text, 'kyc_required'::text, 'not_configured'::text, 'payer_name_mismatch'::text, 'legal_name_missing'::text, 'payer_name_missing'::text])))
+finance | provider_references | provider_references_failure_status_check | c | CHECK (failure_reason IS NULL OR status = 'failed'::text)
 finance | provider_references | provider_references_journal_entry_id_fkey | f | FOREIGN KEY (journal_entry_id) REFERENCES finance.journal_entries(id) ON DELETE RESTRICT
 finance | provider_references | provider_references_pkey | p | PRIMARY KEY (id)
 finance | provider_references | provider_references_provider_check | c | CHECK (provider ~ '^[a-z][a-z0-9_-]{1,39}$'::text)
@@ -1284,7 +1289,7 @@ profile | verification_submissions | verification_submissions_reason_code_check 
 profile | verification_submissions | verification_submissions_requested_kyc_tier_check | c | CHECK (requested_kyc_tier IS NULL OR (requested_kyc_tier = ANY (ARRAY['tier_1'::text, 'tier_2'::text, 'tier_3'::text])))
 profile | verification_submissions | verification_submissions_state_check | c | CHECK (state = ANY (ARRAY['DRAFT'::text, 'SUBMITTED'::text, 'UNDER_REVIEW'::text, 'APPROVED'::text, 'REJECTED'::text, 'EXPIRED'::text]))
 
-## indexes (232)
+## indexes (233)
 admin | access_denials | access_denials_active_unique | CREATE UNIQUE INDEX access_denials_active_unique ON admin.access_denials USING btree (user_id, permission_key, COALESCE(scope_type, ''::text), COALESCE(scope_id, '00000000-0000-0000-0000-000000000000'::uuid)) WHERE (revoked_at IS NULL)
 admin | access_denials | access_denials_pkey | CREATE UNIQUE INDEX access_denials_pkey ON admin.access_denials USING btree (id)
 admin | access_denials | access_denials_user_active_idx | CREATE INDEX access_denials_user_active_idx ON admin.access_denials USING btree (user_id, permission_key) WHERE (revoked_at IS NULL)
@@ -1324,6 +1329,7 @@ admin | cases | cases_assignee_idx | CREATE INDEX cases_assignee_idx ON admin.ca
 admin | cases | cases_department_idx | CREATE INDEX cases_department_idx ON admin.cases USING btree (department_id, status)
 admin | cases | cases_parent_idx | CREATE INDEX cases_parent_idx ON admin.cases USING btree (parent_case_id)
 admin | cases | cases_pkey | CREATE UNIQUE INDEX cases_pkey ON admin.cases USING btree (id)
+admin | cases | cases_provider_reference_exception_unique | CREATE UNIQUE INDEX cases_provider_reference_exception_unique ON admin.cases USING btree (subject_type, subject_id) WHERE ((case_type = 'financial_exception'::text) AND (subject_type = 'provider_reference'::text))
 admin | cases | cases_reference_key | CREATE UNIQUE INDEX cases_reference_key ON admin.cases USING btree (reference)
 admin | cases | cases_status_idx | CREATE INDEX cases_status_idx ON admin.cases USING btree (status, priority, created_at)
 admin | cases | cases_subject_idx | CREATE INDEX cases_subject_idx ON admin.cases USING btree (subject_type, subject_id)
@@ -2352,7 +2358,7 @@ profile | verification_submissions | postgres | TRIGGER | YES
 profile | verification_submissions | postgres | TRUNCATE | YES
 profile | verification_submissions | postgres | UPDATE | YES
 
-## functions (120)
+## functions (121)
 admin | accept_staff_invite | p_token_hash text, p_password_hash text, p_display_name text | true | v | search_path=""
 admin | actor_has_platform_permission | p_permission text | true | s | search_path=""
 admin | actor_holds_platform_permission | p_actor_user_id uuid, p_permission text | true | s | search_path=""
@@ -2416,6 +2422,7 @@ finance | ensure_ledger_account | p_kind text, p_owner_type text, p_owner_id uui
 finance | list_reconciliation_items | p_actor_user_id uuid, p_run_id uuid, p_limit integer | true | s | search_path=""
 finance | list_reconciliation_runs | p_actor_user_id uuid, p_run_id uuid, p_limit integer, p_provider text, p_status text, p_currency text, p_before timestamp with time zone, p_before_id uuid | true | s | search_path=""
 finance | open_reconciliation_run | p_provider text, p_period_start timestamp with time zone, p_period_end timestamp with time zone, p_currency text, p_owner_user_id uuid | true | v | search_path=""
+finance | queue_deposit_review | p_provider_reference_id uuid, p_reason text, p_raw_payer_name text, p_normalized_payer_name text, p_normalized_legal_name text | true | v | search_path=""
 finance | reconciliation_ledger_rows | p_provider text, p_period_start timestamp with time zone, p_period_end timestamp with time zone, p_currency text | true | s | search_path=""
 finance | record_reconciliation_item | p_run_id uuid, p_provider_reference text, p_journal_entry_id uuid, p_item_type text, p_provider_amount numeric, p_ledger_amount numeric, p_resolution text | true | v | search_path=""
 finance | resolve_reconciliation_item | p_item_id uuid, p_resolution text | true | v | search_path=""

@@ -134,6 +134,26 @@ const EP02_AUDIT_ACTIONS: readonly Ep02AuditAction[] = [
     beforeSummary: "not_applicable",
   },
   {
+    action: "finance.deposit_payer_name_matched",
+    targetType: "provider_reference",
+    authority: {
+      kind: "system",
+      note: "the verified provider event's payer name matches the account's verified legal name before posting",
+    },
+    reason: "required",
+    beforeSummary: "required",
+  },
+  {
+    action: "finance.deposit_payer_name_rejected",
+    targetType: "provider_reference",
+    authority: {
+      kind: "system",
+      note: "the provider event's payer name cannot be matched exactly, so the deposit is not credited and is queued for review",
+    },
+    reason: "required",
+    beforeSummary: "required",
+  },
+  {
     action: "finance.deposit_posted",
     targetType: "journal_entry",
     authority: {

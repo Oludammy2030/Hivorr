@@ -6,15 +6,17 @@
 | **Phase** | `EP-02` — Trust, Identity & Financial Integrity Engine |
 | **Class** | `[REC]` |
 | **Status** | `Verified` for the index itself; it records both met and unmet criteria |
-| **Date** | 2026-12-16 |
-| **Verified commit** | `62cfe07` (`Merge pull request #249` — the `072` review and its remediation) |
-| **Green CI run** | <https://github.com/Oludammy2030/Hivorr/actions/runs/49471937862> at `eba9b5e`, merged as `62cfe07` |
-| **Staging digest** | `f6d133a` deployed and ready; the exit gate passed on this digest 2026-12-16 (12 `PASS` lines, 6/6 lanes, database ok) |
+| **Date** | 2026-12-18 |
+| **Verified commit** | `ef0d193` — merge of PR #259 (`f4bfd15`, `6dd678d`, `cb38b80`) into staging; local gates and PostgreSQL 17 database run executed 2026-12-18 |
+| **Green CI run** | **Pass** — <https://github.com/Oludammy2030/Hivorr/actions/runs/50238037192> at `cb38b80` (all gates including secret and dependency scan, database migrations, typecheck, unit/contract/policy tests, visual regression and build); prior baseline <https://github.com/Oludammy2030/Hivorr/actions/runs/49471937862> at `eba9b5e`, merged as `62cfe07` |
+| **Staging digest** | `ef0d193` deployed and ready 2026-12-18 — staging gate run `50238467673`, Fly deployment run `50238467796`; `/api/v1/health/ready` returned `releaseSha: ef0d1931a7c9e9ea874c2262917d76bd5f14447a`, `status: ready`, `database: ok`. Prior exit-gate digest: `f6d133a` (12 `PASS` lines, 6/6 lanes, database ok, 2026-12-16) |
 
-> This index does not turn an unmet criterion into a met one. **C12, C14 and C24 are unmet**;
-> **C16 is partially met**, with the reason stated below. `C3` and `C21` are now met: the
-> table-driven cross-lane DB probe passed on PostgreSQL 17 and the exit gate was re-run on the
-> deployed `f6d133a` digest. `EP-02-072` is complete, so **C23 is met**, but EP-02 is **not closed**:
+> This index does not turn an unmet criterion into a met one. **C14 and C24 are unmet**; **C16 is
+> partially met**, with the reason stated below. `C12` is now met: founder decision 7 was ruled on
+> 2026-12-16 and `EP-02-051` implements the rule with unit tests and a PostgreSQL 17 database run
+> (2026-12-18). `C3` and `C21` are met from the 2026-12-16 evidence; `EP-02-052` is now complete
+> with payer-name matching integrated, while over-cap recovery and manual resolution remain recorded
+> residuals. `EP-02-072` is complete, so **C23 is met**, but EP-02 is **not closed**:
 > `EP-02-073` must not be signed until the founder accepts or resolves the remaining rows.
 >
 > A criterion without an artefact is unmet. A phase is not `Completed` because its tasks are
@@ -56,8 +58,8 @@ the record that carries the evidence; §2 maps the phase criteria to the artefac
 | `044` | VFD webhook intake, raw storage, dedupe | `IN PROGRESS` (Paystack webhook proven) | `EP-02-044.md` |
 | `045` | VFD sandbox certification and settlement evidence | `PENDING` (parked) | — |
 | `050` | Payout account binding, encryption, name enquiry | `IN PROGRESS` (partial) | `EP-02-050.md` |
-| `051` | Payer-name match rule and manual review path | `PENDING` | — |
-| `052` | Deposit posting and idempotent ledger flow | `IN PROGRESS` | `EP-02-052.md` |
+| `051` | Payer-name match rule and manual review path | `COMPLETED` | `EP-02-051.md` |
+| `052` | Deposit posting and idempotent ledger flow | `COMPLETED` | `EP-02-052.md` |
 | `053` | Payout execution workflow and dual control | `IN PROGRESS` | `EP-02-053.md` |
 | `054` | Payout eligibility gate in service and RLS | `COMPLETED` | `EP-02-054.md` |
 | `055` | Reconciliation job and exception reporting | `COMPLETED` | `EP-02-055.md` |
@@ -88,7 +90,7 @@ Phase plan §12. Status is **Met**, **Partial** (with what is missing), or **UNM
 | **C9** | Ledger append-only | DB probes — "postings are append-only", "journal entries are append-only" (`test-db-migrations.mjs:1282`, `:1290`); `tests/ledger-service.test.ts` reversal path | **Met** |
 | **C10** | Idempotency proven | `tests/ledger-idempotency.test.ts` (key scoped by account, formatting and posting order normalised); `tests/idempotency.test.ts`; `tests/finance-payout-request.test.ts` — "replays the same idempotency key without a second request"; provider-reference replay | **Met** |
 | **C11** | Provider-agnostic | `tests/payment-provider.test.ts` — "keeps VFD out of the domain and ledger", contract suite against the fake; `tests/support/payment-provider-contract.ts`; Paystack adapters implement the same port; `tests/module-boundaries.test.ts` | **Met** |
-| **C12** | Payer match proven | None. `EP-02-051` is `PENDING`, and the decision that shapes it — payer-name matching policy (verified legal name, normalisation, mismatch handling) — is still **OPEN** in `EP-02-ENTRY-RECORD.md` decision 7. No payer comparison or manual-review path exists; deposits post exactly once (`052`) without one | **UNMET** |
+| **C12** | Payer match proven | Founder decision 7 ruled 2026-12-16 (`EP-02-ENTRY-RECORD.md` §3 row 7 and §4B.4): only verified `identity.accounts.legal_name` through `IdentityService`, NFKC/trim/collapse/uppercase then token-multiset exact match (order ignored, duplicates counted, punctuation/titles preserved, no fuzzy/initial/partial), precedence `payer_name_missing` → `legal_name_missing` → exact. `server/src/modules/finance/payer-name-match.ts`; `tests/payer-name-match.test.ts` (normalisation, ordering, duplicates, punctuation/titles, initials/partial/near miss, missing inputs and raw preservation); `tests/finance-deposit-posting.test.ts` (matched posts with match audit, reordered accepts, mismatch/missing payer/missing legal block and queue one review with rejected audit, no ledger/eligibility call on denial, failed replay returns stored reason, pre-migration names backfilled, missing `sender_name` queues `payer_name_missing`); `tests/paystack-collections.test.ts` (no email fallback); `scripts/test-db-migrations.mjs` (columns, check constraints, narrow update grants, partial unique index, security-definer `finance.queue_deposit_review`, invalid reason `22023`, foreign account `P0002`, posted/payout/failure conflicts `23514`, idempotent case/event/links and stored reason); `supabase/schema-baseline.txt` regenerated (7 additions, re-snapshot `no schema change`); `execution-records/EP-02-051.md` | **Met** — decision ruled and implementation proven by unit tests and PostgreSQL 17 database probes on 2026-12-18 |
 | **C13** | Payout gate proven twice | Service: `tests/finance-payout-request.test.ts` (below-tier, unbound, unverified, held, over-balance, denied limit) and `tests/finance-payout-account.test.ts` (name mismatch, cap, encryption). RLS: `scripts/test-db-migrations.mjs` probes for eligible, disabled, unbound, mismatched, `tier_0` and held destinations | **Met** |
 | **C14** | VFD certified | None. `EP-02-045` is `PENDING` and VFD certification is parked by the founder's 30 November 2026 decision; Paystack is the only active rail | **UNMET** |
 | **C15** | Reconciliation proven | `tests/finance-reconciliation.test.ts` — clean run, seeded mismatch with both amounts and difference, provider-only, ledger-only, duplicate reference, status/direction disagreement, unreadable amount, owner attribution, completion race; live runs `01a26f0c-…` (mismatch 211.0000 provider vs 100.0000 ledger), `01a26f0e-…` (211/211), `01a26f33-…` (261/261) | **Met** |
@@ -102,7 +104,7 @@ Phase plan §12. Status is **Met**, **Partial** (with what is missing), or **UNM
 | **C23** | Review complete | `EP-02-072-REVIEW.md` — method, checklist, findings by severity, deviations, residual risks and no unmitigated critical/high; `execution-records/EP-02-072.md`; `tests/wallet-api.test.ts`; `tests/finance-payout-execution.test.ts` ("serialises a reserve per account before reading the balance"); `scripts/ep02-payout-race-proof.mjs` | **Met** — review complete; `H-01` (concurrent overdraw) and `M-01` (missing wallet rate limit) were found and mitigated; the reviewer is not independent (`D-072-01`) |
 | **C24** | Closure signed | None. `EP-02-073` is `PENDING` | **UNMET** |
 
-**Tally:** 20 met, 1 partial, 3 unmet.
+**Tally:** 21 met, 1 partial, 2 unmet.
 
 ## 3. Run and probe index
 
@@ -122,15 +124,28 @@ Phase plan §12. Status is **Met**, **Partial** (with what is missing), or **UNM
 | Live withdrawal header gate | `scripts/e2e-probe-withdraw-header.mjs` via `staging.hivorr.com/api`: `400 VALIDATION_FAILED` without `Idempotency-Key`, `403 PAYOUT_ACCOUNT_REQUIRED` with it |
 | Live deposit | real Paystack test charges delivered and posted once; wallet `261.0000`; DVA `1238461260` |
 | Reconciliation | `01a26f0c-…` mismatch, `01a26f0e-…` and `01a26f33-…` matched |
+| Payer-name rule and review queue | `pnpm test` (2026-12-18) — 112 files passed, 17 skipped; 933 tests passed, 129 skipped; `tests/payer-name-match.test.ts`, `tests/finance-deposit-posting.test.ts`, `tests/paystack-collections.test.ts` pass |
+| Payer-name database probes | `DATABASE_URL=… pnpm test:db` on PostgreSQL 17 (2026-12-18) — **OK**, 83 migrations applied; new columns, constraints, grants, partial index, security-definer function, reason/ownership/state denials and idempotent case/event/links proved |
+| Payer-name schema baseline | `pnpm migrations:apply` on fresh `hivorr_schema_snapshot_051` (83 applied); diff `0 removed, 7 added`; baseline replaced; re-snapshot `db:diff --fail-on-change` — **no schema change** |
+| EP-02-051 local gates | `pnpm format:check` (14 files), `pnpm typecheck`, `pnpm lint` (0 new), `pnpm lint:migrations` (83 checked), `pnpm lint:boundaries` (195 files / 10 modules), `pnpm docs:check` (3 plans / 93 identifiers), `pnpm security:deps` (2 moderate below high gate), `pnpm install --frozen-lockfile`, `pnpm build` — **Pass** on 2026-12-18 |
+| Payer-name PR CI finding | PR #259 run `50236557305` at `f4bfd15`: implementation gates passed; `secret and dependency scan` failed on critical Vite advisory `GHSA-p4f5-76q4-ffq7` against 6.4.5. Remediated without bypass: Vite bumped to patched 6.4.6 (published 2026-11-09) in `package.json` and the three workspace apps; lockfile regenerated; `pnpm install --frozen-lockfile` and `pnpm security:deps` pass; local gates and `pnpm build` rerun pass. Recorded in `execution-records/EP-02-051.md` §7.1 |
+| EP-02-051 PR CI | PR #259 run <https://github.com/Oludammy2030/Hivorr/actions/runs/50238037192> at `cb38b80` — **all pass**: install (frozen lockfile), lint/format, typecheck, unit/contract/policy, database migrations, secret and dependency scan, openapi diff, seeded-failure gate proofs, visual regression, build, `ci-complete` |
+| EP-02-051 staging deploy | PR #259 merged to staging as `ef0d193`; staging gate run `50238467673` and Fly deployment run `50238467796` passed; `GET /api/v1/health/ready` at 2026-12-18T06:18:35.037Z returned `releaseSha: ef0d1931a7c9e9ea874c2262917d76bd5f14447a`, `status: ready`, `configuration: ok`, `database: ok` |
 
 ## 4. Unmet register
 
 | Criterion | State | Why | What would close it |
 |---|---|---|---|
-| C12 payer match | **UNMET** | `EP-02-051` is not built, and the payer-name policy that shapes it is an open entry-record decision (decision 7: legal-name source, normalisation, mismatch handling) | Founder/architect rule on decision 7, then build `051`: normalised exact match, mismatch rejected and queued, deny tests |
 | C14 VFD certification | **UNMET** | Parked by the founder on 30 November 2026; no sandbox certification record exists | Founder revisits VFD, or G5 records the criterion as an accepted residual gap |
 | C16 control review E2E | **Partial** | Needs a real MFA-enrolled control sign-in through Cloudflare Access; dual control itself is proven by tests | Run the six-lane control E2E and record it under `070` |
 | C24 closure | **UNMET** | `EP-02-073` has not run; it depends on `071` and `072` | Founder G5 signature after `072` |
+
+`C12` was removed from this register on 2026-12-18: founder decision 7 was ruled on 2026-12-16 and
+`EP-02-051` implements the exact normalised token-multiset match, allow/deny audit, stored failure
+reason and database-backed idempotent manual-review queue, proven by unit tests and PostgreSQL 17
+probes (`execution-records/EP-02-051.md`). `EP-02-052` is also `COMPLETED` with the payer-name gate
+integrated; over-cap recovery and the separate privileged manual-resolution action remain recorded
+residuals.
 
 `C23` was removed from this register by `EP-02-072`: the review ran, the record exists, and the two
 findings it raised are mitigated. The reviewer is not independent (`D-072-01`); that is a limitation
