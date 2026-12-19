@@ -17,6 +17,12 @@ import {
   parseLinkedPrNumber,
   parseMainApprovalCommand,
 } from "./lib/main-approval.mjs"
+import {
+  MAIN_CHANGE_GATE_RUNS_MAX_PAGES,
+  MAIN_CHANGE_GATE_RUNS_PAGE_SIZE,
+  mainChangeGateRunsPath,
+  selectLatestGateRun,
+} from "./lib/main-approval-gate-runs.mjs"
 
 const token = process.env.GITHUB_TOKEN
 const repository = process.env.GITHUB_REPOSITORY
@@ -100,24 +106,14 @@ function labelNames(issue) {
 }
 
 async function findLatestGateRun(prNumber) {
-  const data = await request(
-    "GET",
-    "/actions/workflows/main-change-gate.yml/runs?branch=main&per_page=100",
-  )
-  const runs = Array.isArray(data?.workflow_runs) ? data.workflow_runs : []
-  const matching = runs
-    .filter(
-      (run) =>
-        run.event === "pull_request_target" &&
-        Array.isArray(run.pull_requests) &&
-        run.pull_requests.some((pr) => Number(pr.number) === Number(prNumber)),
-    )
-    .sort((a, b) => {
-      const delta = Date.parse(b.created_at ?? "") - Date.parse(a.created_at ?? "")
-      if (delta !== 0) return delta
-      return Number(b.id ?? 0) - Number(a.id ?? 0)
-    })
-  return matching[0] ?? null
+  for (let page = 1; page <= MAIN_CHANGE_GATE_RUNS_MAX_PAGES; page += 1) {
+    const data = await request("GET", mainChangeGateRunsPath(page))
+    const runs = Array.isArray(data?.workflow_runs) ? data.workflow_runs : []
+    const run = selectLatestGateRun(runs, prNumber)
+    if (run) return run
+    if (runs.length < MAIN_CHANGE_GATE_RUNS_PAGE_SIZE) break
+  }
+  return null
 }
 
 try {

@@ -118,7 +118,10 @@ The founder acceptance gate for `main` lives in `.github/workflows/main-change-g
 3. **Approval recheck.** `issue_comment` (`created`) triggers `scripts/recheck-main-approval.mjs`.
    For a founder `/approve-main` command on a `main-change` issue, it re-evaluates the policy against
    the linked open PR and, only when satisfied, re-runs the latest `pull_request_target` gate run for
-   that PR so its check turns green. Other comments are ignored without re-running anything.
+   that PR so its check turns green. Other comments are ignored without re-running anything. The
+   lookup queries `pull_request_target` runs by event without a head-branch filter, pages through
+   results, and selects the latest run linked to the PR. `pull_request_target` runs record the pull
+   request's head branch (`staging`) in `head_branch`, not the base branch `main`.
 4. **Trusted execution.** The workflow runs from `main` (`pull_request_target`) and checks out the
    base branch only; it never checks out or executes pull request code. Pull request text reaches the
    scripts only through environment variables, and the issue title is stripped of HTML comment
@@ -137,6 +140,34 @@ The check is advisory on GitHub Free until rulesets can require it: a user with 
 still click merge with a red check. The after-merge guard and production refusal detect the bypass
 and block the release, but they cannot undo the commit on `main`. Do not merge a `main` pull request
 without the founder's approval comment.
+
+### 3.1.1 Actions workflow policy requirement
+
+The repository Actions workflow policy must allow both `pull_request_target` and `issue_comment` for
+`.github/workflows/main-change-gate.yml`. On 2026-12-18 the policy in force allowed only `push`,
+`pull_request` and `workflow_dispatch`; the `pull_request_target` gate run `50240098032` ended in
+`startup_failure` before any job ran, so no `main-change` Issue was created. On 2026-12-19 the policy
+was changed with least privilege: policy `19410` excluded `.github/workflows/main-change-gate.yml`
+while keeping its existing allowed events for all other workflows, and policy `36110` scoped only to
+that workflow allows only `pull_request_target` and `issue_comment`. Policy changes to Actions must
+preserve this exception or the gate cannot create its approval issue or re-run its check.
+
+### 3.1.2 Approval recheck lookup defect — 2026-12-19
+
+Before the correction, `scripts/recheck-main-approval.mjs` queried workflow runs with `branch=main`.
+A `pull_request_target` run reports the pull request head branch (`staging`) as `head_branch`, so
+the lookup returned no run. Founder approval comments on issue #264 for PR #263 caused failed
+recheck runs `50457515959` and `50457663712`. The approval itself was valid: issue #264 comment
+`7862804408` at `2026-12-19T07:03:29Z` matched head `a132944c39779e485cb24c650b3f2a6ccb40c206` and
+`scripts/verify-main-approval.mjs` reported OK. Gate run `50456884662` was then manually rerun and
+passed; this was not a gate bypass.
+
+The lookup is now in `scripts/lib/main-approval-gate-runs.mjs`: it queries `pull_request_target` runs
+by event without a head-branch filter, paginates, and selects the latest run linked to the pull
+request. Regression checks are part of `pnpm test:main-approval`. Because the workflow executes
+scripts from `main`, the fix takes effect only after promotion to `main`; if an automatic recheck
+cannot find the run, verify the approval with `scripts/verify-main-approval.mjs` and manually rerun
+the latest gate run, recording the run.
 
 ## 4. Staging and production gates
 
@@ -247,7 +278,8 @@ guarantee against a determined privileged actor.
 | PR-merged staging push | Passes `verify-pr` and builds artifact | Protected branch guard run 42264089981; Staging deployment gate run 42264089978 |
 | PR-merged staging push (negative control) | Merged commit `3b1def3` passes the guard | `verify-pr-merge.mjs` output |
 | Production without founder/confirmation | Refused | Manual workflow test |
-| Main-change approval policy | Accepts exact founder `/approve-main <head-sha>` and refuses another author, stale head SHA, wrong branch, fork, wrong label, wrong PR marker or missing issue | `pnpm test:main-approval` output (32 checks pass) |
+| Main-change approval policy | Accepts exact founder `/approve-main <head-sha>` and refuses another author, stale head SHA, wrong branch, fork, wrong label, wrong PR marker or missing issue | `pnpm test:main-approval` output (39 checks pass) |
+| Main-change approval recheck lookup | Queries `pull_request_target` runs by event without a head-branch filter; selects the latest run linked to the PR and ignores comment-triggered or other-PR runs | `pnpm test:main-approval` output |
 | Main-change issue rendering | Carries the PR marker, head SHA and command; neutralises comment markers from the title | `pnpm test:main-approval` output |
 
 ## 9. Applied evidence — 2026-11-06
@@ -272,6 +304,20 @@ rejection, the permitted feature push, the merged/unmerged guard checks and the 
 The merged PRs confirm that the approved flow was used for this implementation itself: feature →
 staging → main, with no direct push to either protected branch.
 
+### 9.1 Applied evidence — 2026-12-19 main-change gate and promotion
+
+| Evidence | Result |
+|---|---|
+| Gate startup failure before policy remediation | `pull_request_target` run `50240098032` for PR #263 at `a132944` ended in `startup_failure`, so no approval Issue was created |
+| Actions policy remediation | Policy `19410` excluded `main-change-gate.yml`; policy `36110` scoped to that workflow allows only `pull_request_target` and `issue_comment`; read-back confirmed both |
+| Gate issue lookup race | Run `50456734286` created issue #264 and then failed verification because the issue-list lookup ran before the new issue was visible; body-edit run `50457931156` passed `main-change-approval` |
+| Founder approval verification | Issue #264 comment `7862804408` by `Oludammy2030` at `2026-12-19T07:03:29Z` approved head `a132944c39779e485cb24c650b3f2a6ccb40c206`; `verify-main-approval.mjs` printed OK |
+| Automatic recheck defect | Recheck runs `50457515959` and `50457663712` failed on the `branch=main` lookup; fixed in `scripts/lib/main-approval-gate-runs.mjs` with checks in `pnpm test:main-approval` (39 pass) |
+| Gate check after verified approval | Gate run `50456884662` manually rerun after approval verification: `main-change-approval` passed; fresh run `50457931156` passed |
+| PR #263 promotion | `staging` → `main` merged at `2026-12-19T07:07:38Z` with `--match-head-commit a132944c39779e485cb24c650b3f2a6ccb40c206`; merge commit `730f1ab73938fe5a2cd8797e3bd6a9008495a543` |
+| Post-merge detection and CI | Protected branch guard run `50458045608` passed both checks; main CI run `50458045613` at `730f1ab` passed all jobs including secret and dependency scan, database migrations, tests, visual regression and build |
+| Production | Untouched; production remains at `143cb3f` and no production deployment was run |
+
 ## 10. Rollback
 
 - Remove the hook wiring: `git config --local --unset core.hooksPath`.
@@ -279,11 +325,12 @@ staging → main, with no direct push to either protected branch.
   `scripts/protected-branches.json`, `scripts/install-git-hooks.mjs` and the branch-guard/deployment
   workflows.
 - Remove the main-change gate: `.github/workflows/main-change-gate.yml`,
-  `scripts/lib/main-approval.mjs`, `scripts/main-change-issue.mjs`,
-  `scripts/verify-main-approval.mjs`, `scripts/recheck-main-approval.mjs`,
-  `scripts/test-main-approval.mjs`, the `--push` check in `branch-guard.yml`, and the
-  `verify-main-change-approval` job in `deploy-production.yml`. Removing this gate is itself a change
-  to `main` and requires the founder's acceptance on a `main-change` Issue.
+  `scripts/lib/main-approval.mjs`, `scripts/lib/main-approval-gate-runs.mjs`,
+  `scripts/main-change-issue.mjs`, `scripts/verify-main-approval.mjs`,
+  `scripts/recheck-main-approval.mjs`, `scripts/test-main-approval.mjs`, the `--push` check in
+  `branch-guard.yml`, and the `verify-main-change-approval` job in `deploy-production.yml`. Removing
+  this gate is itself a change to `main` and requires the founder's acceptance on a `main-change`
+  Issue.
 - Deleting `staging` is a structure change and requires approval. It is not part of a routine rollback.
 
 No history is rewritten by any control in this document.
