@@ -109,7 +109,7 @@ with the identity legal-name read reusing `IdentityService`):
 - `documents/Task-Implementation/EP-02/PHASE_OVERVIEW.md`
 - `documents/Task-Implementation/EP-02/EP-02-EVIDENCE-INDEX.md`
 - related EP-02 task and execution records updated for the ruled policy
-- `scripts/lib/main-approval-gate-runs.mjs`, `scripts/main-change-issue.mjs`, `scripts/recheck-main-approval.mjs`, `scripts/test-main-approval.mjs`, `.github/workflows/main-change-gate.yml`, `documents/Engineering-Execution/BRANCH_PROTECTION.md` (2026-12-19 main-change gate recheck fix, approval-issue close lifecycle and evidence)
+- `scripts/lib/main-approval-gate-runs.mjs`, `scripts/main-change-issue.mjs`, `scripts/recheck-main-approval.mjs`, `scripts/test-main-approval.mjs`, `.github/workflows/main-change-gate.yml`, `documents/Engineering-Execution/BRANCH_PROTECTION.md` (2026-12-19 main-change gate recheck fix, approval-issue close lifecycle, promotion evidence and index updates)
 
 ## 9. Definition of Done
 
