@@ -137,6 +137,7 @@ Phase plan §12. Status is **Met**, **Partial** (with what is missing), or **UNM
 | EP-02-051 main promotion | PR #263 (`staging` → `main`) approved on issue #264, gate run `50457931156` passed, merged at `2026-12-19T07:07:38Z` with `--match-head-commit a132944c39779e485cb24c650b3f2a6ccb40c206`; merge commit `730f1ab73938fe5a2cd8797e3bd6a9008495a543` |
 | Main post-merge gates | Protected branch guard run `50458045608` passed `verify merged pull request` and `verify main change founder approval`; main CI run `50458045613` at `730f1ab` passed all jobs; production remained untouched at `143cb3f` |
 | Main-change recheck fix validation | `pnpm test:main-approval` **39/39**; `pnpm format:check`, `pnpm docs:check`, `pnpm lint`, `pnpm lint:boundaries`, `pnpm typecheck`, `pnpm test:gates` **27/27**, `pnpm test` (112 files / 933 tests passed) on 2026-12-19 |
+| Main-change issue close lifecycle | Open approved issues #258, #264 and #268 closed as completed on 2026-12-19; `scripts/lib/main-approval.mjs`, `scripts/main-change-issue.mjs` and `scripts/recheck-main-approval.mjs` close approved issues and reopen when approval is invalid; `pnpm test:main-approval` **44/44**; `pnpm test:gates` **27/27**; `pnpm format:check`, `pnpm docs:check`, `pnpm lint` (20 baseline / 0 new), `pnpm lint:boundaries` (195 files / 10 modules), `pnpm typecheck`, `pnpm test` (112 files / 933 tests passed; 17 files / 129 skipped) on 2026-12-19 |
 
 ## 4. Unmet register
 

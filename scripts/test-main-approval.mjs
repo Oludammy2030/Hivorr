@@ -10,6 +10,7 @@ import {
   evaluateMainApproval,
   findLinkedMainChangeIssue,
   issueMarker,
+  mainChangeIssueStateAction,
   parseIssueHeadSha,
   parseLinkedPrNumber,
   parseMainApprovalCommand,
@@ -229,6 +230,26 @@ check(
 check(
   "linked issue lookup returns null when unlinked",
   findLinkedMainChangeIssue(issueList, 99) === null,
+)
+check(
+  "an approved open issue is closed as completed",
+  mainChangeIssueStateAction({ state: "open" }, approved) === "close",
+)
+check(
+  "an approved closed issue stays closed",
+  mainChangeIssueStateAction({ state: "closed" }, approved) === "none",
+)
+check(
+  "a closed issue without a valid approval is reopened",
+  mainChangeIssueStateAction({ state: "closed" }, staleHead) === "reopen",
+)
+check(
+  "an open issue without a valid approval stays open",
+  mainChangeIssueStateAction({ state: "open" }, notFounder) === "none",
+)
+check(
+  "a missing issue has no state transition",
+  mainChangeIssueStateAction(null, approved) === "none",
 )
 
 let markerThrew = false

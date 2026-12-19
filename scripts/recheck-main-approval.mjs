@@ -5,7 +5,8 @@
 // comment that is not a founder `/approve-main` command on a `main-change`
 // issue, re-evaluates the policy against the linked open pull request, and only
 // when the policy is satisfied re-runs the latest `pull_request_target` gate
-// run for that PR so its check turns green.
+// run for that PR so its check turns green. A verified approval also closes the
+// approval issue as completed.
 //
 // Required environment:
 //   GITHUB_TOKEN, GITHUB_REPOSITORY, FOUNDER_GITHUB_LOGIN, ISSUE_NUMBER,
@@ -14,6 +15,7 @@
 import {
   MAIN_CHANGE_LABEL,
   evaluateMainApproval,
+  mainChangeIssueStateAction,
   parseLinkedPrNumber,
   parseMainApprovalCommand,
 } from "./lib/main-approval.mjs"
@@ -178,6 +180,18 @@ try {
   }
 
   await request("POST", `/actions/runs/${run.id}/rerun`, {})
+
+  const issueAction = mainChangeIssueStateAction(issue, result)
+  if (issueAction === "close" || issueAction === "reopen") {
+    await request("PATCH", `/issues/${issue.number}`, {
+      state: issueAction === "close" ? "closed" : "open",
+      state_reason: issueAction === "close" ? "completed" : "reopened",
+    })
+    console.log(
+      `recheck-main-approval: ${issueAction === "close" ? "closed" : "reopened"} approval issue #${issue.number}`,
+    )
+  }
+
   console.log(
     `recheck-main-approval: OK — re-ran gate run ${run.id} for PR #${prNumber}, issue #${issue.number}, head ${pr.head.sha}`,
   )
