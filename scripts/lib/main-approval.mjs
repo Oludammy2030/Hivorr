@@ -5,7 +5,9 @@
  * `main-change`. The founder accepts that exact change by commenting, on the
  * issue, a first line that is exactly `/approve-main <40-hex-head-sha>`.
  * Another author, a different SHA, an unlabelled issue, a stale head SHA, or a
- * source branch other than `staging` is a refusal.
+ * source branch other than `staging` is a refusal. The issue stays open while
+ * approval is outstanding and closes as completed once the policy is
+ * satisfied; a new head SHA reopens it for a fresh approval.
  *
  * Kept free of network and process access so the decision logic can be tested.
  */
@@ -215,4 +217,20 @@ export function evaluateMainApproval(input) {
   }
 
   return { ok: issues.length === 0, issues, approval }
+}
+
+/**
+ * GitHub issue state transition for a linked approval issue.
+ *
+ * The issue is open while approval is outstanding and closed as completed once
+ * the approval policy is satisfied. An issue closed without a valid approval
+ * (or closed for an earlier head SHA) is reopened.
+ *
+ * @returns {"close" | "reopen" | "none"}
+ */
+export function mainChangeIssueStateAction(issue, approvalResult) {
+  if (!issue) return "none"
+  const closed = String(issue.state ?? "").toLowerCase() === "closed"
+  if (approvalResult?.ok) return closed ? "none" : "close"
+  return closed ? "reopen" : "none"
 }
