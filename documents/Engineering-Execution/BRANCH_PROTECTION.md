@@ -356,6 +356,16 @@ staging → main, with no direct push to either protected branch.
 | Post-merge detection and main CI | Protected branch guard run `50462800925` at `9e8f170` passed both checks; main CI run `50462800875` passed all jobs including database migrations, secret and dependency scan, tests, visual regression and build |
 | Production | Untouched; production remains at `143cb3f` (`/v1/health/ready` `ready`, configuration `ok`, database `ok`) and no production deployment was run |
 
+### 9.2 Applied evidence — 2026-12-20 main-change auto-merge
+
+| Evidence | Result |
+|---|---|
+| Auto-merge implementation (PR #297) | `feat/main-auto-merge` implementation `ec2af3b` merged to `staging` as `b6dc1de`; local `pnpm test:main-approval` (69 checks after refinement), `pnpm test:release`, `pnpm test:gates` 27/27, `pnpm test` 115 files/954 tests, typecheck, lint, boundaries, format, docs and secret checks passed |
+| Staging deploy observation | At `b6dc1de` the staging Fly deployment run `50618357387` failed only on creating the worker standby machine (Fly token verification timeout); staging CI/gate/guard passed and `/api/v1/health/ready` reported `ready` at `b6dc1de`. This showed that unrelated staging deployment check runs must not block a main promotion when `main-change-approval` and `ci-complete` are green |
+| Required-check refinement (PR #299) | Implementation `9155802` merged to `staging` as `eba4041`; staging runs `50619690965` (Fly deployment), `50619690970` (guard), `50619690964` (staging deployment gate) and `50619691010` (CI) all passed; `/api/v1/health/ready` reported `ready` at `eba40411c5ebb1034eaf1c341a86c78f49f03db8` with configuration `ok` and database `ok` at `2026-12-20T11:37:13.352Z` |
+| Live automatic merge | Not yet claimed for the promotion PR that introduces the workflow; because `issue_comment` runs the workflow from `main`, this bootstrap promotion still follows the existing approval/manual merge path. The auto-merge path becomes active for subsequent main-change PRs after that promotion |
+| Production | Untouched; no production deployment was run and `/approve-release` remains a separate founder gate |
+
 ## 10. Rollback
 
 - Remove the hook wiring: `git config --local --unset core.hooksPath`.
