@@ -27,13 +27,14 @@ const root =
 const planDirectory = path.join(root, "documents/Engineering-Execution/Engineering-Phase-Plan")
 const taskDirectory = path.join(root, "documents/Task-Implementation")
 
-// EP-00 predates the block scheme and was allocated contiguously. EP-01 and
-// EP-02 use the documented ten-wide stage-block scheme. New phases default to
-// contiguous.
+// EP-00 predates the block scheme and was allocated contiguously. EP-01, EP-02
+// and EP-03 use the documented ten-wide stage-block scheme. New phases default
+// to contiguous.
 const schemes = new Map([
   ["EP-00", "contiguous"],
   ["EP-01", "stage-blocks"],
   ["EP-02", "stage-blocks"],
+  ["EP-03", "stage-blocks"],
 ])
 
 const errors = []
