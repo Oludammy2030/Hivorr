@@ -16,6 +16,9 @@ export const MAIN_CHANGE_LABEL = "main-change"
 export const MAIN_APPROVAL_COMMAND = "/approve-main"
 export const MAIN_BRANCH = "main"
 export const MAIN_SOURCE_BRANCH = "staging"
+export const MAIN_MERGE_CHECK_NAME = "main-change-approval"
+export const MAIN_MERGE_METHOD = "merge"
+export const ACCEPTED_CHECK_CONCLUSIONS = Object.freeze(["success", "neutral", "skipped"])
 
 const APPROVAL_PATTERN = /^\/approve-main\s+([0-9a-f]{40})$/
 const SHA_PATTERN = /^[0-9a-f]{40}$/
@@ -86,6 +89,8 @@ export function renderMainChangeIssueBody(input) {
     "",
     "The latest founder command on this issue wins. Any new commit on the pull request changes the head SHA and voids an earlier approval.",
     "Only pull requests from `staging` can be approved for `main`.",
+    "",
+    "After a founder approval is verified, the workflow re-runs the approval gate and merges the pull request into `main` automatically only when the exact approved head SHA is unchanged and all check runs on it are green (success, neutral or skipped). A failed or pending check leaves the pull request unmerged. Production deployment remains a separate founder-approved `/approve-release` gate.",
     "",
   ].join("\n")
 }
@@ -233,4 +238,139 @@ export function mainChangeIssueStateAction(issue, approvalResult) {
   const closed = String(issue.state ?? "").toLowerCase() === "closed"
   if (approvalResult?.ok) return closed ? "none" : "close"
   return closed ? "reopen" : "none"
+}
+
+/**
+ * Decide whether all check runs on the approved head allow an automatic merge.
+ *
+ * `pending` is true only while checks are still running and no completed check
+ * has failed. A missing main-change-approval success is refused once checks
+ * have settled.
+ *
+ * @returns {{ ok: boolean, pending: boolean, issues: string[] }}
+ */
+export function evaluateMainMergeChecks(checkRuns) {
+  const runs = Array.isArray(checkRuns) ? checkRuns.filter(Boolean) : []
+  if (runs.length === 0) {
+    return {
+      ok: false,
+      pending: false,
+      issues: ["no check runs were found for the approved head SHA"],
+    }
+  }
+
+  const pendingIssues = []
+  const failureIssues = []
+  let gateSuccess = false
+
+  for (const run of runs) {
+    const name = String(run?.name ?? "(unnamed check)")
+    const status = String(run?.status ?? "")
+    const conclusion = String(run?.conclusion ?? "")
+
+    if (status !== "completed") {
+      pendingIssues.push(`check ${name} is ${status || "not completed"}`)
+      continue
+    }
+    if (!ACCEPTED_CHECK_CONCLUSIONS.includes(conclusion)) {
+      failureIssues.push(
+        `check ${name} concluded ${conclusion || "without an accepted conclusion"}`,
+      )
+      continue
+    }
+    if (name === MAIN_MERGE_CHECK_NAME && conclusion === "success") {
+      gateSuccess = true
+    }
+  }
+
+  if (failureIssues.length > 0) {
+    return {
+      ok: false,
+      pending: false,
+      issues: [...failureIssues, ...pendingIssues],
+    }
+  }
+  if (pendingIssues.length > 0) {
+    return { ok: false, pending: true, issues: pendingIssues }
+  }
+  if (!gateSuccess) {
+    return {
+      ok: false,
+      pending: false,
+      issues: [
+        `no successful ${MAIN_MERGE_CHECK_NAME} check run was found for the approved head SHA`,
+      ],
+    }
+  }
+  return { ok: true, pending: false, issues: [] }
+}
+
+/**
+ * Decide whether the verified founder approval may be auto-merged now.
+ *
+ * @returns {{ ok: boolean, issues: string[] }}
+ */
+export function evaluateMainAutoMerge(input) {
+  const { approvalResult, gateRun, pullRequest, headSha, repository, checkRuns } = input ?? {}
+  const issues = []
+
+  if (!approvalResult?.ok || approvalResult.approval?.sha !== headSha) {
+    issues.push("the founder approval policy is not satisfied for the current head SHA")
+  }
+  if (!SHA_PATTERN.test(headSha ?? "")) {
+    issues.push("the approved head SHA is missing or invalid")
+  }
+  if (!gateRun) {
+    issues.push("the main-change gate run is missing")
+  } else if (gateRun.status !== "completed" || gateRun.conclusion !== "success") {
+    issues.push(
+      `the main-change gate run is ${gateRun.status ?? "unknown"} / ${
+        gateRun.conclusion ?? "unknown"
+      }, not completed successfully`,
+    )
+  }
+  if (!pullRequest) {
+    issues.push("the pull request is missing")
+  } else {
+    if (pullRequest.state !== "open") {
+      issues.push("the pull request is not open")
+    }
+    if (pullRequest.merged === true || pullRequest.merged_at) {
+      issues.push("the pull request is already merged")
+    }
+    if (pullRequest.draft === true) {
+      issues.push("the pull request is a draft")
+    }
+    if (pullRequest.base?.ref !== MAIN_BRANCH) {
+      issues.push(`the pull request base is not ${MAIN_BRANCH}`)
+    }
+    if (pullRequest.head?.ref !== MAIN_SOURCE_BRANCH) {
+      issues.push(`the pull request head is not ${MAIN_SOURCE_BRANCH}`)
+    }
+    if (pullRequest.head?.sha !== headSha) {
+      issues.push("the pull request head SHA no longer matches the approved head")
+    }
+    if (
+      repository &&
+      String(pullRequest.head?.repo?.full_name ?? "").toLowerCase() !==
+        String(repository).toLowerCase()
+    ) {
+      issues.push(`the pull request head must be in ${repository}, not a fork`)
+    }
+    if (pullRequest.mergeable === false) {
+      issues.push("the pull request is not mergeable (conflict or blocked state)")
+    }
+    if (
+      approvalResult?.approval?.prNumber !== undefined &&
+      pullRequest.number !== undefined &&
+      Number(approvalResult.approval.prNumber) !== Number(pullRequest.number)
+    ) {
+      issues.push("the founder approval is for a different pull request")
+    }
+  }
+
+  const checks = evaluateMainMergeChecks(checkRuns)
+  if (!checks.ok) issues.push(...checks.issues)
+
+  return { ok: issues.length === 0, issues }
 }

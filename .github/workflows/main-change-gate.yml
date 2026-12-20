@@ -19,6 +19,7 @@ permissions:
   issues: write
   pull-requests: read
   actions: write
+  checks: read
 
 concurrency:
   group: "main-change-${{ github.event_name == 'issue_comment' && format('issue-{0}', github.event.issue.number) || format('pr-{0}', github.event.pull_request.number) }}"
@@ -73,14 +74,20 @@ jobs:
       github.event_name == 'issue_comment' &&
       github.event.action == 'created'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      actions: write
+      checks: read
     steps:
       - name: Checkout trusted base scripts
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
 
-      - name: Re-run the PR gate after a founder approval
+      - name: Re-run the PR gate and auto-merge after founder approval
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
