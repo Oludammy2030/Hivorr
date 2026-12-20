@@ -132,6 +132,14 @@ function codeOf(error: unknown): string | undefined {
   return undefined
 }
 
+function messageOf(error: unknown): string {
+  if (typeof error === "object" && error !== null && "message" in error) {
+    const value = (error as { message?: unknown }).message
+    return typeof value === "string" ? value : ""
+  }
+  return ""
+}
+
 function mapVerificationError(error: unknown): never {
   switch (codeOf(error)) {
     case "42501":
@@ -143,6 +151,13 @@ function mapVerificationError(error: unknown): never {
     case "P0002":
       throw new ApiError("NOT_FOUND", "The verification case was not found.", 404)
     case "23514":
+      if (messageOf(error).includes("verification_submission_not_under_review")) {
+        throw new ApiError(
+          "CONFLICT",
+          "This verification submission is no longer open for review.",
+          409,
+        )
+      }
       throw new ApiError(
         "CONFLICT",
         "A verification decision needs at least one active evidence record.",

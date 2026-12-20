@@ -2980,6 +2980,121 @@ try {
     "the rejection is recorded as a decision",
   )
 
+  // ---- Direct decision of a SUBMITTED lane (EP-02-070) ----
+  // A lane submission opens its review while still SUBMITTED. The reviewer
+  // decision claims it into UNDER_REVIEW inside the same transaction; no manual
+  // update may be required for the portal path to work.
+  const directAccount = await testClient.query(
+    "insert into identity.accounts default values returning id",
+  )
+  const directAccountId = directAccount.rows[0].id
+
+  async function submittedLane(lane, requestedTier) {
+    const created = await testClient.query(
+      `insert into profile.verification_cases (account_id, lane, state)
+       values ($1, $2, 'SUBMITTED') returning id`,
+      [directAccountId, lane],
+    )
+    const submission = await testClient.query(
+      `insert into profile.verification_submissions
+         (case_id, account_id, lane, state, submitted_at, requested_kyc_tier)
+       values ($1, $2, $3, 'SUBMITTED', now(), $4) returning id`,
+      [created.rows[0].id, directAccountId, lane, requestedTier ?? null],
+    )
+    const review = await testClient.query(
+      "select * from admin.open_verification_review($1, $2, $3, $4)",
+      [actorId, directAccountId, submission.rows[0].id, `${lane} direct review`],
+    )
+    const evidence = await testClient.query(
+      `insert into profile.verification_evidence
+         (submission_id, account_id, object_key, content_type, size_bytes, sha256, scan_state)
+       values ($1, $2, $3, 'application/pdf', 2048, $4, 'CLEAN') returning id`,
+      [submission.rows[0].id, directAccountId, `${lane}/direct.pdf`, "e".repeat(64)],
+    )
+    return {
+      caseId: created.rows[0].id,
+      submissionId: submission.rows[0].id,
+      reviewCaseId: review.rows[0].case_id,
+      evidenceId: evidence.rows[0].id,
+    }
+  }
+
+  const directKyc = await submittedLane("kyc", "tier_1")
+  const directKycBefore = await testClient.query(
+    "select state from profile.verification_submissions where id = $1",
+    [directKyc.submissionId],
+  )
+  assert(
+    directKycBefore.rows[0].state === "SUBMITTED",
+    "a direct-review lane starts SUBMITTED without a manual UNDER_REVIEW update",
+  )
+  const directApproval = await testClient.query(
+    "select * from admin.record_verification_decision($1, $2, 'approve', 'direct submitted approval')",
+    [actorId, directKyc.reviewCaseId],
+  )
+  assert(
+    directApproval.rows[0].review_status === "approved" &&
+      directApproval.rows[0].case_status === "DECIDED" &&
+      Number(directApproval.rows[0].evidence_count) === 1,
+    "approving a SUBMITTED lane returns the decided queue row with its evidence count",
+  )
+  const directKycSubmission = await testClient.query(
+    "select state, frozen_at from profile.verification_submissions where id = $1",
+    [directKyc.submissionId],
+  )
+  assert(
+    directKycSubmission.rows[0].state === "APPROVED" && directKycSubmission.rows[0].frozen_at,
+    "approving a SUBMITTED lane claims it, freezes it and moves it to APPROVED",
+  )
+  const directKycLane = await testClient.query(
+    "select state from profile.verification_cases where id = $1",
+    [directKyc.caseId],
+  )
+  assert(directKycLane.rows[0].state === "APPROVED", "the SUBMITTED lane case follows approval")
+  const directKycDecision = await testClient.query(
+    `select from_state, to_state, decision, evidence_ids
+       from profile.verification_decisions where submission_id = $1`,
+    [directKyc.submissionId],
+  )
+  assert(
+    directKycDecision.rows[0].from_state === "UNDER_REVIEW" &&
+      directKycDecision.rows[0].to_state === "APPROVED" &&
+      directKycDecision.rows[0].decision === "APPROVED" &&
+      directKycDecision.rows[0].evidence_ids.includes(directKyc.evidenceId),
+    "the direct decision records UNDER_REVIEW -> APPROVED and the evidence seen",
+  )
+  const directTier = await testClient.query(
+    "select kyc_tier from identity.accounts where id = $1",
+    [directAccountId],
+  )
+  assert(
+    directTier.rows[0].kyc_tier === "tier_1",
+    "approving a SUBMITTED kyc lane sets the requested tier",
+  )
+
+  const directBusiness = await submittedLane("business", null)
+  await testClient.query(
+    "select * from admin.record_verification_decision($1, $2, 'reject', 'direct submitted rejection')",
+    [actorId, directBusiness.reviewCaseId],
+  )
+  const directRejection = await testClient.query(
+    `select s.state as submission_state, c.state as lane_state,
+            d.decision, d.from_state, d.to_state
+       from profile.verification_submissions s
+       join profile.verification_cases c on c.id = s.case_id
+       join profile.verification_decisions d on d.submission_id = s.id
+      where s.id = $1`,
+    [directBusiness.submissionId],
+  )
+  assert(
+    directRejection.rows[0].submission_state === "REJECTED" &&
+      directRejection.rows[0].lane_state === "REJECTED" &&
+      directRejection.rows[0].decision === "REJECTED" &&
+      directRejection.rows[0].from_state === "UNDER_REVIEW" &&
+      directRejection.rows[0].to_state === "REJECTED",
+    "rejecting a SUBMITTED lane claims it and records UNDER_REVIEW -> REJECTED",
+  )
+
   // ---- C3: table-driven cross-lane independence (EP-02-011) ----
   // For every lane and both reviewer outcomes, decide one lane and re-read all
   // six states: only the decided lane may move, and only its decision is written.
