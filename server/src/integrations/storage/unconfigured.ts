@@ -2,6 +2,7 @@ import type {
   ObjectHead,
   ObjectRead,
   ObjectStorage,
+  PresignDownloadInput,
   PresignedDownload,
   PresignedUpload,
 } from "./types"
@@ -25,7 +26,7 @@ export class UnconfiguredObjectStorage implements ObjectStorage {
     throw new Error("Object storage is not configured.")
   }
 
-  presignDownload(_input: { readonly key: string; readonly expiresIn: number }): PresignedDownload {
+  presignDownload(_input: PresignDownloadInput): PresignedDownload {
     throw new Error("Object storage is not configured.")
   }
 

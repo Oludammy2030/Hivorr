@@ -25,14 +25,19 @@ import {
   type CaseSummary,
   type CaseEvent,
   type CaseEvidence,
+  type VerificationDecision,
+  type VerificationEvidenceItem,
   type VerificationReview,
+  type VerificationReviewDetail,
   type Session,
   type UserSummary,
 } from "./api"
+import { formatTime } from "./format"
 import { NAV_GROUPS, canSee, isKnownPath, sectionFromPath, sectionTitle } from "./routes"
 import { StaffPage } from "./StaffPage"
 import { TaxonomyPage } from "./TaxonomyPage"
 import { PaymentsPage } from "./PaymentsPage"
+import { VerificationDetailPanel } from "./VerificationDetail"
 
 interface LoadingView {
   kind: "loading"
@@ -61,13 +66,6 @@ const GRANT_SCOPES: Record<string, readonly string[]> = {
   staff: ["staff.support.handle"],
   partner: ["partner.referral.read"],
   platform_engineering: ["platform.engineering"],
-}
-
-function formatTime(value: string): string {
-  return new Date(value).toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  })
 }
 
 interface AuditActorView {
@@ -466,6 +464,11 @@ function Dashboard({ session, onSignOut, signingOut }: DashboardProps) {
   const [caseEvidence, setCaseEvidence] = useState<readonly CaseEvidence[]>([])
   const [verification, setVerification] = useState<readonly VerificationReview[] | null>(null)
   const [verificationStatus, setVerificationStatus] = useState("")
+  const [selectedVerificationId, setSelectedVerificationId] = useState<string | null>(null)
+  const [verificationDetail, setVerificationDetail] = useState<VerificationReviewDetail | null>(
+    null,
+  )
+  const [verificationDetailLoading, setVerificationDetailLoading] = useState(false)
 
   const capabilities = own?.capabilities ?? []
   const canReadUsers = capabilities.includes("admin.user.read")
@@ -720,9 +723,41 @@ function Dashboard({ session, onSignOut, signingOut }: DashboardProps) {
     }
   }, [section, canReviewVerification, verificationStatus])
 
+  useEffect(() => {
+    if (!selectedVerificationId || section !== "verification" || !canReviewVerification) return
+    let active = true
+    setVerificationDetailLoading(true)
+    api
+      .getVerificationDetail(selectedVerificationId)
+      .then((detail) => {
+        if (active) setVerificationDetail(detail)
+      })
+      .catch((value: unknown) => {
+        if (active) setError(errorMessage(value))
+      })
+      .finally(() => {
+        if (active) setVerificationDetailLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [selectedVerificationId, section, canReviewVerification])
+
+  function handleOpenVerification(entry: Pick<VerificationReview, "caseId">) {
+    setSelectedVerificationId(entry.caseId)
+    setVerificationDetail(null)
+    setError(undefined)
+  }
+
+  function handleCloseVerification() {
+    setSelectedVerificationId(null)
+    setVerificationDetail(null)
+    setVerificationDetailLoading(false)
+  }
+
   async function handleVerificationDecision(
-    entry: VerificationReview,
-    decision: "approve" | "reject" | "request_information",
+    entry: Pick<VerificationReview, "caseId" | "reference">,
+    decision: VerificationDecision,
   ) {
     const reason = window.prompt(`Reason for ${decision.replace("_", " ")} on ${entry.reference}:`)
     if (!reason || reason.trim().length < 5) return
@@ -731,6 +766,26 @@ function Dashboard({ session, onSignOut, signingOut }: DashboardProps) {
     try {
       await api.decideVerification(entry.caseId, decision, reason.trim())
       setVerification(await api.listVerification(verificationStatus))
+      if (selectedVerificationId === entry.caseId) {
+        setVerificationDetail(await api.getVerificationDetail(entry.caseId))
+      }
+    } catch (value) {
+      setError(errorMessage(value))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleVerificationEvidence(
+    detail: VerificationReviewDetail,
+    evidence: VerificationEvidenceItem,
+  ) {
+    if (evidence.source !== "submission" || evidence.scanState !== "CLEAN") return
+    setBusy(true)
+    setError(undefined)
+    try {
+      const read = await api.readVerificationEvidence(detail.caseId, evidence.id)
+      window.open(read.url, "_blank", "noopener,noreferrer")
     } catch (value) {
       setError(errorMessage(value))
     } finally {
@@ -3257,90 +3312,141 @@ function Dashboard({ session, onSignOut, signingOut }: DashboardProps) {
         )}
 
         {knownPath && section === "verification" && canReviewVerification && (
-          <section className="panel">
-            <div className="panel-head">
-              <h2>Verification queue</h2>
-              <select
-                className="filter-select"
-                value={verificationStatus}
-                onChange={(event) => setVerificationStatus(event.target.value)}
-                aria-label="Filter verification reviews"
-              >
-                <option value="">All reviews</option>
-                <option value="pending">Pending</option>
-                <option value="information_requested">Information requested</option>
-                <option value="approved">Approved</option>
-                <option value="rejected">Rejected</option>
-              </select>
-            </div>
-            <p className="muted">
-              Approval requires at least one active evidence record on the case. Every decision is
-              recorded on the case timeline and audited.
-            </p>
-            {verification === null && <p className="muted">Loading…</p>}
-            {verification && verification.length === 0 && (
-              <p className="muted">No verification cases in this view.</p>
-            )}
-            {verification && verification.length > 0 && (
-              <div className="table-wrap">
-                <table className="table">
-                  <thead>
-                    <tr>
-                      <th>Reference</th>
-                      <th>Case</th>
-                      <th>Lane</th>
-                      <th>Review</th>
-                      <th>Evidence</th>
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {verification.map((entry) => (
-                      <tr key={entry.caseId}>
-                        <td className="mono">{entry.reference}</td>
-                        <td>{entry.title}</td>
-                        <td>{entry.lane}</td>
-                        <td>
-                          <span className="chip">{entry.reviewStatus}</span>
-                        </td>
-                        <td>{entry.evidenceCount}</td>
-                        <td>
-                          <div className="account-actions">
-                            <button
-                              type="button"
-                              className="button button-small"
-                              onClick={() => handleVerificationDecision(entry, "approve")}
-                              disabled={busy}
-                            >
-                              Approve
-                            </button>
-                            <button
-                              type="button"
-                              className="button button-quiet button-small"
-                              onClick={() =>
-                                handleVerificationDecision(entry, "request_information")
-                              }
-                              disabled={busy}
-                            >
-                              Request info
-                            </button>
-                            <button
-                              type="button"
-                              className="button button-danger button-small"
-                              onClick={() => handleVerificationDecision(entry, "reject")}
-                              disabled={busy}
-                            >
-                              Reject
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+          <div className="dash-stack">
+            <section className="panel">
+              <div className="panel-head">
+                <h2>Verification queue</h2>
+                <select
+                  className="filter-select"
+                  value={verificationStatus}
+                  onChange={(event) => setVerificationStatus(event.target.value)}
+                  aria-label="Filter verification reviews"
+                >
+                  <option value="">All reviews</option>
+                  <option value="pending">Pending</option>
+                  <option value="information_requested">Information requested</option>
+                  <option value="approved">Approved</option>
+                  <option value="rejected">Rejected</option>
+                </select>
               </div>
+              <p className="muted">
+                Open a case to read the applicant, submission and submitted evidence beside the
+                decision actions. A clean document downloads through a short-lived link and each
+                read is audited.
+              </p>
+              {verification === null && <p className="muted">Loading…</p>}
+              {verification && verification.length === 0 && (
+                <p className="muted">No verification cases in this view.</p>
+              )}
+              {verification && verification.length > 0 && (
+                <div className="table-wrap">
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th>Reference</th>
+                        <th>Case</th>
+                        <th>Lane</th>
+                        <th>Review</th>
+                        <th>Evidence</th>
+                        <th />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {verification.map((entry) => (
+                        <tr
+                          key={entry.caseId}
+                          className={selectedVerificationId === entry.caseId ? "selected" : ""}
+                        >
+                          <td className="mono">{entry.reference}</td>
+                          <td>{entry.title}</td>
+                          <td>{entry.lane}</td>
+                          <td>
+                            <span className="chip">{entry.reviewStatus.replace(/_/g, " ")}</span>
+                          </td>
+                          <td>{entry.evidenceCount}</td>
+                          <td>
+                            <div className="account-actions">
+                              <button
+                                type="button"
+                                className="button button-quiet button-small"
+                                onClick={() => handleOpenVerification(entry)}
+                              >
+                                View
+                              </button>
+                              {entry.reviewStatus === "pending" && (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="button button-small"
+                                    onClick={() => handleVerificationDecision(entry, "approve")}
+                                    disabled={busy}
+                                  >
+                                    Approve
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="button button-quiet button-small"
+                                    onClick={() =>
+                                      handleVerificationDecision(entry, "request_information")
+                                    }
+                                    disabled={busy}
+                                  >
+                                    Request info
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="button button-danger button-small"
+                                    onClick={() => handleVerificationDecision(entry, "reject")}
+                                    disabled={busy}
+                                  >
+                                    Reject
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+
+            {selectedVerificationId && verificationDetailLoading && !verificationDetail && (
+              <section className="panel">
+                <p className="muted">Loading verification case.</p>
+              </section>
             )}
-          </section>
+
+            {selectedVerificationId && !verificationDetailLoading && !verificationDetail && (
+              <section className="panel">
+                <div className="panel-head">
+                  <h2>Verification detail</h2>
+                  <button
+                    type="button"
+                    className="button button-quiet button-small"
+                    onClick={handleCloseVerification}
+                  >
+                    Close
+                  </button>
+                </div>
+                <p className="muted">The verification case could not be loaded.</p>
+              </section>
+            )}
+
+            {selectedVerificationId && verificationDetail && (
+              <VerificationDetailPanel
+                detail={verificationDetail}
+                busy={busy}
+                onClose={handleCloseVerification}
+                onDecision={(decision) => handleVerificationDecision(verificationDetail, decision)}
+                onOpenEvidence={(evidence) =>
+                  handleVerificationEvidence(verificationDetail, evidence)
+                }
+              />
+            )}
+          </div>
         )}
 
         {knownPath && section === "partners" && !canReadPartners && (

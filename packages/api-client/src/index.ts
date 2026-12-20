@@ -222,6 +222,10 @@ export type RequestCaseDecisionResponse = { "id": string; "reference": string; "
 
 export type ListVerificationQueueResponse = ({ "caseId": string; "reference": string; "title": string; "lane": string; "reviewStatus": string; "caseStatus": string; "priority": string; "subjectType"?: string | null; "subjectId"?: string | null; "assigneeEmail"?: string | null; "evidenceCount"?: number; "createdAt": string })[]
 
+export type GetVerificationReviewDetailResponse = { "caseId": string; "reference": string; "title": string; "description"?: string | null; "lane": string; "reviewStatus": string; "caseStatus": string; "priority": string; "severity": string; "outcome"?: string | null; "closureReason"?: string | null; "assigneeName"?: string | null; "assigneeEmail"?: string | null; "createdAt": string; "closedAt"?: string | null; "decidedAt"?: string | null; "decisionReason"?: string | null; "decidedByName"?: string | null; "decidedByEmail"?: string | null; "submission"?: { "id": string; "state": string; "reasonCode"?: string | null; "submittedAt"?: string | null; "decidedAt"?: string | null; "frozenAt"?: string | null; "requestedKycTier"?: string | null } | null; "applicant"?: { "accountId": string; "accountStatus": string; "legalName"?: string | null; "displayName"?: string | null; "locale"?: string | null; "timezone"?: string | null; "currentKycTier": string; "userDisplayName"?: string | null; "email"?: string | null; "phone"?: string | null; "userStatus"?: string | null; "emailVerifiedAt"?: string | null; "phoneVerifiedAt"?: string | null; "business"?: { "tradingName": string; "legalName": string; "registrationNumber": string; "jurisdiction"?: string | null } | null } | null; "evidence": ({ "id": string; "source": "submission" | "case"; "docKind"?: string | null; "fileName"?: string | null; "contentType"?: string | null; "sizeBytes"?: number | null; "sha256"?: string | null; "scanState"?: string | null; "evidenceStatus"?: string | null; "uploadedAt": string })[] } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type ReadReviewVerificationEvidenceResponse = { "url": string; "expiresAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
 export type RequestVerificationOverrideRequest = { "requestedState": "APPROVED" | "REJECTED"; "reason": string }
 
 export type RequestVerificationOverrideResponse = { "id": string; "reference": string; "actionType": string; "targetType": string; "targetId": string; "status": string; "reason": string; "requesterUserId": string; "requesterName"?: string | null; "requesterEmail"?: string | null; "createdAt": string; "decidedAt"?: string | null }
@@ -839,6 +843,20 @@ export function createHivorrClient(options: HivorrClientOptions) {
         "/v1/control/verification",
         undefined,
         [200],
+      ),
+    getVerificationReviewDetail: (params: { id: string }) =>
+      request<GetVerificationReviewDetailResponse>(
+        "GET",
+        `/v1/control/verification/${encodeURIComponent(params.id)}`,
+        undefined,
+        [200, 404],
+      ),
+    readReviewVerificationEvidence: (params: { id: string; evidenceId: string }) =>
+      request<ReadReviewVerificationEvidenceResponse>(
+        "GET",
+        `/v1/control/verification/${encodeURIComponent(params.id)}/evidence/${encodeURIComponent(params.evidenceId)}/read`,
+        undefined,
+        [200, 404, 409],
       ),
     requestVerificationOverride: (params: { id: string }, input: RequestVerificationOverrideRequest) =>
       request<RequestVerificationOverrideResponse>(
