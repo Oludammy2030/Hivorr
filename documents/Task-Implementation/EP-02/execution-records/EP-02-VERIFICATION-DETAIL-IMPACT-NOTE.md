@@ -4,7 +4,7 @@
 |---|---|
 | **Change** | Control-portal verification review detail: capability-gated read of case, applicant, submission and evidence metadata, a short-lived audited signed read for clean submitted evidence, and the queue detail panel with decision actions |
 | **Date** | 2026-12-20 |
-| **Status** | Recorded before implementation on 2026-12-20; local implementation evidence recorded in §3; staging verification is added after merge and deployment |
+| **Status** | Recorded before implementation on 2026-12-20; local implementation evidence recorded in §3; staging deployment and database/API verification recorded in §4 |
 | **Owner** | AI implementation agent (implementation and evidence); founder accountable for scope and acceptance |
 | **Branch** | `feature/ep-02-verification-review-detail` (from `staging` `037db4c`) |
 | **Rules applied** | Standards §19.2-19.4, §19.6-19.8, §4A; `AUD-13`-`AUD-20`, `AUD-41`-`AUD-43`, `OPS-11`; OWASP `AFS-AUTHZ-01/02/04/05/06/09/10`, `AFS-API-01/02/03/05/07`, `AFS-FILE-04/05/06`, `AFS-LOG-02/03/04`, `AFS-AI-09/10/14/15/19`; `ARCHITECTURE.md` §8, §9.12, §10.13; permission matrix §11; database rules §7 |
@@ -128,17 +128,17 @@ exposed in the implementation, tests or this note.
 | `pnpm test` | **Pass** - 114 files passed, 17 skipped (131); 948 tests passed, 136 skipped (1084) |
 | `pnpm typecheck`, `pnpm lint`, `pnpm lint:boundaries`, `pnpm format:check`, `pnpm docs:check` | **Pass** - 0 type errors; lint 20 known baseline, 0 new, 0 stale; boundaries 197 source files / 10 modules; format check OK; work-package governance PASS |
 | `pnpm security:secrets` | **Pass** - clean after replacing an obviously fake storage key that matched the scanner's AWS access-key pattern (test configuration only; no real credential was ever present) |
-| `pnpm build:all`, `pnpm build:server`, `pnpm bundles:check` | **Pass** - shared/prototype/control/staff/partner builds and server build succeeded; 4 bundles within the 200 KB gzip budget (control 108.1 KB gzip) |
+| `pnpm build:all`, `pnpm build:server`, `pnpm build:portals`, `pnpm bundles:check` | **Pass** - shared/prototype/control/staff/partner builds and server build succeeded (portals rebuilt after the final wording update); 4 bundles within the 200 KB gzip budget (control 108.1 KB gzip) |
 | `pnpm test:gates` | **Pass** - 27/27 seeded-failure gate proofs |
 | `pnpm openapi:generate` | **Pass** - regenerated `openapi/openapi.json` (95 paths) and `packages/api-client/src/index.ts`; `openapi:check` is expected to pass once the regenerated files are staged/committed (local uncommitted diff is the change itself) |
 
 ### 3.3 Residual risks and follow-ups
 
-- The `browser` 375/768/1280 viewport run and the live control-portal click-through against staging
+- The browser 375/768/1280 viewport run and the live control-portal click-through against staging
   require a real control reviewer session; the static-render test covers the panel content, scan-state
   copy, clean-only download action and pending-only decision actions, and the portal production build
-  succeeds. Staging deployment health and API/DB verification are recorded in §4 after merge; if a
-  live portal review is not performed by the agent, that is recorded as an observation, not claimed.
+  succeeds. Staging deployment health and DB/API verification are recorded in §4; the live portal
+  click-through was not performed by the agent and is recorded there as an observation, not claimed.
 - Issuing the signed URL is the audited event; the bucket cannot report the actual download completion
   (existing `EP-02-012` limitation).
 - Manual `admin.case_evidence` is not malware-scanned and is shown as read-only metadata only; signing
@@ -148,3 +148,52 @@ exposed in the implementation, tests or this note.
 - Logs from the integration test runner showed `[redacted-phone]` substitutions in UUID-looking log
   fields caused by the existing logger redaction rule; this is a pre-existing logging observation, not
   a data-exposure finding in this change (no phone numbers were written to logs by this change).
+
+## 4. Staging deployment and verification evidence (2026-12-20)
+
+No production environment was touched. No secret, token, connection string, object key, applicant
+name, applicant email or signed URL was printed in this verification: the staging database probe
+selected from the Fly machine's own `DATABASE_URL` environment variable and emitted only booleans,
+counts and non-personal evidence fields (doc kind, content type, scan state).
+
+### 4.1 Merge, CI and deployment
+
+| Item | Observed result |
+| --- | --- |
+| Implementation commit | `8abc7497adde3ccc433d0c38570796607851c049` - `feat(ep-02): add control verification review detail and audited evidence read` |
+| PR CI (PR #279) | Run `50594644640` - **success** (all jobs: install, lint/format, typecheck, unit/contract/policy, database migrations, secret/dependency scan, OpenAPI diff, seeded-failure gate proofs, visual regression, build, `ci-complete`) |
+| Merge to `staging` | PR #279 merged as `46813f78f5ef65de86b6e91c0aa500a5a126ddb6` at `2026-12-20T07:10:03Z`; base was `staging`, no `main` change |
+| Staging runs at `46813f7` | Protected branch guard `50594909966` **success**; CI `50594910076` **success**; Staging Fly deployment `50594910018` **success**; Staging deployment gate `50594910011` **success** |
+| Staging health | `GET https://staging.hivorr.com/api/v1/health/ready` at `2026-12-20T07:13:44.245Z`: `status: ready`, `checks.configuration: ok`, `checks.database: ok`, `service: hivorr-api`, `environment: staging`, `releaseSha: 46813f78f5ef65de86b6e91c0aa500a5a126ddb6` |
+
+### 4.2 Staging database probe (read-only via Fly machine)
+
+Executed read-only queries inside `hivorr-staging-api` using the machine's own database connection;
+no schema or row was changed. Output:
+
+| Probe | Observed result |
+| --- | --- |
+| Migration recorded | `migration_applied=true` - `20261220000200_admin_add_verification_review_detail.sql` is in `platform.schema_migrations` |
+| Functions present | `function_count=3` - `verification_review_detail`, `verification_review_evidence`, `verification_review_evidence_read`; each `security_definer=true`, `config=search_path=""` |
+| Execute grants | For all three: `hivorr_api=true`, `public=false`, `hivorr_readonly=false` |
+| Detail read as a founder-role user on the latest submission case | `detail_found=true`; shape check: submission present, account present, applicant email present, lane present, review status present (no values printed) |
+| Evidence metadata on that case | `evidence_count=1`, one `source=submission`, `docKind=supporting`, `scanState=CLEAN`; no object key returned by the function |
+| Clean evidence read resolver | `clean_read`: found `true`, non-empty object key `true` (key not printed), `contentType=application/pdf`, `docKind=supporting`, `scanState=CLEAN` |
+| Unauthorised actor | `outsider_denied=true` - an active user without `admin.verification.review` got SQLSTATE `42501` from `admin.verification_review_detail` |
+| Existing grant audit rows | `existing_grant_audit_rows=0` at probe time - no reviewer signed read had been issued on staging yet; the HTTP read endpoint writes the audit row when a real reviewer session calls it |
+| Observations / not probed live | The sampled latest case had only `CLEAN` evidence, so the live non-clean `23514` branch was not exercised on staging; staging exposed no non-verification case for a live `P0002` probe. Both branches are covered by the local PostgreSQL 17 suite (`test:db` OK) and the integration tests. The audit row emission itself is likewise proven by integration tests, not by a live portal read. |
+| Unauthenticated API request | Direct requests to the app host `https://staging.hivorr.com/api/v1/control/verification/<uuid>` and `.../evidence/<uuid>/read` returned `403 FORBIDDEN` (`This audience may not call this endpoint.`) - the control routes are not callable from the app host. The control host is behind Cloudflare Access; no credentials were used or bypassed. |
+
+### 4.3 Not claimed / follow-up
+
+- A live control-portal click-through (open a case, view evidence, download a clean document and read
+  the resulting `verification.review_evidence_read_granted` audit row) requires the founder's
+  Cloudflare Access + TOTP control session and was **not performed by the agent**. The deployed API
+  route, DB functions, grants, clean resolver and denial path are verified above; a real portal read
+  can be performed by the founder in a normal review session and would produce the first
+  `verification.review_evidence_read_granted` row.
+- No browser 375/768/1280 viewport run of the control portal detail panel was performed; the panel
+  is covered by the static-render test and the production portal build (`build:portals` /
+  `bundles:check` control 108.1 KB gzip).
+- `C14` VFD certification remains parked and `C24`/`EP-02-073` closure remains unsigned; this
+  follow-up changes no phase criterion (tally remains 22 met, 0 partial, 2 unmet).
