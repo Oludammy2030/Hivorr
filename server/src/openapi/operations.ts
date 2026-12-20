@@ -34,6 +34,7 @@ import {
   supersedeEvidenceRequest,
   verificationDecisionRequest,
   verificationOverrideRequest,
+  verificationReviewDetailResponse,
   verificationReviewListResponse,
   verificationReviewResponse,
   taxonomyRegistryResponse,
@@ -1203,6 +1204,42 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
         schema: verificationReviewListResponse,
       },
     ],
+  },
+  {
+    id: "getVerificationReviewDetail",
+    method: "get",
+    path: "/v1/control/verification/{id}",
+    summary: "Read one verification review case with applicant, submission and evidence metadata",
+    tag: "cases",
+    audience: ["control"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The verification case, its review state, applicant and submission context and evidence metadata without object keys; requires admin.verification.review and refuses other case types as not found",
+        schema: verificationReviewDetailResponse,
+      },
+    ],
+    expected: [404],
+  },
+  {
+    id: "readReviewVerificationEvidence",
+    method: "get",
+    path: "/v1/control/verification/{id}/evidence/{evidenceId}/read",
+    summary: "Issue a short-lived signed inline view for one clean submitted evidence file",
+    tag: "cases",
+    audience: ["control"],
+    pathParams: ["id", "evidenceId"],
+    success: [
+      {
+        status: 200,
+        description:
+          "A short-lived signed GET bound to an explicit allowlisted content type and inline disposition for in-portal review; issuing it writes an audit record; non-verification cases, foreign or manual-case evidence are not found and non-clean scan states conflict",
+        schema: evidenceReadResponse,
+      },
+    ],
+    expected: [404, 409],
   },
   {
     id: "requestVerificationOverride",

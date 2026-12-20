@@ -79,6 +79,15 @@ const EP02_AUDIT_ACTIONS: readonly Ep02AuditAction[] = [
     beforeSummary: "not_applicable",
   },
 
+  // --- Verification review detail (control portal) --------------------------
+  {
+    action: "verification.review_evidence_read_granted",
+    targetType: "verification_evidence",
+    authority: { kind: "capability", capability: "admin.verification.review" },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+
   // --- Verification decisions (control portal) ------------------------------
   {
     action: "verification.approved",

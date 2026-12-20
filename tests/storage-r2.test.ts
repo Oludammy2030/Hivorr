@@ -90,6 +90,49 @@ describe("R2 presigning", () => {
     expect(changed.url).not.toBe(put.url)
   })
 
+  it("signs attachment response headers into a download URL", () => {
+    const plain = presignR2Request({
+      method: "GET",
+      endpoint: options.endpoint,
+      bucket: options.bucket,
+      key: "verification/a/b/c.pdf",
+      accessKeyId: options.accessKeyId,
+      secretAccessKey: options.secretAccessKey,
+      expiresIn: 300,
+      now: NOW,
+    })
+    const signed = presignR2Request({
+      method: "GET",
+      endpoint: options.endpoint,
+      bucket: options.bucket,
+      key: "verification/a/b/c.pdf",
+      accessKeyId: options.accessKeyId,
+      secretAccessKey: options.secretAccessKey,
+      expiresIn: 300,
+      responseContentType: "application/pdf",
+      responseContentDisposition: 'attachment; filename="id document (1).pdf"',
+      now: NOW,
+    })
+
+    expect(signed.url).toContain("response-content-type=application%2Fpdf")
+    expect(signed.url).toContain(
+      "response-content-disposition=attachment%3B%20filename%3D%22id%20document%20%281%29.pdf%22",
+    )
+    expect(signed.url).not.toContain("+")
+    // SigV4 canonical query order: X-Amz-* keys sort before response-* keys.
+    expect(signed.url.indexOf("X-Amz-SignedHeaders=")).toBeLessThan(
+      signed.url.indexOf("response-content-disposition="),
+    )
+    expect(signed.url.indexOf("response-content-disposition=")).toBeLessThan(
+      signed.url.indexOf("response-content-type="),
+    )
+    expect(signed.url.indexOf("response-content-type=")).toBeLessThan(
+      signed.url.indexOf("&X-Amz-Signature="),
+    )
+    expect(signed.url).toMatch(/X-Amz-Signature=[0-9a-f]{64}$/)
+    expect(signed.url).not.toBe(plain.url)
+  })
+
   it("encodes each path segment but keeps the separators", () => {
     const signed = presignR2Request({
       method: "GET",
@@ -136,6 +179,38 @@ describe("R2 storage adapter", () => {
     expect(upload.url).toContain("X-Amz-Signature=")
     expect(upload.headers).toEqual({ "content-type": "application/pdf" })
     expect(upload.expiresAt).toBe("2026-11-29T10:10:00.000Z")
+  })
+
+  it("passes download response headers through the adapter", () => {
+    const adapter = storage()
+
+    const download = adapter.presignDownload({
+      key: "verification/a/b/c.pdf",
+      expiresIn: 300,
+      contentType: "application/pdf",
+      contentDisposition: 'attachment; filename="id_document-evidence.pdf"',
+    })
+
+    expect(download.url).toContain("X-Amz-Expires=300")
+    expect(download.url).toContain("response-content-type=application%2Fpdf")
+    expect(download.url).toContain(
+      "response-content-disposition=attachment%3B%20filename%3D%22id_document-evidence.pdf%22",
+    )
+    expect(download.url).toMatch(/X-Amz-Signature=[0-9a-f]{64}$/)
+    expect(download.expiresAt).toBe("2026-11-29T10:05:00.000Z")
+  })
+
+  it("keeps a plain download free of response overrides", () => {
+    const adapter = storage()
+
+    const download = adapter.presignDownload({
+      key: "verification/a/b/c.pdf",
+      expiresIn: 300,
+    })
+
+    expect(download.url).not.toContain("response-content-type=")
+    expect(download.url).not.toContain("response-content-disposition=")
+    expect(download.expiresAt).toBe("2026-11-29T10:05:00.000Z")
   })
 
   it("reports a missing object without throwing", async () => {

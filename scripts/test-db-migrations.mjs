@@ -2980,6 +2980,363 @@ try {
     "the rejection is recorded as a decision",
   )
 
+  // ---- Direct decision of a SUBMITTED lane (EP-02-070) ----
+  // A lane submission opens its review while still SUBMITTED. The reviewer
+  // decision claims it into UNDER_REVIEW inside the same transaction; no manual
+  // update may be required for the portal path to work.
+  const directAccount = await testClient.query(
+    "insert into identity.accounts default values returning id",
+  )
+  const directAccountId = directAccount.rows[0].id
+
+  async function submittedLane(lane, requestedTier) {
+    const created = await testClient.query(
+      `insert into profile.verification_cases (account_id, lane, state)
+       values ($1, $2, 'SUBMITTED') returning id`,
+      [directAccountId, lane],
+    )
+    const submission = await testClient.query(
+      `insert into profile.verification_submissions
+         (case_id, account_id, lane, state, submitted_at, requested_kyc_tier)
+       values ($1, $2, $3, 'SUBMITTED', now(), $4) returning id`,
+      [created.rows[0].id, directAccountId, lane, requestedTier ?? null],
+    )
+    const review = await testClient.query(
+      "select * from admin.open_verification_review($1, $2, $3, $4)",
+      [actorId, directAccountId, submission.rows[0].id, `${lane} direct review`],
+    )
+    const evidence = await testClient.query(
+      `insert into profile.verification_evidence
+         (submission_id, account_id, object_key, content_type, size_bytes, sha256, scan_state)
+       values ($1, $2, $3, 'application/pdf', 2048, $4, 'CLEAN') returning id`,
+      [submission.rows[0].id, directAccountId, `${lane}/direct.pdf`, "e".repeat(64)],
+    )
+    return {
+      caseId: created.rows[0].id,
+      submissionId: submission.rows[0].id,
+      reviewCaseId: review.rows[0].case_id,
+      evidenceId: evidence.rows[0].id,
+    }
+  }
+
+  const directKyc = await submittedLane("kyc", "tier_1")
+  const directKycBefore = await testClient.query(
+    "select state from profile.verification_submissions where id = $1",
+    [directKyc.submissionId],
+  )
+  assert(
+    directKycBefore.rows[0].state === "SUBMITTED",
+    "a direct-review lane starts SUBMITTED without a manual UNDER_REVIEW update",
+  )
+  const directApproval = await testClient.query(
+    "select * from admin.record_verification_decision($1, $2, 'approve', 'direct submitted approval')",
+    [actorId, directKyc.reviewCaseId],
+  )
+  assert(
+    directApproval.rows[0].review_status === "approved" &&
+      directApproval.rows[0].case_status === "DECIDED" &&
+      Number(directApproval.rows[0].evidence_count) === 1,
+    "approving a SUBMITTED lane returns the decided queue row with its evidence count",
+  )
+  const directKycSubmission = await testClient.query(
+    "select state, frozen_at from profile.verification_submissions where id = $1",
+    [directKyc.submissionId],
+  )
+  assert(
+    directKycSubmission.rows[0].state === "APPROVED" && directKycSubmission.rows[0].frozen_at,
+    "approving a SUBMITTED lane claims it, freezes it and moves it to APPROVED",
+  )
+  const directKycLane = await testClient.query(
+    "select state from profile.verification_cases where id = $1",
+    [directKyc.caseId],
+  )
+  assert(directKycLane.rows[0].state === "APPROVED", "the SUBMITTED lane case follows approval")
+  const directKycDecision = await testClient.query(
+    `select from_state, to_state, decision, evidence_ids
+       from profile.verification_decisions where submission_id = $1`,
+    [directKyc.submissionId],
+  )
+  assert(
+    directKycDecision.rows[0].from_state === "UNDER_REVIEW" &&
+      directKycDecision.rows[0].to_state === "APPROVED" &&
+      directKycDecision.rows[0].decision === "APPROVED" &&
+      directKycDecision.rows[0].evidence_ids.includes(directKyc.evidenceId),
+    "the direct decision records UNDER_REVIEW -> APPROVED and the evidence seen",
+  )
+  const directTier = await testClient.query(
+    "select kyc_tier from identity.accounts where id = $1",
+    [directAccountId],
+  )
+  assert(
+    directTier.rows[0].kyc_tier === "tier_1",
+    "approving a SUBMITTED kyc lane sets the requested tier",
+  )
+
+  const directBusiness = await submittedLane("business", null)
+  await testClient.query(
+    "select * from admin.record_verification_decision($1, $2, 'reject', 'direct submitted rejection')",
+    [actorId, directBusiness.reviewCaseId],
+  )
+  const directRejection = await testClient.query(
+    `select s.state as submission_state, c.state as lane_state,
+            d.decision, d.from_state, d.to_state
+       from profile.verification_submissions s
+       join profile.verification_cases c on c.id = s.case_id
+       join profile.verification_decisions d on d.submission_id = s.id
+      where s.id = $1`,
+    [directBusiness.submissionId],
+  )
+  assert(
+    directRejection.rows[0].submission_state === "REJECTED" &&
+      directRejection.rows[0].lane_state === "REJECTED" &&
+      directRejection.rows[0].decision === "REJECTED" &&
+      directRejection.rows[0].from_state === "UNDER_REVIEW" &&
+      directRejection.rows[0].to_state === "REJECTED",
+    "rejecting a SUBMITTED lane claims it and records UNDER_REVIEW -> REJECTED",
+  )
+
+  // ---- Verification review detail and evidence reads (control portal) ----
+  const detailAccount = await testClient.query(
+    "insert into identity.accounts (legal_name) values ('Detail Applicant') returning id",
+  )
+  const detailAccountId = detailAccount.rows[0].id
+  await testClient.query(
+    "insert into profile.profiles (account_id, display_name, locale, timezone) values ($1, 'Detail Applicant', 'en-NG', 'Africa/Lagos')",
+    [detailAccountId],
+  )
+  await testClient.query(
+    `insert into profile.businesses
+       (account_id, trading_name, legal_name, registration_number, jurisdiction)
+     values ($1, 'Detail Trading', 'Detail Trading Ltd', 'RC-222222', 'NG')`,
+    [detailAccountId],
+  )
+  const detailApplicant = await testClient.query(
+    `insert into identity.users (account_id, email, phone, display_name, email_verified_at)
+     values ($1, 'detail-applicant@example.test', '+2348000000001', 'Detail User', now())
+     returning id`,
+    [detailAccountId],
+  )
+  const detailApplicantId = detailApplicant.rows[0].id
+  const detailLaneCase = await testClient.query(
+    "insert into profile.verification_cases (account_id, lane, state) values ($1, 'kyc', 'SUBMITTED') returning id",
+    [detailAccountId],
+  )
+  const detailSubmission = await testClient.query(
+    `insert into profile.verification_submissions
+       (case_id, account_id, lane, state, submitted_at, requested_kyc_tier)
+     values ($1, $2, 'kyc', 'SUBMITTED', now(), 'tier_2') returning id`,
+    [detailLaneCase.rows[0].id, detailAccountId],
+  )
+  const detailSubmissionId = detailSubmission.rows[0].id
+  const detailEvidenceIds = {}
+  for (const [name, docKind, scanState, sha] of [
+    ["clean", "id_document", "CLEAN", "1".repeat(64)],
+    ["pending", "selfie", "PENDING", "2".repeat(64)],
+    ["infected", "address_proof", "INFECTED", "3".repeat(64)],
+    ["failed", "supporting", "FAILED", "4".repeat(64)],
+  ]) {
+    const inserted = await testClient.query(
+      `insert into profile.verification_evidence
+         (submission_id, account_id, object_key, doc_kind, content_type, size_bytes, sha256, scan_state)
+       values ($1, $2, $3, $4, 'application/pdf', 2048, $5, $6) returning id`,
+      [detailSubmissionId, detailAccountId, `kyc/detail-${name}.pdf`, docKind, sha, scanState],
+    )
+    detailEvidenceIds[name] = inserted.rows[0].id
+  }
+  const detailReview = await testClient.query(
+    "select * from admin.open_verification_review($1, $2, $3, 'KYC detail review')",
+    [detailApplicantId, detailAccountId, detailSubmissionId],
+  )
+  const detailReviewCaseId = detailReview.rows[0].case_id
+
+  for (const fn of [
+    "admin.verification_review_detail(uuid,uuid)",
+    "admin.verification_review_evidence(uuid,uuid)",
+    "admin.verification_review_evidence_read(uuid,uuid,uuid)",
+  ]) {
+    const publicExecute = await testClient.query(
+      `select has_function_privilege('public', '${fn}', 'execute') as allowed`,
+    )
+    const apiExecute = await testClient.query(
+      `select has_function_privilege('hivorr_api', '${fn}', 'execute') as allowed`,
+    )
+    const readonlyExecute = await testClient.query(
+      `select has_function_privilege('hivorr_readonly', '${fn}', 'execute') as allowed`,
+    )
+    assert(publicExecute.rows[0].allowed === false, `${fn} is closed to public`)
+    assert(apiExecute.rows[0].allowed === true, `${fn} is executable by the api role`)
+    assert(readonlyExecute.rows[0].allowed === false, `${fn} is closed to readonly`)
+  }
+
+  for (const call of [
+    `select * from admin.verification_review_detail('${outsider.rows[0].id}', '${detailReviewCaseId}')`,
+    `select * from admin.verification_review_evidence('${outsider.rows[0].id}', '${detailReviewCaseId}')`,
+    `select * from admin.verification_review_evidence_read('${outsider.rows[0].id}', '${detailReviewCaseId}', '${detailEvidenceIds.clean}')`,
+  ]) {
+    const denied = await testClient.query(call).then(
+      () => false,
+      (error) => error?.code === "42501",
+    )
+    assert(denied, "verification review detail reads require admin.verification.review")
+  }
+
+  const detailRow = await testClient.query(
+    "select * from admin.verification_review_detail($1, $2)",
+    [actorId, detailReviewCaseId],
+  )
+  assert(
+    detailRow.rows[0].reference === detailReview.rows[0].reference &&
+      detailRow.rows[0].lane === "kyc" &&
+      detailRow.rows[0].review_status === "pending" &&
+      detailRow.rows[0].submission_id === detailSubmissionId &&
+      detailRow.rows[0].submission_state === "SUBMITTED" &&
+      detailRow.rows[0].requested_kyc_tier === "tier_2" &&
+      detailRow.rows[0].legal_name === "Detail Applicant" &&
+      detailRow.rows[0].profile_display_name === "Detail Applicant" &&
+      detailRow.rows[0].applicant_email === "detail-applicant@example.test" &&
+      detailRow.rows[0].applicant_phone === "+2348000000001" &&
+      detailRow.rows[0].business_trading_name === "Detail Trading" &&
+      detailRow.rows[0].business_registration_number === "RC-222222",
+    "the detail function returns the case, review, submission and applicant context",
+  )
+  assert(
+    !("object_key" in detailRow.rows[0]) &&
+      !("storage_key" in detailRow.rows[0]) &&
+      !("scan_detail" in detailRow.rows[0]),
+    "the detail function exposes no object key or scan internals",
+  )
+
+  const detailEvidence = await testClient.query(
+    "select * from admin.verification_review_evidence($1, $2)",
+    [actorId, detailReviewCaseId],
+  )
+  assert(
+    detailEvidence.rows.length === 4 &&
+      detailEvidence.rows.every((row) => row.source === "submission") &&
+      new Set(detailEvidence.rows.map((row) => row.scan_state)).size === 4 &&
+      detailEvidence.rows.every((row) => !("object_key" in row) && !("storage_key" in row)),
+    "the evidence function returns submission metadata with scan states and no object key",
+  )
+
+  const detailCleanRead = await testClient.query(
+    "select * from admin.verification_review_evidence_read($1, $2, $3)",
+    [actorId, detailReviewCaseId, detailEvidenceIds.clean],
+  )
+  assert(
+    detailCleanRead.rows[0].object_key === "kyc/detail-clean.pdf" &&
+      detailCleanRead.rows[0].submission_id === detailSubmissionId &&
+      detailCleanRead.rows[0].lane === "kyc" &&
+      detailCleanRead.rows[0].scan_state === "CLEAN" &&
+      detailCleanRead.rows[0].doc_kind === "id_document",
+    "the read resolver returns the object key only for clean submitted evidence",
+  )
+
+  for (const state of ["pending", "infected", "failed"]) {
+    const refused = await testClient
+      .query("select * from admin.verification_review_evidence_read($1, $2, $3)", [
+        actorId,
+        detailReviewCaseId,
+        detailEvidenceIds[state],
+      ])
+      .then(
+        () => false,
+        (error) =>
+          error?.code === "23514" &&
+          String(error?.message).includes("verification_evidence_not_clean"),
+      )
+    assert(refused, `the read resolver refuses ${state} evidence`)
+  }
+
+  const foreignEvidenceRead = await testClient
+    .query("select * from admin.verification_review_evidence_read($1, $2, $3)", [
+      actorId,
+      detailReviewCaseId,
+      directKyc.evidenceId,
+    ])
+    .then(
+      () => false,
+      (error) => error?.code === "P0002",
+    )
+  assert(foreignEvidenceRead, "evidence from another submission cannot be read through a case")
+
+  const wrongCaseForEvidence = await testClient
+    .query("select * from admin.verification_review_evidence_read($1, $2, $3)", [
+      actorId,
+      directKyc.reviewCaseId,
+      detailEvidenceIds.clean,
+    ])
+    .then(
+      () => false,
+      (error) => error?.code === "P0002",
+    )
+  assert(wrongCaseForEvidence, "a case cannot read evidence from a different submission")
+
+  const supportCase = await testClient.query(
+    `insert into admin.cases (reference, case_type, title)
+     values ('CASE-NON-VERIFICATION-READ', 'support', 'Support case') returning id`,
+  )
+  for (const [sql, params] of [
+    ["select * from admin.verification_review_detail($1, $2)", [actorId, supportCase.rows[0].id]],
+    ["select * from admin.verification_review_evidence($1, $2)", [actorId, supportCase.rows[0].id]],
+    [
+      "select * from admin.verification_review_evidence_read($1, $2, $3)",
+      [actorId, supportCase.rows[0].id, detailEvidenceIds.clean],
+    ],
+  ]) {
+    const refused = await testClient.query(sql, params).then(
+      () => false,
+      (error) => error?.code === "P0002",
+    )
+    assert(
+      refused,
+      "a non-verification case is not readable through the verification detail surface",
+    )
+  }
+
+  const manualReviewCase = await testClient.query(
+    `insert into admin.cases (reference, case_type, title)
+     values ('CASE-MANUAL-VERIFICATION', 'verification_review', 'Manual verification') returning id`,
+  )
+  const manualReviewCaseId = manualReviewCase.rows[0].id
+  const manualEvidence = await testClient.query(
+    `select * from admin.add_case_evidence(
+       $1, $2, 'cases/manual-id.pdf', 'manual-id.pdf', 'application/pdf', 1024, $3,
+       'sensitive', 'manual verification evidence'
+     )`,
+    [actorId, manualReviewCaseId, "5".repeat(64)],
+  )
+  const manualDetail = await testClient.query(
+    "select * from admin.verification_review_detail($1, $2)",
+    [actorId, manualReviewCaseId],
+  )
+  assert(
+    manualDetail.rows[0].submission_id === null && manualDetail.rows[0].account_id === null,
+    "a control-created verification case has no applicant or submission",
+  )
+  const manualEvidenceList = await testClient.query(
+    "select * from admin.verification_review_evidence($1, $2)",
+    [actorId, manualReviewCaseId],
+  )
+  assert(
+    manualEvidenceList.rows.length === 1 &&
+      manualEvidenceList.rows[0].source === "case" &&
+      manualEvidenceList.rows[0].file_name === "manual-id.pdf" &&
+      manualEvidenceList.rows[0].scan_state === null &&
+      manualEvidenceList.rows[0].evidence_status === "active",
+    "manual case evidence is listed as read-only metadata with no scan state",
+  )
+  const manualReadRefused = await testClient
+    .query("select * from admin.verification_review_evidence_read($1, $2, $3)", [
+      actorId,
+      manualReviewCaseId,
+      manualEvidence.rows[0].id,
+    ])
+    .then(
+      () => false,
+      (error) => error?.code === "P0002",
+    )
+  assert(manualReadRefused, "unscanned manual case evidence is never signed from this path")
+
   // ---- C3: table-driven cross-lane independence (EP-02-011) ----
   // For every lane and both reviewer outcomes, decide one lane and re-read all
   // six states: only the decided lane may move, and only its decision is written.

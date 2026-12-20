@@ -16,6 +16,7 @@ export type {
   ObjectHead,
   ObjectRead,
   ObjectStorage,
+  PresignDownloadInput,
   PresignedDownload,
   PresignedUpload,
 } from "./types"

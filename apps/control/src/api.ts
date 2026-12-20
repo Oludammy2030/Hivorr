@@ -290,6 +290,85 @@ export interface VerificationReview {
   readonly createdAt: string
 }
 
+export type VerificationDecision = "approve" | "reject" | "request_information"
+
+export interface VerificationSubmission {
+  readonly id: string
+  readonly state: string
+  readonly reasonCode: string | null
+  readonly submittedAt: string | null
+  readonly decidedAt: string | null
+  readonly frozenAt: string | null
+  readonly requestedKycTier: string | null
+}
+
+export interface VerificationBusiness {
+  readonly tradingName: string
+  readonly legalName: string
+  readonly registrationNumber: string
+  readonly jurisdiction: string | null
+}
+
+export interface VerificationApplicant {
+  readonly accountId: string
+  readonly accountStatus: string
+  readonly legalName: string | null
+  readonly displayName: string | null
+  readonly locale: string | null
+  readonly timezone: string | null
+  readonly currentKycTier: string
+  readonly userDisplayName: string | null
+  readonly email: string | null
+  readonly phone: string | null
+  readonly userStatus: string | null
+  readonly emailVerifiedAt: string | null
+  readonly phoneVerifiedAt: string | null
+  readonly business: VerificationBusiness | null
+}
+
+export interface VerificationEvidenceItem {
+  readonly id: string
+  readonly source: "submission" | "case"
+  readonly docKind: string | null
+  readonly fileName: string | null
+  readonly contentType: string | null
+  readonly sizeBytes: number | null
+  readonly sha256: string | null
+  readonly scanState: string | null
+  readonly evidenceStatus: string | null
+  readonly uploadedAt: string
+}
+
+export interface VerificationReviewDetail {
+  readonly caseId: string
+  readonly reference: string
+  readonly title: string
+  readonly description: string | null
+  readonly lane: string
+  readonly reviewStatus: string
+  readonly caseStatus: string
+  readonly priority: string
+  readonly severity: string
+  readonly outcome: string | null
+  readonly closureReason: string | null
+  readonly assigneeName: string | null
+  readonly assigneeEmail: string | null
+  readonly createdAt: string
+  readonly closedAt: string | null
+  readonly decidedAt: string | null
+  readonly decisionReason: string | null
+  readonly decidedByName: string | null
+  readonly decidedByEmail: string | null
+  readonly submission: VerificationSubmission | null
+  readonly applicant: VerificationApplicant | null
+  readonly evidence: readonly VerificationEvidenceItem[]
+}
+
+export interface VerificationEvidenceRead {
+  readonly url: string
+  readonly expiresAt: string
+}
+
 export interface UserList {
   readonly items: readonly UserSummary[]
   readonly nextCursor: string | null
@@ -617,7 +696,13 @@ export const api = {
     const suffix = status.trim() ? `?status=${encodeURIComponent(status.trim())}` : ""
     return request<readonly VerificationReview[]>(`/control/verification${suffix}`)
   },
-  decideVerification: (caseId: string, decision: string, reason: string) =>
+  getVerificationDetail: (caseId: string) =>
+    request<VerificationReviewDetail>(`/control/verification/${encodeURIComponent(caseId)}`),
+  readVerificationEvidence: (caseId: string, evidenceId: string) =>
+    request<VerificationEvidenceRead>(
+      `/control/verification/${encodeURIComponent(caseId)}/evidence/${encodeURIComponent(evidenceId)}/read`,
+    ),
+  decideVerification: (caseId: string, decision: VerificationDecision, reason: string) =>
     request<VerificationReview>(`/control/verification/${encodeURIComponent(caseId)}/decision`, {
       method: "POST",
       body: JSON.stringify({ decision, reason }),

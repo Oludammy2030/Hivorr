@@ -10,7 +10,9 @@ import { createHash, createHmac } from "node:crypto"
  * Only what the evidence flow needs is implemented: one method, a fixed payload
  * hash (`UNSIGNED-PAYLOAD`, which R2 accepts for pre-signed requests), and the
  * `host` header plus an optional `content-type`, which the client must send
- * exactly as signed.
+ * exactly as signed. A download may also sign `response-content-type` and
+ * `response-content-disposition` overrides into the query so the object is
+ * served with an explicit media type and as an attachment (AFS-FILE-04).
  *
  * No chunked upload, no multipart, no session tokens.
  */
@@ -33,6 +35,9 @@ export interface PresignInput {
   readonly expiresIn: number
   /** Signed into the URL when present; the client must send the same value. */
   readonly contentType?: string
+  /** Signed response header overrides for a pre-signed GET. */
+  readonly responseContentType?: string
+  readonly responseContentDisposition?: string
   readonly now?: Date
 }
 
@@ -68,6 +73,18 @@ function canonicalUri(bucket: string, key: string): string {
   return `/${encodeURIComponent(bucket)}/${encoded}`
 }
 
+/**
+ * SigV4 URI encoding: RFC 3986 unreserved characters stay, everything else is
+ * percent-encoded uppercase, including the `!'()*` that `encodeURIComponent`
+ * leaves alone and spaces (never `+`).
+ */
+function uriEncode(value: string): string {
+  return encodeURIComponent(value).replace(
+    /[!'()*]/g,
+    (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
+  )
+}
+
 function signingKey(secretAccessKey: string, date: string, region: string): Buffer {
   const kDate = hmac(`AWS4${secretAccessKey}`, date)
   const kRegion = hmac(kDate, region)
@@ -88,16 +105,26 @@ export function presignR2Request(input: PresignInput): PresignedUrl {
     : `host:${host}\n`
 
   const credential = `${input.accessKeyId}/${date}/${REGION}/${SERVICE}/aws4_request`
-  const query = new URLSearchParams({
-    "X-Amz-Algorithm": ALGORITHM,
-    "X-Amz-Credential": credential,
-    "X-Amz-Date": timestamp,
-    "X-Amz-Expires": String(input.expiresIn),
-    "X-Amz-SignedHeaders": signedHeaders,
-  })
-  // URLSearchParams serialises in insertion order; SigV4 needs byte-order sort.
-  query.sort()
-  const canonicalQuery = query.toString()
+  const query: Array<[string, string]> = [
+    ["X-Amz-Algorithm", ALGORITHM],
+    ["X-Amz-Credential", credential],
+    ["X-Amz-Date", timestamp],
+    ["X-Amz-Expires", String(input.expiresIn)],
+    ["X-Amz-SignedHeaders", signedHeaders],
+  ]
+  if (input.responseContentType !== undefined) {
+    query.push(["response-content-type", input.responseContentType.trim()])
+  }
+  if (input.responseContentDisposition !== undefined) {
+    query.push(["response-content-disposition", input.responseContentDisposition.trim()])
+  }
+  // SigV4 canonical query: encoded names and values in byte order, with
+  // RFC 3986 encoding so spaces are `%20` rather than `+`.
+  const canonicalQuery = query
+    .map(([name, value]) => [uriEncode(name), uriEncode(value)] as const)
+    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+    .map(([name, value]) => `${name}=${value}`)
+    .join("&")
 
   const canonicalRequest = [
     input.method,

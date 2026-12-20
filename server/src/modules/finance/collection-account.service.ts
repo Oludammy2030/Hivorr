@@ -95,7 +95,7 @@ export class CollectionAccountService {
     if (active.provider !== "paystack") {
       throw new ApiError(
         "SERVICE_UNAVAILABLE",
-        "Collections are Paystack-only while VFD is paused.",
+        "Collections are Paystack-only; VFD is retired.",
         503,
       )
     }

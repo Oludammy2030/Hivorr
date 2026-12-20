@@ -80,12 +80,22 @@ The task DoD must record what was inspected and why nothing existing served the 
 
 ## 8. Files and systems affected
 
-Anticipated paths; update this section if implementation reveals more.
+Implementation revealed that the evidence pack and review already exist at their current paths, so
+they were reused rather than duplicated; the closure record follows the EP-01 `EP-01-G5-CLOSURE.md`
+naming.
 
-- `documents/Engineering-Execution/Engineering-Phase-Records/EP-02/EP-02-EVIDENCE-PACK.md`
-- `documents/Engineering-Execution/Engineering-Phase-Records/EP-02/EP-02-REVIEW.md`
-- `documents/Engineering-Execution/Engineering-Phase-Records/EP-02/EP-02-CLOSURE.md`
-- `tests/e2e/**`
+| Path | State |
+|---|---|
+| `documents/Engineering-Execution/Engineering-Phase-Records/EP-02/EP-02-G5-CLOSURE.md` | Created and signed — founder G5 signature recorded 2026-12-20; EP-02 closed |
+| `documents/Task-Implementation/EP-02/execution-records/EP-02-073.md` | Created and updated — execution record, `COMPLETED` |
+| `documents/Task-Implementation/EP-02/tasks/EP-02-073 — G5 phase closure record.md` | Updated — this document |
+| `documents/Task-Implementation/EP-02/EP-02-EVIDENCE-INDEX.md` | Updated — closure record signed; `C24` **Met**; tally 23 met / 0 partial / 1 not applicable / 0 unmet; staging gate recorded |
+| `documents/Task-Implementation/EP-02/PHASE_EXECUTION_TRACKER.md` | Updated — `073` `COMPLETED`, phase `Closed`, counts and history |
+| `documents/Task-Implementation/EP-02/PHASE_OVERVIEW.md` | Updated — phase summary (`Closed`), counts and task rows |
+| `documents/Engineering-Execution/Engineering-Phase-Records/EP-02/EP-02-072-REVIEW.md` | Updated — additive 2026-12-20 post-review criterion-state addendum |
+| `documents/Task-Implementation/EP-02/execution-records/EP-02-071.md` | Updated — additive 2026-12-20 criterion-state addendum |
+| `documents/Task-Implementation/EP-02/execution-records/EP-02-072.md` | Updated — additive 2026-12-20 criterion-state addendum |
+| `documents/Task-Implementation/EP-02/execution-records/EP-02-070.md` | Updated — additive 2026-12-20 re-gate note on `fd90732` (no status change) |
 
 ## 9. Definition of Done
 
@@ -99,6 +109,12 @@ Anticipated paths; update this section if implementation reveals more.
 | DoD-06 | No parallel implementation, duplicate vocabulary or unapproved dependency is introduced | Reuse check |
 | DoD-07 | Task document, tracker and execution record are current | Links |
 | DoD-08 | No production code or feature outside EP-02 scope is added | Diff review |
+
+**DoD result:** **all of DoD-01–DoD-08 are met.** The founder signed the closure record on
+2026-12-20 by explicit written instruction, so DoD-01 is satisfied by the signed
+`EP-02-G5-CLOSURE.md` naming the staging digest, accepted residual risks/deviations and partial
+scope, and EP-03 entry conditions. The task is **`COMPLETED`**; `C24` is **Met** and EP-02 is
+**Closed** through G5 on staging evidence.
 
 ## 10. Acceptance criteria
 
@@ -128,9 +144,11 @@ Planned tests; no run is claimed until the execution record records the result.
 
 | Field | Value |
 |---|---|
-| **Status** | `PENDING` |
-| **Execution date** | — |
-| **Execution record** | — |
-| **Blocked by** | `EP-02-001` and the unresolved EP-02 entry gate |
-| **Notes** | Task documentation issued; implementation has not started. |
+| **Status** | `COMPLETED` — founder signed G5 on 2026-12-20; `C24` **Met**; `C14` Not applicable — VFD retired; tally 23 met / 0 partial / 1 not applicable / 0 unmet; EP-02 **Closed** on staging evidence |
+| **Prepared** | 2026-12-20 |
+| **Signed** | 2026-12-20 |
+| **Execution record** | `documents/Task-Implementation/EP-02/execution-records/EP-02-073.md` |
+| **Closure record** | `documents/Engineering-Execution/Engineering-Phase-Records/EP-02/EP-02-G5-CLOSURE.md` |
+| **Blocked by** | — |
+| **Notes** | The founder signed the closure record by explicit written instruction ("close") in the implementation session on 2026-12-20, after recording decisions on the `EP-02-072` residual risks (accepted as disclosed), `D-072-01` (acknowledged, no second reviewer), SEC-15/AFS-FILE-04 inline PDF preview (confirmed accepted), `EP-02-044` webhook deviation (accepted with pre-public-launch durable replay/async condition), partial work-package scope (accepted as disclosed, statuses unchanged), `PAYOUT_ACCOUNT_MAX_ACTIVE` (kept `[OPEN]` fail-closed), and retention/KYC-AML/provisional tier caps/unselected verification vendor (carried open). The record consolidates the evidence index, review, 24 criteria, residual risks, partial scope and EP-03 entry conditions; a fresh `pnpm e2e:exit-gate` on staging `fd90732a9ec43e07e6395b77a47dd0efb2595e94` passed 12 `PASS` lines, 6/6 lanes and `database: ok` (2026-12-20T09:49:56.894Z). No production or `main` change was made. |
 

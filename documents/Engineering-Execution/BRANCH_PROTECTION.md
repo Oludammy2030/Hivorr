@@ -319,13 +319,17 @@ staging → main, with no direct push to either protected branch.
 | Gate startup failure before policy remediation | `pull_request_target` run `50240098032` for PR #263 at `a132944` ended in `startup_failure`, so no approval Issue was created |
 | Actions policy remediation | Policy `19410` excluded `main-change-gate.yml`; policy `36110` scoped to that workflow allows only `pull_request_target` and `issue_comment`; read-back confirmed both |
 | Gate issue lookup race | Run `50456734286` created issue #264 and then failed verification because the issue-list lookup ran before the new issue was visible; body-edit run `50457931156` passed `main-change-approval` |
+| Gate issue lookup race recurrence | Run `50462204580` created issue #272 for PR #271 and failed the same-run lookup (`no main-change issue was found`), recorded on PR #271 comment `7863461028`; rerun passed after founder approval verification. Residual: a new issue is not always visible to the same run's issue-list lookup |
 | Founder approval verification | Issue #264 comment `7862804408` by `Oludammy2030` at `2026-12-19T07:03:29Z` approved head `a132944c39779e485cb24c650b3f2a6ccb40c206`; `verify-main-approval.mjs` printed OK |
 | Automatic recheck defect | Recheck runs `50457515959` and `50457663712` failed on the `branch=main` lookup; fixed in `scripts/lib/main-approval-gate-runs.mjs` with checks in `pnpm test:main-approval` (39 pass) |
 | Gate check after verified approval | Gate run `50456884662` manually rerun after approval verification: `main-change-approval` passed; fresh run `50457931156` passed |
 | PR #263 promotion | `staging` → `main` merged at `2026-12-19T07:07:38Z` with `--match-head-commit a132944c39779e485cb24c650b3f2a6ccb40c206`; merge commit `730f1ab73938fe5a2cd8797e3bd6a9008495a543` |
 | Post-merge detection and CI | Protected branch guard run `50458045608` passed both checks; main CI run `50458045613` at `730f1ab` passed all jobs including secret and dependency scan, database migrations, tests, visual regression and build |
 | Approval issue lifecycle | Open approved issues #258, #264 and #268 closed as completed on 2026-12-19 after verified approval and merge; gate and recheck now close an approved issue and reopen it when approval is required |
-| Production | Untouched; production remains at `143cb3f` and no production deployment was run |
+| PR #271 promotion | Lifecycle fix approved on issue #272 (comment `7863510384` at `2026-12-19T07:59:06Z` for head `53ce067e095fb8cae948dd65c7cb3043c787a9ca`); recheck run `50462645243` and gate run `50462204580` passed; merged at `2026-12-19T08:00:43Z` with `--match-head-commit 53ce067e095fb8cae948dd65c7cb3043c787a9ca` as `9e8f1704b0ddc320156dcccec858581bccb8613f` |
+| Approval issue #272 closure | Closed as completed with comment `7863534909`; its approval predated the fix reaching `main`, so live auto-close applies to approval issues created after the merge |
+| Post-merge detection and main CI | Protected branch guard run `50462800925` at `9e8f170` passed both checks; main CI run `50462800875` passed all jobs including database migrations, secret and dependency scan, tests, visual regression and build |
+| Production | Untouched; production remains at `143cb3f` (`/v1/health/ready` `ready`, configuration `ok`, database `ok`) and no production deployment was run |
 
 ## 10. Rollback
 

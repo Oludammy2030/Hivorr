@@ -196,12 +196,9 @@ export class AppModule {
         },
         {
           provide: PAYOUT_PROVIDER,
-          useFactory: (
-            settings: PaymentProviderSettingsService,
-            apiConfig: ApiConfig,
-            vfd: VfdPayoutClient,
-          ) => new PaymentProviderRouter(settings, apiConfig, vfd),
-          inject: [PaymentProviderSettingsService, API_CONFIG, VFD_PAYOUTS],
+          useFactory: (settings: PaymentProviderSettingsService, apiConfig: ApiConfig) =>
+            new PaymentProviderRouter(settings, apiConfig),
+          inject: [PaymentProviderSettingsService, API_CONFIG],
         },
         {
           provide: VFD_PAYOUTS,

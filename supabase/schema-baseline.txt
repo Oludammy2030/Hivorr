@@ -2358,7 +2358,7 @@ profile | verification_submissions | postgres | TRIGGER | YES
 profile | verification_submissions | postgres | TRUNCATE | YES
 profile | verification_submissions | postgres | UPDATE | YES
 
-## functions (121)
+## functions (124)
 admin | accept_staff_invite | p_token_hash text, p_password_hash text, p_display_name text | true | v | search_path=""
 admin | actor_has_platform_permission | p_permission text | true | s | search_path=""
 admin | actor_holds_platform_permission | p_actor_user_id uuid, p_permission text | true | s | search_path=""
@@ -2417,6 +2417,9 @@ admin | set_staff_status | p_user_id uuid, p_status text, p_reason text | true |
 admin | staff_status_of | p_actor_user_id uuid, p_user_id uuid | true | s | search_path=""
 admin | supersede_case_evidence | p_actor_user_id uuid, p_evidence_id uuid, p_replacement_id uuid, p_reason text | true | v | search_path=""
 admin | verification_decision_context | p_actor_user_id uuid, p_case_id uuid | true | s | search_path=""
+admin | verification_review_detail | p_actor_user_id uuid, p_case_id uuid | true | s | search_path=""
+admin | verification_review_evidence | p_actor_user_id uuid, p_case_id uuid | true | s | search_path=""
+admin | verification_review_evidence_read | p_actor_user_id uuid, p_case_id uuid, p_evidence_id uuid | true | s | search_path=""
 finance | complete_reconciliation_run | p_run_id uuid, p_provider_total numeric, p_ledger_total numeric, p_status text, p_notes text | true | v | search_path=""
 finance | ensure_ledger_account | p_kind text, p_owner_type text, p_owner_id uuid, p_currency text | true | v | search_path=""
 finance | list_reconciliation_items | p_actor_user_id uuid, p_run_id uuid, p_limit integer | true | s | search_path=""

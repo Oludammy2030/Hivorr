@@ -20,6 +20,18 @@ export interface PresignedDownload {
   readonly expiresAt: string
 }
 
+export interface PresignDownloadInput {
+  readonly key: string
+  readonly expiresIn: number
+  /**
+   * Response header overrides signed into the URL query. They bind the
+   * download to an explicit media type and disposition, so untrusted evidence
+   * is downloaded rather than rendered inline (AFS-FILE-04).
+   */
+  readonly contentType?: string
+  readonly contentDisposition?: string
+}
+
 export interface ObjectHead {
   readonly exists: boolean
   readonly sizeBytes?: number
@@ -42,7 +54,7 @@ export interface ObjectStorage {
     readonly contentType: string
     readonly expiresIn: number
   }): PresignedUpload
-  presignDownload(input: { readonly key: string; readonly expiresIn: number }): PresignedDownload
+  presignDownload(input: PresignDownloadInput): PresignedDownload
   head(key: string): Promise<ObjectHead>
   /** Streams the object to the scanner; the API never reads objects. */
   openRead(key: string, options: { readonly maxBytes: number }): Promise<ObjectRead>
