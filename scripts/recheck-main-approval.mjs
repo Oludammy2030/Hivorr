@@ -7,9 +7,10 @@
 // when the policy is satisfied:
 //   1. re-runs the latest `pull_request_target` gate run for that PR and waits
 //      for the rerun to complete successfully;
-//   2. waits for all check runs on the exact approved head SHA to complete and
-//      pass (success, neutral or skipped; a successful `main-change-approval`
-//      check is required);
+//   2. waits for the required check runs (`main-change-approval` and
+//      `ci-complete`) on the exact approved head SHA to complete with
+//      `conclusion: success`; unrelated workflow checks (for example staging
+//      deployment jobs) do not block a main promotion;
 //   3. re-checks the open pull request and merges it via the GitHub API with
 //      the approved `sha` as a guard;
 //   4. closes the approval issue as completed only after the merge succeeds.
