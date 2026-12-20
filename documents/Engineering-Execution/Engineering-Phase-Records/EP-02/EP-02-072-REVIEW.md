@@ -292,3 +292,20 @@ met on 2026-12-18 after founder decision 7 was ruled on 2026-12-16 and `EP-02-05
 still unsigned). The standing instruction not to sign `073` while `C12` was open is satisfied by
 this ruling and implementation; the remaining conditions still stand. The reviewer remains
 non-independent (`D-072-01`).
+
+---
+
+## 11. Post-review addendum — 2026-12-20
+
+The findings, checklist and the reviewer's 2026-12-15 sign-off above are unchanged and remain the
+record of that review. The phase-criteria snapshot has since moved: `C16` moved to **Met** on
+2026-12-20 when the founder's six real portal approvals on staging `00b4383` were verified
+(`EP-02-070` §5e); VFD was retired by the founder decision of 2026-12-20, so `C14` is **Not
+applicable - VFD retired** and is not claimed as "Met" (`EP-02-ENTRY-RECORD.md` §4B.5); and
+`EP-02-070` was marked `COMPLETED`. The current evidence-index tally is **22 met, 0 partial, 1 not
+applicable (`C14`), 1 unmet (`C24`)**. The closure record `EP-02-G5-CLOSURE.md` was prepared
+unsigned on 2026-12-20; `C24`/`EP-02-073` remain the founder's G5 signature, not an agent closure.
+The review's conclusions on `H-01`, `M-01`, residual risks `M-02`, `M-03`, `L-01`–`L-03` and
+`D-072-01` stand, and §7–§8 of this review should be read with this addendum: the 2026-12-15 "not
+ready for closure" snapshot is superseded on criterion state, while the findings and the
+non-independence limitation are not superseded.

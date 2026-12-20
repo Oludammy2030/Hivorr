@@ -80,12 +80,22 @@ The task DoD must record what was inspected and why nothing existing served the 
 
 ## 8. Files and systems affected
 
-Anticipated paths; update this section if implementation reveals more.
+Implementation revealed that the evidence pack and review already exist at their current paths, so
+they were reused rather than duplicated; the closure record follows the EP-01 `EP-01-G5-CLOSURE.md`
+naming.
 
-- `documents/Engineering-Execution/Engineering-Phase-Records/EP-02/EP-02-EVIDENCE-PACK.md`
-- `documents/Engineering-Execution/Engineering-Phase-Records/EP-02/EP-02-REVIEW.md`
-- `documents/Engineering-Execution/Engineering-Phase-Records/EP-02/EP-02-CLOSURE.md`
-- `tests/e2e/**`
+| Path | State |
+|---|---|
+| `documents/Engineering-Execution/Engineering-Phase-Records/EP-02/EP-02-G5-CLOSURE.md` | Created — unsigned draft, founder signature pending |
+| `documents/Task-Implementation/EP-02/execution-records/EP-02-073.md` | Created — execution record, `REQUIRES_REVIEW` |
+| `documents/Task-Implementation/EP-02/tasks/EP-02-073 — G5 phase closure record.md` | Updated — this document |
+| `documents/Task-Implementation/EP-02/EP-02-EVIDENCE-INDEX.md` | Updated — closure record prepared unsigned; fresh `fd90732` exit gate; `C24` remains unmet |
+| `documents/Task-Implementation/EP-02/PHASE_EXECUTION_TRACKER.md` | Updated — `073` `REQUIRES_REVIEW`, counts and history |
+| `documents/Task-Implementation/EP-02/PHASE_OVERVIEW.md` | Updated — phase summary, counts and task rows |
+| `documents/Engineering-Execution/Engineering-Phase-Records/EP-02/EP-02-072-REVIEW.md` | Updated — additive 2026-12-20 post-review criterion-state addendum |
+| `documents/Task-Implementation/EP-02/execution-records/EP-02-071.md` | Updated — additive 2026-12-20 criterion-state addendum |
+| `documents/Task-Implementation/EP-02/execution-records/EP-02-072.md` | Updated — additive 2026-12-20 criterion-state addendum |
+| `documents/Task-Implementation/EP-02/execution-records/EP-02-070.md` | Updated — additive 2026-12-20 re-gate note on `fd90732` (no status change) |
 
 ## 9. Definition of Done
 
@@ -99,6 +109,11 @@ Anticipated paths; update this section if implementation reveals more.
 | DoD-06 | No parallel implementation, duplicate vocabulary or unapproved dependency is introduced | Reuse check |
 | DoD-07 | Task document, tracker and execution record are current | Links |
 | DoD-08 | No production code or feature outside EP-02 scope is added | Diff review |
+
+**DoD result (prepared for signature):** DoD-02, DoD-03, DoD-04, DoD-05, DoD-06, DoD-07 and DoD-08
+are evidenced in `execution-records/EP-02-073.md`; **DoD-01 is pending the founder's G5 signature**
+(the unsigned closure record is prepared and states the pending decision). The task is
+`REQUIRES_REVIEW`, not `COMPLETED`; `C24` remains unmet and EP-02 is not closed.
 
 ## 10. Acceptance criteria
 
@@ -128,9 +143,11 @@ Planned tests; no run is claimed until the execution record records the result.
 
 | Field | Value |
 |---|---|
-| **Status** | `PENDING` |
-| **Execution date** | — |
-| **Execution record** | — |
-| **Blocked by** | `EP-02-001` and the unresolved EP-02 entry gate |
-| **Notes** | Task documentation issued; implementation has not started. |
+| **Status** | `REQUIRES_REVIEW` — closure record prepared unsigned; founder G5 signature pending; `C24` unmet; EP-02 not closed |
+| **Prepared** | 2026-12-20 |
+| **Signed** | — (not signed) |
+| **Execution record** | `documents/Task-Implementation/EP-02/execution-records/EP-02-073.md` |
+| **Closure record** | `documents/Engineering-Execution/Engineering-Phase-Records/EP-02/EP-02-G5-CLOSURE.md` |
+| **Blocked by** | Founder G5 signature (`C24`). No implementation blocker remains |
+| **Notes** | The unsigned closure record consolidates the evidence index, `EP-02-072` review outcome, 24 criteria (22 met, 0 partial, 1 not applicable — `C14` VFD retired, 1 unmet — `C24`), residual risks, partial work-package scope and EP-03 entry conditions. A fresh `pnpm e2e:exit-gate` run against current staging `fd90732a9ec43e07e6395b77a47dd0efb2595e94` passed 12 `PASS` lines, 6/6 lanes and `database: ok` (2026-12-20T09:49:56.894Z). The remaining founder act is to sign G5 (close) or record a documented hold; the agent must not sign on the founder's behalf. After the founder's decision, update the signature block, evidence index, tracker and overview in a separate verified commit. |
 
