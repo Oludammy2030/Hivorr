@@ -7,7 +7,13 @@
 
 import {
   MAIN_CHANGE_LABEL,
+  MAIN_CI_COMPLETE_CHECK_NAME,
+  MAIN_MERGE_CHECK_NAME,
+  MAIN_MERGE_METHOD,
+  MAIN_REQUIRED_CHECK_NAMES,
   evaluateMainApproval,
+  evaluateMainAutoMerge,
+  evaluateMainMergeChecks,
   findLinkedMainChangeIssue,
   issueMarker,
   mainChangeIssueStateAction,
@@ -80,6 +86,14 @@ check("issue body shows the exact founder command", rendered.includes(`/approve-
 check(
   "issue body neutralises comment markers from the title",
   !rendered.includes("<!-- fake -->") && rendered.includes("&lt;!-- fake --&gt;"),
+)
+check(
+  "issue body explains automatic merge after verified approval and required checks",
+  rendered.includes("merges the pull request into `main` automatically") &&
+    rendered.includes("required checks (`main-change-approval` and `ci-complete`) succeed") &&
+    rendered.includes(
+      "Production deployment remains a separate founder-approved `/approve-release` gate",
+    ),
 )
 check("linked PR number is parsed from the marker", parseLinkedPrNumber({ body: rendered }) === 12)
 check("issue head SHA is parsed from the body", parseIssueHeadSha(rendered) === SHA)
@@ -328,6 +342,225 @@ check(
       return true
     }
   })(),
+)
+
+const checkRun = (name, conclusion, status = "completed") => ({ name, status, conclusion })
+const greenChecks = [
+  checkRun(MAIN_MERGE_CHECK_NAME, "success"),
+  checkRun(MAIN_CI_COMPLETE_CHECK_NAME, "success"),
+  checkRun("recheck main-change approval", "skipped"),
+  checkRun("typecheck", "success"),
+  checkRun("optional metadata", "neutral"),
+]
+const mergePullRequest = {
+  number: 12,
+  state: "open",
+  merged: false,
+  draft: false,
+  mergeable: true,
+  base: { ref: "main" },
+  head: { ref: "staging", sha: SHA, repo: { full_name: REPO } },
+}
+const mergeBaseInput = {
+  approvalResult: approved,
+  gateRun: { status: "completed", conclusion: "success" },
+  pullRequest: mergePullRequest,
+  headSha: SHA,
+  repository: REPO,
+  checkRuns: greenChecks,
+}
+
+check(
+  "automatic merge method is the merge commit used for main promotions",
+  MAIN_MERGE_METHOD === "merge",
+)
+check(
+  "required main checks are main-change-approval and ci-complete",
+  MAIN_REQUIRED_CHECK_NAMES.join(",") === `${MAIN_MERGE_CHECK_NAME},${MAIN_CI_COMPLETE_CHECK_NAME}`,
+)
+check(
+  "verified approval plus green checks allows automatic merge",
+  evaluateMainAutoMerge(mergeBaseInput).ok,
+  evaluateMainAutoMerge(mergeBaseInput).issues.join("\n"),
+)
+check(
+  "missing founder approval refuses automatic merge",
+  !evaluateMainAutoMerge({ ...mergeBaseInput, approvalResult: notFounder }).ok,
+)
+check(
+  "stale approval head refuses automatic merge",
+  !evaluateMainAutoMerge({
+    ...mergeBaseInput,
+    approvalResult: { ...approved, approval: { ...approved.approval, sha: OTHER_SHA } },
+  }).ok,
+)
+check(
+  "failed gate run refuses automatic merge",
+  !evaluateMainAutoMerge({
+    ...mergeBaseInput,
+    gateRun: { status: "completed", conclusion: "failure" },
+  }).ok,
+)
+check(
+  "pending gate run refuses automatic merge",
+  !evaluateMainAutoMerge({
+    ...mergeBaseInput,
+    gateRun: { status: "in_progress", conclusion: null },
+  }).ok,
+)
+check(
+  "missing gate run refuses automatic merge",
+  !evaluateMainAutoMerge({ ...mergeBaseInput, gateRun: null }).ok,
+)
+check(
+  "closed or merged pull request refuses automatic merge",
+  !evaluateMainAutoMerge({
+    ...mergeBaseInput,
+    pullRequest: { ...mergePullRequest, state: "closed" },
+  }).ok &&
+    !evaluateMainAutoMerge({
+      ...mergeBaseInput,
+      pullRequest: { ...mergePullRequest, merged: true },
+    }).ok,
+)
+check(
+  "draft pull request refuses automatic merge",
+  !evaluateMainAutoMerge({ ...mergeBaseInput, pullRequest: { ...mergePullRequest, draft: true } })
+    .ok,
+)
+check(
+  "wrong base branch refuses automatic merge",
+  !evaluateMainAutoMerge({
+    ...mergeBaseInput,
+    pullRequest: { ...mergePullRequest, base: { ref: "staging" } },
+  }).ok,
+)
+check(
+  "wrong source branch refuses automatic merge",
+  !evaluateMainAutoMerge({
+    ...mergeBaseInput,
+    pullRequest: { ...mergePullRequest, head: { ...mergePullRequest.head, ref: "feature/x" } },
+  }).ok,
+)
+check(
+  "changed pull request head SHA refuses automatic merge",
+  !evaluateMainAutoMerge({
+    ...mergeBaseInput,
+    pullRequest: { ...mergePullRequest, head: { ...mergePullRequest.head, sha: OTHER_SHA } },
+  }).ok,
+)
+check(
+  "fork or missing repository identity refuses automatic merge",
+  !evaluateMainAutoMerge({
+    ...mergeBaseInput,
+    pullRequest: {
+      ...mergePullRequest,
+      head: { ...mergePullRequest.head, repo: { full_name: "someone/Hivorr" } },
+    },
+  }).ok &&
+    !evaluateMainAutoMerge({
+      ...mergeBaseInput,
+      pullRequest: { ...mergePullRequest, head: { ...mergePullRequest.head, repo: null } },
+    }).ok,
+)
+check(
+  "unmergeable pull request refuses automatic merge",
+  !evaluateMainAutoMerge({
+    ...mergeBaseInput,
+    pullRequest: { ...mergePullRequest, mergeable: false },
+  }).ok,
+)
+check(
+  "approval for another pull request refuses automatic merge",
+  !evaluateMainAutoMerge({
+    ...mergeBaseInput,
+    pullRequest: { ...mergePullRequest, number: 13 },
+  }).ok,
+)
+
+const pendingChecks = evaluateMainMergeChecks([
+  checkRun(MAIN_MERGE_CHECK_NAME, null, "in_progress"),
+  checkRun(MAIN_CI_COMPLETE_CHECK_NAME, "success"),
+])
+check(
+  "pending required check runs are reported as pending, not passed",
+  !pendingChecks.ok && pendingChecks.pending,
+)
+check(
+  "failed required check run refuses automatic merge immediately",
+  (() => {
+    const result = evaluateMainMergeChecks([
+      checkRun(MAIN_MERGE_CHECK_NAME, "success"),
+      checkRun(MAIN_CI_COMPLETE_CHECK_NAME, "failure"),
+    ])
+    return !result.ok && !result.pending
+  })(),
+)
+check(
+  "pending required check plus a failure is not treated as merely pending",
+  (() => {
+    const result = evaluateMainMergeChecks([
+      checkRun(MAIN_MERGE_CHECK_NAME, "success"),
+      checkRun(MAIN_CI_COMPLETE_CHECK_NAME, "failure"),
+      checkRun(MAIN_MERGE_CHECK_NAME, null, "queued"),
+    ])
+    return !result.ok && !result.pending
+  })(),
+)
+check(
+  "empty check-run list refuses automatic merge",
+  !evaluateMainMergeChecks([]).ok && !evaluateMainMergeChecks(undefined).pending,
+)
+check(
+  "successful non-gate checks without main-change-approval success are refused",
+  !evaluateMainMergeChecks([
+    checkRun(MAIN_MERGE_CHECK_NAME, "skipped"),
+    checkRun(MAIN_CI_COMPLETE_CHECK_NAME, "success"),
+  ]).ok,
+)
+check(
+  "missing ci-complete check refuses automatic merge",
+  !evaluateMainMergeChecks([
+    checkRun(MAIN_MERGE_CHECK_NAME, "success"),
+    checkRun("typecheck", "success"),
+  ]).ok,
+)
+check(
+  "any failed required check run refuses even with a later success",
+  !evaluateMainMergeChecks([
+    checkRun(MAIN_MERGE_CHECK_NAME, "success"),
+    checkRun(MAIN_CI_COMPLETE_CHECK_NAME, "failure"),
+    checkRun(MAIN_CI_COMPLETE_CHECK_NAME, "success"),
+  ]).ok,
+)
+check(
+  "all-green required checks with a successful main-change-approval pass",
+  evaluateMainMergeChecks(greenChecks).ok,
+)
+check(
+  "unrelated failed staging deployment check does not block auto-merge",
+  evaluateMainAutoMerge({
+    ...mergeBaseInput,
+    checkRuns: [
+      ...greenChecks,
+      checkRun("migrate, build once, deploy", "failure"),
+      checkRun("deploy staging portals to Pages", "success"),
+    ],
+  }).ok,
+)
+check(
+  "automatic merge refuses failed or pending required checks via the pure evaluator",
+  !evaluateMainAutoMerge({
+    ...mergeBaseInput,
+    checkRuns: [
+      checkRun(MAIN_MERGE_CHECK_NAME, "success"),
+      checkRun(MAIN_CI_COMPLETE_CHECK_NAME, "failure"),
+    ],
+  }).ok &&
+    evaluateMainMergeChecks([
+      checkRun(MAIN_MERGE_CHECK_NAME, "success"),
+      checkRun(MAIN_CI_COMPLETE_CHECK_NAME, null, "pending"),
+    ]).pending,
 )
 
 if (failures.length) {
