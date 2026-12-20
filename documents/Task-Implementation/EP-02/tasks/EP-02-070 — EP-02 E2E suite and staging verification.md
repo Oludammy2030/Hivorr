@@ -128,9 +128,9 @@ Planned tests; no run is claimed until the execution record records the result.
 
 | Field | Value |
 |---|---|
-| **Status** | `IN PROGRESS` |
-| **Execution date** | 2026-12-05, re-run 2026-12-16 |
+| **Status** | `IN PROGRESS` (control-review leg complete 2026-12-20; `C16` met) |
+| **Execution date** | 2026-12-05, re-run 2026-12-16, re-run and control review 2026-12-20 |
 | **Execution record** | `documents/Task-Implementation/EP-02/execution-records/EP-02-070.md` |
-| **Blocked by** | Control-review leg needs an MFA-enrolled reviewer account; VFD certification parked by the founder decision of 30 November 2026; the exit gate's own deposit sub-check needs `PAYSTACK_SECRET_KEY_TEST` (the deposit path itself was proven end to end in the record §5b) |
-| **Notes** | The runnable exit gate passes on the deployed staging digest `f6d133a` (2026-12-16: 12 `PASS` lines, 6/6 lanes submitted, database ok, digest read from `/v1/health/ready`); the earlier run on `e9df5b3` passed twice. The gate found and forced fixes for the CSP block (#198) and the dropped `docKind` (#199), and exposed the ClamAV OOM at 2 GB and the worker-before-engine startup ordering. The retry backoff it identified now ships as migration `20261205000100`. The deposit path is proven end to end (§5b); the control-review and VFD legs remain recorded blockers, not skips. |
+| **Blocked by** | VFD certification parked by the founder decision of 30 November 2026; the exit gate's own deposit sub-check needs `PAYSTACK_SECRET_KEY_TEST` (the deposit path itself was proven end to end in the record §5b). The control-review leg is complete: `admin@hivorr.com` signed in through Cloudflare Access + TOTP and approved six fresh cases from the real portal on 2026-12-20 (§5e). |
+| **Notes** | The runnable exit gate passes on the deployed staging digest `00b4383` (2026-12-20: 12 `PASS` lines, 6/6 lanes submitted, database ok, digest read from `/v1/health/ready`); the earlier run on `e9df5b3` passed twice. The gate found and forced fixes for the CSP block (#198), the dropped `docKind` (#199), the ClamAV OOM at 2 GB, the worker-before-engine startup ordering and the retry backoff (migration `20261205000100`). The `b670959` run exposed a blocking `SUBMITTED`/`UNDER_REVIEW` review-decision defect, fixed in `20261220000100`; the `00b4383` gate then produced six fresh cases and the founder's six portal approvals were verified (six `approved`/`DECIDED` reviews, six `UNDER_REVIEW -> APPROVED` decisions, submissions and lane cases `APPROVED`, tier `tier_1`, six `verification.approved` audit rows). The deposit path is proven end to end (§5b); VFD remains parked. |
 

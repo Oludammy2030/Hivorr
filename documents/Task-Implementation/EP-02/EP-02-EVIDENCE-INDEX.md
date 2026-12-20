@@ -6,18 +6,22 @@
 | **Phase** | `EP-02` — Trust, Identity & Financial Integrity Engine |
 | **Class** | `[REC]` |
 | **Status** | `Verified` for the index itself; it records both met and unmet criteria |
-| **Date** | 2026-12-19 |
-| **Verified commit** | `730f1ab` — merge of PR #263 (`staging` `a132944`, carrying PR #259 implementation `ef0d193` and PR #261 docs) into `main` on 2026-12-19; implementation gates and PostgreSQL 17 database run verified at `ef0d193` on 2026-12-18 and main CI verified at `730f1ab` |
+| **Date** | 2026-12-20 |
+| **Verified commit** | `730f1ab` — merge of PR #263 (`staging` `a132944`, carrying PR #259 implementation `ef0d193` and PR #261 docs) into `main` on 2026-12-19; implementation gates and PostgreSQL 17 database run verified at `ef0d193` on 2026-12-18 and main CI verified at `730f1ab`; `EP-02-070` control-review evidence verified on staging `00b4383` on 2026-12-20 |
 | **Green CI run** | **Pass** — main run <https://github.com/Oludammy2030/Hivorr/actions/runs/50458045613> at `730f1ab` (all jobs including secret and dependency scan, database migrations, tests, visual regression and build); PR #263 gate run <https://github.com/Oludammy2030/Hivorr/actions/runs/50457931156>; PR #259 run <https://github.com/Oludammy2030/Hivorr/actions/runs/50238037192> at `cb38b80`; prior baseline <https://github.com/Oludammy2030/Hivorr/actions/runs/49471937862> at `eba9b5e`, merged as `62cfe07` |
-| **Staging digest** | `a132944` deployed and ready 2026-12-19 — staging gate run `50239627684`, Fly deployment run `50239627471`; `/api/v1/health/ready` returned `status: ready`, `database: ok`. Prior staging digest: `ef0d193` (gate run `50238467673`, Fly `50238467796`, health `ready`, 2026-12-18) and exit-gate digest `f6d133a` (12 `PASS` lines, 6/6 lanes, 2026-12-16) |
+| **Staging digest** | `00b4383` deployed and ready 2026-12-20 — staging runs `50587032325`/`50587032374`/`50587032349`/`50587032338` passed; `/v1/health/ready` returned `status: ready`, `configuration: ok`, `database: ok`; exit gate passed with 12 `PASS` lines, 6/6 lanes and six real portal approvals verified (§4). Prior staging digest: `b670959` (gate passed, review defect found and fixed), `a132944` (2026-12-19), `ef0d193` (2026-12-18) and `f6d133a` (2026-12-16) |
 
-> This index does not turn an unmet criterion into a met one. **C14 and C24 are unmet**; **C16 is
-> partially met**, with the reason stated below. `C12` is now met: founder decision 7 was ruled on
-> 2026-12-16 and `EP-02-051` implements the rule with unit tests and a PostgreSQL 17 database run
-> (2026-12-18). `C3` and `C21` are met from the 2026-12-16 evidence; `EP-02-052` is now complete
-> with payer-name matching integrated, while over-cap recovery and manual resolution remain recorded
-> residuals. `EP-02-072` is complete, so **C23 is met**, but EP-02 is **not closed**:
-> `EP-02-073` must not be signed until the founder accepts or resolves the remaining rows.
+> This index does not turn an unmet criterion into a met one. **C14 and C24 are unmet**; **C16
+> moved to met on 2026-12-20** when the founder's six real portal approvals on staging were
+> verified (six `approved`/`DECIDED` reviews, six `UNDER_REVIEW -> APPROVED` decisions with one
+> evidence ID each, submissions and lane cases `APPROVED`, tier `tier_0 -> tier_1` on the `kyc`
+> approval, six `verification.approved` audit rows; `EP-02-070` §5e). `C12` is met: founder
+> decision 7 was ruled on 2026-12-16 and `EP-02-051` implements the rule with unit tests and a
+> PostgreSQL 17 database run (2026-12-18). `C3` and `C21` are met from the 2026-12-16 evidence;
+> `EP-02-052` is now complete with payer-name matching integrated, while over-cap recovery and
+> manual resolution remain recorded residuals. `EP-02-072` is complete, so **C23 is met**, but
+> EP-02 is **not closed**: `EP-02-073` must not be signed until the founder accepts or resolves the
+> remaining rows (`C14` and `C24`).
 >
 > A criterion without an artefact is unmet. A phase is not `Completed` because its tasks are
 > `Completed` (phase plan §12).
@@ -94,7 +98,7 @@ Phase plan §12. Status is **Met**, **Partial** (with what is missing), or **UNM
 | **C13** | Payout gate proven twice | Service: `tests/finance-payout-request.test.ts` (below-tier, unbound, unverified, held, over-balance, denied limit) and `tests/finance-payout-account.test.ts` (name mismatch, cap, encryption). RLS: `scripts/test-db-migrations.mjs` probes for eligible, disabled, unbound, mismatched, `tier_0` and held destinations | **Met** |
 | **C14** | VFD certified | None. `EP-02-045` is `PENDING` and VFD certification is parked by the founder's 30 November 2026 decision; Paystack is the only active rail | **UNMET** |
 | **C15** | Reconciliation proven | `tests/finance-reconciliation.test.ts` — clean run, seeded mismatch with both amounts and difference, provider-only, ledger-only, duplicate reference, status/direction disagreement, unreadable amount, owner attribution, completion race; live runs `01a26f0c-…` (mismatch 211.0000 provider vs 100.0000 ledger), `01a26f0e-…` (211/211), `01a26f33-…` (261/261) | **Met** |
-| **C16** | Control review proven | Dual control and no self-approval: `tests/approvals.test.ts`, `tests/admin-authorization.test.ts`, `tests/control-p0-matrix.test.ts`, `tests/verification.test.ts` (approve/refuse/request-information). `admin@hivorr.com` exists on staging with two confirmed TOTP factors, the founder role and the review permissions, and six fresh `b670959` review cases exist, but the founder's Cloudflare Access sign-in and portal decisions are pending. The fresh run exposed a blocking `SUBMITTED`/`UNDER_REVIEW` mismatch, fixed in migration `20261220000100` and proven by direct-`SUBMITTED` DB probes | **Partial** — dual control proven in tests and the review-decision fix is proven in PostgreSQL 17; the six-lane portal review and its verification are the missing leg, recorded in `EP-02-070` §5d |
+| **C16** | Control review proven | Dual control and no self-approval: `tests/approvals.test.ts`, `tests/admin-authorization.test.ts`, `tests/control-p0-matrix.test.ts`, `tests/verification.test.ts` (approve/refuse/request-information). Real portal review on staging `00b4383` (2026-12-20): PR #275 (`dfe0712`) fixed the blocking `SUBMITTED -> UNDER_REVIEW` claim inside `admin.record_verification_decision` (migration `20261220000100`), and `admin@hivorr.com` signed in at `control-staging.hivorr.com` through Cloudflare Access + TOTP and approved six fresh cases (`CASE-84DF3893B` trade, `CASE-04E08AC46` identity, `CASE-44B8E8B91` kyc, `CASE-04CB4BF24` seller, `CASE-B4487BF20` logistics, `CASE-B4A48863F` business). Staging verification: six `approved`/`DECIDED` reviews, six submissions and lane cases `APPROVED` with `frozen_at`, six `UNDER_REVIEW -> APPROVED` decisions with one evidence ID each, account tier `tier_0 -> tier_1` on the `kyc` approval, six `verification.approved` audit rows (`actorType=admin`, `actorAudience=control`, `capability=admin.verification.review`, `actorRoleKeys=["founder"]`); `EP-02-070` §5e | **Met** — real six-lane portal review recorded and verified; reject/request-information proven by tests and PostgreSQL 17 DB probes, not a second live portal run |
 | **C17** | Taxonomy admin-configurable | `tests/taxonomy-domain.test.ts` (hierarchy, cycles, cross-taxonomy, attributes); `tests/taxonomy-admin-contract.test.ts` (version-safe updates, enum values); `tests/taxonomy-read-contract.test.ts`; DB probes that add profession/product nodes and typed attributes and reject duplicate, orphan, cross-level and misplaced nodes; audit catalogue covers the admin actions. Nodes are rows, so a new vertical needs no deploy | **Met** |
 | **C18** | Audit complete | `tests/audit-coverage.test.ts` — no undeclared action emitted, no declared action without an emit site, every action declared once, every action has target/reason/prior-state, capability-authorised actions declare a real capability; `tests/audit-enforcement.test.ts`; `tests/audit-trace-integration.test.ts` (31-action catalogue, correlation trace) | **Met** |
 | **C19** | Visual identity preserved | `visual/slice-baseline/` (9 PNGs + manifest) compared by `scripts/slice-e2e.mjs` + `scripts/visual-diff.mjs` at `--threshold 0 --pixel-tolerance 2`; `scripts/slice-screen-parity.mjs` proves sign-in parity with the prototype; two captures on 2026-12-15 were bit-identical and matched the baseline | **Met** |
@@ -104,7 +108,7 @@ Phase plan §12. Status is **Met**, **Partial** (with what is missing), or **UNM
 | **C23** | Review complete | `EP-02-072-REVIEW.md` — method, checklist, findings by severity, deviations, residual risks and no unmitigated critical/high; `execution-records/EP-02-072.md`; `tests/wallet-api.test.ts`; `tests/finance-payout-execution.test.ts` ("serialises a reserve per account before reading the balance"); `scripts/ep02-payout-race-proof.mjs` | **Met** — review complete; `H-01` (concurrent overdraw) and `M-01` (missing wallet rate limit) were found and mitigated; the reviewer is not independent (`D-072-01`) |
 | **C24** | Closure signed | None. `EP-02-073` is `PENDING` | **UNMET** |
 
-**Tally:** 21 met, 1 partial, 2 unmet.
+**Tally:** 22 met, 0 partial, 2 unmet.
 
 ## 3. Run and probe index
 
@@ -143,14 +147,23 @@ Phase plan §12. Status is **Met**, **Partial** (with what is missing), or **UNM
 | Main-change lifecycle post-merge gates | Protected branch guard run `50462800925` at `9e8f170` passed `verify merged pull request` and `verify main change founder approval`; main CI run `50462800875` passed all jobs including database migrations, secret and dependency scan, tests, visual regression and build; production remained untouched at `143cb3f` (`ready`, configuration `ok`, database `ok`) |
 | Staging exit gate `b670959` | `EP-02-070` §5d — 2026-12-20: 12 `PASS` lines, 6/6 lanes submitted, database ok, digest read from `/v1/health/ready`; `artifacts/e2e/exit-gate-digest.json` (`ranAt: 2026-12-20T05:21:55.661Z`, account `e2e-exit-1797743851731@example.test`); six pending review cases, each `SUBMITTED` with one CLEAN evidence record |
 | Review-decision `SUBMITTED` fix validation | 2026-12-20: migration `20261220000100_admin_alter_verification_decision_submitted.sql`; `pnpm test:db` PostgreSQL 17 **OK** (84 migrations, direct-`SUBMITTED` approve/tier/reject probes without manual state update); `db:diff --fail-on-change` **no schema change**; `pnpm test` 112 files / 933 passed (129 skipped); `pnpm vitest run tests/verification.test.ts` 3/3; `pnpm lint:migrations` 84 checked; `pnpm typecheck`, `pnpm lint`, `pnpm lint:boundaries`, `pnpm format:check`, `pnpm docs:check` pass |
+| Review-decision fix promotion and staging deploy (`00b4383`) | PR #275 (`fix/ep-02-070-review-from-submitted`, commit `dfe0712`) PR CI run <https://github.com/Oludammy2030/Hivorr/actions/runs/50586755740> passed; merged as `00b4383031433e0c0ce782fbe1a69d8c0179d8bd`; staging runs `50587032325` (Protected branch guard), `50587032374` (CI), `50587032349` (Staging deployment gate) and `50587032338` (Staging Fly deployment) all passed; `/v1/health/ready` at `2026-12-20T05:43:30.328Z` reported `releaseSha: 00b4383031433e0c0ce782fbe1a69d8c0179d8bd`, `status: ready`, `configuration: ok`, `database: ok` |
+| Staging exit gate `00b4383` | `EP-02-070` §5e — 2026-12-20: 12 `PASS` lines, 6/6 lanes submitted, database ok, digest read from `/v1/health/ready`; `artifacts/e2e/exit-gate-digest.json` (`ranAt: 2026-12-20T05:50:33.090Z`, account `e2e-exit-1797745472945@example.test`); six fresh pending review cases `CASE-04E08AC46`, `CASE-44B8E8B91`, `CASE-84DF3893B`, `CASE-04CB4BF24`, `CASE-B4487BF20`, `CASE-B4A48863F`, each `SUBMITTED` with one CLEAN evidence record |
+| Real control-portal review on staging | `EP-02-070` §5e — founder signed in at `control-staging.hivorr.com` as `admin@hivorr.com` (Cloudflare Access + TOTP) and approved all six fresh cases from `2026-12-20T06:02:09.443Z` to `06:07:51.033Z` (reason `satisfy` on each). A first completion confirmation was checked and rejected because nothing had reached staging (all six still pending, zero decisions, no admin audit row, session or API request after `05:50:56Z`); after the retry all six verified: `approved`/`DECIDED` reviews, `APPROVED` submissions and lane cases with `frozen_at`, six `UNDER_REVIEW -> APPROVED` decisions with one evidence ID each, account tier `tier_0 -> tier_1` on the kyc approval, six `verification.approved` audit rows with actor `admin@hivorr.com`, audience `control`, capability `admin.verification.review`, role `founder` |
 
 ## 4. Unmet register
 
 | Criterion | State | Why | What would close it |
 |---|---|---|---|
 | C14 VFD certification | **UNMET** | Parked by the founder on 30 November 2026; no sandbox certification record exists | Founder revisits VFD, or G5 records the criterion as an accepted residual gap |
-| C16 control review E2E | **Partial** | `admin@hivorr.com` has confirmed MFA and review permissions on staging; `control-staging.hivorr.com` is behind Cloudflare Access and the six-lane portal decisions have not been run. Migration `20261220000100` fixes the `SUBMITTED -> UNDER_REVIEW` decision path, proven by PostgreSQL 17 probes | Founder signs in at the control host, approves six fresh cases, and the decisions, lane transitions, KYC tier and audit rows are verified and recorded under `070` |
 | C24 closure | **UNMET** | `EP-02-073` has not run; it depends on `071` and `072` | Founder G5 signature after `072` |
+
+`C16` was removed from this register on 2026-12-20: the review-decision defect exposed by the
+`b670959` gate was fixed in migration `20261220000100` (PR #275, `dfe0712`, deployed as `00b4383`),
+a fresh `00b4383` exit-gate run produced six new cases, and the founder's six real portal approvals
+at `control-staging.hivorr.com` as `admin@hivorr.com` were verified on staging (`EP-02-070` §5e).
+`EP-02-070` stays `IN PROGRESS` for the parked VFD certification and the gate's founder-held
+deposit sub-check; the deposit path itself is proven end to end.
 
 `C12` was removed from this register on 2026-12-18: founder decision 7 was ruled on 2026-12-16 and
 `EP-02-051` implements the exact normalised token-multiset match, allow/deny audit, stored failure
