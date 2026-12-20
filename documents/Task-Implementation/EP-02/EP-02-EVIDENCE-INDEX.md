@@ -11,17 +11,19 @@
 | **Green CI run** | **Pass** — main run <https://github.com/Oludammy2030/Hivorr/actions/runs/50458045613> at `730f1ab` (all jobs including secret and dependency scan, database migrations, tests, visual regression and build); PR #263 gate run <https://github.com/Oludammy2030/Hivorr/actions/runs/50457931156>; PR #259 run <https://github.com/Oludammy2030/Hivorr/actions/runs/50238037192> at `cb38b80`; prior baseline <https://github.com/Oludammy2030/Hivorr/actions/runs/49471937862> at `eba9b5e`, merged as `62cfe07` |
 | **Staging digest** | `00b4383` deployed and ready 2026-12-20 — staging runs `50587032325`/`50587032374`/`50587032349`/`50587032338` passed; `/v1/health/ready` returned `status: ready`, `configuration: ok`, `database: ok`; exit gate passed with 12 `PASS` lines, 6/6 lanes and six real portal approvals verified (§4). Prior staging digest: `b670959` (gate passed, review defect found and fixed), `a132944` (2026-12-19), `ef0d193` (2026-12-18) and `f6d133a` (2026-12-16) |
 
-> This index does not turn an unmet criterion into a met one. **C14 and C24 are unmet**; **C16
-> moved to met on 2026-12-20** when the founder's six real portal approvals on staging were
-> verified (six `approved`/`DECIDED` reviews, six `UNDER_REVIEW -> APPROVED` decisions with one
-> evidence ID each, submissions and lane cases `APPROVED`, tier `tier_0 -> tier_1` on the `kyc`
-> approval, six `verification.approved` audit rows; `EP-02-070` §5e). `C12` is met: founder
-> decision 7 was ruled on 2026-12-16 and `EP-02-051` implements the rule with unit tests and a
-> PostgreSQL 17 database run (2026-12-18). `C3` and `C21` are met from the 2026-12-16 evidence;
-> `EP-02-052` is now complete with payer-name matching integrated, while over-cap recovery and
-> manual resolution remain recorded residuals. `EP-02-072` is complete, so **C23 is met**, but
-> EP-02 is **not closed**: `EP-02-073` must not be signed until the founder accepts or resolves the
-> remaining rows (`C14` and `C24`).
+> This index does not turn an unmet criterion into a met one. **C24 is unmet**; **C14 is Not
+> applicable - VFD retired** by the founder's 2026-12-20 decision ("we are not using vfd service
+> again"): no VFD certification exists or will be sought, and Paystack is the sole active payment
+> provider. **C16 moved to met on 2026-12-20** when the founder's six real portal approvals on
+> staging were verified (six `approved`/`DECIDED` reviews, six `UNDER_REVIEW -> APPROVED`
+> decisions with one evidence ID each, submissions and lane cases `APPROVED`, tier `tier_0 ->
+> tier_1` on the `kyc` approval, six `verification.approved` audit rows; `EP-02-070` §5e). `C12`
+> is met: founder decision 7 was ruled on 2026-12-16 and `EP-02-051` implements the rule with unit
+> tests and a PostgreSQL 17 database run (2026-12-18). `C3` and `C21` are met from the 2026-12-16
+> evidence; `EP-02-052` is now complete with payer-name matching integrated, while over-cap
+> recovery and manual resolution remain recorded residuals. `EP-02-072` is complete, so **C23 is
+> met**, but EP-02 is **not closed**: `EP-02-073` must not be signed until the founder signs the
+> closure record (`C24`); VFD is retired and is no longer an unmet blocker.
 >
 > A criterion without an artefact is unmet. A phase is not `Completed` because its tasks are
 > `Completed` (phase plan §12).
@@ -57,10 +59,10 @@ the record that carries the evidence; §2 maps the phase criteria to the artefac
 | `036` | Dispute case record and evidence linkage | `COMPLETED` | `EP-02-036.md` |
 | `040` | PaymentProvider port and adapter contract | `COMPLETED` | `EP-02-040.md` |
 | `041` | VFD authentication and resilience client | `COMPLETED` | `EP-02-041.md` |
-| `042` | VFD collections adapter | `IN PROGRESS` (Paystack in force) | `EP-02-042.md` |
-| `043` | VFD payouts adapter | `IN PROGRESS` (partial) | `EP-02-043.md` |
-| `044` | VFD webhook intake, raw storage, dedupe | `IN PROGRESS` (Paystack webhook proven) | `EP-02-044.md` |
-| `045` | VFD sandbox certification and settlement evidence | `PENDING` (parked) | — |
+| `042` | VFD collections adapter | `IN PROGRESS` (Paystack collections in force; VFD retired 2026-12-20) | `EP-02-042.md` |
+| `043` | VFD payouts adapter | `IN PROGRESS` (partial; dormant after VFD retired 2026-12-20) | `EP-02-043.md` |
+| `044` | VFD webhook intake, raw storage, dedupe | `IN PROGRESS` (Paystack webhook proven; VFD retired 2026-12-20) | `EP-02-044.md` |
+| `045` | VFD sandbox certification and settlement evidence | `PENDING` (VFD retired 2026-12-20; not applicable) | - |
 | `050` | Payout account binding, encryption, name enquiry | `IN PROGRESS` (partial) | `EP-02-050.md` |
 | `051` | Payer-name match rule and manual review path | `COMPLETED` | `EP-02-051.md` |
 | `052` | Deposit posting and idempotent ledger flow | `COMPLETED` | `EP-02-052.md` |
@@ -72,7 +74,7 @@ the record that carries the evidence; §2 maps the phase criteria to the artefac
 | `061` | Wallet and payout account UI | `COMPLETED` | `EP-02-061.md` |
 | `062` | Financial action dialogs and deny-state UX | `COMPLETED` | `EP-02-062.md` |
 | `063` | Visual regression and responsive verification | `COMPLETED` | `EP-02-063.md` |
-| `070` | E2E suite and staging verification | `IN PROGRESS` | `EP-02-070.md` |
+| `070` | E2E suite and staging verification | `COMPLETED` (VFD leg retired 2026-12-20) | `EP-02-070.md` |
 | `071` | This index | `COMPLETED` for the artefact | `EP-02-071.md` |
 | `072` | Phase security and quality review | `COMPLETED` | `EP-02-072.md` |
 | `073` | G5 phase closure record | `PENDING` | — |
@@ -96,19 +98,19 @@ Phase plan §12. Status is **Met**, **Partial** (with what is missing), or **UNM
 | **C11** | Provider-agnostic | `tests/payment-provider.test.ts` — "keeps VFD out of the domain and ledger", contract suite against the fake; `tests/support/payment-provider-contract.ts`; Paystack adapters implement the same port; `tests/module-boundaries.test.ts` | **Met** |
 | **C12** | Payer match proven | Founder decision 7 ruled 2026-12-16 (`EP-02-ENTRY-RECORD.md` §3 row 7 and §4B.4): only verified `identity.accounts.legal_name` through `IdentityService`, NFKC/trim/collapse/uppercase then token-multiset exact match (order ignored, duplicates counted, punctuation/titles preserved, no fuzzy/initial/partial), precedence `payer_name_missing` → `legal_name_missing` → exact. `server/src/modules/finance/payer-name-match.ts`; `tests/payer-name-match.test.ts` (normalisation, ordering, duplicates, punctuation/titles, initials/partial/near miss, missing inputs and raw preservation); `tests/finance-deposit-posting.test.ts` (matched posts with match audit, reordered accepts, mismatch/missing payer/missing legal block and queue one review with rejected audit, no ledger/eligibility call on denial, failed replay returns stored reason, pre-migration names backfilled, missing `sender_name` queues `payer_name_missing`); `tests/paystack-collections.test.ts` (no email fallback); `scripts/test-db-migrations.mjs` (columns, check constraints, narrow update grants, partial unique index, security-definer `finance.queue_deposit_review`, invalid reason `22023`, foreign account `P0002`, posted/payout/failure conflicts `23514`, idempotent case/event/links and stored reason); `supabase/schema-baseline.txt` regenerated (7 additions, re-snapshot `no schema change`); `execution-records/EP-02-051.md`; promoted to `main` in PR #263 (`730f1ab`) on 2026-12-19 | **Met** - decision ruled and implementation proven by unit tests and PostgreSQL 17 database probes on 2026-12-18; main promotion verified by branch guard and CI on 2026-12-19 |
 | **C13** | Payout gate proven twice | Service: `tests/finance-payout-request.test.ts` (below-tier, unbound, unverified, held, over-balance, denied limit) and `tests/finance-payout-account.test.ts` (name mismatch, cap, encryption). RLS: `scripts/test-db-migrations.mjs` probes for eligible, disabled, unbound, mismatched, `tier_0` and held destinations | **Met** |
-| **C14** | VFD certified | None. `EP-02-045` is `PENDING` and VFD certification is parked by the founder's 30 November 2026 decision; Paystack is the only active rail | **UNMET** |
+| **C14** | VFD certified | None. `EP-02-045` was never certified and VFD is retired by the founder's 2026-12-20 decision ("we are not using vfd service again"); Paystack is the sole active provider | **Not applicable - VFD retired** |
 | **C15** | Reconciliation proven | `tests/finance-reconciliation.test.ts` — clean run, seeded mismatch with both amounts and difference, provider-only, ledger-only, duplicate reference, status/direction disagreement, unreadable amount, owner attribution, completion race; live runs `01a26f0c-…` (mismatch 211.0000 provider vs 100.0000 ledger), `01a26f0e-…` (211/211), `01a26f33-…` (261/261) | **Met** |
 | **C16** | Control review proven | Dual control and no self-approval: `tests/approvals.test.ts`, `tests/admin-authorization.test.ts`, `tests/control-p0-matrix.test.ts`, `tests/verification.test.ts` (approve/refuse/request-information). Real portal review on staging `00b4383` (2026-12-20): PR #275 (`dfe0712`) fixed the blocking `SUBMITTED -> UNDER_REVIEW` claim inside `admin.record_verification_decision` (migration `20261220000100`), and `admin@hivorr.com` signed in at `control-staging.hivorr.com` through Cloudflare Access + TOTP and approved six fresh cases (`CASE-84DF3893B` trade, `CASE-04E08AC46` identity, `CASE-44B8E8B91` kyc, `CASE-04CB4BF24` seller, `CASE-B4487BF20` logistics, `CASE-B4A48863F` business). Staging verification: six `approved`/`DECIDED` reviews, six submissions and lane cases `APPROVED` with `frozen_at`, six `UNDER_REVIEW -> APPROVED` decisions with one evidence ID each, account tier `tier_0 -> tier_1` on the `kyc` approval, six `verification.approved` audit rows (`actorType=admin`, `actorAudience=control`, `capability=admin.verification.review`, `actorRoleKeys=["founder"]`); `EP-02-070` §5e | **Met** — real six-lane portal review recorded and verified; reject/request-information proven by tests and PostgreSQL 17 DB probes, not a second live portal run |
 | **C17** | Taxonomy admin-configurable | `tests/taxonomy-domain.test.ts` (hierarchy, cycles, cross-taxonomy, attributes); `tests/taxonomy-admin-contract.test.ts` (version-safe updates, enum values); `tests/taxonomy-read-contract.test.ts`; DB probes that add profession/product nodes and typed attributes and reject duplicate, orphan, cross-level and misplaced nodes; audit catalogue covers the admin actions. Nodes are rows, so a new vertical needs no deploy | **Met** |
 | **C18** | Audit complete | `tests/audit-coverage.test.ts` — no undeclared action emitted, no declared action without an emit site, every action declared once, every action has target/reason/prior-state, capability-authorised actions declare a real capability; `tests/audit-enforcement.test.ts`; `tests/audit-trace-integration.test.ts` (31-action catalogue, correlation trace) | **Met** |
 | **C19** | Visual identity preserved | `visual/slice-baseline/` (9 PNGs + manifest) compared by `scripts/slice-e2e.mjs` + `scripts/visual-diff.mjs` at `--threshold 0 --pixel-tolerance 2`; `scripts/slice-screen-parity.mjs` proves sign-in parity with the prototype; two captures on 2026-12-15 were bit-identical and matched the baseline | **Met** |
 | **C20** | No marketplace flow | `tests/openapi-route-coverage.test.ts` — every controller route documented and nothing else; `tests/module-boundaries.test.ts` (ten modules, activity modules without code, finance tables only in approved migrations); `tests/bundle-targets.test.ts`; `tests/backend-target.test.ts` | **Met** |
-| **C21** | Staging E2E green | `EP-02-070` exit gate on deployed staging `f6d133a` (2026-12-16): 12 `PASS` lines, 6/6 lanes submitted, database ok; digest read from `GET /v1/health/ready` (`releaseSha: f6d133a0a4d8d0dd8476bb75f32e5b98c88a3c4e`, `status: "ready"`, `database: "ok"`), deploy run `49806098948` green; `artifacts/e2e/exit-gate-digest.json` (`ranAt: 2026-12-16T13:35:08.590Z`) and `exit-gate.png` rewritten (gitignored). The three gate `NOTE`s are recorded in `EP-02-070` §5c: deposit sub-check key, control-review MFA account, VFD parked | **Met** — run against the recorded deployed digest; `070` remains `IN PROGRESS` for the founder-gated legs |
+| **C21** | Staging E2E green | `EP-02-070` exit gate on deployed staging `f6d133a` (2026-12-16): 12 `PASS` lines, 6/6 lanes submitted, database ok; digest read from `GET /v1/health/ready` (`releaseSha: f6d133a0a4d8d0dd8476bb75f32e5b98c88a3c4e`, `status: "ready"`, `database: "ok"`), deploy run `49806098948` green; `artifacts/e2e/exit-gate-digest.json` (`ranAt: 2026-12-16T13:35:08.590Z`) and `exit-gate.png` rewritten (gitignored). The three gate `NOTE`s are recorded in `EP-02-070` §5c: deposit sub-check key, control-review MFA account, VFD parked | **Met** - run against the recorded deployed digest; `070` is `COMPLETED` (VFD retired 2026-12-20; the deposit path is proven end to end in `070` §5b and the gate's deposit sub-check remains a documented `NOTE` for the founder-held test key) |
 | **C22** | Quality gates honest | CI run `49430967977`: install, typecheck, lint/format, unit/contract/policy, database migrations, openapi diff, secret/dependency scan, seeded-failure gate proofs, build, visual regression — all pass; `pnpm test:gates` **27/27** seeded-failure proofs, including the visual gate at its wired tolerance | **Met** |
 | **C23** | Review complete | `EP-02-072-REVIEW.md` — method, checklist, findings by severity, deviations, residual risks and no unmitigated critical/high; `execution-records/EP-02-072.md`; `tests/wallet-api.test.ts`; `tests/finance-payout-execution.test.ts` ("serialises a reserve per account before reading the balance"); `scripts/ep02-payout-race-proof.mjs` | **Met** — review complete; `H-01` (concurrent overdraw) and `M-01` (missing wallet rate limit) were found and mitigated; the reviewer is not independent (`D-072-01`) |
 | **C24** | Closure signed | None. `EP-02-073` is `PENDING` | **UNMET** |
 
-**Tally:** 22 met, 0 partial, 2 unmet.
+**Tally:** 22 met, 0 partial, 1 not applicable (C14 - VFD retired), 1 unmet (C24).
 
 ## 3. Run and probe index
 
@@ -157,15 +159,21 @@ Phase plan §12. Status is **Met**, **Partial** (with what is missing), or **UNM
 
 | Criterion | State | Why | What would close it |
 |---|---|---|---|
-| C14 VFD certification | **UNMET** | Parked by the founder on 30 November 2026; no sandbox certification record exists | Founder revisits VFD, or G5 records the criterion as an accepted residual gap |
 | C24 closure | **UNMET** | `EP-02-073` has not run; it depends on `071` and `072` | Founder G5 signature after `072` |
+
+`C14` was removed from this register on 2026-12-20 as **Not applicable - VFD retired**, following
+the founder decision recorded in `EP-02-ENTRY-RECORD.md` §4B.5 and the impact note
+`execution-records/EP-02-VFD-RETIREMENT-IMPACT-NOTE.md`. No VFD certification exists and none is
+claimed as "Met"; removing the row records that VFD is no longer an unmet blocker, not that a
+sandbox certificate was produced.
 
 `C16` was removed from this register on 2026-12-20: the review-decision defect exposed by the
 `b670959` gate was fixed in migration `20261220000100` (PR #275, `dfe0712`, deployed as `00b4383`),
 a fresh `00b4383` exit-gate run produced six new cases, and the founder's six real portal approvals
 at `control-staging.hivorr.com` as `admin@hivorr.com` were verified on staging (`EP-02-070` §5e).
-`EP-02-070` stays `IN PROGRESS` for the parked VFD certification and the gate's founder-held
-deposit sub-check; the deposit path itself is proven end to end.
+`EP-02-070` was marked `COMPLETED` on 2026-12-20 after control review was verified and VFD was
+retired by the founder decision (the gate's deposit sub-check remains a documented `NOTE` because
+the founder-held key is not in CI; the deposit path itself is proven end to end in `EP-02-070` §5b).
 
 `C12` was removed from this register on 2026-12-18: founder decision 7 was ruled on 2026-12-16 and
 `EP-02-051` implements the exact normalised token-multiset match, allow/deny audit, stored failure
@@ -182,13 +190,14 @@ on the review, not a missing review.
 probe passed on PostgreSQL 17 (`node scripts/test-db-migrations.mjs` **OK**, 6 lanes × approve/reject
 = 12 cases), and `pnpm e2e:exit-gate` passed against the deployed staging digest `f6d133a` with the
 digest read from `/v1/health/ready` (12 `PASS` lines, 6/6 lanes, database ok). `EP-02-070` itself
-remains `IN PROGRESS` for the control-review and VFD legs; removing `C21` does not close `070`.
+was marked `COMPLETED` on 2026-12-20 after the six real portal approvals and the VFD retirement
+decision; removing `C21` did not close `070`.
 
 ## 5. What this index deliberately does not claim
 
 Phase plan §13 still holds: no marketplace transaction completes; escrow release, refund and dispute
 outcomes are not proven (BD-D03); fees and splits are not computed; multi-currency and FX do not
 exist; the platform is not production-ready (production runs `143cb3f` with an inert Paystack
-configuration); VFD sandbox behaviour is not production evidence; and KYC/AML applicability remains
-a counsel question. Verification and wallet surfaces on staging run against real APIs, but no real
-money has moved.
+configuration); VFD is retired by the founder's 2026-12-20 decision and no VFD behaviour or
+certification is claimed; and KYC/AML applicability remains a counsel question. Verification and
+wallet surfaces on staging run against real APIs, but no real money has moved.

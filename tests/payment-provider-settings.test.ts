@@ -122,12 +122,16 @@ describe("payment provider settings", () => {
     })
   })
 
-  it("refuses a VFD mode that does not match VFD_MODE", async () => {
-    const test = harness()
-    await expect(test.service.set(input({ provider: "vfd", mode: "live" }))).rejects.toMatchObject({
-      code: "VALIDATION_FAILED",
-      statusCode: 400,
-    })
+  it("refuses selecting the retired VFD provider in either mode", async () => {
+    for (const mode of ["test", "live"]) {
+      const test = harness()
+      await expect(test.service.set(input({ provider: "vfd", mode }))).rejects.toMatchObject({
+        code: "VALIDATION_FAILED",
+        statusCode: 400,
+        message: "VFD is retired and cannot be selected as the payment provider.",
+      })
+      expect(test.audits).toHaveLength(0)
+    }
   })
 
   it("maps a missing configuration permission to forbidden", async () => {

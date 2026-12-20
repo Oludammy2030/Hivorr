@@ -6,11 +6,14 @@ import { DatabaseService } from "../../db/database.service"
 import { appendAudit } from "./audit"
 
 /**
- * Active payment-provider setting (2026-11-26).
+ * Active payment-provider setting (2026-11-26; VFD retired 2026-12-20).
  *
- * The control panel switches provider and mode. Secrets are never stored here:
- * `configured` reports whether the deployment secret store has the key for each
- * provider/mode, and the value itself is never read back.
+ * Paystack is the only provider that can be selected. VFD is retired by the
+ * founder's 2026-12-20 decision: a VFD selection is refused before touching the
+ * setting, and any historical row naming VFD is left fail-closed by callers.
+ * Secrets are never stored here: `configured` reports whether the deployment
+ * secret store has a key for each provider/mode, and the value itself is never
+ * read back.
  */
 export interface PaymentProviderModes {
   readonly test: boolean
@@ -121,10 +124,10 @@ export class PaymentProviderSettingsService {
     if (!isMode(input.mode)) {
       throw new ApiError("VALIDATION_FAILED", "The payment mode is not supported.", 400)
     }
-    if (input.provider === "vfd" && input.mode !== this.config.vfd.mode) {
+    if (input.provider === "vfd") {
       throw new ApiError(
         "VALIDATION_FAILED",
-        `VFD is configured for ${this.config.vfd.mode}; change VFD_MODE before selecting ${input.mode}.`,
+        "VFD is retired and cannot be selected as the payment provider.",
         400,
       )
     }

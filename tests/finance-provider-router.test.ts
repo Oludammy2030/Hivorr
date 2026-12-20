@@ -1,12 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { ApiConfig } from "../server/src/config"
-import type {
-  AccountNameEnquiry,
-  PaymentStatus,
-  PayoutResult,
-} from "../server/src/integrations/payments/payment-provider"
-import type { VfdPayoutClient } from "../server/src/integrations/vfd"
 import { PaymentProviderRouter } from "../server/src/modules/finance/payment-provider-router.service"
 import type { PaymentProviderSettingsService } from "../server/src/modules/platform"
 
@@ -88,53 +82,15 @@ function harness(
     mode: "test",
   },
 ) {
-  const vfdCalls: string[] = []
-  const vfd = {
-    provider: "vfd",
-    initiatePayout: async (input: { reference: string }): Promise<PayoutResult> => {
-      vfdCalls.push("initiatePayout")
-      return {
-        provider: "vfd",
-        reference: input.reference,
-        providerReference: "VFD-1",
-        status: "processing",
-        failureCode: null,
-        failureMessage: null,
-        occurredAt: "2026-11-26T10:00:00.000Z",
-      }
-    },
-    getPaymentStatus: async (): Promise<PaymentStatus> => {
-      vfdCalls.push("getPaymentStatus")
-      return {
-        provider: "vfd",
-        reference: "payout-1",
-        providerReference: "VFD-1",
-        status: "paid",
-        amount: "50.0000",
-        currency: "NGN",
-        occurredAt: "2026-11-26T10:00:00.000Z",
-      }
-    },
-    resolveAccountName: async (input: { bankCode: string }): Promise<AccountNameEnquiry> => {
-      vfdCalls.push("resolveAccountName")
-      return {
-        accountName: "KUTI SEMA",
-        bankCode: input.bankCode,
-        accountNumberLast4: "7890",
-      }
-    },
-  } as unknown as VfdPayoutClient
-
   let active = setting
   const settings = {
     activeSetting: async () => active,
   } as unknown as PaymentProviderSettingsService
 
-  const router = new PaymentProviderRouter(settings, config(), vfd)
+  const router = new PaymentProviderRouter(settings, config())
 
   return {
     router,
-    vfdCalls,
     switchTo: (next: ActiveSetting) => {
       active = next
     },
@@ -157,7 +113,7 @@ afterEach(() => {
 describe("payment provider router", () => {
   it("routes a payout to Paystack and returns its result", async () => {
     const calls = stubPaystack()
-    const { router, vfdCalls } = harness()
+    const { router } = harness()
 
     const result = await router.initiatePayout(payout, {
       idempotencyKey: "payout-key-1",
@@ -168,7 +124,6 @@ describe("payment provider router", () => {
       providerReference: "TRF_1",
       status: "processing",
     })
-    expect(vfdCalls).toHaveLength(0)
     expect(calls.map((call) => call.url)).toEqual([
       "https://api.paystack.test/transferrecipient",
       "https://api.paystack.test/transfer",
@@ -185,30 +140,34 @@ describe("payment provider router", () => {
     expect(calls.every((call) => call.authorization === `Bearer ${LIVE_KEY}`)).toBe(true)
   })
 
-  it("routes every operation to VFD when VFD is active", async () => {
+  it("fails closed without calling any provider when the stored setting names retired VFD", async () => {
     const calls = stubPaystack()
-    const { router, vfdCalls } = harness({ provider: "vfd", mode: "test" })
+    const { router } = harness({ provider: "vfd", mode: "test" })
 
-    await router.initiatePayout(payout, { idempotencyKey: "payout-key-3" })
-    await router.getPaymentStatus({ reference: "payout-1" })
-    await router.resolveAccountName({
-      bankCode: "058",
-      accountNumber: "0123456789",
-    })
-
-    expect(vfdCalls).toEqual(["initiatePayout", "getPaymentStatus", "resolveAccountName"])
+    const operations = [
+      () => router.initiatePayout(payout, { idempotencyKey: "payout-key-3" }),
+      () => router.getPaymentStatus({ reference: "payout-1" }),
+      () => router.resolveAccountName({ bankCode: "058", accountNumber: "0123456789" }),
+    ]
+    for (const operation of operations) {
+      await expect(operation()).rejects.toMatchObject({
+        code: "PROVIDER_UNAVAILABLE",
+        retryable: false,
+      })
+    }
     expect(calls).toHaveLength(0)
   })
 
-  it("reads the active provider on every call", async () => {
+  it("reads the active provider on every call and refuses a later VFD setting", async () => {
     const calls = stubPaystack()
-    const { router, vfdCalls, switchTo } = harness()
+    const { router, switchTo } = harness()
 
     await router.initiatePayout(payout, { idempotencyKey: "payout-key-4" })
     switchTo({ provider: "vfd", mode: "test" })
-    await router.initiatePayout(payout, { idempotencyKey: "payout-key-5" })
+    await expect(
+      router.initiatePayout(payout, { idempotencyKey: "payout-key-5" }),
+    ).rejects.toMatchObject({ code: "PROVIDER_UNAVAILABLE", retryable: false })
 
-    expect(vfdCalls).toEqual(["initiatePayout"])
     expect(calls).toHaveLength(2)
   })
 
