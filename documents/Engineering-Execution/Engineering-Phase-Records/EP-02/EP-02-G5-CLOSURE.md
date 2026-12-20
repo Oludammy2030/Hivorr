@@ -5,46 +5,49 @@
 | **Document ID** | `EP-02-073` |
 | **Phase** | `EP-02` — Trust, Identity & Financial Integrity Engine |
 | **Class** | `[FOUNDER]` |
-| **Status** | **`Prepared — founder G5 signature pending`** — unsigned draft for the founder's G5 decision. EP-02 is **not closed** and `C24` remains **UNMET** unless and until the founder signs; the founder may instead record a documented decision to hold. |
-| **Phase outcome** | **`Pending founder G5 decision`** — not `Closed`. On signature this record becomes the closure record for the staging digest in §3; the founder may instead record a documented hold in §6. |
+| **Status** | **`Verified`** — G5 signed by the founder on 2026-12-20. EP-02 is **closed** on the staging evidence in §3. The residual risks, recorded deviations and partial work-package scope in §4 are accepted or carried forward as recorded there. |
+| **Phase outcome** | **`Closed`** — G5 signature recorded 2026-12-20. `EES` §9.1 has no separate phase-closure status; §9.2 provides that a phase closes only through G5. |
 | **Date prepared** | 2026-12-20 |
-| **Date signed** | — (not signed) |
+| **Date signed** | 2026-12-20 |
 | **Prepared by** | AI implementation agent (drafting only) |
 | **Closure authority** | Founder, on the architect's recommendation (`EES` §7.1) |
 | **Governing plan** | `documents/Engineering-Execution/Engineering-Phase-Plan/EP-02 — Trust, Identity & Financial Integrity Engine.md` |
 | **Evidence index** | `documents/Task-Implementation/EP-02/EP-02-EVIDENCE-INDEX.md` |
 | **Review record** | `documents/Engineering-Execution/Engineering-Phase-Records/EP-02/EP-02-072-REVIEW.md` |
-| **Staging digest** | `fd90732a9ec43e07e6395b77a47dd0efb2595e94` — current staging on 2026-12-20; `/v1/health/ready` `ready` with `configuration: ok` and `database: ok`; fresh `pnpm e2e:exit-gate` run at `2026-12-20T09:49:56.894Z` passed 12 `PASS` lines, 6/6 lanes and `database: ok` (§3) |
+| **Staging digest** | `fd90732a9ec43e07e6395b77a47dd0efb2595e94` — staging digest verified on 2026-12-20; `/v1/health/ready` `ready` with `configuration: ok` and `database: ok`; fresh `pnpm e2e:exit-gate` run at `2026-12-20T09:49:56.894Z` passed 12 `PASS` lines, 6/6 lanes and `database: ok` (§3) |
 
 > **What this record is.** It consolidates the EP-02 evidence pack, the 24 completion criteria,
 > the security and quality review outcome, the residual risks and partial scope, and the entry
-> conditions EP-03 inherits, for the founder's G5 decision. It approves nothing, signs nothing on
-> the founder's behalf and does not open EP-03. **In draft it records 22 met, 0 partial, 1 not
-> applicable (`C14` — VFD retired) and 1 unmet (`C24` — closure signature).**
+> conditions EP-03 inherits, for the founder's G5 decision. It records the founder's G5 signature
+> of 2026-12-20 closing EP-02 on staging evidence and does not open EP-03. It records **23 met,
+> 0 partial, 1 not applicable (`C14` — VFD retired) and 0 unmet**.
 
 ---
 
 ## 1. Closure decision
 
-**Decision: PENDING — founder G5 signature required.**
+**Decision: CLOSE.**
 
-**Recommendation presented to the founder:** close EP-02 through G5 on the evidenced terms in
-§1–§7, including the residual risks, recorded deviations and partial work-package scope in §4. The
-agent cannot make that decision and does not treat this draft as a closure.
+EP-02 exits on **2026-12-20**. The founder signed G5 on the evidence in §2–§6 and the recorded
+decisions below:
 
-The basis on which the founder is asked to decide is:
-
-1. **Twenty-two of the 24 criteria are met** — `C1`–`C13` and `C15`–`C23` — each with an inspectable
-   artefact recorded in `EP-02-EVIDENCE-INDEX.md` and summarised in §2.
+1. **Twenty-three of the 24 criteria are met** — `C1`–`C13` and `C15`–`C24` — each with an
+   inspectable artefact recorded in `EP-02-EVIDENCE-INDEX.md` and summarised in §2. `C24` is met by
+   the founder's G5 signature in §6.
 2. **`C14` is Not applicable — VFD retired, not "Met".** By the founder decision of 2026-12-20
    ("we are not using vfd service again"), VFD is retired and Paystack is the sole active payment
    provider. No VFD certification exists and none is claimed; `EP-02-045` never produced one and its
    historical VFD scope is not applicable. The decision is recorded in `EP-02-ENTRY-RECORD.md`
    decision 16 and §4B.5, and in `execution-records/EP-02-VFD-RETIREMENT-IMPACT-NOTE.md`.
-3. **`C24` remains UNMET in this draft.** `EP-02-073` is prepared but not completed. No founder G5
-   signature has been recorded for EP-02; the founder's earlier phase instructions (for example the
-   2026-12-20 VFD retirement, the 2026-12-20 inline-viewer deviation and the 2026-12-16 payer-name
-   ruling) are decisions within the phase and are not a G5 signature.
+3. **The founder's G5 decisions are recorded.** In the implementation session on 2026-12-20 the
+   founder accepted the residual risks from `EP-02-072` as disclosed; acknowledged `D-072-01` and
+   proceeded with no second reviewer; confirmed the SEC-15/AFS-FILE-04 inline PDF preview deviation
+   as accepted; accepted the `EP-02-044` webhook-handling deviation with a pre-public-launch durable
+   replay/async condition; accepted the partial work-package scope as disclosed with task statuses
+   unchanged; kept `PAYOUT_ACCOUNT_MAX_ACTIVE` `[OPEN]` and fail-closed; confirmed retention,
+   KYC/AML applicability, provisional tier caps and the unselected verification vendor remain open
+   and carried beyond EP-02; and gave the explicit instruction to close EP-02 through G5. The
+   approval source is recorded in §6.
 4. **No unmitigated critical or high finding remains.** `EP-02-072` found no critical finding,
    mitigated `H-01` (concurrent payout overdraw) and `M-01` (missing wallet-write rate limits), and
    recorded the remaining medium/low residues and deviations in §4. The reviewer is not independent
@@ -53,15 +56,15 @@ The basis on which the founder is asked to decide is:
    `fd90732a9ec43e07e6395b77a47dd0efb2595e94` passed 12 `PASS` lines and submitted all six lanes
    with clean scanned documents; the earlier `00b4383` run and six real founder portal approvals
    establish `C16`; the VFD retirement and verification-detail follow-ups were separately deployed
-   and verified on staging (§3). The `main` branch and production were not changed by this
-   preparation; production is not promoted by this record.
-6. **Five work packages remain `IN PROGRESS` on partial scope and `EP-02-045` is `PENDING` as not
-   applicable after VFD retirement.** Their deferred scope is disclosed in §4.3; this record does
-   not convert them to `COMPLETED`. A G5 signature closes the phase on the disclosed basis or
-   records a hold; it does not complete those tasks.
-7. **Signing closes EP-02 on staging evidence only.** It does not approve production, does not
-   satisfy G4, and does not open EP-03. EP-03 remains subject to its own entry gate and the
-   conditions it inherits in §5.
+   and verified on staging (§3). The `main` branch and production were not changed by this closure;
+   production is not promoted by this record.
+6. **The partial work-package scope is accepted as disclosed.** Five work packages remain
+   `IN PROGRESS` on partial scope and `EP-02-045` remains `PENDING` as not applicable after VFD
+   retirement. Their deferred scope is disclosed in §4.3 and accepted at G5; this record does not
+   convert them to `COMPLETED`.
+7. **This closure is on staging evidence only.** It does not approve production, does not satisfy
+   G4, and does not open EP-03. EP-03 remains subject to its own entry gate and the conditions it
+   inherits in §5.
 
 ---
 
@@ -92,18 +95,18 @@ The basis on which the founder is asked to decide is:
 | C21 | Staging E2E green | **Met** | Fresh `pnpm e2e:exit-gate` against deployed staging `fd90732a9ec43e07e6395b77a47dd0efb2595e94` at `2026-12-20T09:49:56.894Z`: 12 `PASS` lines, 6/6 lanes submitted with clean documents, `database: ok`, digest read from `/v1/health/ready`. Earlier green runs: `f6d133a` (2026-12-16), `e9df5b3`, `b670959` and `00b4383` (2026-12-20). Gate `NOTE`s are recorded in §3; the deposit path itself is proven end to end in `EP-02-070` §5b |
 | C22 | Quality gates honest | **Met** | CI run `49430967977`: install, typecheck, lint/format, unit/contract/policy, database migrations, OpenAPI diff, secret/dependency scan, seeded-failure gate proofs, build and visual regression all pass; `pnpm test:gates` **27/27** seeded-failure proofs, including the visual gate at its wired tolerance; later PR/CI and staging runs for review detail, inline view and VFD retirement are green (§3) |
 | C23 | Review complete | **Met** | `EP-02-072-REVIEW.md` (method, checklist, findings by severity, deviations, residual risks, no unmitigated critical/high finding) and `execution-records/EP-02-072.md`; `H-01` and `M-01` mitigated with tests and race proof; reviewer non-independence recorded as `D-072-01` |
-| C24 | Closure signed | **UNMET** | No founder G5 signature exists. `EP-02-073` is prepared unsigned in this record; `execution-records/EP-02-073.md`; the task is `REQUIRES_REVIEW`, not `COMPLETED` |
+| C24 | Closure signed | **Met — G5 signed 2026-12-20** | Founder G5 signature recorded in §6 of this record; approval source and decisions recorded in §1 and §6; `execution-records/EP-02-073.md`; EP-02 closed through G5 on staging evidence |
 
-**Result of this draft:** **22 met, 0 partial, 1 not applicable (`C14` — VFD retired), 1 unmet (`C24`
-— closure signature).** EP-02 is **not closed**. On founder signature, `C24` becomes met and the
-phase outcome becomes `Closed` only through a separate verified record update; a documented
-decision to hold leaves `C24` unmet and records the hold in §6.
+**Result:** **23 met, 0 partial, 1 not applicable (`C14` — VFD retired), 0 unmet.** EP-02 is
+**closed through G5** on 2026-12-20 on the staging evidence in §3. `C14` remains Not applicable and
+is not counted as met; the residual risks, recorded deviations and partial work-package scope in §4
+are accepted or carried forward as recorded there.
 
 ---
 
 ## 3. Evidence and staging verification
 
-### 3.1 Current staging digest and fresh exit gate
+### 3.1 Staging digest verified by the fresh exit gate
 
 No production environment was touched and no secret, token or production personal data was used.
 
@@ -163,21 +166,26 @@ the `00b4383` gate run:
 
 ## 4. Residual risks, recorded deviations and partial scope
 
-These items are presented for the founder's G5 disposition. Items marked as founder-approved or
-founder-decided were already settled during EP-02; the remaining residuals are **not** treated as
-accepted by G5 until the founder signs or records a decision.
+The founder's G5 signature of 2026-12-20 records the dispositions below: the residual risks from
+`EP-02-072` were accepted as disclosed; `D-072-01` was acknowledged with no second reviewer;
+SEC-15/AFS-FILE-04 inline PDF preview was confirmed accepted; the `EP-02-044` webhook deviation was
+accepted with a pre-public-launch durable replay/async condition; the partial work-package scope was
+accepted as disclosed with statuses unchanged; `PAYOUT_ACCOUNT_MAX_ACTIVE` remains `[OPEN]` and
+fail-closed; and retention, KYC/AML, provisional tier caps and the unselected verification vendor
+remain open and are carried beyond EP-02. Carry-over conditions are for EP-03/pre-production, not
+unmet closure criteria.
 
 ### 4.1 Residual risks from the security and quality review (`EP-02-072`)
 
-| ID | Severity | Risk / limit | Handling and owner | State at draft |
+| ID | Severity | Risk / limit | Handling and owner | G5 disposition (2026-12-20) |
 |---|---|---|---|---|
-| `H-01` residual | Test depth on a High finding (the finding itself is mitigated) | No application-level two-session payout test drives two `PayoutExecutionService` instances through a real pool; the PostgreSQL race proof and lock-order regression test prove the control | Add a real-pool concurrency integration test for payouts before production. Owner: architect / engineering | For G5 acceptance as test-depth residual |
-| `M-02` | Medium | `FixedWindowRateLimiter` is per process; wallet, verification, identity and admin limits weaken under horizontal scaling | Move to a shared store (Redis or PostgreSQL) before the API runs more than one instance. Owner: architect | For G5 acceptance; carry into pre-production |
-| `M-03` | Medium | Public Paystack webhook has no rate limit; an unauthenticated caller can force settings read and HMAC work. Signature and provider re-verification prevent false credit, not request amplification | Add an edge rule or shared limiter before public launch. Owner: architect / engineering | For G5 acceptance; carry into pre-production |
-| `L-01` | Low | `bindPayoutAccount` performs provider name enquiry before the active-destination cap check; a user already at the cap still spends a provider call | Bounded by the `M-01` per-user limiter; add a cheap pre-count if desired. Owner: engineering | For G5 acceptance |
-| `L-02` | Low | A refused execution (for example `INSUFFICIENT_FUNDS` after a concurrent reserve) leaves the `REQUESTED` row with no user cancel or expiry path; no money moves | Recorded against `EP-02-053`; add cancellation/expiry in the payout lifecycle. Owner: engineering | For G5 acceptance; disclosed with partial `053` |
-| `L-03` | Low | `GET /v1/verification/{lane}/evidence/{id}` issues signed reads without a rate limit | 300 s TTL and audited grant are the controls; add a limiter if abuse is observed. Owner: engineering | For G5 acceptance |
-| `D-072-01` | Review deviation / limitation | Reviewer is not independent; no second reviewer exists (founder's standing position). Review is not a second opinion | Limitation recorded; production releases carry the `D-P0-1B` founder-signed exception. The founder's G5 decision remains the closure authority. Owner: founder | Recorded limitation; disclose at signature |
+| `H-01` residual | Test depth on a High finding (the finding itself is mitigated) | No application-level two-session payout test drives two `PayoutExecutionService` instances through a real pool; the PostgreSQL race proof and lock-order regression test prove the control | Add a real-pool concurrency integration test for payouts before production. Owner: architect / engineering | **Accepted as test-depth residual**; carry into pre-production |
+| `M-02` | Medium | `FixedWindowRateLimiter` is per process; wallet, verification, identity and admin limits weaken under horizontal scaling | Move to a shared store (Redis or PostgreSQL) before the API runs more than one instance. Owner: architect | **Accepted**; carry into pre-production |
+| `M-03` | Medium | Public Paystack webhook has no rate limit; an unauthenticated caller can force settings read and HMAC work. Signature and provider re-verification prevent false credit, not request amplification | Add an edge rule or shared limiter before public launch. Owner: architect / engineering | **Accepted**; carry into pre-production/public-launch condition |
+| `L-01` | Low | `bindPayoutAccount` performs provider name enquiry before the active-destination cap check; a user already at the cap still spends a provider call | Bounded by the `M-01` per-user limiter; add a cheap pre-count if desired. Owner: engineering | **Accepted** |
+| `L-02` | Low | A refused execution (for example `INSUFFICIENT_FUNDS` after a concurrent reserve) leaves the `REQUESTED` row with no user cancel or expiry path; no money moves | Recorded against `EP-02-053`; add cancellation/expiry in the payout lifecycle. Owner: engineering | **Accepted**; disclosed with partial `053` |
+| `L-03` | Low | `GET /v1/verification/{lane}/evidence/{id}` issues signed reads without a rate limit | 300 s TTL and audited grant are the controls; add a limiter if abuse is observed. Owner: engineering | **Accepted** |
+| `D-072-01` | Review deviation / limitation | Reviewer is not independent; no second reviewer exists (founder's standing position). Review is not a second opinion | Limitation recorded; production releases carry the `D-P0-1B` founder-signed exception. The founder's G5 signature is the closure authority. Owner: founder | **Acknowledged and proceeded**; recorded limitation, no second reviewer |
 
 `H-01` and `M-01` themselves are mitigated (advisory lock before limit/balance reads with race proof
 and regression test; per-user limits on binds, collection-account provisions and withdrawals with
@@ -189,28 +197,29 @@ the pre-resolution criterion gaps (`C12`, `C14`, `C16`, `C21`) and is superseded
 
 | Item | Record / status |
 |---|---|
-| **SEC-15 / AFS-FILE-04 — inline PDF preview** | **Founder-approved deviation, 2026-12-20.** Clean submitted evidence reads sign `Content-Disposition: inline` with an explicit allowlisted media type, server-generated filename and `300s` expiry, rendered in a sandboxed iframe/`<img>` with `referrerPolicy="no-referrer"`; download control removed; only `CLEAN` submission evidence is signable; capability `admin.verification.review`; audited `verification.review_evidence_read_granted` without URL/object key; CSP adds only private R2 origin to `frame-src`/`img-src` while keeping `object-src 'none'`. Residual risk: the browser's built-in PDF parser handles applicant-supplied PDFs and the R2 signed response cannot carry `nosniff`/CSP headers. Compensating controls and residual acceptance are in `execution-records/EP-02-VERIFICATION-DETAIL-IMPACT-NOTE.md` §5. Reflecting this in the standards deviation register is a separate founder/architect amendment; this record does not edit the standards |
-| **EP-02-044 webhook handling** | **Recorded task deviation, still open for G5 disposition.** The task requires raw-payload storage before interpretation and asynchronous processing; the built Paystack handler verifies the signature, re-verifies the transaction with Paystack and posts synchronously inside the request. No raw payload is stored and no queue is used, so a provider outage after acknowledgement cannot be replayed from stored payload (provider retry is the remaining path). Combined with `M-03`, this is a pre-public-launch residual; `EP-02-044` remains `IN PROGRESS`. Owner: architect / founder decision at G5 or before public launch |
+| **SEC-15 / AFS-FILE-04 — inline PDF preview** | **Founder-approved deviation, 2026-12-20; confirmed accepted for closure at G5, 2026-12-20.** Clean submitted evidence reads sign `Content-Disposition: inline` with an explicit allowlisted media type, server-generated filename and `300s` expiry, rendered in a sandboxed iframe/`<img>` with `referrerPolicy="no-referrer"`; download control removed; only `CLEAN` submission evidence is signable; capability `admin.verification.review`; audited `verification.review_evidence_read_granted` without URL/object key; CSP adds only private R2 origin to `frame-src`/`img-src` while keeping `object-src 'none'`. Residual risk: the browser's built-in PDF parser handles applicant-supplied PDFs and the R2 signed response cannot carry `nosniff`/CSP headers. Compensating controls and residual acceptance are in `execution-records/EP-02-VERIFICATION-DETAIL-IMPACT-NOTE.md` §5. Reflecting this in the standards deviation register is a separate founder/architect amendment; this record does not edit the standards |
+| **EP-02-044 webhook handling** | **Accepted at G5, 2026-12-20, with a pre-public-launch condition.** The task requires raw-payload storage before interpretation and asynchronous processing; the built Paystack handler verifies the signature, re-verifies the transaction with Paystack and posts synchronously inside the request. No raw payload is stored and no queue is used, so a provider outage after acknowledgement cannot be replayed from stored payload (provider retry is the remaining path). The founder accepted the deviation for EP-02 closure on condition that raw-payload storage and asynchronous processing, or an equivalent durable replay control, are implemented before public launch, alongside the `M-03` webhook rate limit. `EP-02-044` remains `IN PROGRESS`. Owner: architect / engineering |
 | **VFD retirement** | **Founder decision, 2026-12-20**: "we are not using vfd service again." Paystack is the sole active provider; no VFD service call, credential use, sandbox certification or further VFD adapter work is required; `C14` is Not applicable — VFD retired, not "Met". Historical VFD partial code/records/config are retained as recorded history; removing dormant code/config or secret-store entries is a separate reviewed change. Recorded in `EP-02-ENTRY-RECORD.md` decision 16 / §4B.5 and `EP-02-VFD-RETIREMENT-IMPACT-NOTE.md` |
 | **Payer-name matching** | **Founder decision 7 ruled 2026-12-16**: verified legal name only via `IdentityService`; NFKC/trim/collapse/uppercase token-multiset exact match (order ignored, duplicates counted, punctuation/titles preserved, no fuzzy/initial/partial); reasons `payer_name_missing` → `legal_name_missing` → mismatch; mismatch/missing blocks posting and queues one idempotent manual review with audit; no email fallback. Implemented by `EP-02-051` (`C12` Met) |
 | **Self-service withdrawals** | **Founder decision 14, 2026-11-23**: a user withdraws their own funds without staff approval; manual maker-checker is removed from the user withdrawal path. The automatic request/reserve/provider/settlement/reversal path is authoritative |
 
-### 4.3 Partial work packages and open decisions carried beyond this draft
+### 4.3 Partial work packages and open decisions carried beyond EP-02
 
-These task statuses are recorded in `PHASE_EXECUTION_TRACKER.md` and are not changed by this
-closure record. They are disclosed so the founder can decide whether to close on this basis or
-hold.
+The founder accepted this partial work-package scope as disclosed at G5 on 2026-12-20. These task
+statuses are recorded in `PHASE_EXECUTION_TRACKER.md` and are **not** changed by this closure record;
+they are not converted to `COMPLETED`.
 
-| Task / item | Status at draft | Deferred scope / open matter (owner) |
+| Task / item | Status | Deferred scope / open matter (owner) |
 |---|---|---|
-| `EP-02-042` | `IN PROGRESS` | Paystack collections adapter, collection-account storage and owner DVA endpoint built; VFD collections never built and now retired; no VFD sandbox certification. (founder/architect) |
-| `EP-02-043` | `IN PROGRESS` | Paystack payout adapter active; documented VFD payout adapter retained dormant after retirement; no live/sandbox payout certification claimed; VFD-specific open items (amount unit, bank list) moot after retirement. (founder/architect) |
-| `EP-02-044` | `IN PROGRESS` | Signed Paystack webhook, provider status verification and idempotent posting built synchronously; raw-payload storage and asynchronous processing not built (deviation in §4.2); VFD intake retired; `M-03` webhook rate limit open. (architect) |
-| `EP-02-045` | `PENDING` — **Not applicable — VFD retired** | VFD sandbox certification and settlement evidence never produced and not required; not "Met"; no execution record. (founder) |
-| `EP-02-050` | `IN PROGRESS` | Payout-account binding, encryption, provider name enquiry, legal-name match, disable and audit built; approved active-destination count (`PAYOUT_ACCOUNT_MAX_ACTIVE`) remains `[OPEN]` — unset refuses binding; no live/sandbox payout certification claimed. (founder) |
-| `EP-02-053` | `IN PROGRESS` | Self-service withdrawal API, eligibility, reserve, provider call, settlement/reversal, idempotency and audit built; manual approval out of scope by founder decision 14; live provider payout certification not claimed; `L-02` request-row residual remains. (architect/founder) |
+| `EP-02-042` | `IN PROGRESS` | Paystack collections adapter, collection-account storage and owner DVA endpoint built; VFD collections never built and now retired; no VFD sandbox certification. Scope accepted at G5 as disclosed. (founder/architect) |
+| `EP-02-043` | `IN PROGRESS` | Paystack payout adapter active; documented VFD payout adapter retained dormant after retirement; no live/sandbox payout certification claimed; VFD-specific open items (amount unit, bank list) moot after retirement. Scope accepted at G5 as disclosed. (founder/architect) |
+| `EP-02-044` | `IN PROGRESS` | Signed Paystack webhook, provider status verification and idempotent posting built synchronously; raw-payload storage and asynchronous processing not built (accepted deviation in §4.2 with pre-public-launch condition); VFD intake retired; `M-03` webhook rate limit open. (architect) |
+| `EP-02-045` | `PENDING` — **Not applicable — VFD retired** | VFD sandbox certification and settlement evidence never produced and not required; **Not applicable**, never "Met"; no execution record. (founder) |
+| `EP-02-050` | `IN PROGRESS` | Payout-account binding, encryption, provider name enquiry, legal-name match, disable and audit built; approved active-destination count (`PAYOUT_ACCOUNT_MAX_ACTIVE`) remains `[OPEN]` and fail-closed — unset refuses binding; no live/sandbox payout certification claimed. Scope accepted at G5 as disclosed. (founder) |
+| `EP-02-053` | `IN PROGRESS` | Self-service withdrawal API, eligibility, reserve, provider call, settlement/reversal, idempotency and audit built; manual approval out of scope by founder decision 14; live provider payout certification not claimed; `L-02` request-row residual accepted. Scope accepted at G5 as disclosed. (architect/founder) |
 
-Open decisions and counsel items inherited (not silently treated as settled):
+Open decisions and counsel items confirmed carried beyond EP-02 at G5 (2026-12-20) — not treated as
+settled by closure:
 
 | Item | State / effect | Owner |
 |---|---|---|
@@ -218,10 +227,10 @@ Open decisions and counsel items inherited (not silently treated as settled):
 | KYC/AML applicability (`AUD-07`, `AUD-33`, standards §16 #25) | **[OPEN]** — no reporting path built; no legal/regulatory sufficiency claimed | Founder / counsel |
 | KYC tier caps | Ladder decided 2026-11-26; naira caps remain **provisional pending counsel** and are configuration rows, not code defaults | Founder / counsel |
 | Verification vendor (register #15) | Not formally selected; delivered path is the control review queue with no third-party vendor adapter | Founder |
-| Second reviewer (register #5) | No independent second reviewer; `D-072-01` recorded; founder G5 signature is the authority | Founder |
+| Second reviewer (register #5) | No independent second reviewer; `D-072-01` accepted/acknowledged; the founder's G5 signature is the closure authority | Founder |
 | Escrow release / dispute / refunds (BD-D03) | Release policy **partially decided**; transitions remain disabled; dispute outcomes and refunds open — EP-03 must not invent them | Founder |
 | Fee/take-rate numbers (BD-D02) and currency model (BD-D07) | **[OPEN]** and out of EP-02 scope; no fee computation or conversion exists | Founder |
-| Approved payout destination count (`EP-02-050`) | **[OPEN]** — `PAYOUT_ACCOUNT_MAX_ACTIVE` unset refuses binding; no number invented | Founder |
+| Approved payout destination count (`EP-02-050`) | **[OPEN]** — confirmed at G5 that `PAYOUT_ACCOUNT_MAX_ACTIVE` stays unset/fail-closed; no number invented; carried to EP-03/pre-production | Founder |
 
 ### 4.4 What the phase deliberately does not prove
 
@@ -235,7 +244,7 @@ the verification and wallet surfaces run against real APIs only in staging/test 
 
 ## 5. EP-03 entry conditions inherited
 
-**Signing this record closes EP-02 on staging evidence; it does not open EP-03.** EP-03 remains
+**This record closes EP-02 on staging evidence; it does not open EP-03.** EP-03 remains
 subject to its own entry gate and must not treat this record as a production release or as a
 marketplace implementation.
 
@@ -285,47 +294,54 @@ residuals, not completed EP-02 capabilities.
 
 ---
 
-## 6. Signature block — pending
+## 6. Signature block — signed
 
 | Role | Name | Decision | Scope | Date |
 |---|---|---|---|---|
-| Architect / project technical owner | Prince Abidemi Oluwadamilare | **Pending** — recommendation not yet recorded | Fidelity of the evidence and the disposition of the review, partial work packages and residual risks | — |
-| Founder | Prince Abidemi Oluwadamilare (AfriNova) | **Not signed — G5 decision pending** | Closure or documented hold of EP-02; disposition of `C1`–`C24` (including `C14` Not applicable — VFD retired and `C24` closure); acceptance of the residual risks and recorded deviations in §4; confirmation of the EP-03 conditions in §5 | — |
+| Architect / project technical owner | Prince Abidemi Oluwadamilare | **Approved — recommends closure** | Fidelity of the evidence and the disposition of the review, partial work packages and residual risks | 2026-12-20 |
+| Founder | Prince Abidemi Oluwadamilare (AfriNova) | **Approved — G5 signed; EP-02 closed** | Closure of EP-02 on staging evidence; `C14` Not applicable — VFD retired and `C24` closure; residual risks and recorded deviations in §4 accepted as qualified by the recorded G5 decisions (the `EP-02-044` pre-public-launch condition; destination count stays `[OPEN]` fail-closed; counsel items carried open); confirmation of the EP-03 conditions in §5 | 2026-12-20 |
 
-**Approval source:** — not yet provided. This draft is `UNSIGNED`; no written founder instruction to
-close EP-02 through G5 has been recorded. The founder's 2026-12-20 VFD retirement decision and
-other phase rulings are not a G5 signature.
+**Approval source: explicit written founder instruction in the implementation session on
+2026-12-20.** The founder reviewed this record and the individual decision points, then answered
+**"close"** to the G5 decision question: *"Do you sign G5 and close EP-02 on the terms and decisions
+recorded above?"* The recorded decisions were: residual risks accepted as disclosed; `D-072-01`
+acknowledged and proceeded with no second reviewer; SEC-15/AFS-FILE-04 inline PDF preview confirmed
+accepted; `EP-02-044` webhook deviation accepted with the pre-public-launch durable replay/async
+condition; partial work-package scope accepted as disclosed with task statuses unchanged;
+`PAYOUT_ACCOUNT_MAX_ACTIVE` kept `[OPEN]` and fail-closed; and retention, KYC/AML applicability,
+provisional tier caps and the unselected verification vendor confirmed carried open beyond EP-02.
 
 **Signature limitation.** The same individual holds the architect and founder roles; the roles are
 recorded separately and are not merged (`EES` §5.1). No independent second reviewer exists;
 `D-072-01` remains recorded, and this review is not a second opinion.
 
-At signature, the founder records:
+The founder's G5 signature records:
 
 1. the class applied is `[FOUNDER]`;
-2. whether EP-02 is **closed through G5** on this record and the staging digest in §3, or whether a
-   **documented decision to hold** is recorded (a hold leaves EP-02 open and `C24` unmet);
-3. that `C14` is **Not applicable — VFD retired**, not "Met", and no VFD certification is claimed;
-4. acceptance of the residual risks and recorded deviations in §4, including `D-072-01`, the
-   SEC-15/AFS-FILE-04 inline PDF preview deviation, the `EP-02-044` webhook-handling deviation, the
-   partial work-package scope in §4.3 and the open counsel/decision items disclosed there (or the
-   specific exceptions the founder requires before closure);
-5. confirmation that EP-03 is not opened by this signature and remains subject to its own entry
-   gate, and that production is untouched and any G4 release is a separate decision.
+2. **EP-02 is closed through G5** on 2026-12-20 on this record and the staging digest in §3;
+3. `C14` is **Not applicable — VFD retired**, not "Met", and no VFD certification is claimed;
+4. acceptance/acknowledgment of the residual risks, deviations and partial scope in §4, as
+   qualified by the recorded decisions above, including `D-072-01`, the SEC-15/AFS-FILE-04 inline
+   PDF preview deviation, the `EP-02-044` webhook deviation with its pre-public-launch condition,
+   the partial work-package scope in §4.3, the `[OPEN]` fail-closed destination count and the open
+   counsel/decision items carried beyond EP-02;
+5. EP-03 is not opened by this signature and remains subject to its own entry gate; production is
+   untouched and any G4 release is a separate decision.
 
-**After the founder provides the decision**, a separate verified commit records it in this signature
-block, updates `EP-02-EVIDENCE-INDEX.md` (`C24` and the phase tally), `PHASE_EXECUTION_TRACKER.md`,
-`PHASE_OVERVIEW.md`, the `EP-02-073` task document and the execution record. If the decision is a
-hold, the same records state the hold and the required follow-up actions; `C24` stays unmet and
-EP-02 stays open.
+**Record update after signature.** In a separate verified change on `staging`, this signature block
+and the affected records were updated: `EP-02-EVIDENCE-INDEX.md` (`C24` to Met; tally 23 met,
+0 partial, 1 not applicable, 0 unmet), `PHASE_EXECUTION_TRACKER.md` (`EP-02-073` `COMPLETED`; phase
+closed; counts), `PHASE_OVERVIEW.md`, the `EP-02-073` task document and
+`execution-records/EP-02-073.md`. No production or `main` change is made by this closure.
 
 ---
 
 ## 7. Audit-readiness impact and scope boundary
 
 This closure record makes **no runtime, data, money, identity, permission, schema or production
-change**. It consolidates existing evidence and discloses residual risks and open items so that the
-founder's G5 signature is informed. It is a governance artefact supporting AR-0/AR-1 readiness and
+change**. It consolidates existing evidence and discloses residual risks and open items, and records
+the founder's G5 signature closing EP-02 with those disclosures. It is a governance artefact
+supporting AR-0/AR-1 readiness and
 the EP-02 evidence pack; it does not itself assert compliance or certification, does not approve a
 production release and does not edit `ARCHITECTURE.md`, `VISION.md`, the permission matrix, the
 database rules, the standards or `src/app/App.tsx`. Existing impact notes for EP-02 changes
@@ -340,3 +356,4 @@ read, written or exported in preparing this record.
 | Version | Date | Change | Approval |
 |---|---|---|---|
 | 0.1 | 2026-12-20 | Draft closure record prepared for founder G5 signature: consolidates evidence through staging `fd90732`, fresh exit gate at `2026-12-20T09:49:56.894Z`, 22 met / 0 partial / 1 not applicable (`C14`) / 1 unmet (`C24`), residual risks, partial scope and EP-03 entry conditions. Signature pending; EP-02 not closed. | Draft only — no approval |
+| 0.2 | 2026-12-20 | G5 signed by the founder; EP-02 closed through G5. `C24` becomes met; `C14` remains Not applicable — VFD retired; tally **23 met / 0 partial / 1 not applicable / 0 unmet**. Residual risks, deviations and partial scope recorded per the §4 G5 dispositions; EP-03 entry conditions recorded. No production or `main` change. | Founder/architect, 2026-12-20 (explicit written founder instruction) |

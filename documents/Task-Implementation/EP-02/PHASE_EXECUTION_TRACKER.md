@@ -7,11 +7,11 @@
 | **Governing plan** | `documents/Engineering-Execution/Engineering-Phase-Plan/EP-02 — Trust, Identity & Financial Integrity Engine.md` |
 | **Phase record** | `documents/Engineering-Execution/Engineering-Phase-Records/EP-02/EP-02-ENTRY-RECORD.md` |
 | **Tracker updated** | 2026-12-20 |
-| **Phase status** | `In build` - partial scope: non-provider finance foundation, payer-name-matched deposits and payout-account binding; VFD retired by founder decision 2026-12-20 (Paystack sole active provider); `EP-02-073` closure record prepared unsigned, awaiting founder G5 signature (`C24` unmet) |
+| **Phase status** | `Closed` — G5 signed by the founder on 2026-12-20; `C24` met; `C14` Not applicable - VFD retired; tally 23 met / 0 partial / 1 not applicable / 0 unmet; EP-02 closed on staging evidence (`EP-02-G5-CLOSURE.md`) |
 | **Tasks total** | 40 |
-| **Completed** | 33 |
+| **Completed** | 34 |
 | **In progress** | 5 |
-| **Requires review** | 1 |
+| **Requires review** | 0 |
 | **Blocked** | 0 |
 | **Pending** | 1 |
 
@@ -62,44 +62,40 @@
 | 35 | `EP-02-062` | Financial action dialogs and deny-state UX | EP-02-013/050/053; prototype `FinancialActionDialog`. | **COMPLETED** — every refusal has copy (16 codes, test-enforced, unknown codes never echoed); the dialog is wired to verification submit, withdrawal and payout binding; browser-proven focus in, visible keyboard ring, Tab containment, Escape and focus return; no client calculation | 2026-12-15 | `execution-records/EP-02-062.md` |
 | 36 | `EP-02-063` | Visual regression and responsive verification | EP-02-060/061/062; EP-01-050. | **COMPLETED** — deterministic slice baseline committed and gated in CI at zero threshold (a 1 px change fails, proven in `test:gates`); fonts vendored after the CDN's per-request A/B proved to be the noise source; sign-in pixel parity CI-enforced; re-verified bit-identical on 2026-12-15; the prototype's statement dialog is not ported and is not a baseline item | 2026-12-15 | `execution-records/EP-02-063.md` |
 | 37 | `EP-02-070` | EP-02 E2E suite and staging verification | EP-02-015/016/045/052/053/054/055/060/061; staging deployment. | **COMPLETED** - exit gate green on the deployed staging digest `00b4383` (2026-12-20: 12 `PASS` lines, 6/6 lane submissions, database ok, digest read from `/v1/health/ready`), after green runs on `f6d133a`, `e9df5b3` and `b670959`. Earlier lane-card failures were fixed by serialising refreshes (`refresh-loop.ts`); the gate forced fixes for the CSP block, the dropped `docKind`, the ClamAV OOM at 2 GB, the worker-before-engine ordering and the retry backoff (`20261205000100`). The `b670959` run exposed a blocking `SUBMITTED`/`UNDER_REVIEW` review-decision mismatch, fixed in migration `20261220000100` (PR #275, `dfe0712`, direct-`SUBMITTED` PostgreSQL 17 probes, accurate `409` mapping) and deployed as `00b4383`; a fresh `00b4383` gate run produced six new cases, and the founder approved all six in the real portal at `control-staging.hivorr.com` as `admin@hivorr.com` (Cloudflare Access + TOTP), verified on staging: six `approved`/`DECIDED` reviews, `APPROVED` submissions and lane cases with `frozen_at`, six `UNDER_REVIEW -> APPROVED` decisions with one evidence ID each, tier `tier_0 -> tier_1` on kyc, six `verification.approved` audit rows. `C16` met; the deposit leg is proven end to end (real Paystack delivery posted and reconciled at `261.0000` / `261.0000`). VFD was retired by the founder decision of 2026-12-20, so the VFD certification leg is not applicable; the gate's deposit sub-check remains a documented `NOTE` because the founder-held `PAYSTACK_SECRET_KEY_TEST` is not in CI, while the deposit path itself is proven end to end | 2026-12-20 | `execution-records/EP-02-070.md` |
-| 38 | `EP-02-071` | Phase evidence pack and traceability index | Every EP-02 item. | **COMPLETED** - one index links all 40 work packages and the 24 phase criteria to artefacts; current tally 22 met, 0 partial, 1 not applicable (C14 - VFD retired 2026-12-20) and 1 unmet (`C24` closure signature) (`C3` and `C21` moved to met on 2026-12-16 evidence, `C12` on 2026-12-18, `C16` on 2026-12-20, `C14` retired on 2026-12-20), each unmet row with its closure condition | 2026-12-15 | `execution-records/EP-02-071.md` |
-| 39 | `EP-02-072` | Phase security and quality review | EP-02-071; OWASP and standards checklists. | **COMPLETED** — review record with method, OWASP checklist, findings and residual risks; found and mitigated a high concurrent-overdraw defect in the payout reserve path (per-account advisory lock, race proof, regression test) and a medium missing rate limit on provider-calling wallet writes (per-user limiter, four tests); C23 met, no unmitigated critical/high; reviewer non-independence recorded as `D-072-01` | 2026-12-15 | `execution-records/EP-02-072.md` |
-| 40 | `EP-02-073` | G5 phase closure record | EP-02-071, EP-02-072. | **REQUIRES_REVIEW** — closure record `documents/Engineering-Execution/Engineering-Phase-Records/EP-02/EP-02-G5-CLOSURE.md` prepared unsigned for founder signature; consolidates 24 criteria (22 met, 0 partial, 1 not applicable `C14` VFD retired, 1 unmet `C24`), residual risks, partial scope and EP-03 entry conditions; fresh exit gate on staging `fd90732` passed 12 `PASS`/6-of-6 lanes/database ok; `C24` remains unmet and EP-02 is not closed | — | `execution-records/EP-02-073.md` |
+| 38 | `EP-02-071` | Phase evidence pack and traceability index | Every EP-02 item. | **COMPLETED** - one index links all 40 work packages and the 24 phase criteria to artefacts; current tally **23 met, 0 partial, 1 not applicable (`C14` - VFD retired), 0 unmet**; `C24` met on founder G5 signature 2026-12-20; EP-02 closed on staging evidence | 2026-12-15 | `execution-records/EP-02-071.md` |
+| 39 | `EP-02-072` | Phase security and quality review | EP-02-071; OWASP and standards checklists. | **COMPLETED** — review record with method, OWASP checklist, findings and residual risks; found and mitigated a high concurrent-overdraw defect in the payout reserve path (per-account advisory lock, race proof, regression test) and a medium missing rate limit on provider-calling wallet writes (per-user limiter, four tests); C23 met, no unmitigated critical/high; reviewer non-independence recorded as `D-072-01` and acknowledged at G5 | 2026-12-15 | `execution-records/EP-02-072.md` |
+| 40 | `EP-02-073` | G5 phase closure record | EP-02-071, EP-02-072. | **COMPLETED** — closure record `documents/Engineering-Execution/Engineering-Phase-Records/EP-02/EP-02-G5-CLOSURE.md` signed by the founder on 2026-12-20 by explicit written instruction; `C24` **Met**; `C14` Not applicable — VFD retired; tally **23 met / 0 partial / 1 not applicable / 0 unmet**; EP-02 **Closed** on staging evidence; residual risks, deviations and partial scope accepted/carried as recorded in §4; fresh exit gate on staging `fd90732` passed (12 `PASS`, 6/6 lanes, database ok) | 2026-12-20 | `execution-records/EP-02-073.md` |
 
 ---
 
 ## 2. Next eligible task
 
-**The review is complete (`072`), the staging verification task is complete (`070`, `C16` met), and
-the closure record (`073`) is prepared unsigned for the founder's G5 decision (`C24`).** `072`
-found and fixed a high concurrent-overdraw defect in the payout reserve path and a medium missing rate
-limit on the provider-calling wallet writes; no unmitigated critical or high finding remains.
-`EP-02-051` closed the payer-match gap: decision 7 was ruled on 2026-12-16 and `EP-02-051` closed
-`C12` on 2026-12-18. `C16` was closed on 2026-12-20 when the founder's six real portal approvals on
-staging were verified (`070` §5e). VFD was retired by the founder decision of 2026-12-20, recorded in
-`EP-02-ENTRY-RECORD.md` §4B.5 and `execution-records/EP-02-VFD-RETIREMENT-IMPACT-NOTE.md`; `C14` is
-**Not applicable - VFD retired**, not "Met", and no longer blocks closure. The closure record at
-`documents/Engineering-Execution/Engineering-Phase-Records/EP-02/EP-02-G5-CLOSURE.md` is
-`REQUIRES_REVIEW`: it consolidates the evidence index, review, 24 criteria (22 met, 0 partial, 1 not
-applicable `C14`, 1 unmet `C24`), residual risks, partial work-package scope and EP-03 entry
-conditions. **The next action is the founder's G5 signature (close) or a documented hold;**
-`EP-02-073` remains the founder's separate signature act and this tracker does not sign or close the
-phase. A fresh exit-gate run on current staging `fd90732` on 2026-12-20 also passed (12 `PASS` lines,
-6/6 lanes, database ok; `execution-records/EP-02-073.md`).
+**EP-02 is closed through G5 as of 2026-12-20. No EP-02 task remains to be completed or signed.**
+`EP-02-073` is `COMPLETED`: the founder signed
+`documents/Engineering-Execution/Engineering-Phase-Records/EP-02/EP-02-G5-CLOSURE.md` on 2026-12-20
+by explicit written instruction, recording `C24` **Met**, `C14` **Not applicable - VFD retired**,
+tally **23 met / 0 partial / 1 not applicable / 0 unmet**, and EP-02 **Closed** on staging evidence.
+The closure record states the founder's G5 dispositions: residual risks from `EP-02-072` accepted as
+disclosed; `D-072-01` acknowledged (no second reviewer; review is not a second opinion);
+SEC-15/AFS-FILE-04 inline PDF preview confirmed accepted; `EP-02-044` webhook deviation accepted
+with a pre-public-launch durable replay/async condition; partial work-package scope accepted as
+disclosed with task statuses unchanged; `PAYOUT_ACCOUNT_MAX_ACTIVE` kept `[OPEN]` and fail-closed;
+and retention, KYC/AML applicability, provisional tier caps and the unselected verification vendor
+confirmed carried open beyond EP-02. A fresh `pnpm e2e:exit-gate` run on staging `fd90732` on
+2026-12-20 passed (12 `PASS` lines, 6/6 lanes, database ok; `execution-records/EP-02-073.md`).
 
 **The review is not independent.** No second reviewer exists; that is the founder's standing
 position, not an unappointed role. The `072` review was performed by the implementing agent and
-records the limitation as `D-072-01`. It is not presented as a second opinion, and it is not a
-blocker to `073` - the founder's G5 signature is the authority in either case. Production releases
-continue to carry the `D-P0-1B` founder-signed exception in `PRODUCTION-RELEASES.md` §3.
+records the limitation as `D-072-01`. It is not presented as a second opinion; the founder's G5
+signature is the closure authority. Production releases continue to carry the `D-P0-1B`
+founder-signed exception in `PRODUCTION-RELEASES.md` §3.
 
-`070` is `COMPLETED` (2026-12-20): the runnable exit gate passed on the deployed staging digest
+**`070` is `COMPLETED` (2026-12-20):** the runnable exit gate passed on the deployed staging digest
 `00b4383` (12 `PASS` lines, 6/6 lanes, database ok), the six-lane control review and six real portal
 approvals were verified (`C16` met), the deposit path is proven end to end in `070` §5b (the gate's
 deposit sub-check remains a documented `NOTE` because the founder-held `PAYSTACK_SECRET_KEY_TEST` is
-not in CI), and the VFD certification leg is not applicable after the founder retired VFD. The only
-remaining task is `EP-02-073`, now prepared and `REQUIRES_REVIEW`; `C24` is unmet until the founder's
-G5 signature.
+not in CI), and the VFD certification leg is not applicable after the founder retired VFD. A fresh
+re-gate on current staging `fd90732` also passed on 2026-12-20.
 
 **VFD is retired** (founder decision, 20 December 2026: "we are not using vfd service again").
 Paystack is the sole active payment provider; no VFD service call, credential use, sandbox
@@ -108,26 +104,29 @@ stay as historical partial increments already recorded; the control-portal Payme
 Paystack only and the API refuses a VFD selection. Dormant VFD adapter/config cleanup is a separate
 reviewed change; nothing is waiting on VFD correspondence.
 
-Still open and carried into the founder's G5 decision or later phases (details in
-`EP-02-G5-CLOSURE.md` §4):
+Carry-overs after G5 (accepted/carried as recorded in `EP-02-G5-CLOSURE.md` §4; not unmet closure
+criteria):
 
-1. **Partial work packages** — `042`, `043`, `044`, `050` and `053` remain `IN PROGRESS`; deferred
-   scope includes webhook raw-payload storage/asynchronous processing (recorded deviation), the
-   approved active payout destination count `[OPEN]`, and no live/sandbox payout certification
-   claimed. VFD-specific scope is retired (`045` not applicable).
+1. **Partial work packages accepted as disclosed** — `042`, `043`, `044`, `050` and `053` remain
+   `IN PROGRESS`; deferred scope includes webhook raw-payload storage/asynchronous processing
+   (accepted deviation with the pre-public-launch condition), the approved active payout destination
+   count `[OPEN]` and fail-closed, and no live/sandbox payout certification claimed. VFD-specific
+   scope is retired (`045` not applicable).
 2. **Manual resolution of a payer-name review** — `EP-02-051` queues failed references in the admin
    spine and credits nothing; no separate privileged resolution action exists, and none is implied
    by the queue. Any resolution must be separately audited.
-3. **Reviewer independence** — no second reviewer exists (founder, standing). The `072` review is
-   recorded as non-independent (`D-072-01`); this is a limitation on the review, not an outstanding
-   appointment. Production releases carry the `D-P0-1B` founder-signed exception instead, which is a
-   risk acceptance rather than compliance.
-4. **Retention and KYC/AML counsel items** — retention periods remain `[OPEN]` (retain-and-hold; no
-   deletion/purge path, mechanism assigned to `CP-035`/`CP-038`); KYC/AML applicability remains
-   `[OPEN]` with counsel; the naira tier caps remain provisional; no reporting path is built.
-5. **Pre-production and later-phase items** — shared rate-limit store before multi-instance (`M-02`),
-   webhook rate limit before public launch (`M-03`), verification vendor not selected, CP-022
-   approval workflow unchanged, and production Pages/DNS do not exist yet (`hivorr.com` has no records).
+3. **Reviewer independence acknowledged** — no second reviewer exists (founder, standing). The `072`
+   review is recorded as non-independent (`D-072-01`); production releases carry the `D-P0-1B`
+   founder-signed exception, which is a risk acceptance rather than compliance.
+4. **Retention and KYC/AML counsel items carried open** — retention periods remain `[OPEN]`
+   (retain-and-hold; no deletion/purge path, mechanism assigned to `CP-035`/`CP-038`); KYC/AML
+   applicability remains `[OPEN]` with counsel; the naira tier caps remain provisional; no reporting
+   path is built.
+5. **Pre-production and later-phase items** — shared rate-limit store before multi-instance (`M-02`)
+   and webhook rate limit before public launch (`M-03`) accepted as pre-production conditions;
+   `EP-02-044` durable replay/async condition before public launch; verification vendor not selected;
+   CP-022 approval workflow unchanged; production Pages/DNS do not exist yet (`hivorr.com` has no
+   records); EP-03 and G4 remain subject to their own gates (closure record §5).
 
 ## 3. Status history
 
@@ -193,6 +192,7 @@ Still open and carried into the founder's G5 decision or later phases (details i
 | 2026-12-20 | VFD retirement (founder decision) | Not a phase task | Founder decided "we are not using vfd service again" (recorded in `EP-02-ENTRY-RECORD.md` §4B.5; impact note `execution-records/EP-02-VFD-RETIREMENT-IMPACT-NOTE.md`). VFD is retired; Paystack is the sole active provider; `C14` is **Not applicable - VFD retired**, not "Met". Control-portal Payments page offers Paystack only, API refuses VFD selection (`400`), router fails closed without calling VFD if a historical setting names it. `EP-02-070` marked `COMPLETED` (control review verified, deposit path proven §5b, VFD leg retired; gate deposit sub-check remains a documented NOTE); tally 22 met, 0 partial, 1 not applicable (C14), 1 unmet (`C24` closure signature); `EP-02-073` remains the founder's separate G5 act | `execution-records/EP-02-VFD-RETIREMENT-IMPACT-NOTE.md` |
 | 2026-12-20 | VFD retirement staging verification | Not a phase task | PR #287 CI `50605535739` green; merged to staging as `9b1c8a7` at `2026-12-20T09:24:00Z`; staging runs `50607224094`/`50607224016`/`50607224050`/`50607224012` green; `/api/v1/health/ready` ready at `2026-12-20T09:27:52.217Z` (`releaseSha=9b1c8a7...`); read-only staging DB check `active_provider=paystack`, `active_mode=test`; deployed control Pages asset `/assets/index-Dc92VwOP.js` has `VFD is retired` / `Switch Paystack mode` and no `VFD (paused)` / `Switch provider`; local targeted 44 tests and full 954 tests passed; live portal click-through not claimed; C24/073 remains unsigned | `execution-records/EP-02-VFD-RETIREMENT-IMPACT-NOTE.md` |
 | 2026-12-20 | `EP-02-073` | `PENDING` | `REQUIRES_REVIEW` — closure record `EP-02-G5-CLOSURE.md` prepared unsigned for founder G5 signature; fresh `pnpm e2e:exit-gate` on staging `fd90732` passed (12 `PASS` lines, 6/6 lanes, database ok; `ranAt: 2026-12-20T09:49:56.894Z`); `C24` remains unmet and EP-02 is not closed | `execution-records/EP-02-073.md` |
+| 2026-12-20 | `EP-02-073` | `REQUIRES_REVIEW` | `COMPLETED` — founder signed `EP-02-G5-CLOSURE.md` G5 on 2026-12-20 by explicit written instruction ("close") after the recorded decisions; `C24` **Met**; `C14` Not applicable — VFD retired; tally **23 met / 0 partial / 1 not applicable / 0 unmet**; EP-02 **Closed** through G5 on staging evidence | `execution-records/EP-02-073.md` |
 
 ---
 

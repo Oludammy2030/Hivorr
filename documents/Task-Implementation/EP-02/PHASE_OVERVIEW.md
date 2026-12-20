@@ -10,11 +10,11 @@
 | **Phase record root** | `documents/Engineering-Execution/Engineering-Phase-Records/EP-02/` |
 | **Task documentation root** | `documents/Task-Implementation/EP-02/` |
 | **Entry record** | `EP-02-ENTRY-RECORD.md` — `PARTIAL START`, 2026-11-15 |
-| **Phase status at this overview** | **`In build`** — verification, KYC ladder, wallet, payer-name-matched Paystack deposits and payout scope are delivered; per-tier evidence requirements render; the deposit path is proven end to end in Paystack test mode; the security review is complete with its findings mitigated; the six-lane real portal review is verified (`C16`); VFD is retired by founder decision 2026-12-20 (`C14` Not applicable); a fresh exit gate is green on current staging digest `fd90732`; the closure record `EP-02-073` is prepared unsigned awaiting the founder's G5 signature (`C24` unmet); retention, open counsel items and production parity remain outside this phase |
+| **Phase status at this overview** | **`Closed`** — G5 signed by the founder on 2026-12-20 (`EP-02-G5-CLOSURE.md`); `C24` **Met**; `C14` **Not applicable — VFD retired**; tally **23 met / 0 partial / 1 not applicable / 0 unmet**; EP-02 closed through G5 on staging evidence, with residual risks, deviations and partial work-package scope accepted/carried as recorded in the closure record §4. Retention, open counsel items and production parity remain outside this phase; EP-03 and G4 are not opened by this record |
 | **Total tasks** | **40** (`001`–`073`, per the approved plan §10) |
-| **Completed** | 33 (`EP-02-001`, `EP-02-002`, `EP-02-010`, `EP-02-011`, `EP-02-012`, `EP-02-013`, `EP-02-014`, `EP-02-015`, `EP-02-016`, `EP-02-020`, `EP-02-021`, `EP-02-022`, `EP-02-030`, `EP-02-031`, `EP-02-032`, `EP-02-033`, `EP-02-034`, `EP-02-035`, `EP-02-036`, `EP-02-040`, `EP-02-041`, `EP-02-051`, `EP-02-052`, `EP-02-054`, `EP-02-055`, `EP-02-056`, `EP-02-060`, `EP-02-061`, `EP-02-062`, `EP-02-063`, `EP-02-070`, `EP-02-071`, `EP-02-072`) |
-| **In progress** | 5 (`EP-02-042`, `EP-02-043`, `EP-02-044`, `EP-02-050`, `EP-02-053`) |
-| **Requires review** | 1 (`EP-02-073` — closure record prepared unsigned; founder G5 signature pending) |
+| **Completed** | 34 (`EP-02-001`, `EP-02-002`, `EP-02-010`, `EP-02-011`, `EP-02-012`, `EP-02-013`, `EP-02-014`, `EP-02-015`, `EP-02-016`, `EP-02-020`, `EP-02-021`, `EP-02-022`, `EP-02-030`, `EP-02-031`, `EP-02-032`, `EP-02-033`, `EP-02-034`, `EP-02-035`, `EP-02-036`, `EP-02-040`, `EP-02-041`, `EP-02-051`, `EP-02-052`, `EP-02-054`, `EP-02-055`, `EP-02-056`, `EP-02-060`, `EP-02-061`, `EP-02-062`, `EP-02-063`, `EP-02-070`, `EP-02-071`, `EP-02-072`, `EP-02-073`) |
+| **In progress** | 5 (`EP-02-042`, `EP-02-043`, `EP-02-044`, `EP-02-050`, `EP-02-053`) — accepted as partial scope at G5; statuses unchanged, not converted to `COMPLETED` |
+| **Requires review** | 0 |
 | **Blocked** | None. Verification and the KYC ladder are delivered; retention and production parity are open decisions, not code blockers |
 | **Pending** | 1 (`EP-02-045` — VFD retired 2026-12-20; not applicable) |
 | **Closure authority** | Founder, on the architect’s recommendation, through G5 (`EP-02-073`) |
@@ -162,9 +162,9 @@ EP-02 builds the trust, identity and financial-integrity layer that makes a stra
 | 35 | `EP-02-062` | Financial action dialogs and deny-state UX | EP-02-013/050/053; prototype `FinancialActionDialog`. | **COMPLETED** - refusal copy for 16 codes, dialog wired to submit/withdrawal/binding, keyboard focus in, ring, Tab containment, Escape and restore proven |
 | 36 | `EP-02-063` | Visual regression and responsive verification | EP-02-060/061/062; EP-01-050. | **COMPLETED** - deterministic slice baseline at three widths gated in CI at zero threshold, seeded 1 px failure proven, fonts vendored for bit-identical runs, sign-in parity enforced |
 | 37 | `EP-02-070` | EP-02 E2E suite and staging verification | EP-02-015/016/045/052/053/054/055/060/061; staging deployment. | **COMPLETED** — exit gate green on deployed staging `00b4383` (12 `PASS` lines, 6/6 lanes, database ok; earlier runs on `f6d133a`, `e9df5b3`, `b670959`), six real founder portal approvals verified (`C16`), deposit path proven end to end with a real delivery, VFD certification leg retired 2026-12-20; gate deposit sub-check documented `NOTE`; fresh re-gate on `fd90732` passed (12 `PASS`, 6/6 lanes, database ok) |
-| 38 | `EP-02-071` | Phase evidence pack and traceability index | Every EP-02 item. | **COMPLETED** - index links all 40 work packages and 24 criteria; 22 met, 0 partial, 1 not applicable (`C14` VFD retired), 1 unmet (`C24` closure signature), each unmet row with its closure condition; closure record prepared unsigned |
-| 39 | `EP-02-072` | Phase security and quality review | EP-02-071; OWASP and standards checklists. | **COMPLETED** — review record with checklist and residual risks; high concurrent-overdraw defect and medium wallet rate-limit gap mitigated with tests and a race proof; C23 met; reviewer non-independent (`D-072-01`) |
-| 40 | `EP-02-073` | G5 phase closure record | EP-02-071, EP-02-072. | **REQUIRES_REVIEW** — closure record `EP-02-G5-CLOSURE.md` prepared unsigned for founder G5 signature; `C24` remains unmet and EP-02 is not closed |
+| 38 | `EP-02-071` | Phase evidence pack and traceability index | Every EP-02 item. | **COMPLETED** - index links all 40 work packages and 24 criteria; current tally 23 met, 0 partial, 1 not applicable (`C14` VFD retired), 0 unmet; `C24` met on founder G5 signature 2026-12-20; EP-02 closed on staging evidence |
+| 39 | `EP-02-072` | Phase security and quality review | EP-02-071; OWASP and standards checklists. | **COMPLETED** — review record with checklist and residual risks; high concurrent-overdraw defect and medium wallet rate-limit gap mitigated with tests and a race proof; C23 met; reviewer non-independent (`D-072-01`) acknowledged at G5 |
+| 40 | `EP-02-073` | G5 phase closure record | EP-02-071, EP-02-072. | **COMPLETED** — closure record `EP-02-G5-CLOSURE.md` signed by the founder on 2026-12-20; `C24` **Met**; `C14` Not applicable — VFD retired; tally **23 met / 0 partial / 1 not applicable / 0 unmet**; EP-02 **Closed** on staging evidence |
 
 ---
 
@@ -190,7 +190,7 @@ EP-02 builds the trust, identity and financial-integrity layer that makes a stra
 - `PHASE_OVERVIEW.md` and `PHASE_EXECUTION_TRACKER.md` cover all 40 tasks.
 - Every task has a document in `tasks/` using the standard 13-section format.
 - `EP-02-001` was the first executed task; its record now reflects the closed entry gate.
-- As of 2026-12-20: 33 tasks `COMPLETED`, 5 `IN PROGRESS`, 1 `REQUIRES_REVIEW` (`073` closure record prepared unsigned; founder signature pending), 1 `PENDING` (`045` — VFD retired, not applicable).
+- As of 2026-12-20: 34 tasks `COMPLETED`, 5 `IN PROGRESS` (accepted partial scope at G5; statuses unchanged), 0 `REQUIRES_REVIEW`, 1 `PENDING` (`045` — VFD retired, not applicable). EP-02 is **Closed through G5** (`EP-02-073`).
 - Each executed task has an execution record in `execution-records/`.
 
 ### 7.1 Governance finding
