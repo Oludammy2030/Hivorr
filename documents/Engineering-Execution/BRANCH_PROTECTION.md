@@ -15,11 +15,11 @@ repository rulesets for this private repository. See §5.
 > `main` creates a `main-change` Issue. The founder must comment `/approve-main <40-hex-head-sha>` on
 > that Issue for the pull request's current head before it may merge into `main`. A new head SHA
 > voids an earlier approval, and only `staging` may be the source branch. After a verified approval,
-> the recheck workflow re-runs the gate and, when the exact approved head is unchanged and all check
-> runs on it are green (success, neutral or skipped), merges the pull request automatically; it
-> closes the Issue as completed only after the merge succeeds. A failed or pending check leaves the
-> PR unmerged and the Issue open; a new head reopens it. Production deployment remains a separate
-> founder-approved `/approve-release` gate. See §3.1.
+> the recheck workflow re-runs the gate and, when the exact approved head is unchanged and the
+> required checks (`main-change-approval` and `ci-complete`) succeed on it, merges the pull request
+> automatically; it closes the Issue as completed only after the merge succeeds. A failed or pending
+> required check leaves the PR unmerged and the Issue open; a new head reopens it. Production
+> deployment remains a separate founder-approved `/approve-release` gate. See §3.1.
 
 ## 1. Branch model
 
@@ -128,9 +128,10 @@ The founder acceptance gate for `main` lives in `.github/workflows/main-change-g
    `scripts/recheck-main-approval.mjs`. For a founder `/approve-main` command on a `main-change`
    issue, it re-evaluates the policy against the linked open PR and, only when satisfied, re-runs the
    latest `pull_request_target` gate run for that PR and waits for the rerun to complete successfully.
-   It then waits for all check runs on the exact approved head SHA to complete and pass (`success`,
-   `neutral` or `skipped`; a successful `main-change-approval` check is required), re-checks that the
-   open PR still has the same `staging` head in this repository and `main` base, and merges it through
+   It then waits for the required check runs (`main-change-approval` and CI's `ci-complete`
+   aggregate) on the exact approved head SHA to complete with `conclusion: success`; unrelated
+   workflow checks (for example staging deployment jobs) do not block a main promotion. It re-checks
+   that the open PR still has the same `staging` head in this repository and `main` base, and merges it through
    the GitHub API with the approved head `sha` as a guard (`merge_method: "merge"`). The recheck closes
    the approval issue as completed only after the merge succeeds; a refused/failed gate run, failed
    or timed-out pending check, changed head or merge refusal exits non-zero, leaves the PR unmerged
@@ -262,10 +263,11 @@ These are stated so no reader mistakes the local hook for a server-side control:
 7. GitHub Free cannot require the `main-change-approval` check before merge. A privileged actor can
    merge a `main` pull request before the founder accepts its `main-change` Issue; the after-merge
    branch guard and the production gate fail that change, but the merge itself is not prevented.
-   The automatic merge path checks the gate and all check runs on the approved head through the
-   GitHub API before it merges; that does not create server-side required checks or prevent a
-   privileged manual merge. This is why the founder instructs agents not to merge to `main` without
-   approval, and why the local hook, CI checks and documented procedure are all required together.
+   The automatic merge path checks the gate and the required checks (`main-change-approval` and
+   `ci-complete`) on the approved head through the GitHub API before it merges; that does not create
+   server-side required checks or prevent a privileged manual merge. This is why the founder
+   instructs agents not to merge to `main` without approval, and why the local hook, CI checks and
+   documented procedure are all required together.
 
 The controls in this repository are therefore **defence in depth against accidental pushes**, not a
 guarantee against a determined privileged actor.
@@ -278,10 +280,11 @@ guarantee against a determined privileged actor.
 - Main: open the `staging → main` pull request. The gate creates the `main-change` Issue; the founder
   comments `/approve-main <40-hex-head-sha>` on that Issue for the current PR head. A new commit on
   the PR voids the earlier approval and reopens the Issue. After a verified approval the recheck
-  workflow waits for the gate and all check runs on the exact head to be green and merges the PR
-  automatically; if a check fails or stays pending, the gate fails, the head changes, or the merge is
-  refused, the PR stays unmerged and the approval Issue stays open. A verified approval closes the
-  Issue as completed after the merge succeeds.
+  workflow waits for the gate and the required checks (`main-change-approval` and `ci-complete`) on
+  the exact head to succeed and merges the PR automatically; if a required check fails or stays
+  pending, the gate fails, the head changes, or the merge is refused, the PR stays unmerged and the
+  approval Issue stays open. A verified approval closes the Issue as completed after the merge
+  succeeds.
 - Production: merge `staging` into `main` by PR; approve the `release-candidate` Issue with
   `/approve-release <sha>` from the founder account; run the production workflow with that SHA and the
   confirmation phrase. The workflow promotes the staging artifact without rebuilding.
@@ -307,7 +310,7 @@ guarantee against a determined privileged actor.
 | PR-merged staging push (negative control) | Merged commit `3b1def3` passes the guard | `verify-pr-merge.mjs` output |
 | Production without founder/confirmation | Refused | Manual workflow test |
 | Main-change approval policy | Accepts exact founder `/approve-main <head-sha>` and refuses another author, stale head SHA, wrong branch, fork, wrong label, wrong PR marker or missing issue | `pnpm test:main-approval` output |
-| Main-change auto-merge decision | Allows merge only for a verified approval, successful gate run, open/non-draft/non-merged PR with exact approved head in this repository from `staging` to `main`, and all-green checks including a successful `main-change-approval`; refuses failed, pending (reported pending), empty, wrong-head, wrong-branch, fork, unmergeable or already-merged cases | `pnpm test:main-approval` output |
+| Main-change auto-merge decision | Allows merge only for a verified approval, successful gate run, open/non-draft/non-merged PR with exact approved head in this repository from `staging` to `main`, and successful required checks (`main-change-approval` and `ci-complete`); refuses failed, pending (reported pending), empty, missing-check, wrong-head, wrong-branch, fork, unmergeable or already-merged cases; unrelated staging deployment checks do not block | `pnpm test:main-approval` output |
 | Main-change approval recheck lookup | Queries `pull_request_target` runs by event without a head-branch filter; selects the latest run linked to the PR and ignores comment-triggered or other-PR runs | `pnpm test:main-approval` output |
 | Main-change issue rendering | Carries the PR marker, head SHA and command; neutralises comment markers from the title; explains auto-merge after verified approval and the separate production release gate | `pnpm test:main-approval` output |
 | Main-change issue lifecycle | Approved open issue closes as completed; approved closed issue stays closed; closed issue without valid approval reopens; open issue without approval stays open | `pnpm test:main-approval` output |

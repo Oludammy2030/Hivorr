@@ -63,11 +63,11 @@ Two gates use founder comments from the account in the `FOUNDER_GITHUB_LOGIN` re
 founder's first-line comment must be exactly `/approve-main <40-character-head-sha>` for that pull
 request's current head SHA. A new head voids earlier approval; the source branch must be `staging`.
 After a verified approval, the recheck workflow re-runs the approval gate and merges the pull request
-into `main` automatically only when the exact approved head SHA is unchanged and all check runs on
-it are green (`success`, `neutral` or `skipped`, including a successful `main-change-approval`
-check). A failed or pending check, changed head or merge refusal leaves the PR unmerged and the
-Issue open. Auto-merge does not trigger production; production remains the separate founder-approved
-release gate below. See `BRANCH_PROTECTION.md` §3.1.
+into `main` automatically only when the exact approved head SHA is unchanged and the required
+checks (`main-change-approval` and CI's `ci-complete`) succeed on it. A failed or pending required
+check, changed head or merge refusal leaves the PR unmerged and the Issue open; unrelated staging
+deployment checks do not block a main promotion. Auto-merge does not trigger production; production
+remains the separate founder-approved release gate below. See `BRANCH_PROTECTION.md` §3.1.
 
 **Production release.** Approval is a comment on the `release-candidate` Issue, whose first line is
 exactly:

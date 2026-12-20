@@ -17,8 +17,12 @@ export const MAIN_APPROVAL_COMMAND = "/approve-main"
 export const MAIN_BRANCH = "main"
 export const MAIN_SOURCE_BRANCH = "staging"
 export const MAIN_MERGE_CHECK_NAME = "main-change-approval"
+export const MAIN_CI_COMPLETE_CHECK_NAME = "ci-complete"
+export const MAIN_REQUIRED_CHECK_NAMES = Object.freeze([
+  MAIN_MERGE_CHECK_NAME,
+  MAIN_CI_COMPLETE_CHECK_NAME,
+])
 export const MAIN_MERGE_METHOD = "merge"
-export const ACCEPTED_CHECK_CONCLUSIONS = Object.freeze(["success", "neutral", "skipped"])
 
 const APPROVAL_PATTERN = /^\/approve-main\s+([0-9a-f]{40})$/
 const SHA_PATTERN = /^[0-9a-f]{40}$/
@@ -90,7 +94,7 @@ export function renderMainChangeIssueBody(input) {
     "The latest founder command on this issue wins. Any new commit on the pull request changes the head SHA and voids an earlier approval.",
     "Only pull requests from `staging` can be approved for `main`.",
     "",
-    "After a founder approval is verified, the workflow re-runs the approval gate and merges the pull request into `main` automatically only when the exact approved head SHA is unchanged and all check runs on it are green (success, neutral or skipped). A failed or pending check leaves the pull request unmerged. Production deployment remains a separate founder-approved `/approve-release` gate.",
+    "After a founder approval is verified, the workflow re-runs the approval gate and merges the pull request into `main` automatically only when the exact approved head SHA is unchanged and the required checks (`main-change-approval` and `ci-complete`) succeed on it. A failed or pending required check leaves the pull request unmerged. Production deployment remains a separate founder-approved `/approve-release` gate.",
     "",
   ].join("\n")
 }
@@ -241,11 +245,14 @@ export function mainChangeIssueStateAction(issue, approvalResult) {
 }
 
 /**
- * Decide whether all check runs on the approved head allow an automatic merge.
+ * Decide whether the required check runs on the approved head allow an
+ * automatic merge. Required checks are the rerun `main-change-approval` gate
+ * check and CI's `ci-complete` aggregate; unrelated workflow checks (for
+ * example staging deployment jobs) do not block a main promotion.
  *
- * `pending` is true only while checks are still running and no completed check
- * has failed. A missing main-change-approval success is refused once checks
- * have settled.
+ * `pending` is true only while a required check is still running and no
+ * required check has failed. Any completed required check without `success`
+ * refuses; every required check must have at least one successful run.
  *
  * @returns {{ ok: boolean, pending: boolean, issues: string[] }}
  */
@@ -261,26 +268,23 @@ export function evaluateMainMergeChecks(checkRuns) {
 
   const pendingIssues = []
   const failureIssues = []
-  let gateSuccess = false
+  const passed = new Set()
 
   for (const run of runs) {
-    const name = String(run?.name ?? "(unnamed check)")
+    const name = String(run?.name ?? "")
+    if (!MAIN_REQUIRED_CHECK_NAMES.includes(name)) continue
     const status = String(run?.status ?? "")
     const conclusion = String(run?.conclusion ?? "")
 
     if (status !== "completed") {
-      pendingIssues.push(`check ${name} is ${status || "not completed"}`)
+      pendingIssues.push(`required check ${name} is ${status || "not completed"}`)
       continue
     }
-    if (!ACCEPTED_CHECK_CONCLUSIONS.includes(conclusion)) {
-      failureIssues.push(
-        `check ${name} concluded ${conclusion || "without an accepted conclusion"}`,
-      )
+    if (conclusion !== "success") {
+      failureIssues.push(`required check ${name} concluded ${conclusion || "without success"}`)
       continue
     }
-    if (name === MAIN_MERGE_CHECK_NAME && conclusion === "success") {
-      gateSuccess = true
-    }
+    passed.add(name)
   }
 
   if (failureIssues.length > 0) {
@@ -293,13 +297,14 @@ export function evaluateMainMergeChecks(checkRuns) {
   if (pendingIssues.length > 0) {
     return { ok: false, pending: true, issues: pendingIssues }
   }
-  if (!gateSuccess) {
+  const missing = MAIN_REQUIRED_CHECK_NAMES.filter((name) => !passed.has(name))
+  if (missing.length > 0) {
     return {
       ok: false,
       pending: false,
-      issues: [
-        `no successful ${MAIN_MERGE_CHECK_NAME} check run was found for the approved head SHA`,
-      ],
+      issues: missing.map(
+        (name) => `no successful ${name} check run was found for the approved head SHA`,
+      ),
     }
   }
   return { ok: true, pending: false, issues: [] }
