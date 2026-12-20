@@ -28,8 +28,15 @@ export const colorTokens = {
   gray: "var(--muted-foreground)",
   surface: "var(--hivorr-surface)",
   surfaceSubtle: "var(--hivorr-surface-subtle)",
+  surfaceMuted: "var(--hivorr-surface-muted)",
   border: "var(--hivorr-border)",
   disabled: "var(--hivorr-disabled)",
+  overlay: "var(--hivorr-overlay)",
+  onBrandStrong: "var(--hivorr-on-brand-strong)",
+  onBrand: "var(--hivorr-on-brand)",
+  onBrandSoft: "var(--hivorr-on-brand-soft)",
+  onBrandSurface: "var(--hivorr-on-brand-surface)",
+  onBrandBorder: "var(--hivorr-on-brand-border)",
 } as const
 
 export const fontTokens = {
@@ -50,6 +57,8 @@ export const shadowTokens = {
 
 export const gradientTokens = {
   auth: "var(--hivorr-gradient-auth)",
+  hire: "var(--hivorr-gradient-hire)",
+  offer: "var(--hivorr-gradient-offer)",
 } as const
 
 /** Every token reference the primitives may use. */

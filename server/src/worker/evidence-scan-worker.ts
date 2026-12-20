@@ -1,7 +1,7 @@
 import { type MalwareScanner, TerminalScanError } from "../integrations/scanner"
 import type { ObjectStorage } from "../integrations/storage"
 import { isAllowedEvidenceContentType } from "../modules/profile/domain/evidence"
-import type { EvidenceScanRepository } from "./evidence-scan-repository"
+import type { EvidenceScanRepository, EvidenceScanSource } from "./evidence-scan-repository"
 import type { OutboxLogger } from "./outbox"
 
 /**
@@ -83,11 +83,17 @@ export class EvidenceScanWorker {
     for (const row of rows) {
       if (this.abort.signal.aborted) break
       try {
-        const outcome = await this.processOne(row.id, row.objectKey, row.contentType, {
-          sizeBytes: row.sizeBytes,
-          uploadedAt: row.uploadedAt,
-          attempts: row.attempts,
-        })
+        const outcome = await this.processOne(
+          row.id,
+          row.objectKey,
+          row.contentType,
+          {
+            sizeBytes: row.sizeBytes,
+            uploadedAt: row.uploadedAt,
+            attempts: row.attempts,
+          },
+          row.source ?? "profile",
+        )
         counts[outcome] += 1
       } catch (error) {
         counts.released += 1
@@ -113,9 +119,10 @@ export class EvidenceScanWorker {
     objectKey: string,
     contentType: string,
     declared: { sizeBytes: number; uploadedAt: string; attempts: number },
+    source: EvidenceScanSource,
   ): Promise<Outcome> {
     if (!isAllowedEvidenceContentType(contentType)) {
-      return this.decide(id, "FAILED", `unsupported content type: ${bareType(contentType)}`)
+      return this.decide(id, "FAILED", `unsupported content type: ${bareType(contentType)}`, source)
     }
 
     // The claim already counted this attempt. Past the budget, stop feeding this
@@ -130,15 +137,16 @@ export class EvidenceScanWorker {
             id,
             "FAILED",
             `abandoned after ${this.options.maxAttempts} attempts in 24 hours`,
+            source,
           )
-        : this.release(id, "quarantined until the retry window closes")
+        : this.release(id, "quarantined until the retry window closes", source)
     }
 
     let head
     try {
       head = await this.storage.head(objectKey)
     } catch (error) {
-      return this.release(id, `storage head failed: ${messageOf(error)}`)
+      return this.release(id, `storage head failed: ${messageOf(error)}`, source)
     }
 
     if (!head.exists) {
@@ -148,8 +156,8 @@ export class EvidenceScanWorker {
       // same way: retry rather than fail on a clock we do not trust.
       const stillWithinGrace = !Number.isFinite(age) || age < OBJECT_GRACE_MS
       return stillWithinGrace
-        ? this.release(id, "object not uploaded yet")
-        : this.decide(id, "FAILED", "object was never uploaded")
+        ? this.release(id, "object not uploaded yet", source)
+        : this.decide(id, "FAILED", "object was never uploaded", source)
     }
 
     if (head.sizeBytes !== undefined && head.sizeBytes !== declared.sizeBytes) {
@@ -157,6 +165,7 @@ export class EvidenceScanWorker {
         id,
         "FAILED",
         `object is ${head.sizeBytes} bytes, declared ${declared.sizeBytes}`,
+        source,
       )
     }
     if (head.contentType && bareType(head.contentType) !== bareType(contentType)) {
@@ -164,6 +173,7 @@ export class EvidenceScanWorker {
         id,
         "FAILED",
         `object is ${bareType(head.contentType)}, declared ${bareType(contentType)}`,
+        source,
       )
     }
 
@@ -171,10 +181,10 @@ export class EvidenceScanWorker {
     try {
       read = await this.storage.openRead(objectKey, { maxBytes: declared.sizeBytes })
     } catch (error) {
-      return this.release(id, `storage read failed: ${messageOf(error)}`)
+      return this.release(id, `storage read failed: ${messageOf(error)}`, source)
     }
     if (!read.found) {
-      return this.release(id, "object disappeared before it could be read")
+      return this.release(id, "object disappeared before it could be read", source)
     }
 
     try {
@@ -182,14 +192,14 @@ export class EvidenceScanWorker {
         stream: read.stream,
         maxBytes: declared.sizeBytes,
       })
-      if (outcome.kind === "clean") return this.decide(id, "CLEAN", outcome.detail)
-      if (outcome.kind === "infected") return this.decide(id, "INFECTED", outcome.detail)
-      return this.decide(id, "FAILED", `scanner error: ${outcome.detail}`)
+      if (outcome.kind === "clean") return this.decide(id, "CLEAN", outcome.detail, source)
+      if (outcome.kind === "infected") return this.decide(id, "INFECTED", outcome.detail, source)
+      return this.decide(id, "FAILED", `scanner error: ${outcome.detail}`, source)
     } catch (error) {
       if (error instanceof TerminalScanError) {
-        return this.decide(id, "FAILED", error.message)
+        return this.decide(id, "FAILED", error.message, source)
       }
-      return this.release(id, `scanner unavailable: ${messageOf(error)}`)
+      return this.release(id, `scanner unavailable: ${messageOf(error)}`, source)
     }
   }
 
@@ -197,8 +207,9 @@ export class EvidenceScanWorker {
     id: string,
     state: "CLEAN" | "INFECTED" | "FAILED",
     detail: string,
+    source: EvidenceScanSource,
   ): Promise<Outcome> {
-    await this.repository.record(id, state, detail)
+    await this.repository.record(id, state, detail, source)
     if (state === "CLEAN") {
       this.options.logger.info({ message: "evidence scanned clean", evidenceId: id })
       return "clean"
@@ -215,8 +226,8 @@ export class EvidenceScanWorker {
     return "failed"
   }
 
-  private async release(id: string, detail: string): Promise<Outcome> {
-    await this.repository.release(id, detail)
+  private async release(id: string, detail: string, source: EvidenceScanSource): Promise<Outcome> {
+    await this.repository.release(id, detail, source)
     this.options.logger.warn({
       message: "evidence scan deferred",
       evidenceId: id,

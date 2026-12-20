@@ -178,6 +178,11 @@ describe("API error contract", () => {
       "LIMIT_EXCEEDED",
       "DUPLICATE_REQUEST",
       "PROVIDER_ERROR",
+      "SELF_DEALING_FORBIDDEN",
+      "REPRESENTATIVE_REQUIRED",
+      "INVALID_STATE_TRANSITION",
+      "RELEASE_NOT_PERMITTED",
+      "CONFIGURATION_MISSING",
       "NOT_FOUND",
       "CONFLICT",
       "RATE_LIMITED",
@@ -314,8 +319,13 @@ describe("no duplicate vocabulary", () => {
       "packages/shared/src/activities.ts",
       "packages/shared/src/capabilities.ts",
       "packages/shared/src/errors.ts",
+      "packages/shared/src/finance.ts",
+      "packages/shared/src/messaging.ts",
       "packages/shared/src/pagination.ts",
+      "packages/shared/src/ranking.ts",
       "packages/shared/src/routes.ts",
+      "packages/shared/src/services.ts",
+      "packages/shared/src/verification.ts",
     ]) {
       const source = read(file)
       expect(source).not.toMatch(/from\s+["']react/)

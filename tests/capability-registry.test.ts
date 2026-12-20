@@ -17,6 +17,14 @@ function audienceOutside(allowed: readonly string[]): "app" | "control" | "staff
   return "partner"
 }
 
+function requiredLanes(rule: CapabilityRule): readonly string[] {
+  return [...(rule.verification ? [rule.verification] : []), ...(rule.verifications ?? [])]
+}
+
+function approvedLanes(rule: CapabilityRule): Record<string, "APPROVED"> {
+  return Object.fromEntries(requiredLanes(rule).map((lane) => [lane, "APPROVED" as const]))
+}
+
 function allowedContextFor(capability: CapabilityId): AccessContext {
   const rule: CapabilityRule = CAPABILITY_RULES[capability]
   return {
@@ -25,7 +33,7 @@ function allowedContextFor(capability: CapabilityId): AccessContext {
     environment: "staging",
     grants: rule.grant ? [rule.grant] : [],
     activities: rule.activity ? [rule.activity] : [],
-    verification: rule.verification ? { [rule.verification]: "APPROVED" as const } : {},
+    verification: approvedLanes(rule),
     kycTier: rule.kyc ? "tier_1" : "tier_0",
     adminPermissions: rule.permission ? [rule.permission] : [],
     deniedPermissions: [],
@@ -60,7 +68,19 @@ function denyVariants(capability: CapabilityId, allowed: AccessContext): AccessC
     variants.push({ ...allowed, businessApproved: true })
   }
   if (rule.activity) variants.push({ ...allowed, activities: [] })
-  if (rule.verification) variants.push({ ...allowed, verification: {} })
+  const lanes = requiredLanes(rule)
+  if (lanes.length > 0) {
+    variants.push({ ...allowed, verification: {} })
+    for (const lane of lanes) {
+      const remaining = lanes.filter((candidate) => candidate !== lane)
+      variants.push({
+        ...allowed,
+        verification: Object.fromEntries(
+          remaining.map((candidate) => [candidate, "APPROVED" as const]),
+        ),
+      })
+    }
+  }
   if (rule.kyc) variants.push({ ...allowed, kycTier: "tier_0" })
   if (rule.requiresPayoutAccount) {
     variants.push({ ...allowed, payoutAccountBound: false })

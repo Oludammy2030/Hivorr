@@ -3,6 +3,7 @@ import { Inject, Injectable } from "@nestjs/common"
 import { ApiError } from "../../common/errors"
 import { API_CONFIG, type ApiConfig } from "../../config"
 import { DatabaseService } from "../../db/database.service"
+import type { TransactionContext } from "../../db/transaction"
 import type {
   AccountNameEnquiry,
   AccountNameEnquiryRequest,
@@ -36,6 +37,25 @@ export interface PayoutAccountNameResolver {
 }
 
 export const PAYOUT_ACCOUNT_NAME_RESOLVER = "HIVORR_PAYOUT_ACCOUNT_NAME_RESOLVER" as const
+
+/**
+ * Narrow finance-owned read used by other modules (for example services
+ * withdrawal eligibility) to learn whether the account has a verified bound
+ * payout destination without querying `finance.payout_accounts` directly.
+ */
+export async function hasVerifiedPayoutDestinationInTransaction(
+  transaction: TransactionContext,
+  accountId: string,
+): Promise<boolean> {
+  const result = await transaction.query<{ bound: boolean }>(
+    `select exists (
+       select 1 from finance.payout_accounts
+        where account_id = $1 and status = 'verified'
+     ) as bound`,
+    [accountId],
+  )
+  return result.rows[0]?.bound === true
+}
 
 export interface BindPayoutAccountInput {
   readonly accountId: string

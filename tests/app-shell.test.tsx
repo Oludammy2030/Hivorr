@@ -7,12 +7,18 @@ import {
   ANONYMOUS_SESSION,
   AppProviders,
   APPROVED_ROUTE_IDS,
+  CLIENT_ROUTE_IDS,
+  CLIENT_ROUTES,
+  PROFESSIONAL_ROUTE_IDS,
+  PROFESSIONAL_ROUTES,
   SLICE_ROUTE_IDS,
   SLICE_ROUTES,
   SESSION_QUERY_KEY,
   SliceRoutes,
   createQueryClient,
   isApprovedButUnreachable,
+  matchClientPath,
+  matchProfessionalPath,
   matchSlicePath,
   sessionQueryOptions,
   sessionStateFrom,
@@ -81,7 +87,90 @@ describe("route manifest", () => {
     expect(isApprovedButUnreachable("/p/example")).toBe(true)
     expect(isApprovedButUnreachable("/wallet")).toBe(false)
     expect(isApprovedButUnreachable("/login")).toBe(false)
+    expect(isApprovedButUnreachable("/explore/hire")).toBe(false)
+    expect(isApprovedButUnreachable("/earn/services")).toBe(false)
     expect(isApprovedButUnreachable("/not-a-route")).toBe(false)
+  })
+
+  it("registers the eight Client (Hire) screens in the route manifest", () => {
+    expect(CLIENT_ROUTE_IDS).toEqual([
+      "client-dashboard",
+      "client-discover",
+      "client-post-job",
+      "client-jobs",
+      "client-applications",
+      "client-messages",
+      "client-payments",
+      "client-profile",
+      "client-contracts",
+    ])
+    expect(CLIENT_ROUTES.map((route) => route.path)).toEqual([
+      "/explore/hire",
+      "/explore/hire/services",
+      "/explore/hire/post-job",
+      "/explore/hire/jobs",
+      "/explore/hire/applications",
+      "/messages",
+      "/explore/hire/payments",
+      "/profile",
+      "/explore/hire/contracts",
+    ])
+    expect(CLIENT_ROUTES.map((route) => route.title)).toEqual([
+      "Dashboard",
+      "Find Services",
+      "Post a Job",
+      "My Jobs",
+      "Applications",
+      "Messages",
+      "Payments",
+      "Profile & Settings",
+      "Contracts",
+    ])
+    expect(matchClientPath("/explore/hire")?.id).toBe("client-dashboard")
+    expect(matchClientPath("/explore/hire/")?.id).toBe("client-dashboard")
+    expect(matchClientPath("/messages")?.id).toBe("client-messages")
+    expect(matchClientPath("/profile")?.id).toBe("client-profile")
+    expect(matchClientPath("/explore/hire/contracts")?.id).toBe("client-contracts")
+    expect(matchClientPath("/explore/hire/unknown")).toBeUndefined()
+  })
+
+  it("registers the seven Professional (Offer services) screens in the route manifest", () => {
+    expect(PROFESSIONAL_ROUTE_IDS).toEqual([
+      "pro-dashboard",
+      "pro-discover",
+      "pro-jobs",
+      "pro-messages",
+      "pro-earnings",
+      "pro-analysis",
+      "pro-profile",
+      "pro-contracts",
+    ])
+    expect(PROFESSIONAL_ROUTES.map((route) => route.path)).toEqual([
+      "/earn/services",
+      "/earn/services/find-work",
+      "/earn/services/jobs",
+      "/earn/services/messages",
+      "/earn/services/earnings",
+      "/earn/services/analysis",
+      "/earn/services/profile",
+      "/earn/services/contracts",
+    ])
+    expect(PROFESSIONAL_ROUTES.map((route) => route.title)).toEqual([
+      "Dashboard",
+      "Find Work",
+      "My Jobs",
+      "Messages",
+      "Earnings",
+      "Earnings Analysis",
+      "Profile & Settings",
+      "Contracts",
+    ])
+    expect(matchProfessionalPath("/earn/services")?.id).toBe("pro-dashboard")
+    expect(matchProfessionalPath("/earn/services/")?.id).toBe("pro-dashboard")
+    expect(matchProfessionalPath("/earn/services/find-work")?.id).toBe("pro-discover")
+    expect(matchProfessionalPath("/earn/services/profile")?.id).toBe("pro-profile")
+    expect(matchProfessionalPath("/earn/services/contracts")?.id).toBe("pro-contracts")
+    expect(matchProfessionalPath("/earn/services/unknown")).toBeUndefined()
   })
 })
 
@@ -105,6 +194,30 @@ describe("slice routes", () => {
     for (const path of ["/wallet", "/messages", "/profile", "/explore/market"]) {
       expect(renderAt(path)).toContain("Page not found")
     }
+  })
+
+  it("renders each registered Client screen at its path", () => {
+    const clientScreens = Object.fromEntries(
+      CLIENT_ROUTES.map((route) => [route.id, <p key={route.id}>{route.title} screen</p>]),
+    )
+    for (const route of CLIENT_ROUTES) {
+      expect(renderAt(route.path, clientScreens), route.path).toContain(
+        `${route.title.replaceAll("&", "&amp;")} screen`,
+      )
+    }
+    expect(renderAt("/explore/hire/unknown", clientScreens)).toContain("Page not found")
+  })
+
+  it("renders each registered Professional screen at its path", () => {
+    const professionalScreens = Object.fromEntries(
+      PROFESSIONAL_ROUTES.map((route) => [route.id, <p key={route.id}>{route.title} screen</p>]),
+    )
+    for (const route of PROFESSIONAL_ROUTES) {
+      expect(renderAt(route.path, professionalScreens), route.path).toContain(
+        `${route.title.replaceAll("&", "&amp;")} screen`,
+      )
+    }
+    expect(renderAt("/earn/services/unknown", professionalScreens)).toContain("Page not found")
   })
 
   it("renders a 404 when a slice screen is not supplied", () => {

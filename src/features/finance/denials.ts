@@ -72,6 +72,31 @@ export const DENIALS: Readonly<Record<ApiErrorCode, DenialCopy>> = {
     explanation:
       "Nothing was moved. Try again shortly; if it keeps failing, support can trace the reference.",
   },
+  SELF_DEALING_FORBIDDEN: {
+    title: "You cannot hire yourself",
+    explanation:
+      "An account cannot apply to its own job or be both parties to one engagement. Nothing was moved.",
+  },
+  REPRESENTATIVE_REQUIRED: {
+    title: "Business permission needed",
+    explanation:
+      "A business-backed job needs an approved business profile and an authorised representative on the account.",
+  },
+  INVALID_STATE_TRANSITION: {
+    title: "Not possible at this stage",
+    explanation:
+      "The record has already moved past this step. Refresh and try again; nothing was changed.",
+  },
+  RELEASE_NOT_PERMITTED: {
+    title: "Release is not allowed yet",
+    explanation:
+      "The escrow release rule does not permit this step. The money stays held until the approved condition is met.",
+  },
+  CONFIGURATION_MISSING: {
+    title: "Pricing is not configured",
+    explanation:
+      "No approved fee configuration applies to this transaction, so nothing was posted or moved. Try again once configuration is in place.",
+  },
   NOT_FOUND: {
     title: "That could not be found",
     explanation: "It may have been removed, or it belongs to another account.",

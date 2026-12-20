@@ -1,44 +1,55 @@
 import { ConfigurationError, loadConfig } from "./config"
 import { createLogger } from "./common/logger"
+import type { DatabaseService } from "./db/database.service"
 import { createDatabasePool } from "./db/pool"
-import { withTransaction } from "./db/transaction"
+import { withTransaction, type TransactionContext, type TransactionOptions } from "./db/transaction"
+import { createEmailAdapter } from "./integrations/email/zeptomail.adapter"
 import { PaystackSettlementClient } from "./integrations/paystack"
 import {
   ClamAvScanner,
   UnconfiguredMalwareScanner,
   type MalwareScanner,
 } from "./integrations/scanner"
+import { UnconfiguredSmsAdapter } from "./integrations/sms/sms.adapter"
 import {
   R2ObjectStorage,
   UnconfiguredObjectStorage,
   type ObjectStorage,
 } from "./integrations/storage"
+import { EscrowService, LedgerService, WalletService } from "./modules/finance"
 import {
   ReconciliationService,
   type ReconciliationDatabase,
 } from "./modules/finance/reconciliation.service"
+import type { IdentityService } from "./modules/identity"
+import { ServicesEscrowService, ServicesFeesService } from "./modules/services"
 import { EvidenceScanRepository } from "./worker/evidence-scan-repository"
 import { EvidenceScanWorker } from "./worker/evidence-scan-worker"
 import { OutboxHandlers, type OutboxLogger } from "./worker/outbox"
 import { OutboxRepository } from "./worker/outbox-repository"
 import { OutboxWorker } from "./worker/outbox-worker"
+import {
+  NotificationDispatcher,
+  registerNotificationHandlers,
+} from "./worker/notification-dispatcher"
 import { ReconciliationRepository } from "./worker/reconciliation-repository"
 import {
   ReconciliationWorker,
   type ResolvedReconciliationRunner,
 } from "./worker/reconciliation-worker"
+import { ServicesReleaseRepository } from "./worker/services-release-repository"
+import { ServicesReleaseWorker } from "./worker/services-release-worker"
 import { startWorkerHealthServer, stopWorkerHealthServer } from "./worker/health"
 
 /**
  * Worker entry point.
  *
- * No provider handlers are registered yet. Until a handler lands, an event of
- * that type is dead-lettered with a clear error rather than silently dropped.
- * Register handlers in `createHandlerRegistry` when the notification, payment,
- * or storage adapters exist.
+ * Every EP-03 notification event type is registered on the existing outbox
+ * handler registry. An event of an unregistered type is dead-lettered with a
+ * clear error rather than silently dropped.
  */
-export function createHandlerRegistry(): OutboxHandlers {
-  return new OutboxHandlers()
+export function createHandlerRegistry(dispatcher: NotificationDispatcher): OutboxHandlers {
+  return registerNotificationHandlers(new OutboxHandlers(), dispatcher)
 }
 
 /**
@@ -54,6 +65,8 @@ export function createStorage(config: ReturnType<typeof loadConfig>): ObjectStor
   return new R2ObjectStorage({
     endpoint: storage.endpoint,
     bucket: storage.bucket,
+    publicBucket: storage.publicBucket,
+    publicMediaBaseUrl: storage.publicMediaBaseUrl,
     accessKeyId: storage.accessKeyId,
     secretAccessKey: storage.secretAccessKey,
     requestTimeoutMs: config.vfd.requestTimeoutMs,
@@ -103,7 +116,14 @@ async function bootstrap(): Promise<void> {
     maxAttempts: config.worker.maxAttempts,
     retryBaseMs: config.worker.retryBaseMs,
   })
-  const worker = new OutboxWorker(repository, createHandlerRegistry(), {
+  const emailAdapter = createEmailAdapter(config.mail)
+  const smsAdapter = new UnconfiguredSmsAdapter()
+  const notifications = new NotificationDispatcher({
+    pool,
+    emailAdapter,
+    smsAdapter,
+  })
+  const worker = new OutboxWorker(repository, createHandlerRegistry(notifications), {
     batchSize: config.worker.batchSize,
     pollIntervalMs: config.worker.pollIntervalMs,
     logger: outboxLogger,
@@ -178,9 +198,39 @@ async function bootstrap(): Promise<void> {
       )
     : undefined
 
+  const servicesReleaseDatabase = {
+    withTransaction: <T>(
+      options: TransactionOptions,
+      work: (transaction: TransactionContext) => Promise<T>,
+    ) => withTransaction(pool, options, work),
+  } as unknown as DatabaseService
+  const servicesEscrow = new ServicesEscrowService(
+    servicesReleaseDatabase,
+    new LedgerService(servicesReleaseDatabase),
+    new EscrowService(servicesReleaseDatabase),
+    new WalletService(servicesReleaseDatabase),
+    {
+      readFinancialHoldInTransaction: async () => null,
+    } as unknown as IdentityService,
+    new ServicesFeesService(servicesReleaseDatabase),
+  )
+  const servicesRelease = new ServicesReleaseWorker(
+    new ServicesReleaseRepository(pool),
+    {
+      releaseDue: (input) => servicesEscrow.releaseDueMilestoneAsSystem(input),
+    },
+    {
+      intervalMs: config.worker.pollIntervalMs,
+      batchSize: config.worker.batchSize,
+      environment: config.environment,
+      logger: outboxLogger,
+    },
+  )
+
   worker.start()
   evidenceScan?.start()
   reconciliation?.start()
+  servicesRelease.start()
   if (!evidenceScan) {
     logger.warn("worker.evidence_scan_disabled", {
       storage: storage.configured,
@@ -196,6 +246,9 @@ async function bootstrap(): Promise<void> {
     health: health.url,
     evidenceScan: evidenceScan !== undefined,
     reconciliation: reconciliation !== undefined,
+    servicesRelease: true,
+    notifications: true,
+    smsConfigured: smsAdapter.configured,
   })
 
   const shutdown = async (signal: string): Promise<void> => {
@@ -203,6 +256,7 @@ async function bootstrap(): Promise<void> {
     await worker.stop()
     await evidenceScan?.stop()
     await reconciliation?.stop()
+    await servicesRelease.stop()
     await stopWorkerHealthServer(health.server, outboxLogger)
     await pool.end()
     process.exit(0)

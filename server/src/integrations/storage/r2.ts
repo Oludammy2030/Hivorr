@@ -18,6 +18,10 @@ export interface R2StorageOptions {
   /** `https://<account>.r2.cloudflarestorage.com` */
   readonly endpoint: string
   readonly bucket: string
+  /** Optional public-media bucket; unset means public portfolio uploads fail closed. */
+  readonly publicBucket?: string | undefined
+  /** Optional CDN base URL for public media; no direct bucket URL is emitted. */
+  readonly publicMediaBaseUrl?: string | undefined
   readonly accessKeyId: string
   readonly secretAccessKey: string
   readonly requestTimeoutMs: number
@@ -33,6 +37,7 @@ export interface R2StorageDependencies {
 export class R2ObjectStorage implements ObjectStorage {
   readonly provider = "r2"
   readonly configured = true
+  readonly publicMediaConfigured: boolean
 
   private readonly fetchImpl: typeof fetch
   private readonly now: () => Date
@@ -45,19 +50,46 @@ export class R2ObjectStorage implements ObjectStorage {
     this.fetchImpl = dependencies.fetchImpl ?? fetch
     this.now = dependencies.now ?? (() => new Date())
     this.readTimeoutMs = options.readTimeoutMs ?? 120_000
+    this.publicMediaConfigured = Boolean(options.publicBucket)
   }
 
   presignUpload(input: {
     readonly key: string
     readonly contentType: string
     readonly expiresIn: number
+    readonly bucket?: "private" | "public"
   }): PresignedUpload {
-    const signed = this.sign("PUT", input.key, input.expiresIn, input.contentType)
+    const publicUpload = input.bucket === "public"
+    const bucket = publicUpload ? this.options.publicBucket : this.options.bucket
+    if (!bucket) {
+      throw new Error(
+        publicUpload
+          ? "Public media storage is not configured."
+          : "Object storage is not configured.",
+      )
+    }
+    const signed = this.sign(
+      "PUT",
+      input.key,
+      input.expiresIn,
+      input.contentType,
+      undefined,
+      undefined,
+      bucket,
+    )
+    const publicUrl = publicUpload ? this.publicUrlFor(input.key) : null
     return {
       url: signed.url,
       expiresAt: signed.expiresAt,
       headers: signed.headers,
+      ...(publicUpload ? { publicUrl } : {}),
     }
+  }
+
+  private publicUrlFor(key: string): string | null {
+    const base = this.options.publicMediaBaseUrl
+    if (!base) return null
+    return `${base.replace(/\/+$/, "")}/${key.replace(/^\/+/, "")}`
   }
 
   presignDownload(input: PresignDownloadInput): PresignedDownload {
@@ -130,11 +162,12 @@ export class R2ObjectStorage implements ObjectStorage {
     contentType?: string,
     responseContentType?: string,
     responseContentDisposition?: string,
+    bucket = this.options.bucket,
   ): PresignedUrl {
     return presignR2Request({
       method,
       endpoint: this.options.endpoint,
-      bucket: this.options.bucket,
+      bucket,
       key,
       accessKeyId: this.options.accessKeyId,
       secretAccessKey: this.options.secretAccessKey,

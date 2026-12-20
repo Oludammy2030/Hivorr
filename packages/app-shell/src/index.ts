@@ -8,12 +8,24 @@
 
 export {
   APPROVED_ROUTE_IDS,
+  CLIENT_ROUTE_IDS,
+  CLIENT_ROUTES,
+  PROFESSIONAL_ROUTE_IDS,
+  PROFESSIONAL_ROUTES,
   SLICE_ROUTE_IDS,
   SLICE_ROUTES,
   isApprovedButUnreachable,
+  isClientRouteId,
+  isProfessionalRouteId,
   isSliceRouteId,
+  matchClientPath,
+  matchProfessionalPath,
   matchSlicePath,
   type ApprovedRouteId,
+  type ClientRouteDefinition,
+  type ClientRouteId,
+  type ProfessionalRouteDefinition,
+  type ProfessionalRouteId,
   type SliceRouteId,
 } from "./route-manifest"
 export { NotFound } from "./not-found"

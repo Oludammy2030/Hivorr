@@ -3,17 +3,21 @@ import type { Pool } from "pg"
 import type { EvidenceScanState } from "@hivorr/shared"
 
 /**
- * The scanner's queue (EP-02-012).
+ * The scanner's queue (EP-02-012, extended to services delivery evidence in
+ * EP-03-021).
  *
- * All three operations are database functions, not table access: the API role
- * holds no UPDATE on `profile.verification_evidence`, and the worker inherits the
- * same rule. The functions own the claim, the lease and the transition, so a bug
- * in this file can decide a file wrongly but cannot rewrite a decided one.
+ * All operations are database functions, not table access: the API role holds
+ * no UPDATE on `profile.verification_evidence` or
+ * `services.evidence_references`, and the worker inherits the same rule. The
+ * functions own the claim, the lease and the transition, so a bug in this file
+ * can decide a file wrongly but cannot rewrite a decided one.
  */
+
+export type EvidenceScanSource = "profile" | "services" | "messaging"
 
 export interface ClaimedEvidence {
   readonly id: string
-  readonly submissionId: string
+  readonly submissionId?: string
   readonly accountId: string
   readonly objectKey: string
   readonly contentType: string
@@ -21,9 +25,10 @@ export interface ClaimedEvidence {
   readonly sha256: string
   readonly attempts: number
   readonly uploadedAt: string
+  readonly source?: EvidenceScanSource
 }
 
-interface ClaimRow {
+interface ProfileClaimRow {
   id: string
   submission_id: string
   account_id: string
@@ -35,7 +40,33 @@ interface ClaimRow {
   uploaded_at: string | Date
 }
 
-function toClaimed(row: ClaimRow): ClaimedEvidence {
+interface ServicesClaimRow {
+  id: string
+  owner_account_id: string
+  object_key: string
+  content_type: string
+  size_bytes: string | number
+  sha256: string
+  attempts: number
+  uploaded_at: string | Date
+}
+
+interface MessagingClaimRow {
+  id: string
+  owner_account_id: string
+  object_key: string
+  content_type: string
+  size_bytes: string | number
+  sha256: string
+  attempts: number
+  uploaded_at: string | Date
+}
+
+function uploadedIso(value: string | Date): string {
+  return value instanceof Date ? value.toISOString() : value
+}
+
+function toProfileClaimed(row: ProfileClaimRow): ClaimedEvidence {
   return {
     id: row.id,
     submissionId: row.submission_id,
@@ -45,7 +76,36 @@ function toClaimed(row: ClaimRow): ClaimedEvidence {
     sizeBytes: Number(row.size_bytes),
     sha256: row.sha256,
     attempts: row.attempts,
-    uploadedAt: row.uploaded_at instanceof Date ? row.uploaded_at.toISOString() : row.uploaded_at,
+    uploadedAt: uploadedIso(row.uploaded_at),
+    source: "profile",
+  }
+}
+
+function toServicesClaimed(row: ServicesClaimRow): ClaimedEvidence {
+  return {
+    id: row.id,
+    accountId: row.owner_account_id,
+    objectKey: row.object_key,
+    contentType: row.content_type,
+    sizeBytes: Number(row.size_bytes),
+    sha256: row.sha256,
+    attempts: row.attempts,
+    uploadedAt: uploadedIso(row.uploaded_at),
+    source: "services",
+  }
+}
+
+function toMessagingClaimed(row: MessagingClaimRow): ClaimedEvidence {
+  return {
+    id: row.id,
+    accountId: row.owner_account_id,
+    objectKey: row.object_key,
+    contentType: row.content_type,
+    sizeBytes: Number(row.size_bytes),
+    sha256: row.sha256,
+    attempts: row.attempts,
+    uploadedAt: uploadedIso(row.uploaded_at),
+    source: "messaging",
   }
 }
 
@@ -57,32 +117,51 @@ export class EvidenceScanRepository {
   ) {}
 
   async claim(limit: number): Promise<readonly ClaimedEvidence[]> {
-    const result = await this.pool.query<ClaimRow>(
+    const profile = await this.pool.query<ProfileClaimRow>(
       "select * from profile.claim_evidence_for_scan($1, $2, $3)",
       [this.workerId, limit, this.leaseMs],
     )
-    return result.rows.map(toClaimed)
+    const claimed = profile.rows.map(toProfileClaimed)
+    if (claimed.length < limit) {
+      const services = await this.pool.query<ServicesClaimRow>(
+        "select * from services.claim_evidence_for_scan($1, $2, $3)",
+        [this.workerId, limit - claimed.length, this.leaseMs],
+      )
+      claimed.push(...services.rows.map(toServicesClaimed))
+    }
+    if (claimed.length < limit) {
+      const messaging = await this.pool.query<MessagingClaimRow>(
+        "select * from messaging.claim_attachments_for_scan($1, $2, $3)",
+        [this.workerId, limit - claimed.length, this.leaseMs],
+      )
+      claimed.push(...messaging.rows.map(toMessagingClaimed))
+    }
+    return claimed.sort((left, right) => left.uploadedAt.localeCompare(right.uploadedAt))
   }
 
   async record(
     id: string,
     state: Exclude<EvidenceScanState, "PENDING">,
     detail: string,
+    source: EvidenceScanSource = "profile",
   ): Promise<void> {
-    await this.pool.query("select profile.record_evidence_scan($1, $2, $3, $4)", [
-      id,
-      this.workerId,
-      state,
-      detail,
-    ])
+    const fn =
+      source === "services"
+        ? "services.record_evidence_scan"
+        : source === "messaging"
+          ? "messaging.record_attachment_scan"
+          : "profile.record_evidence_scan"
+    await this.pool.query(`select ${fn}($1, $2, $3, $4)`, [id, this.workerId, state, detail])
   }
 
   /** Keeps the file pending and retryable after a transient failure. */
-  async release(id: string, detail: string): Promise<void> {
-    await this.pool.query("select profile.release_evidence_scan($1, $2, $3)", [
-      id,
-      this.workerId,
-      detail,
-    ])
+  async release(id: string, detail: string, source: EvidenceScanSource = "profile"): Promise<void> {
+    const fn =
+      source === "services"
+        ? "services.release_evidence_scan"
+        : source === "messaging"
+          ? "messaging.release_attachment_scan"
+          : "profile.release_evidence_scan"
+    await this.pool.query(`select ${fn}($1, $2, $3)`, [id, this.workerId, detail])
   }
 }

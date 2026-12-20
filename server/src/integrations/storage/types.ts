@@ -13,6 +13,8 @@ export interface PresignedUpload {
   readonly expiresAt: string
   /** Headers the client must send exactly as signed. */
   readonly headers: Readonly<Record<string, string>>
+  /** CDN URL when the adapter has a configured public media base URL. */
+  readonly publicUrl?: string | null
 }
 
 export interface PresignedDownload {
@@ -49,10 +51,14 @@ export type ObjectRead =
 export interface ObjectStorage {
   readonly provider: string
   readonly configured: boolean
+  /** True when a public-media bucket is configured for public portfolio uploads. */
+  readonly publicMediaConfigured?: boolean
   presignUpload(input: {
     readonly key: string
     readonly contentType: string
     readonly expiresIn: number
+    /** Defaults to the private bucket; `public` uses the public-media bucket. */
+    readonly bucket?: "private" | "public"
   }): PresignedUpload
   presignDownload(input: PresignDownloadInput): PresignedDownload
   head(key: string): Promise<ObjectHead>

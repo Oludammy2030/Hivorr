@@ -44,7 +44,28 @@ const NON_ACTION_STRINGS: ReadonlySet<string> = new Set([
 ])
 
 const QUOTED_STRING = /"([^"\n]+)"/g
-const EP02_PREFIXES = ["finance.", "verification.", "profile.verification_"]
+const EP02_PREFIXES = [
+  "finance.",
+  "verification.",
+  "profile.verification_",
+  "services.listing_",
+  "services.job_",
+  "services.application_",
+  "services.engagement_",
+  "services.deliverable_",
+  "services.milestone_",
+  "services.evidence_",
+  "services.review_",
+  "services.earnings_",
+  "services.dispute_",
+  "services.appointment_",
+  "services.availability_",
+  "services.portfolio_",
+  "messaging.thread_",
+  "messaging.message_",
+  "messaging.attachment_",
+  "notification.read_",
+]
 
 function isEp02Candidate(value: string): boolean {
   if (value === "identity.kyc_tier_changed") return true

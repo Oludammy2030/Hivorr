@@ -400,6 +400,20 @@
       "description": "Private evidence bucket, for example hivorr-staging-private-documents."
     },
     {
+      "name": "R2_BUCKET_PUBLIC",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Public media bucket for portfolio images, for example hivorr-staging-media. Unset refuses portfolio media uploads."
+    },
+    {
+      "name": "R2_PUBLIC_MEDIA_BASE_URL",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Optional CDN base URL for public-media objects. No direct bucket URL is emitted."
+    },
+    {
       "name": "CLAMAV_HOST",
       "source": "config",
       "classification": "public",

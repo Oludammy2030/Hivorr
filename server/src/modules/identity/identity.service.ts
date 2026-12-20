@@ -20,7 +20,7 @@ import { hivorrMarkAttachment } from "../../integrations/email/assets/hivorr-mar
 import { buildEmailVerificationEmail } from "../../integrations/email/templates/email-verification"
 import { buildPasswordResetEmail } from "../../integrations/email/templates/password-reset"
 import { appendAudit } from "../platform"
-import { listActiveActivities } from "../profile"
+import { listActiveActivities, listVerificationLaneStates } from "../profile"
 import { buildAccessContext } from "./access"
 import { normalizeEmail } from "./domain/identity"
 import { IdentityRepository } from "./repositories/identity.repository"
@@ -815,6 +815,14 @@ export class IdentityService {
         )
 
         const activities = await listActiveActivities(client, session.account_id)
+        const verification = await listVerificationLaneStates(client, session.account_id)
+        const membership = await client.query<{ present: boolean }>(
+          `select exists (
+             select 1 from identity.memberships
+              where user_id = $1 and account_id = $2
+           ) as present`,
+          [session.user_id, session.account_id],
+        )
 
         const grants = await client.query<{
           scope: string
@@ -835,6 +843,9 @@ export class IdentityService {
               activities,
               grants: grants.rows,
               kycTier: profile.kyc_tier,
+              verification,
+              member: membership.rows[0]?.present === true,
+              businessApproved: verification.business === "APPROVED",
             }),
           ),
         ]

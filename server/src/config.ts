@@ -109,6 +109,11 @@ const baseConfigSchema = z.object({
   R2_ACCESS_KEY_ID: z.string().min(1).optional(),
   R2_SECRET_ACCESS_KEY: z.string().min(1).optional(),
   R2_BUCKET_PRIVATE: z.string().min(1).max(80).optional(),
+  R2_BUCKET_PUBLIC: z.string().min(1).max(80).optional(),
+  R2_PUBLIC_MEDIA_BASE_URL: z
+    .string()
+    .regex(/^https:\/\/\S+$/)
+    .optional(),
   /**
    * Malware scanning (EP-02-012). clamd speaks INSTREAM over TCP. Without a host
    * the worker leaves evidence `PENDING`, which is already unusable, instead of
@@ -462,6 +467,8 @@ export interface StorageConfig {
   readonly accessKeyId: string | undefined
   readonly secretAccessKey: string | undefined
   readonly bucket: string | undefined
+  readonly publicBucket?: string | undefined
+  readonly publicMediaBaseUrl?: string | undefined
   readonly endpoint: string | undefined
 }
 
@@ -609,6 +616,8 @@ export function parseConfig(environment: NodeJS.ProcessEnv): ApiConfig {
       accessKeyId: value.R2_ACCESS_KEY_ID,
       secretAccessKey: value.R2_SECRET_ACCESS_KEY,
       bucket: value.R2_BUCKET_PRIVATE,
+      publicBucket: value.R2_BUCKET_PUBLIC,
+      publicMediaBaseUrl: value.R2_PUBLIC_MEDIA_BASE_URL,
       endpoint: value.R2_ACCOUNT_ID
         ? `https://${value.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`
         : undefined,

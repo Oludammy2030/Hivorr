@@ -59,10 +59,58 @@ describe("ten-module skeleton", () => {
   })
 
   it("keeps activity modules without an owning phase as boundaries with no code", () => {
-    const dormantModules = ACTIVITY_MODULES.filter((module) => module !== "finance")
+    const dormantModules = ACTIVITY_MODULES.filter(
+      (module) => module !== "finance" && module !== "services" && module !== "messaging",
+    )
     for (const module of dormantModules) {
       expect(sourceFiles(path.join(modulesRoot, module)), module).toEqual(["index.ts"])
     }
+  })
+
+  it("exposes the services listing, job and application domains", () => {
+    expect(sourceFiles(path.join(modulesRoot, "services"))).toEqual([
+      "actor.ts",
+      "applications.service.ts",
+      "appointments.service.ts",
+      "currency.ts",
+      "disputes.service.ts",
+      "domain/applications.ts",
+      "domain/appointments.ts",
+      "domain/deliverables.ts",
+      "domain/disputes.ts",
+      "domain/engagements.ts",
+      "domain/fees.ts",
+      "domain/jobs.ts",
+      "domain/milestones.ts",
+      "domain/portfolio.ts",
+      "domain/reviews.ts",
+      "engagements.service.ts",
+      "errors.ts",
+      "escrow.service.ts",
+      "etag.ts",
+      "evidence.service.ts",
+      "fees.service.ts",
+      "index.ts",
+      "jobs.service.ts",
+      "listing.service.ts",
+      "messaging-context.ts",
+      "milestones.service.ts",
+      "portfolio.service.ts",
+      "ranking.ts",
+      "reviews.service.ts",
+      "search-cursor.ts",
+    ])
+  })
+
+  it("exposes the messaging domain and scanner seam", () => {
+    expect(sourceFiles(path.join(modulesRoot, "messaging"))).toEqual([
+      "domain.ts",
+      "errors.ts",
+      "index.ts",
+      "messaging.service.ts",
+      "notifications.service.ts",
+      "notifications.ts",
+    ])
   })
 
   it("exposes the finance posting, wallet, escrow, provider and limit domains", () => {
@@ -110,7 +158,11 @@ describe("ten-module skeleton", () => {
 
   it("has no tables in activity schemas that have not reached their owning phase", () => {
     const migrations = path.join(root, "supabase", "migrations")
-    const dormantModules = ACTIVITY_MODULES.filter((module) => module !== "finance")
+    // services reached its owning phase in EP-03-010; the remaining activity
+    // schemas stay boundary-only until their phases.
+    const dormantModules = ACTIVITY_MODULES.filter(
+      (module) => module !== "finance" && module !== "services" && module !== "messaging",
+    )
     const pattern = new RegExp(
       `create\\s+table\\s+(?:if\\s+not\\s+exists\\s+)?(?:${dormantModules.join("|")})\\.`,
       "i",

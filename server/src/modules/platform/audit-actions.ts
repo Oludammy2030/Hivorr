@@ -195,7 +195,7 @@ const EP02_AUDIT_ACTIONS: readonly Ep02AuditAction[] = [
     targetType: "escrow_account",
     authority: {
       kind: "system",
-      note: "no endpoint exposes an escrow transition; BD-D03 keeps release and refund closed",
+      note: "the escrow lifecycle transition is applied by the authorised funding/release service or a later dispute outcome",
     },
     reason: "not_applicable",
     beforeSummary: "required",
@@ -318,6 +318,449 @@ const EP02_AUDIT_ACTIONS: readonly Ep02AuditAction[] = [
     authority: { kind: "capability", capability: "admin.report.read" },
     reason: "not_applicable",
     beforeSummary: "not_applicable",
+  },
+
+  // --- Professional services listings (EP-03-011) ---------------------------
+  {
+    action: "services.listing_created",
+    targetType: "service_listing",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "services.listing_updated",
+    targetType: "service_listing",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "services.listing_published",
+    targetType: "service_listing",
+    authority: { kind: "capability", capability: "services.service.publish" },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "services.listing_paused",
+    targetType: "service_listing",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "services.listing_archived",
+    targetType: "service_listing",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+
+  // --- Professional services jobs and applications (EP-03-012) --------------
+  {
+    action: "services.job_created",
+    targetType: "service_job",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "services.job_updated",
+    targetType: "service_job",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "services.job_published",
+    targetType: "service_job",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "services.job_paused",
+    targetType: "service_job",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "services.job_resumed",
+    targetType: "service_job",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "services.job_closed",
+    targetType: "service_job",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "services.job_cancelled",
+    targetType: "service_job",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "services.application_created",
+    targetType: "service_application",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "services.application_updated",
+    targetType: "service_application",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "services.application_submitted",
+    targetType: "service_application",
+    authority: { kind: "capability", capability: "services.job.apply" },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "services.application_withdrawn",
+    targetType: "service_application",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "services.application_reviewed",
+    targetType: "service_application",
+    authority: { kind: "capability", capability: "services.application.review" },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+
+  // --- Professional services engagements (EP-03-020) ------------------------
+  {
+    action: "services.engagement_created",
+    targetType: "service_engagement",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "services.engagement_status_changed",
+    targetType: "service_engagement",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+
+  // --- Professional services milestones, deliverables and evidence (EP-03-021)
+  {
+    action: "services.deliverable_submitted",
+    targetType: "service_deliverable",
+    authority: { kind: "capability", capability: "services.engagement.deliver" },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "services.deliverable_reviewed",
+    targetType: "service_deliverable",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "services.milestone_status_changed",
+    targetType: "service_milestone",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "services.evidence_upload_granted",
+    targetType: "service_evidence",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "services.evidence_read_granted",
+    targetType: "service_evidence",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+
+  // --- Professional services reviews and ratings (EP-03-022)
+  {
+    action: "services.review_submitted",
+    targetType: "service_review",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "services.review_revealed",
+    targetType: "service_review",
+    authority: {
+      kind: "system",
+      note: "automatic double-blind reveal when both parties submit or the 14-day review window closes",
+    },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "services.review_response_posted",
+    targetType: "service_review_response",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "services.review_moderated",
+    targetType: "service_review",
+    authority: { kind: "capability", capability: "admin.dispute.resolve" },
+    reason: "required",
+    beforeSummary: "required",
+  },
+
+  // --- Professional services escrow funding and release (EP-03-030)
+  {
+    action: "services.milestone_funded",
+    targetType: "service_milestone",
+    authority: { kind: "capability", capability: "services.engagement.fund" },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "services.milestone_released",
+    targetType: "service_milestone",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "services.milestone_auto_released",
+    targetType: "service_milestone",
+    authority: {
+      kind: "system",
+      note: "the scheduled release worker applies the BD-D03 7-day auto-release window or a recorded client acceptance",
+    },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+
+  // --- Professional services fees and earnings (EP-03-031)
+  {
+    action: "services.earnings_recorded",
+    targetType: "service_earnings_entry",
+    authority: {
+      kind: "system",
+      note: "the release path records the append-only earnings projection once per release ledger entry using the effective-dated fee configuration",
+    },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+
+  // --- Professional services disputes (EP-03-032)
+  {
+    action: "services.dispute_opened",
+    targetType: "service_dispute",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "required",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "services.dispute_status_changed",
+    targetType: "service_dispute",
+    authority: { kind: "capability", capability: "admin.dispute.resolve" },
+    reason: "required",
+    beforeSummary: "required",
+  },
+  {
+    action: "services.dispute_outcome_requested",
+    targetType: "service_dispute",
+    authority: { kind: "capability", capability: "admin.dispute.resolve" },
+    reason: "required",
+    beforeSummary: "required",
+  },
+  {
+    action: "services.dispute_resolved",
+    targetType: "service_dispute",
+    authority: { kind: "capability", capability: "admin.case.approve" },
+    reason: "required",
+    beforeSummary: "required",
+  },
+  {
+    action: "services.dispute_outcome_rejected",
+    targetType: "service_dispute",
+    authority: { kind: "capability", capability: "admin.case.approve" },
+    reason: "required",
+    beforeSummary: "required",
+  },
+  {
+    action: "services.dispute_evidence_upload_granted",
+    targetType: "service_dispute_evidence",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "services.dispute_evidence_read_granted",
+    targetType: "service_dispute_evidence",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+
+  // --- Professional services scheduling and appointments (EP-03-023)
+  {
+    action: "services.appointment_created",
+    targetType: "service_appointment",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "services.appointment_rescheduled",
+    targetType: "service_appointment",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "required",
+    beforeSummary: "required",
+  },
+  {
+    action: "services.appointment_cancelled",
+    targetType: "service_appointment",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "required",
+    beforeSummary: "required",
+  },
+  {
+    action: "services.availability_created",
+    targetType: "service_availability_window",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "services.availability_updated",
+    targetType: "service_availability_window",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+
+  // --- Professional services portfolio and public media (EP-03-024)
+  {
+    action: "services.portfolio_created",
+    targetType: "service_portfolio_item",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "services.portfolio_updated",
+    targetType: "service_portfolio_item",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "services.portfolio_published",
+    targetType: "service_portfolio_item",
+    authority: { kind: "capability", capability: "services.service.publish" },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "services.portfolio_unpublished",
+    targetType: "service_portfolio_item",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "services.portfolio_archived",
+    targetType: "service_portfolio_item",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "services.portfolio_media_upload_granted",
+    targetType: "service_portfolio_media",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+
+  // --- Messaging (EP-03-040) ------------------------------------------------
+  {
+    action: "messaging.thread_created",
+    targetType: "message_thread",
+    authority: {
+      kind: "self_service",
+      note: "a thread participant opening their own context thread; access is bounded by context participation, so capability is null by design",
+    },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "messaging.message_sent",
+    targetType: "message",
+    authority: {
+      kind: "self_service",
+      note: "a thread participant sending a message in their own thread; access is bounded by context participation, so capability is null by design",
+    },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "messaging.thread_read_marked",
+    targetType: "message_thread",
+    authority: {
+      kind: "self_service",
+      note: "a thread participant updating their own read marker; access is bounded by context participation, so capability is null by design",
+    },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "messaging.attachment_upload_granted",
+    targetType: "message_attachment",
+    authority: {
+      kind: "self_service",
+      note: "the message sender recording a private attachment and issuing a signed upload; ownership is bounded by thread participation",
+    },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "messaging.attachment_read_granted",
+    targetType: "message_attachment",
+    authority: {
+      kind: "self_service",
+      note: "a thread participant reading a clean private attachment through a signed URL; access is bounded by thread participation",
+    },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+
+  // --- Notifications (EP-03-041) --------------------------------------------
+  {
+    action: "notification.read_marked",
+    targetType: "notification",
+    authority: {
+      kind: "self_service",
+      note: "a recipient marking their own notification read; ownership is bounded by the notification recipient account",
+    },
+    reason: "not_applicable",
+    beforeSummary: "required",
   },
 ]
 

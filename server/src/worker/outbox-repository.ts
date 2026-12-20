@@ -85,6 +85,7 @@ export class OutboxRepository {
        from platform.outbox
        where processed_at is null
          and dead_lettered_at is null
+         and superseded_at is null
          and available_at <= now()
          and (
            locked_at is null
@@ -104,7 +105,8 @@ export class OutboxRepository {
       `update platform.outbox
        set processed_at = now(), locked_at = null, locked_by = null,
            last_error = null
-       where id = $1 and processed_at is null and locked_by = $2`,
+       where id = $1 and processed_at is null and locked_by = $2
+         and superseded_at is null`,
       [id, this.options.workerId],
     )
     return (result.rowCount ?? 0) === 1
@@ -122,7 +124,8 @@ export class OutboxRepository {
            locked_at = null,
            locked_by = null,
            dead_lettered_at = now()
-       where id = $1 and processed_at is null and locked_by = $2`,
+       where id = $1 and processed_at is null and locked_by = $2
+         and superseded_at is null`,
       [event.id, this.options.workerId, message.slice(0, 2_000)],
     )
     return (result.rowCount ?? 0) === 1
@@ -149,6 +152,7 @@ export class OutboxRepository {
            available_at = case when $4 then available_at else $5::timestamptz end,
            dead_lettered_at = case when $4 then now() else null end
        where id = $1 and processed_at is null and locked_by = $2
+         and superseded_at is null
        returning attempts, dead_lettered_at`,
       [event.id, this.options.workerId, message.slice(0, 2_000), deadLettered, availableAt],
     )

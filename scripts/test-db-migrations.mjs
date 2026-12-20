@@ -493,9 +493,22 @@ try {
     "select column_name from information_schema.columns where table_schema = 'platform' and table_name = 'outbox'",
   )
   const outboxColumnNames = new Set(outboxColumns.rows.map((row) => row.column_name))
-  for (const column of ["locked_at", "locked_by", "dead_lettered_at"]) {
+  for (const column of ["locked_at", "locked_by", "dead_lettered_at", "superseded_at"]) {
     assert(outboxColumnNames.has(column), `outbox has ${column}`)
   }
+  await testClient.query(
+    "insert into platform.outbox (event_type, aggregate_type, aggregate_id) values ('test.superseded', 'test', 'superseded-aggregate')",
+  )
+  await testClient.query(
+    "update platform.outbox set superseded_at = now() where event_type = 'test.superseded'",
+  )
+  const outboxHealthAfterSupersede = await testClient.query(
+    "select pending::int as pending from platform.outbox_health()",
+  )
+  assert(
+    outboxHealthAfterSupersede.rows[0].pending === 1,
+    "superseded outbox events are excluded from pending health",
+  )
   const workerUpdate = await testClient.query(
     "select has_table_privilege('hivorr_worker', 'platform.outbox', 'update') as allowed",
   )
@@ -673,7 +686,7 @@ try {
   const definerPolicies = await testClient.query(
     "select count(*)::int as count from pg_policies where schemaname = 'identity' and policyname like '%_definer_select'",
   )
-  assert(definerPolicies.rows[0].count === 8, "the definer owner has narrow read policies")
+  assert(definerPolicies.rows[0].count === 9, "the definer owner has narrow read policies")
 
   const uuid = await testClient.query(
     "select substring(platform.uuidv7()::text, 15, 1) as version, substring(platform.uuidv7()::text, 20, 1) as variant",
@@ -1957,11 +1970,104 @@ try {
       lifecycleEscrowId,
     ])
   } catch (error) {
-    releaseDenied = error?.code === "42501"
+    releaseDenied = error?.code === "23514"
     await testClient.query("rollback to savepoint escrow_release_guard")
   }
-  assert(releaseDenied, "a release is refused while the release policy is undecided")
+  assert(releaseDenied, "a disputed release requires resolved_at under BD-D03")
+  const disputedRelease = await testClient.query(
+    `update finance.escrow_accounts
+        set state = 'released', resolved_at = now()
+      where id = $1
+      returning state, resolved_at`,
+    [lifecycleEscrowId],
+  )
+  assert(
+    disputedRelease.rowCount === 1 &&
+      disputedRelease.rows[0].state === "released" &&
+      disputedRelease.rows[0].resolved_at !== null,
+    "a disputed release is allowed under BD-D03 with resolved_at",
+  )
+  const lifecycleRef3 = "00000000-0000-7000-8000-0000000000ac"
+  const lifecycleLedgerId3 = (await testClient.query("select platform.uuidv7() as id")).rows[0].id
+  await testClient.query(
+    `insert into finance.ledger_accounts
+       (id, kind, owner_type, owner_id, currency)
+     values ($1, 'escrow', 'activity', $2, 'NGN')`,
+    [lifecycleLedgerId3, lifecycleRef3],
+  )
+  const lifecycleEscrow3 = await testClient.query(
+    `insert into finance.escrow_accounts
+       (ledger_account_id, payer_account_id, activity_id, activity_ref, currency)
+     values ($1, $2, 'services.hire', $3, 'NGN')
+     returning id`,
+    [lifecycleLedgerId3, accountId, lifecycleRef3],
+  )
+  const refundedEscrow = await testClient.query(
+    `update finance.escrow_accounts
+        set state = 'refunded', resolved_at = now()
+      where id = $1
+      returning state, resolved_at`,
+    [lifecycleEscrow3.rows[0].id],
+  )
+  assert(
+    refundedEscrow.rowCount === 1 && refundedEscrow.rows[0].state === "refunded",
+    "a held escrow may be refunded under BD-D03",
+  )
+  const lifecycleRef4 = "00000000-0000-7000-8000-0000000000ad"
+  const lifecycleLedgerId4 = (await testClient.query("select platform.uuidv7() as id")).rows[0].id
+  await testClient.query(
+    `insert into finance.ledger_accounts
+       (id, kind, owner_type, owner_id, currency)
+     values ($1, 'escrow', 'activity', $2, 'NGN')`,
+    [lifecycleLedgerId4, lifecycleRef4],
+  )
+  const lifecycleEscrow4 = await testClient.query(
+    `insert into finance.escrow_accounts
+       (ledger_account_id, payer_account_id, activity_id, activity_ref, currency)
+     values ($1, $2, 'services.hire', $3, 'NGN')
+     returning id`,
+    [lifecycleLedgerId4, accountId, lifecycleRef4],
+  )
+  const cancelledEscrow = await testClient.query(
+    `update finance.escrow_accounts
+        set state = 'cancelled', resolved_at = now()
+      where id = $1
+      returning state, resolved_at`,
+    [lifecycleEscrow4.rows[0].id],
+  )
+  assert(
+    cancelledEscrow.rowCount === 1 && cancelledEscrow.rows[0].state === "cancelled",
+    "a held escrow may be cancelled before deliverable submission under BD-D03",
+  )
 
+  const lifecycleRef2 = "00000000-0000-7000-8000-0000000000ab"
+  const lifecycleLedgerId2 = (await testClient.query("select platform.uuidv7() as id")).rows[0].id
+  await testClient.query(
+    `insert into finance.ledger_accounts
+       (id, kind, owner_type, owner_id, currency)
+     values ($1, 'escrow', 'activity', $2, 'NGN')`,
+    [lifecycleLedgerId2, lifecycleRef2],
+  )
+  const lifecycleEscrow2 = await testClient.query(
+    `insert into finance.escrow_accounts
+       (ledger_account_id, payer_account_id, activity_id, activity_ref, currency)
+     values ($1, $2, 'services.hire', $3, 'NGN')
+     returning id`,
+    [lifecycleLedgerId2, accountId, lifecycleRef2],
+  )
+  const releasedEscrow = await testClient.query(
+    `update finance.escrow_accounts
+        set state = 'released', resolved_at = now()
+      where id = $1
+      returning state, resolved_at`,
+    [lifecycleEscrow2.rows[0].id],
+  )
+  assert(
+    releasedEscrow.rowCount === 1 &&
+      releasedEscrow.rows[0].state === "released" &&
+      releasedEscrow.rows[0].resolved_at !== null,
+    "a held escrow may be released under BD-D03",
+  )
   let invalidTransitionRejected = false
   await testClient.query("savepoint escrow_invalid_transition")
   try {
@@ -4112,8 +4218,2432 @@ try {
 
   await testClient.query("rollback")
 
+  // ---- Professional services schema, constraints and RLS (EP-03-010) ----
+  const servicesTables = await testClient.query(
+    "select tablename from pg_tables where schemaname = 'services' order by tablename",
+  )
+  const servicesTableNames = new Set(servicesTables.rows.map((row) => row.tablename))
+  const expectedServicesTables = [
+    "appointments",
+    "applications",
+    "availability_windows",
+    "deliverable_evidence",
+    "deliverables",
+    "dispute_evidence",
+    "earnings_entries",
+    "engagements",
+    "evidence_references",
+    "fee_configurations",
+    "jobs",
+    "milestones",
+    "portfolio_items",
+    "portfolio_media_uploads",
+    "review_responses",
+    "reviews",
+    "service_listings",
+  ]
+  for (const table of expectedServicesTables) {
+    assert(servicesTableNames.has(table), `services.${table} exists`)
+  }
+
+  const servicesRls = await testClient.query(
+    `select c.relname, c.relrowsecurity as enabled, c.relforcerowsecurity as forced
+       from pg_class c
+      where c.relnamespace = 'services'::regnamespace and c.relkind = 'r'`,
+  )
+  const servicesRlsByTable = new Map(servicesRls.rows.map((row) => [row.relname, row]))
+  for (const table of expectedServicesTables) {
+    const row = servicesRlsByTable.get(table)
+    assert(row?.enabled === true, `services.${table} enables row level security`)
+    assert(row?.forced === true, `services.${table} forces row level security`)
+  }
+
+  const servicesComments = await testClient.query(
+    `select c.relname, obj_description(c.oid, 'pg_class') as comment
+       from pg_class c
+      where c.relnamespace = 'services'::regnamespace and c.relkind = 'r'`,
+  )
+  assert(
+    servicesComments.rows.every((row) => Boolean(row.comment)),
+    "every services table has a comment",
+  )
+
+  const expectedServicesPolicies = {
+    fee_configurations: ["SELECT"],
+    service_listings: ["SELECT", "INSERT", "UPDATE"],
+    portfolio_items: ["SELECT", "INSERT", "UPDATE"],
+    jobs: ["SELECT", "INSERT", "UPDATE"],
+    applications: ["SELECT", "INSERT", "UPDATE"],
+    engagements: ["SELECT", "INSERT", "UPDATE"],
+    milestones: ["SELECT", "INSERT", "UPDATE"],
+    evidence_references: ["SELECT", "INSERT", "UPDATE"],
+    deliverables: ["SELECT", "INSERT", "UPDATE"],
+    deliverable_evidence: ["SELECT", "INSERT"],
+    appointments: ["SELECT", "INSERT", "UPDATE"],
+    availability_windows: ["SELECT", "INSERT", "UPDATE"],
+    portfolio_media_uploads: ["SELECT", "INSERT"],
+    reviews: ["SELECT", "INSERT", "UPDATE"],
+    review_responses: ["SELECT", "INSERT"],
+    earnings_entries: ["SELECT", "INSERT"],
+    dispute_evidence: ["SELECT", "INSERT"],
+  }
+  const servicesPolicyRows = await testClient.query(
+    "select tablename, cmd from pg_policies where schemaname = 'services'",
+  )
+  const servicesPoliciesByTable = new Map()
+  for (const row of servicesPolicyRows.rows) {
+    const operations = servicesPoliciesByTable.get(row.tablename) ?? new Set()
+    operations.add(row.cmd)
+    servicesPoliciesByTable.set(row.tablename, operations)
+  }
+  for (const [table, operations] of Object.entries(expectedServicesPolicies)) {
+    assert(
+      servicesPoliciesByTable.get(table) instanceof Set &&
+        [...servicesPoliciesByTable.get(table)].sort().join(",") ===
+          [...operations].sort().join(","),
+      `${table} has one policy per intended operation`,
+    )
+  }
+
+  for (const table of expectedServicesTables) {
+    const deletion = await testClient.query(
+      `select has_table_privilege('hivorr_api', 'services.${table}', 'delete') as allowed`,
+    )
+    assert(deletion.rows[0].allowed === false, `api role cannot delete services.${table}`)
+    const readonlySelect = await testClient.query(
+      `select has_table_privilege('hivorr_readonly', 'services.${table}', 'select') as allowed`,
+    )
+    assert(readonlySelect.rows[0].allowed === true, `readonly may select services.${table}`)
+  }
+  for (const table of ["fee_configurations", "earnings_entries"]) {
+    const insert = await testClient.query(
+      `select has_table_privilege('hivorr_api', 'services.${table}', 'insert') as allowed`,
+    )
+    assert(insert.rows[0].allowed === false, `api role cannot directly insert services.${table}`)
+  }
+  for (const [table, column, allowed] of [
+    ["service_listings", "status", true],
+    ["service_listings", "professional_account_id", false],
+    ["portfolio_items", "status", true],
+    ["portfolio_items", "professional_account_id", false],
+    ["jobs", "status", true],
+    ["jobs", "client_account_id", false],
+    ["applications", "status", true],
+    ["applications", "professional_account_id", false],
+    ["engagements", "status", true],
+    ["engagements", "terms_reference", false],
+    ["engagements", "total_amount", false],
+    ["engagements", "currency", false],
+    ["engagements", "release_arrangement", false],
+    ["engagements", "terms_snapshot", false],
+    ["milestones", "status", true],
+    ["milestones", "amount", false],
+    ["deliverables", "status", true],
+    ["deliverables", "description", false],
+    ["appointments", "status", true],
+    ["appointments", "engagement_id", false],
+    ["appointments", "reschedule_reason", true],
+    ["appointments", "cancel_reason", true],
+    ["availability_windows", "active", true],
+    ["availability_windows", "professional_account_id", false],
+    ["reviews", "status", false],
+    ["reviews", "rating", false],
+    ["reviews", "moderation_reason", false],
+    ["reviews", "moderated_by", false],
+    ["evidence_references", "scan_state", false],
+  ]) {
+    const result = await testClient.query(
+      `select has_column_privilege('hivorr_api', 'services.${table}', '${column}', 'update') as allowed`,
+    )
+    assert(
+      result.rows[0].allowed === allowed,
+      `api role update grant on services.${table}.${column} is ${allowed}`,
+    )
+  }
+
+  const earningsSummaryView = await testClient.query(
+    `select reloptions from pg_class
+      where relnamespace = 'services'::regnamespace and relname = 'earnings_summary' and relkind = 'v'`,
+  )
+  assert(
+    earningsSummaryView.rowCount === 1 &&
+      (earningsSummaryView.rows[0].reloptions ?? []).includes("security_invoker=true"),
+    "services.earnings_summary is security_invoker",
+  )
+  const earningsSummaryGrant = await testClient.query(
+    "select has_table_privilege('hivorr_api', 'services.earnings_summary', 'select') as allowed",
+  )
+  assert(earningsSummaryGrant.rows[0].allowed === true, "api may read earnings_summary")
+  const ratingSummaryView = await testClient.query(
+    `select reloptions from pg_class
+      where relnamespace = 'services'::regnamespace and relname = 'rating_summary' and relkind = 'v'`,
+  )
+  assert(
+    ratingSummaryView.rowCount === 1 &&
+      (ratingSummaryView.rows[0].reloptions ?? []).includes("security_invoker=true"),
+    "services.rating_summary is security_invoker",
+  )
+  const ratingSummaryGrant = await testClient.query(
+    "select has_table_privilege('hivorr_api', 'services.rating_summary', 'select') as allowed",
+  )
+  assert(ratingSummaryGrant.rows[0].allowed === true, "api may read rating_summary")
+  const engagementCountGrant = await testClient.query(
+    "select has_function_privilege('hivorr_api', 'services.public_completed_engagement_count(uuid)', 'execute') as allowed",
+  )
+  assert(
+    engagementCountGrant.rows[0].allowed === true,
+    "api may execute the completed-engagement count helper",
+  )
+  for (const fn of [
+    "identity.public_active_account_ids(uuid[])",
+    "identity.public_account_kyc_tier(uuid)",
+    "profile.public_account_service_eligibility(uuid[])",
+    "services.public_completed_client_engagement_count(uuid)",
+    "services.claim_evidence_for_scan(text, integer, bigint)",
+    "services.record_evidence_scan(uuid, text, text, text)",
+    "services.release_evidence_scan(uuid, text, text)",
+    "services.deliverable_evidence_metadata(uuid)",
+    "services.evidence_read_for_participant(uuid, uuid)",
+    "services.reveal_due_reviews(uuid)",
+    "services.moderate_review(uuid, uuid, text)",
+    "services.public_rating_summary(uuid[])",
+    "services.record_earnings_entry(uuid, uuid, uuid, uuid, text, numeric, numeric, numeric)",
+    "services.dispute_evidence_metadata(uuid)",
+    "services.dispute_evidence_read(uuid, uuid)",
+    "services.appointment_overlap_exists(uuid, uuid, timestamptz, timestamptz, uuid)",
+    "admin.party_services_dispute_view(uuid, uuid)",
+    "admin.list_party_services_disputes(uuid, uuid)",
+    "admin.services_dispute_view(uuid, uuid)",
+    "admin.open_party_services_dispute(uuid, uuid, uuid, text)",
+    "admin.add_party_dispute_evidence(uuid, uuid, text, text, text, bigint, text)",
+    "admin.set_services_dispute_status(uuid, uuid, text, text)",
+    "admin.request_service_dispute_outcome(uuid, uuid, text, numeric, numeric, text)",
+    "admin.decide_service_dispute_outcome(uuid, uuid, text, text)",
+    "platform.append_outbox_event(text, text, text, jsonb)",
+    "finance.ensure_wallet_account(uuid, text)",
+    "finance.ensure_ledger_account(text, text, uuid, text)",
+    "finance.escrow_held_amount(uuid)",
+    "finance.activity_escrow_summary(text, uuid[])",
+    "finance.dispute_escrow_view(uuid)",
+    "finance.apply_dispute_escrow_transition(uuid, text, uuid, text, text)",
+  ]) {
+    const grant = await testClient.query(
+      "select has_function_privilege('hivorr_api', $1, 'execute') as allowed",
+      [fn],
+    )
+    assert(grant.rows[0].allowed === true, `api may execute ${fn}`)
+  }
+  for (const fn of [
+    "services.due_milestone_releases(integer)",
+    "services.record_earnings_entry(uuid, uuid, uuid, uuid, text, numeric, numeric, numeric)",
+    "identity.public_account_kyc_tier(uuid)",
+    "profile.public_account_service_eligibility(uuid[])",
+    "platform.append_outbox_event(text, text, text, jsonb)",
+    "platform.set_identity_context(uuid, uuid)",
+    "platform.current_account_id()",
+    "platform.current_user_id()",
+    "finance.ensure_wallet_account(uuid, text)",
+    "finance.ensure_ledger_account(text, text, uuid, text)",
+    "finance.escrow_held_amount(uuid)",
+    "identity.account_financial_hold(uuid)",
+    "private.services_engagement_participant(uuid)",
+    "private.services_milestone_participant(uuid)",
+  ]) {
+    const grant = await testClient.query(
+      "select has_function_privilege('hivorr_worker', $1, 'execute') as allowed",
+      [fn],
+    )
+    assert(grant.rows[0].allowed === true, `worker may execute ${fn}`)
+  }
+  for (const [table, privilege, allowed] of [
+    ["services.engagements", "select", true],
+    ["services.milestones", "select", true],
+    ["services.fee_configurations", "select", true],
+    ["services.earnings_entries", "select", false],
+    ["services.earnings_entries", "insert", false],
+    ["finance.escrow_accounts", "select", true],
+    ["finance.journal_entries", "insert", true],
+    ["finance.postings", "insert", true],
+    ["platform.idempotency_keys", "insert", true],
+    ["platform.outbox", "insert", false],
+  ]) {
+    const grant = await testClient.query(
+      `select has_table_privilege('hivorr_worker', '${table}', '${privilege}') as allowed`,
+    )
+    assert(grant.rows[0].allowed === allowed, `worker ${privilege} grant on ${table} is ${allowed}`)
+  }
+  for (const [table, column, allowed] of [
+    ["services.engagements", "status", true],
+    ["services.engagements", "total_amount", false],
+    ["services.milestones", "status", true],
+    ["services.milestones", "amount", false],
+    ["services.fee_configurations", "rate_bps", false],
+    ["finance.escrow_accounts", "state", true],
+    ["finance.escrow_accounts", "payer_account_id", false],
+  ]) {
+    const grant = await testClient.query(
+      `select has_column_privilege('hivorr_worker', '${table}', '${column}', 'update') as allowed`,
+    )
+    assert(
+      grant.rows[0].allowed === allowed,
+      `worker update grant on ${table}.${column} is ${allowed}`,
+    )
+  }
+
+  const servicesIndexes = await testClient.query(
+    "select indexname, indexdef from pg_indexes where schemaname = 'services'",
+  )
+  const servicesIndexMap = new Map(servicesIndexes.rows.map((row) => [row.indexname, row.indexdef]))
+  for (const index of [
+    "applications_active_idx",
+    "engagements_active_job_idx",
+    "milestones_one_active_review_idx",
+  ]) {
+    assert(servicesIndexMap.has(index), `services index ${index} exists`)
+  }
+  assert(
+    /where.*status.*DRAFT.*SUBMITTED.*SHORTLISTED.*ACCEPTED/i.test(
+      servicesIndexMap.get("applications_active_idx") ?? "",
+    ),
+    "applications enforce one active application per job and applicant",
+  )
+
+  const svcClient = await testClient.query(
+    "insert into identity.accounts (legal_name) values ('Services Client') returning id",
+  )
+  const svcClientId = svcClient.rows[0].id
+  const svcClientUser = await testClient.query(
+    "insert into identity.users (account_id, email) values ($1, 'svc-client@example.test') returning id",
+    [svcClientId],
+  )
+  const svcClientUserId = svcClientUser.rows[0].id
+  const svcProfessional = await testClient.query(
+    "insert into identity.accounts (legal_name) values ('Services Professional') returning id",
+  )
+  const svcProfessionalId = svcProfessional.rows[0].id
+  const svcProfessionalUser = await testClient.query(
+    "insert into identity.users (account_id, email) values ($1, 'svc-pro@example.test') returning id",
+    [svcProfessionalId],
+  )
+  const svcProfessionalUserId = svcProfessionalUser.rows[0].id
+  const svcOutsider = await testClient.query(
+    "insert into identity.accounts (legal_name) values ('Services Outsider') returning id",
+  )
+  const svcOutsiderId = svcOutsider.rows[0].id
+  const svcOutsiderUser = await testClient.query(
+    "insert into identity.users (account_id, email) values ($1, 'svc-outsider@example.test') returning id",
+    [svcOutsiderId],
+  )
+  const svcOutsiderUserId = svcOutsiderUser.rows[0].id
+  await testClient.query(
+    "insert into profile.activity_activations (account_id, activity_id, state) values ($1, 'services.offer', 'ACTIVE')",
+    [svcProfessionalId],
+  )
+  await testClient.query(
+    "insert into profile.activity_activations (account_id, activity_id, state) values ($1, 'services.hire', 'ACTIVE')",
+    [svcClientId],
+  )
+  await testClient.query(
+    "insert into profile.verification_cases (account_id, lane, state) values ($1, 'identity', 'APPROVED'), ($1, 'trade', 'APPROVED')",
+    [svcProfessionalId],
+  )
+
+  const svcJob = await testClient.query(
+    `insert into services.jobs
+       (client_account_id, title, description, budget_amount, currency)
+     values ($1, 'Fix leaking sink', 'Kitchen sink leaks under the cabinet', 5000.0000, 'NGN')
+     returning id, status, published_at`,
+    [svcClientId],
+  )
+  const svcJobId = svcJob.rows[0].id
+  assert(
+    svcJob.rows[0].status === "DRAFT" && svcJob.rows[0].published_at === null,
+    "a new job starts as a private draft",
+  )
+
+  let invalidJobTransition = false
+  try {
+    await testClient.query("update services.jobs set status = 'CLOSED' where id = $1", [svcJobId])
+  } catch (error) {
+    invalidJobTransition = error?.code === "23514"
+  }
+  assert(invalidJobTransition, "an illegal job transition is refused")
+  const openedJob = await testClient.query(
+    "update services.jobs set status = 'OPEN' where id = $1 returning published_at",
+    [svcJobId],
+  )
+  assert(openedJob.rows[0].published_at !== null, "opening a job stamps published_at")
+
+  let selfApplicationRejected = false
+  try {
+    await testClient.query(
+      `insert into services.applications (job_id, professional_account_id, cover_note)
+       values ($1, $2, 'Applying to my own job')`,
+      [svcJobId, svcClientId],
+    )
+  } catch (error) {
+    selfApplicationRejected =
+      error?.code === "23514" && String(error?.message).includes("self_application_forbidden")
+  }
+  assert(selfApplicationRejected, "an account cannot apply to its own job")
+
+  const svcApplication = await testClient.query(
+    `insert into services.applications (job_id, professional_account_id, cover_note)
+     values ($1, $2, 'I can fix this today')
+     returning id`,
+    [svcJobId, svcProfessionalId],
+  )
+  const svcApplicationId = svcApplication.rows[0].id
+  let duplicateApplicationRejected = false
+  try {
+    await testClient.query(
+      `insert into services.applications (job_id, professional_account_id, cover_note)
+       values ($1, $2, 'Second active application')`,
+      [svcJobId, svcProfessionalId],
+    )
+  } catch (error) {
+    duplicateApplicationRejected = error?.code === "23505"
+  }
+  assert(duplicateApplicationRejected, "one active application per job and applicant is enforced")
+
+  const submittedApplication = await testClient.query(
+    "update services.applications set status = 'SUBMITTED' where id = $1 returning submitted_at",
+    [svcApplicationId],
+  )
+  assert(
+    submittedApplication.rows[0].submitted_at !== null,
+    "submitting an application stamps submitted_at",
+  )
+  let invalidApplicationTransition = false
+  try {
+    await testClient.query("update services.applications set status = 'DRAFT' where id = $1", [
+      svcApplicationId,
+    ])
+  } catch (error) {
+    invalidApplicationTransition = error?.code === "23514"
+  }
+  assert(invalidApplicationTransition, "an illegal application transition is refused")
+  await testClient.query("update services.applications set status = 'ACCEPTED' where id = $1", [
+    svcApplicationId,
+  ])
+
+  let selfEngagementRejected = false
+  try {
+    await testClient.query(
+      `insert into services.engagements
+         (job_id, application_id, client_account_id, professional_account_id, title,
+          total_amount, currency, release_arrangement, terms_reference)
+       values ($1, $2, $3, $3, 'Fix leaking sink', 5000.0000, 'NGN', 'milestone', 'terms-1')`,
+      [svcJobId, svcApplicationId, svcClientId],
+    )
+  } catch (error) {
+    selfEngagementRejected =
+      error?.code === "23514" && String(error?.message).includes("self_engagement_forbidden")
+  }
+  assert(selfEngagementRejected, "an account cannot be both parties to an engagement")
+
+  await testClient.query("begin")
+  await testClient.query(
+    `insert into services.engagements
+       (job_id, application_id, client_account_id, professional_account_id, title,
+        total_amount, currency, release_arrangement, terms_reference)
+     values ($1, $2, $3, $4, 'Fix leaking sink', 5000.0000, 'NGN', 'milestone', 'terms-1')`,
+    [svcJobId, svcApplicationId, svcClientId, svcProfessionalId],
+  )
+  let engagementWithoutMilestoneRejected = false
+  await testClient.query("savepoint engagement_without_milestone")
+  try {
+    await testClient.query("set constraints all immediate")
+    await testClient.query("rollback to savepoint engagement_without_milestone")
+  } catch (error) {
+    engagementWithoutMilestoneRejected =
+      error?.code === "23514" && String(error?.message).includes("engagement_requires_milestone")
+    await testClient.query("rollback to savepoint engagement_without_milestone")
+  }
+  assert(engagementWithoutMilestoneRejected, "an engagement requires at least one milestone")
+  await testClient.query("rollback")
+
+  await testClient.query("begin")
+  const svcEngagement = await testClient.query(
+    `insert into services.engagements
+       (job_id, application_id, client_account_id, professional_account_id, title,
+        total_amount, currency, release_arrangement, terms_reference)
+     values ($1, $2, $3, $4, 'Fix leaking sink', 5000.0000, 'NGN', 'milestone', 'terms-1')
+     returning id`,
+    [svcJobId, svcApplicationId, svcClientId, svcProfessionalId],
+  )
+  const svcEngagementId = svcEngagement.rows[0].id
+  await testClient.query(
+    `insert into services.milestones (engagement_id, sequence, title, amount, currency)
+     values ($1, 1, 'Full repair', 4000.0000, 'NGN')`,
+    [svcEngagementId],
+  )
+  let milestoneTotalMismatchRejected = false
+  await testClient.query("savepoint milestone_total_mismatch")
+  try {
+    await testClient.query("set constraints all immediate")
+    await testClient.query("rollback to savepoint milestone_total_mismatch")
+  } catch (error) {
+    milestoneTotalMismatchRejected =
+      error?.code === "23514" &&
+      String(error?.message).includes("engagement_milestone_total_mismatch")
+    await testClient.query("rollback to savepoint milestone_total_mismatch")
+  }
+  assert(milestoneTotalMismatchRejected, "milestone amounts must sum to the engagement total")
+  await testClient.query("rollback")
+
+  await testClient.query("begin")
+  const svcEngagement2 = await testClient.query(
+    `insert into services.engagements
+       (job_id, application_id, client_account_id, professional_account_id, title,
+        total_amount, currency, release_arrangement, terms_reference)
+     values ($1, $2, $3, $4, 'Fix leaking sink', 5000.0000, 'NGN', 'milestone', 'terms-1')
+     returning id`,
+    [svcJobId, svcApplicationId, svcClientId, svcProfessionalId],
+  )
+  const svcEngagementId2 = svcEngagement2.rows[0].id
+  const svcMilestone2 = await testClient.query(
+    `insert into services.milestones (engagement_id, sequence, title, amount, currency)
+     values ($1, 1, 'Full repair', 5000.0000, 'NGN')
+     returning id`,
+    [svcEngagementId2],
+  )
+  const svcMilestoneId = svcMilestone2.rows[0].id
+  await testClient.query("set constraints all immediate")
+  await testClient.query("commit")
+
+  let duplicateEngagementRejected = false
+  try {
+    await testClient.query(
+      `insert into services.engagements
+         (job_id, application_id, client_account_id, professional_account_id, title,
+          total_amount, currency, release_arrangement, terms_reference)
+       values ($1, $2, $3, $4, 'Duplicate engagement', 5000.0000, 'NGN', 'milestone', 'terms-2')`,
+      [svcJobId, svcApplicationId, svcClientId, svcProfessionalId],
+    )
+  } catch (error) {
+    duplicateEngagementRejected = error?.code === "23505"
+  }
+  assert(duplicateEngagementRejected, "one engagement per application is enforced")
+
+  let engagementTermsImmutable = false
+  try {
+    await testClient.query(
+      "update services.engagements set terms_snapshot = '{\"tampered\":true}'::jsonb where id = $1",
+      [svcEngagementId2],
+    )
+  } catch (error) {
+    engagementTermsImmutable =
+      error?.code === "23514" && String(error?.message).includes("engagement_terms_immutable")
+  }
+  assert(engagementTermsImmutable, "engagement terms snapshot is immutable")
+  let engagementAmountImmutable = false
+  try {
+    await testClient.query("update services.engagements set total_amount = 1.0000 where id = $1", [
+      svcEngagementId2,
+    ])
+  } catch (error) {
+    engagementAmountImmutable =
+      error?.code === "23514" && String(error?.message).includes("engagement_terms_immutable")
+  }
+  assert(engagementAmountImmutable, "engagement monetary terms are immutable")
+
+  await testClient.query("update services.engagements set status = 'ACTIVE' where id = $1", [
+    svcEngagementId2,
+  ])
+  await testClient.query("update services.milestones set status = 'FUNDED' where id = $1", [
+    svcMilestoneId,
+  ])
+  const svcEvidence = await testClient.query(
+    `insert into services.evidence_references
+       (owner_account_id, object_key, content_type, size_bytes, sha256)
+     values ($1, 'services/evidence/1.pdf', 'application/pdf', 1024, $2)
+     returning id`,
+    [svcProfessionalId, "a".repeat(64)],
+  )
+  const svcEvidenceId = svcEvidence.rows[0].id
+  const claimedEvidence = await testClient.query(
+    "select id from services.claim_evidence_for_scan($1, 10, 60000)",
+    ["db-probe"],
+  )
+  assert(
+    claimedEvidence.rows.some((row) => row.id === svcEvidenceId),
+    "services delivery evidence can be claimed for scanning",
+  )
+  const recordedEvidence = await testClient.query(
+    "select services.record_evidence_scan($1, $2, 'CLEAN', 'probe') as state",
+    [svcEvidenceId, "db-probe"],
+  )
+  assert(
+    recordedEvidence.rows[0]?.state === "CLEAN",
+    "services delivery evidence scan records a clean verdict",
+  )
+  let clientDeliverableRejected = false
+  try {
+    await testClient.query(
+      `insert into services.deliverables
+         (milestone_id, submitted_by_account_id, description)
+       values ($1, $2, 'Client trying to submit')`,
+      [svcMilestoneId, svcClientId],
+    )
+  } catch (error) {
+    clientDeliverableRejected =
+      error?.code === "23514" &&
+      String(error?.message).includes("deliverable_submitter_not_professional")
+  }
+  assert(clientDeliverableRejected, "only the engagement professional submits deliverables")
+  const svcDeliverable = await testClient.query(
+    `insert into services.deliverables (milestone_id, submitted_by_account_id, description)
+     values ($1, $2, 'Repair complete with before and after photos')
+     returning id, status`,
+    [svcMilestoneId, svcProfessionalId],
+  )
+  const svcDeliverableId = svcDeliverable.rows[0].id
+  assert(svcDeliverable.rows[0].status === "SUBMITTED", "a new deliverable starts submitted")
+  await testClient.query(
+    `insert into services.deliverable_evidence (deliverable_id, evidence_id)
+     values ($1, $2)`,
+    [svcDeliverableId, svcEvidenceId],
+  )
+  let deliverableContentImmutable = false
+  try {
+    await testClient.query(
+      "update services.deliverables set description = 'Rewritten' where id = $1",
+      [svcDeliverableId],
+    )
+  } catch (error) {
+    deliverableContentImmutable = error?.code === "23514"
+  }
+  assert(deliverableContentImmutable, "deliverable content is immutable")
+  const acceptedDeliverable = await testClient.query(
+    "update services.deliverables set status = 'ACCEPTED' where id = $1 returning reviewed_at",
+    [svcDeliverableId],
+  )
+  assert(
+    acceptedDeliverable.rows[0].reviewed_at !== null,
+    "accepting a deliverable stamps reviewed_at",
+  )
+  let evidenceLinkMutationRejected = false
+  try {
+    await testClient.query(
+      "update services.deliverable_evidence set evidence_id = evidence_id where deliverable_id = $1",
+      [svcDeliverableId],
+    )
+  } catch (error) {
+    evidenceLinkMutationRejected = error?.code === "42501"
+  }
+  assert(evidenceLinkMutationRejected, "deliverable evidence links are append-only")
+
+  await testClient.query("update services.milestones set status = 'SUBMITTED' where id = $1", [
+    svcMilestoneId,
+  ])
+  let invalidMilestoneTransition = false
+  try {
+    await testClient.query("update services.milestones set status = 'FUNDED' where id = $1", [
+      svcMilestoneId,
+    ])
+  } catch (error) {
+    invalidMilestoneTransition = error?.code === "23514"
+  }
+  assert(invalidMilestoneTransition, "an illegal milestone transition is refused")
+  await testClient.query("update services.milestones set status = 'APPROVED' where id = $1", [
+    svcMilestoneId,
+  ])
+  const releasedMilestone = await testClient.query(
+    "update services.milestones set status = 'RELEASED' where id = $1 returning released_at",
+    [svcMilestoneId],
+  )
+  assert(releasedMilestone.rows[0].released_at !== null, "releasing a milestone stamps released_at")
+
+  const completedEngagement = await testClient.query(
+    `update services.engagements
+        set status = 'COMPLETED'
+      where id = $1
+      returning completed_at, review_window_closes_at`,
+    [svcEngagementId2],
+  )
+  const completedAt = new Date(completedEngagement.rows[0].completed_at)
+  const windowCloses = new Date(completedEngagement.rows[0].review_window_closes_at)
+  assert(
+    completedEngagement.rows[0].completed_at !== null &&
+      windowCloses.getTime() - completedAt.getTime() === 14 * 24 * 60 * 60 * 1000,
+    "completing an engagement opens a 14-day review window",
+  )
+
+  const svcAppointment = await testClient.query(
+    `insert into services.appointments
+       (engagement_id, starts_at, ends_at, timezone, created_by_account_id)
+     values ($1, now() + interval '2 days', now() + interval '2 days 1 hour', 'Africa/Lagos', $2)
+     returning id, status`,
+    [svcEngagementId2, svcClientId],
+  )
+  const svcAppointmentId = svcAppointment.rows[0].id
+  assert(svcAppointment.rows[0].status === "SCHEDULED", "a new appointment starts scheduled")
+  let invalidAppointmentRejected = false
+  try {
+    await testClient.query(
+      `insert into services.appointments
+         (engagement_id, starts_at, ends_at, timezone, created_by_account_id)
+       values ($1, now() + interval '3 days', now() + interval '2 days', 'Africa/Lagos', $2)`,
+      [svcEngagementId2, svcClientId],
+    )
+  } catch (error) {
+    invalidAppointmentRejected = error?.code === "23514"
+  }
+  assert(invalidAppointmentRejected, "an appointment must end after it starts")
+
+  let overlappingAppointmentRejected = false
+  try {
+    await testClient.query(
+      `insert into services.appointments
+         (engagement_id, starts_at, ends_at, timezone, created_by_account_id)
+       values ($1, now() + interval '2 days 30 minutes', now() + interval '2 days 1 hour 30 minutes', 'Africa/Lagos', $2)`,
+      [svcEngagementId2, svcProfessionalId],
+    )
+  } catch (error) {
+    overlappingAppointmentRejected = error?.code === "23P01"
+  }
+  assert(
+    overlappingAppointmentRejected,
+    "overlapping active appointments for a participant are refused",
+  )
+
+  let nonParticipantAppointmentRejected = false
+  try {
+    await testClient.query(
+      `insert into services.appointments
+         (engagement_id, starts_at, ends_at, timezone, created_by_account_id)
+       values ($1, now() + interval '2 days 8 hours', now() + interval '2 days 9 hours', 'Africa/Lagos', $2)`,
+      [svcEngagementId2, svcOutsiderId],
+    )
+  } catch (error) {
+    nonParticipantAppointmentRejected =
+      error?.code === "23514" &&
+      String(error?.message).includes("appointment_creator_not_participant")
+  }
+  assert(
+    nonParticipantAppointmentRejected,
+    "only an engagement participant can create an appointment",
+  )
+
+  let offsetAppointmentTimezoneRejected = false
+  try {
+    await testClient.query(
+      `insert into services.appointments
+         (engagement_id, starts_at, ends_at, timezone, created_by_account_id)
+       values ($1, now() + interval '2 days 10 hours', now() + interval '2 days 11 hours', '+01:00', $2)`,
+      [svcEngagementId2, svcClientId],
+    )
+  } catch (error) {
+    offsetAppointmentTimezoneRejected = error?.code === "23514"
+  }
+  assert(offsetAppointmentTimezoneRejected, "appointment timezone refuses fixed-offset strings")
+
+  let rescheduleWithoutReasonRejected = false
+  try {
+    await testClient.query(
+      `update services.appointments
+          set starts_at = now() + interval '2 days 2 hours',
+              ends_at = now() + interval '2 days 3 hours',
+              status = 'RESCHEDULED'
+        where id = $1`,
+      [svcAppointmentId],
+    )
+  } catch (error) {
+    rescheduleWithoutReasonRejected = error?.code === "23514"
+  }
+  assert(rescheduleWithoutReasonRejected, "rescheduling an appointment requires a reason")
+  const rescheduledAppointment = await testClient.query(
+    `update services.appointments
+        set starts_at = now() + interval '2 days 2 hours',
+            ends_at = now() + interval '2 days 3 hours',
+            status = 'RESCHEDULED',
+            reschedule_reason = 'Client asked to move'
+      where id = $1
+      returning status, reschedule_reason`,
+    [svcAppointmentId],
+  )
+  assert(
+    rescheduledAppointment.rows[0]?.status === "RESCHEDULED" &&
+      rescheduledAppointment.rows[0]?.reschedule_reason === "Client asked to move",
+    "a reschedule with a reason records the reason",
+  )
+
+  const secondAppointment = await testClient.query(
+    `insert into services.appointments
+       (engagement_id, starts_at, ends_at, timezone, created_by_account_id)
+     values ($1, now() + interval '2 days 5 hours', now() + interval '2 days 6 hours', 'Africa/Lagos', $2)
+     returning id, status`,
+    [svcEngagementId2, svcProfessionalId],
+  )
+  const secondAppointmentId = secondAppointment.rows[0].id
+  assert(
+    secondAppointment.rows[0].status === "SCHEDULED",
+    "a non-overlapping appointment is created",
+  )
+
+  let overlappingRescheduleRejected = false
+  try {
+    await testClient.query(
+      `update services.appointments
+          set starts_at = now() + interval '2 days 2 hours 30 minutes',
+              ends_at = now() + interval '2 days 3 hours 30 minutes',
+              status = 'RESCHEDULED',
+              reschedule_reason = 'Try to overlap'
+        where id = $1`,
+      [secondAppointmentId],
+    )
+  } catch (error) {
+    overlappingRescheduleRejected = error?.code === "23P01"
+  }
+  assert(overlappingRescheduleRejected, "rescheduling into an overlapping slot is refused")
+
+  let cancelWithoutReasonRejected = false
+  try {
+    await testClient.query("update services.appointments set status = 'CANCELLED' where id = $1", [
+      secondAppointmentId,
+    ])
+  } catch (error) {
+    cancelWithoutReasonRejected = error?.code === "23514"
+  }
+  assert(cancelWithoutReasonRejected, "cancelling an appointment requires a reason")
+  const cancelledAppointment = await testClient.query(
+    `update services.appointments
+        set status = 'CANCELLED', cancel_reason = 'Client asked to cancel'
+      where id = $1
+      returning status, cancel_reason`,
+    [secondAppointmentId],
+  )
+  assert(
+    cancelledAppointment.rows[0]?.status === "CANCELLED" &&
+      cancelledAppointment.rows[0]?.cancel_reason === "Client asked to cancel",
+    "a cancellation with a reason records the reason",
+  )
+  let terminalCancelledUpdateRejected = false
+  try {
+    await testClient.query(
+      "update services.appointments set cancel_reason = 'Changed again' where id = $1",
+      [secondAppointmentId],
+    )
+  } catch (error) {
+    terminalCancelledUpdateRejected = error?.code === "23514"
+  }
+  assert(terminalCancelledUpdateRejected, "a cancelled appointment is terminal and immutable")
+
+  const completedAppointment = await testClient.query(
+    "update services.appointments set status = 'COMPLETED' where id = $1 returning status",
+    [svcAppointmentId],
+  )
+  assert(
+    completedAppointment.rows[0]?.status === "COMPLETED",
+    "a rescheduled appointment can complete",
+  )
+  let invalidAppointmentTransition = false
+  try {
+    await testClient.query("update services.appointments set status = 'CANCELLED' where id = $1", [
+      svcAppointmentId,
+    ])
+  } catch (error) {
+    invalidAppointmentTransition = error?.code === "23514"
+  }
+  assert(invalidAppointmentTransition, "a completed appointment is terminal")
+
+  const replacementAppointment = await testClient.query(
+    `insert into services.appointments
+       (engagement_id, starts_at, ends_at, timezone, created_by_account_id)
+     values ($1, now() + interval '2 days 5 hours', now() + interval '2 days 6 hours', 'Africa/Lagos', $2)
+     returning id`,
+    [svcEngagementId2, svcClientId],
+  )
+  assert(
+    replacementAppointment.rowCount === 1,
+    "a cancelled appointment does not block a replacement in the same slot",
+  )
+  await testClient.query(
+    `update services.appointments
+        set status = 'CANCELLED', cancel_reason = 'Replaced'
+      where id = $1`,
+    [replacementAppointment.rows[0].id],
+  )
+
+  const svcAvailability = await testClient.query(
+    `insert into services.availability_windows
+       (professional_account_id, day_of_week, local_start_time, local_end_time, timezone)
+     values ($1, 1, '09:00', '17:00', 'Africa/Lagos')
+     returning id, active`,
+    [svcProfessionalId],
+  )
+  const svcAvailabilityId = svcAvailability.rows[0].id
+  assert(svcAvailability.rows[0].active === true, "an availability window starts active")
+  let invalidAvailabilityWindowRejected = false
+  try {
+    await testClient.query(
+      `insert into services.availability_windows
+         (professional_account_id, day_of_week, local_start_time, local_end_time, timezone)
+       values ($1, 1, '17:00', '09:00', 'Africa/Lagos')`,
+      [svcProfessionalId],
+    )
+  } catch (error) {
+    invalidAvailabilityWindowRejected = error?.code === "23514"
+  }
+  assert(invalidAvailabilityWindowRejected, "an availability window must end after it starts")
+  let invalidAvailabilityDayRejected = false
+  try {
+    await testClient.query(
+      `insert into services.availability_windows
+         (professional_account_id, day_of_week, local_start_time, local_end_time, timezone)
+       values ($1, 8, '09:00', '17:00', 'Africa/Lagos')`,
+      [svcProfessionalId],
+    )
+  } catch (error) {
+    invalidAvailabilityDayRejected = error?.code === "23514"
+  }
+  assert(invalidAvailabilityDayRejected, "availability dayOfWeek is limited to ISO 1–7")
+  let offsetAvailabilityTimezoneRejected = false
+  try {
+    await testClient.query(
+      `insert into services.availability_windows
+         (professional_account_id, day_of_week, local_start_time, local_end_time, timezone)
+       values ($1, 2, '09:00', '17:00', '+01:00')`,
+      [svcProfessionalId],
+    )
+  } catch (error) {
+    offsetAvailabilityTimezoneRejected = error?.code === "23514"
+  }
+  assert(offsetAvailabilityTimezoneRejected, "availability timezone refuses fixed-offset strings")
+
+  const svcReview = await testClient.query(
+    `insert into services.reviews
+       (engagement_id, reviewer_account_id, rating, comment)
+     values ($1, $2, 4, 'Good work')
+     returning id, status, reviewee_account_id`,
+    [svcEngagementId2, svcClientId],
+  )
+  const svcReviewId = svcReview.rows[0].id
+  assert(
+    svcReview.rows[0].status === "SUBMITTED" &&
+      svcReview.rows[0].reviewee_account_id === svcProfessionalId,
+    "a review starts submitted and derives the reviewee",
+  )
+  let duplicateReviewRejected = false
+  try {
+    await testClient.query(
+      `insert into services.reviews (engagement_id, reviewer_account_id, rating)
+       values ($1, $2, 5)`,
+      [svcEngagementId2, svcClientId],
+    )
+  } catch (error) {
+    duplicateReviewRejected = error?.code === "23505"
+  }
+  assert(duplicateReviewRejected, "one review per party per engagement is enforced")
+  let outOfRangeRatingRejected = false
+  try {
+    await testClient.query(
+      `insert into services.reviews (engagement_id, reviewer_account_id, rating)
+       values ($1, $2, 6)`,
+      [svcEngagementId2, svcProfessionalId],
+    )
+  } catch (error) {
+    outOfRangeRatingRejected = error?.code === "23514"
+  }
+  assert(outOfRangeRatingRejected, "a rating outside 1-5 is refused")
+
+  // Double-blind visibility before reveal through the API role.
+  await testClient.query("begin")
+  await testClient.query("set role hivorr_api")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    svcProfessionalId,
+    svcProfessionalUserId,
+  ])
+  const hiddenFromCounterparty = await testClient.query(
+    "select count(*)::int as count from services.reviews where id = $1",
+    [svcReviewId],
+  )
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    svcOutsiderId,
+    svcOutsiderUserId,
+  ])
+  const hiddenFromOutsider = await testClient.query(
+    "select count(*)::int as count from services.reviews where id = $1",
+    [svcReviewId],
+  )
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    svcClientId,
+    svcClientUserId,
+  ])
+  const visibleToReviewer = await testClient.query(
+    "select count(*)::int as count from services.reviews where id = $1",
+    [svcReviewId],
+  )
+  await testClient.query("rollback")
+  assert(
+    hiddenFromCounterparty.rows[0].count === 0,
+    "a submitted review is hidden from the counterparty",
+  )
+  assert(hiddenFromOutsider.rows[0].count === 0, "a submitted review is hidden from the public")
+  assert(visibleToReviewer.rows[0].count === 1, "a reviewer reads their own submitted review")
+
+  await testClient.query("begin")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    svcClientId,
+    svcClientUserId,
+  ])
+  const revealNotDue = await testClient.query(
+    "select review_id from services.reveal_due_reviews($1)",
+    [svcEngagementId2],
+  )
+  await testClient.query("rollback")
+  assert(
+    revealNotDue.rowCount === 0,
+    "a single submitted review stays hidden while the review window is open",
+  )
+
+  await testClient.query("begin")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    svcClientId,
+    svcClientUserId,
+  ])
+  await testClient.query(
+    "update services.engagements set completed_at = now() - interval '15 days' where id = $1",
+    [svcEngagementId2],
+  )
+  const revealWindowClosed = await testClient.query(
+    "select review_id, trigger_reason from services.reveal_due_reviews($1)",
+    [svcEngagementId2],
+  )
+  const revealedByWindow = await testClient.query(
+    "select status, revealed_at from services.reviews where id = $1",
+    [svcReviewId],
+  )
+  await testClient.query("update services.engagements set completed_at = $2 where id = $1", [
+    svcEngagementId2,
+    completedAt,
+  ])
+  const reopenedWindow = await testClient.query(
+    "select review_window_closes_at from services.engagements where id = $1",
+    [svcEngagementId2],
+  )
+  await testClient.query("commit")
+  assert(
+    revealWindowClosed.rowCount === 1 &&
+      revealWindowClosed.rows[0].review_id === svcReviewId &&
+      revealWindowClosed.rows[0].trigger_reason === "WINDOW_CLOSED",
+    "closing the review window reveals a submitted review",
+  )
+  assert(
+    revealedByWindow.rows[0].status === "REVEALED" && revealedByWindow.rows[0].revealed_at !== null,
+    "window-closed reveal stamps revealed_at",
+  )
+  assert(
+    new Date(reopenedWindow.rows[0].review_window_closes_at).getTime() === windowCloses.getTime(),
+    "restoring completion restores the 14-day review window",
+  )
+
+  const svcReview2 = await testClient.query(
+    `insert into services.reviews (engagement_id, reviewer_account_id, rating)
+     values ($1, $2, 5) returning id`,
+    [svcEngagementId2, svcProfessionalId],
+  )
+  const svcReview2Id = svcReview2.rows[0].id
+  let reviewContentImmutable = false
+  try {
+    await testClient.query("update services.reviews set rating = 1 where id = $1", [svcReviewId])
+  } catch (error) {
+    reviewContentImmutable = error?.code === "23514"
+  }
+  assert(reviewContentImmutable, "review content is immutable")
+  let responseBeforeRevealRejected = false
+  try {
+    await testClient.query(
+      `insert into services.review_responses (review_id, responder_account_id, body)
+       values ($1, $2, 'Thanks')`,
+      [svcReview2Id, svcClientId],
+    )
+  } catch (error) {
+    responseBeforeRevealRejected = error?.code === "23514"
+  }
+  assert(responseBeforeRevealRejected, "a response is accepted only after the review is revealed")
+  await testClient.query("begin")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    svcClientId,
+    svcClientUserId,
+  ])
+  const revealBoth = await testClient.query(
+    "select review_id, trigger_reason from services.reveal_due_reviews($1)",
+    [svcEngagementId2],
+  )
+  await testClient.query("commit")
+  assert(
+    revealBoth.rowCount === 1 &&
+      revealBoth.rows[0].review_id === svcReview2Id &&
+      revealBoth.rows[0].trigger_reason === "BOTH_SUBMITTED",
+    "both submitted reviews reveal together",
+  )
+  const svcResponse = await testClient.query(
+    `insert into services.review_responses (review_id, responder_account_id, body)
+     values ($1, $2, 'Thanks') returning id`,
+    [svcReviewId, svcProfessionalId],
+  )
+  let duplicateResponseRejected = false
+  try {
+    await testClient.query(
+      `insert into services.review_responses (review_id, responder_account_id, body)
+       values ($1, $2, 'Second response')`,
+      [svcReviewId, svcProfessionalId],
+    )
+  } catch (error) {
+    duplicateResponseRejected = error?.code === "23505"
+  }
+  assert(duplicateResponseRejected, "one response per review is enforced")
+  let responseMutationRejected = false
+  try {
+    await testClient.query("update services.review_responses set body = 'Edited' where id = $1", [
+      svcResponse.rows[0].id,
+    ])
+  } catch (error) {
+    responseMutationRejected = error?.code === "42501"
+  }
+  assert(responseMutationRejected, "review responses are immutable")
+  let moderationReasonRequired = false
+  try {
+    await testClient.query("update services.reviews set status = 'MODERATED' where id = $1", [
+      svcReview2Id,
+    ])
+  } catch (error) {
+    moderationReasonRequired = error?.code === "23514"
+  }
+  assert(moderationReasonRequired, "moderating a review requires a reason")
+
+  await testClient.query("begin")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    svcClientId,
+    svcClientUserId,
+  ])
+  let moderationDenied = false
+  try {
+    await testClient.query("select * from services.moderate_review($1, $2, $3)", [
+      svcClientUserId,
+      svcReview2Id,
+      "policy",
+    ])
+  } catch (error) {
+    moderationDenied = error?.code === "42501"
+  }
+  await testClient.query("rollback")
+  assert(moderationDenied, "moderation requires admin.dispute.resolve")
+
+  await testClient.query("begin")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    snapshotAccount.rows[0].id,
+    actorId,
+  ])
+  const moderatedReview = await testClient.query(
+    "select id, status, previous_status, changed from services.moderate_review($1, $2, $3)",
+    [actorId, svcReview2Id, "policy"],
+  )
+  const moderatedRow = await testClient.query(
+    "select moderated_by, moderation_reason from services.reviews where id = $1",
+    [svcReview2Id],
+  )
+  const repeatedModeration = await testClient.query(
+    "select status, changed from services.moderate_review($1, $2, $3)",
+    [actorId, svcReview2Id, "policy"],
+  )
+  await testClient.query("commit")
+  assert(
+    moderatedReview.rows[0]?.status === "MODERATED" &&
+      moderatedReview.rows[0]?.previous_status === "REVEALED" &&
+      moderatedReview.rows[0]?.changed === true &&
+      moderatedRow.rows[0]?.moderated_by === actorId &&
+      moderatedRow.rows[0]?.moderation_reason === "policy",
+    "a permitted moderator hides a review with a reason",
+  )
+  assert(repeatedModeration.rows[0]?.changed === false, "repeated moderation is a no-op")
+
+  const svcEarningsEntry = await testClient.query(
+    "select id from finance.journal_entries where reference = 'DEP-API-0001' limit 1",
+  )
+  assert(svcEarningsEntry.rowCount === 1, "the ledger has a journal entry for the earnings probe")
+  const earningsLedgerEntryId = svcEarningsEntry.rows[0].id
+  const svcEarnings = await testClient.query(
+    `insert into services.earnings_entries
+       (engagement_id, milestone_id, professional_account_id, ledger_entry_id,
+        currency, gross_amount, fee_amount, net_amount)
+     values ($1, $2, $3, $4, 'NGN', 5000.0000, 0.0000, 5000.0000)
+     returning id`,
+    [svcEngagementId2, svcMilestoneId, svcProfessionalId, earningsLedgerEntryId],
+  )
+  let earningsBalanceRejected = false
+  try {
+    await testClient.query(
+      `insert into services.earnings_entries
+         (engagement_id, milestone_id, professional_account_id, ledger_entry_id,
+          currency, gross_amount, fee_amount, net_amount)
+       values ($1, $2, $3, $4, 'NGN', 5000.0000, 100.0000, 4000.0000)`,
+      [svcEngagementId2, svcMilestoneId, svcProfessionalId, earningsLedgerEntryId],
+    )
+  } catch (error) {
+    earningsBalanceRejected = error?.code === "23514"
+  }
+  assert(earningsBalanceRejected, "earnings gross must equal fee plus net")
+  let earningsMutationRejected = false
+  try {
+    await testClient.query(
+      "update services.earnings_entries set net_amount = 1.0000 where id = $1",
+      [svcEarnings.rows[0].id],
+    )
+  } catch (error) {
+    earningsMutationRejected = error?.code === "42501"
+  }
+  assert(earningsMutationRejected, "earnings entries are append-only")
+  const feeRows = await testClient.query(
+    "select count(*)::int as count from services.fee_configurations",
+  )
+  assert(feeRows.rows[0].count === 0, "no fee configuration row is seeded")
+
+  // Earnings projection write path and fee-revenue account provisioning (EP-03-031).
+  const otherLedgerEntry = await testClient.query(
+    "select id from finance.journal_entries where id <> $1 order by id limit 1",
+    [earningsLedgerEntryId],
+  )
+  assert(
+    otherLedgerEntry.rowCount === 1,
+    "another ledger entry exists for the earnings function probe",
+  )
+  const earningsProbeLedgerEntryId = otherLedgerEntry.rows[0].id
+
+  await testClient.query("begin")
+  await testClient.query("set local role hivorr_api")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    svcProfessionalId,
+    svcProfessionalUserId,
+  ])
+  const recordedEarnings = await testClient.query(
+    `select services.record_earnings_entry($1, $2, $3, $4, 'NGN', 1000.0000, 50.0000, 950.0000) as id`,
+    [earningsProbeLedgerEntryId, svcEngagementId2, svcMilestoneId, svcProfessionalId],
+  )
+  const replayedEarnings = await testClient.query(
+    `select services.record_earnings_entry($1, $2, $3, $4, 'NGN', 1000.0000, 50.0000, 950.0000) as id`,
+    [earningsProbeLedgerEntryId, svcEngagementId2, svcMilestoneId, svcProfessionalId],
+  )
+  let conflictingEarningsRejected = false
+  await testClient.query("savepoint earnings_function_conflict")
+  try {
+    await testClient.query(
+      `select services.record_earnings_entry($1, $2, $3, $4, 'NGN', 1000.0000, 100.0000, 900.0000)`,
+      [earningsProbeLedgerEntryId, svcEngagementId2, svcMilestoneId, svcProfessionalId],
+    )
+  } catch (error) {
+    conflictingEarningsRejected = error?.code === "23514"
+    await testClient.query("rollback to savepoint earnings_function_conflict")
+  }
+  await testClient.query("rollback")
+  assert(
+    recordedEarnings.rows[0]?.id && recordedEarnings.rows[0].id === replayedEarnings.rows[0]?.id,
+    "record_earnings_entry is idempotent per ledger entry",
+  )
+  assert(conflictingEarningsRejected, "record_earnings_entry refuses a conflicting replay")
+
+  const expectedTier = await testClient.query(
+    "select kyc_tier from identity.accounts where id = $1",
+    [svcProfessionalId],
+  )
+  const kycTierProbe = await testClient.query(
+    "select identity.public_account_kyc_tier($1) as tier",
+    [svcProfessionalId],
+  )
+  assert(
+    kycTierProbe.rows[0]?.tier === expectedTier.rows[0]?.kyc_tier,
+    "public_account_kyc_tier returns the account tier label",
+  )
+
+  await testClient.query("begin")
+  await testClient.query("set local role hivorr_api")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    svcProfessionalId,
+    svcProfessionalUserId,
+  ])
+  const feeAccount = await testClient.query(
+    "select finance.ensure_ledger_account('fee_revenue', 'platform', null::uuid, 'NGN') as id",
+  )
+  const feeAccountAgain = await testClient.query(
+    "select finance.ensure_ledger_account('fee_revenue', 'platform', null::uuid, 'NGN') as id",
+  )
+  let feeAccountOwnerRejected = false
+  await testClient.query("savepoint fee_account_owner_guard")
+  try {
+    await testClient.query(
+      "select finance.ensure_ledger_account('fee_revenue', 'account', null::uuid, 'NGN')",
+    )
+  } catch (error) {
+    feeAccountOwnerRejected = error?.code === "22023"
+    await testClient.query("rollback to savepoint fee_account_owner_guard")
+  }
+  await testClient.query("rollback")
+  assert(
+    feeAccount.rows[0]?.id && feeAccount.rows[0].id === feeAccountAgain.rows[0]?.id,
+    "ensure_ledger_account provisions one fee_revenue account per currency",
+  )
+  assert(feeAccountOwnerRejected, "fee_revenue accounts must be platform-owned")
+
+  // RLS allow/deny probes through the API role and real account contexts.
+  await testClient.query("begin")
+  await testClient.query("set role hivorr_api")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    svcProfessionalId,
+    svcProfessionalUserId,
+  ])
+  const svcListing = await testClient.query(
+    `insert into services.service_listings
+       (professional_account_id, title, description, rate_amount, currency)
+     values ($1, 'Plumbing repair', 'Fixes leaks and drains', 15000.0000, 'NGN')
+     returning id`,
+    [svcProfessionalId],
+  )
+  const svcListingId = svcListing.rows[0].id
+  const publishedListing = await testClient.query(
+    `update services.service_listings
+        set status = 'PUBLISHED', published_at = now()
+      where id = $1 returning status`,
+    [svcListingId],
+  )
+  assert(publishedListing.rows[0].status === "PUBLISHED", "the owner may publish a listing")
+  const draftListing = await testClient.query(
+    `insert into services.service_listings
+       (professional_account_id, title, description, rate_amount, currency)
+     values ($1, 'Private draft', 'Not published yet', 1000.0000, 'NGN')
+     returning id`,
+    [svcProfessionalId],
+  )
+  const draftListingId = draftListing.rows[0].id
+  const portfolioUploadKey = "public-media/portfolio/01900000-0000-7000-8000-00000000a001.jpg"
+  const publishedPortfolioUploadKey =
+    "public-media/portfolio/01900000-0000-7000-8000-00000000a002.jpg"
+  const svcPortfolioUpload = await testClient.query(
+    `insert into services.portfolio_media_uploads
+       (owner_account_id, media_key, content_type, size_bytes)
+     values ($1, $2, 'image/jpeg', 2048)
+     returning id`,
+    [svcProfessionalId, portfolioUploadKey],
+  )
+  assert(svcPortfolioUpload.rowCount === 1, "the professional may register a public-media upload")
+  const svcPortfolio = await testClient.query(
+    `insert into services.portfolio_items (professional_account_id, title, media_key)
+     values ($1, 'Bathroom refit', $2)
+     returning id`,
+    [svcProfessionalId, portfolioUploadKey],
+  )
+  assert(svcPortfolio.rowCount === 1, "the professional may create a portfolio item")
+
+  for (const [label, badMediaKey] of [
+    ["private bucket", `private-documents/portfolio/${svcProfessionalId}/bathroom.jpg`],
+    ["url", `https://example.test/public-media/portfolio/${svcProfessionalId}/bathroom.jpg`],
+    ["non-image", `public-media/portfolio/${svcProfessionalId}/bathroom.svg`],
+    ["unregistered key", "public-media/portfolio/01900000-0000-7000-8000-00000000b001.jpg"],
+  ]) {
+    let rejected = false
+    await testClient.query("savepoint portfolio_media_key_guard")
+    try {
+      await testClient.query(
+        `insert into services.portfolio_items (professional_account_id, title, media_key)
+         values ($1, 'Bad portfolio media', $2)`,
+        [svcProfessionalId, badMediaKey],
+      )
+    } catch (error) {
+      rejected = error?.code === "23514"
+      await testClient.query("rollback to savepoint portfolio_media_key_guard")
+    }
+    assert(rejected, `portfolio media key rejects ${label}`)
+  }
+
+  let portfolioInitialPublishedRejected = false
+  await testClient.query("savepoint portfolio_initial_status_guard")
+  try {
+    await testClient.query(
+      `insert into services.portfolio_items
+         (professional_account_id, title, media_key, status)
+       values ($1, 'Published on insert', $2, 'PUBLISHED')`,
+      [svcProfessionalId, portfolioUploadKey],
+    )
+  } catch (error) {
+    portfolioInitialPublishedRejected = error?.code === "23514"
+    await testClient.query("rollback to savepoint portfolio_initial_status_guard")
+  }
+  assert(portfolioInitialPublishedRejected, "a portfolio item must start as DRAFT")
+
+  await testClient.query(
+    `insert into services.portfolio_media_uploads
+       (owner_account_id, media_key, content_type, size_bytes)
+     values ($1, $2, 'image/jpeg', 4096)`,
+    [svcProfessionalId, publishedPortfolioUploadKey],
+  )
+  const svcPublishedPortfolio = await testClient.query(
+    `insert into services.portfolio_items (professional_account_id, title, media_key)
+     values ($1, 'Kitchen refit', $2)
+     returning id`,
+    [svcProfessionalId, publishedPortfolioUploadKey],
+  )
+  const svcPublishedPortfolioId = svcPublishedPortfolio.rows[0].id
+  await testClient.query("update services.portfolio_items set status = 'PUBLISHED' where id = $1", [
+    svcPublishedPortfolioId,
+  ])
+  const unpublishedPortfolio = await testClient.query(
+    "update services.portfolio_items set status = 'DRAFT' where id = $1 returning status",
+    [svcPublishedPortfolioId],
+  )
+  assert(
+    unpublishedPortfolio.rows[0]?.status === "DRAFT",
+    "a published portfolio item may be unpublished to DRAFT",
+  )
+  await testClient.query("update services.portfolio_items set status = 'PUBLISHED' where id = $1", [
+    svcPublishedPortfolioId,
+  ])
+
+  const svcArchivedPortfolio = await testClient.query(
+    `insert into services.portfolio_items (professional_account_id, title)
+     values ($1, 'Archived work')
+     returning id`,
+    [svcProfessionalId],
+  )
+  const svcArchivedPortfolioId = svcArchivedPortfolio.rows[0].id
+  await testClient.query("update services.portfolio_items set status = 'ARCHIVED' where id = $1", [
+    svcArchivedPortfolioId,
+  ])
+  let archivedPortfolioMutationRejected = false
+  await testClient.query("savepoint portfolio_archived_guard")
+  try {
+    await testClient.query("update services.portfolio_items set title = 'Edited' where id = $1", [
+      svcArchivedPortfolioId,
+    ])
+  } catch (error) {
+    archivedPortfolioMutationRejected = error?.code === "23514"
+    await testClient.query("rollback to savepoint portfolio_archived_guard")
+  }
+  assert(archivedPortfolioMutationRejected, "an archived portfolio item is terminal and immutable")
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    svcOutsiderId,
+    svcOutsiderUserId,
+  ])
+  const outsiderPublished = await testClient.query(
+    "select count(*)::int as count from services.service_listings where id = $1",
+    [svcListingId],
+  )
+  assert(outsiderPublished.rows[0].count === 1, "a published listing is publicly visible")
+  const outsiderDraft = await testClient.query(
+    "select count(*)::int as count from services.service_listings where id = $1",
+    [draftListingId],
+  )
+  assert(outsiderDraft.rows[0].count === 0, "rls hides a professional's draft listing")
+  const outsiderPortfolio = await testClient.query(
+    "select count(*)::int as count from services.portfolio_items where id = $1",
+    [svcPortfolio.rows[0].id],
+  )
+  assert(outsiderPortfolio.rows[0].count === 0, "rls hides a draft portfolio item")
+  const outsiderPublishedPortfolio = await testClient.query(
+    "select count(*)::int as count from services.portfolio_items where id = $1",
+    [svcPublishedPortfolioId],
+  )
+  assert(
+    outsiderPublishedPortfolio.rows[0].count === 1,
+    "a published portfolio item is publicly visible",
+  )
+  const outsiderPortfolioUpdate = await testClient.query(
+    "update services.portfolio_items set title = 'Forged' where id = $1 returning id",
+    [svcPublishedPortfolioId],
+  )
+  assert(
+    outsiderPortfolioUpdate.rowCount === 0,
+    "rls refuses a portfolio update from another account",
+  )
+  const outsiderPortfolioUploads = await testClient.query(
+    "select count(*)::int as count from services.portfolio_media_uploads",
+  )
+  assert(
+    outsiderPortfolioUploads.rows[0].count === 0,
+    "rls hides public-media upload records from another account",
+  )
+  let crossPortfolioInsertRejected = false
+  await testClient.query("savepoint services_portfolio_insert_guard")
+  try {
+    await testClient.query(
+      `insert into services.portfolio_items (professional_account_id, title)
+       values ($1, 'Forged portfolio')`,
+      [svcProfessionalId],
+    )
+  } catch (error) {
+    crossPortfolioInsertRejected = error?.code === "42501"
+    await testClient.query("rollback to savepoint services_portfolio_insert_guard")
+  }
+  assert(crossPortfolioInsertRejected, "rls refuses a portfolio item written for another account")
+  let crossPortfolioUploadRejected = false
+  await testClient.query("savepoint services_portfolio_upload_guard")
+  try {
+    await testClient.query(
+      `insert into services.portfolio_media_uploads
+         (owner_account_id, media_key, content_type, size_bytes)
+       values ($1, 'public-media/portfolio/01900000-0000-7000-8000-00000000b002.jpg', 'image/jpeg', 1024)`,
+      [svcProfessionalId],
+    )
+  } catch (error) {
+    crossPortfolioUploadRejected = error?.code === "42501"
+    await testClient.query("rollback to savepoint services_portfolio_upload_guard")
+  }
+  assert(
+    crossPortfolioUploadRejected,
+    "rls refuses a portfolio media upload registered for another account",
+  )
+  let crossListingInsertRejected = false
+  await testClient.query("savepoint services_listing_insert_guard")
+  try {
+    await testClient.query(
+      `insert into services.service_listings
+         (professional_account_id, title, description, rate_amount, currency)
+       values ($1, 'Forged listing', 'Written for another account', 1000.0000, 'NGN')`,
+      [svcProfessionalId],
+    )
+  } catch (error) {
+    crossListingInsertRejected = error?.code === "42501"
+    await testClient.query("rollback to savepoint services_listing_insert_guard")
+  }
+  assert(crossListingInsertRejected, "rls refuses a listing written for another professional")
+
+  const outsiderJob = await testClient.query(
+    "select count(*)::int as count from services.jobs where id = $1",
+    [svcJobId],
+  )
+  assert(outsiderJob.rows[0].count === 1, "an open job is visible to an authenticated account")
+  const outsiderJobUpdate = await testClient.query(
+    "update services.jobs set title = 'Forged job title' where id = $1 returning id",
+    [svcJobId],
+  )
+  assert(outsiderJobUpdate.rowCount === 0, "rls refuses a job update from another account")
+  const outsiderApplication = await testClient.query(
+    "select count(*)::int as count from services.applications where id = $1",
+    [svcApplicationId],
+  )
+  assert(
+    outsiderApplication.rows[0].count === 0,
+    "rls hides a job application from another professional",
+  )
+  const outsiderDeliverable = await testClient.query(
+    "select count(*)::int as count from services.deliverables where id = $1",
+    [svcDeliverableId],
+  )
+  assert(outsiderDeliverable.rows[0].count === 0, "rls hides a deliverable from a non-participant")
+  const outsiderAppointment = await testClient.query(
+    "select count(*)::int as count from services.appointments where id = $1",
+    [svcAppointmentId],
+  )
+  assert(outsiderAppointment.rows[0].count === 0, "rls hides an appointment from a non-participant")
+  const outsiderAppointmentUpdate = await testClient.query(
+    "update services.appointments set note = 'tampered' where id = $1 returning id",
+    [svcAppointmentId],
+  )
+  assert(
+    outsiderAppointmentUpdate.rowCount === 0,
+    "rls refuses an appointment update from a non-participant",
+  )
+  const outsiderAvailability = await testClient.query(
+    "select count(*)::int as count from services.availability_windows where id = $1",
+    [svcAvailabilityId],
+  )
+  assert(
+    outsiderAvailability.rows[0].count === 0,
+    "rls hides an availability window from another account",
+  )
+  let crossAvailabilityInsertRejected = false
+  await testClient.query("savepoint services_availability_insert_guard")
+  try {
+    await testClient.query(
+      `insert into services.availability_windows
+         (professional_account_id, day_of_week, local_start_time, local_end_time, timezone)
+       values ($1, 2, '09:00', '17:00', 'Africa/Lagos')`,
+      [svcProfessionalId],
+    )
+  } catch (error) {
+    crossAvailabilityInsertRejected = error?.code === "42501"
+    await testClient.query("rollback to savepoint services_availability_insert_guard")
+  }
+  assert(
+    crossAvailabilityInsertRejected,
+    "rls refuses an availability window written for another account",
+  )
+  const outsiderAvailabilityUpdate = await testClient.query(
+    "update services.availability_windows set active = false where id = $1 returning id",
+    [svcAvailabilityId],
+  )
+  assert(
+    outsiderAvailabilityUpdate.rowCount === 0,
+    "rls refuses an availability update from another account",
+  )
+  const outsiderEvidence = await testClient.query(
+    "select count(*)::int as count from services.evidence_references where id = $1",
+    [svcEvidenceId],
+  )
+  assert(
+    outsiderEvidence.rows[0].count === 0,
+    "rls hides private delivery evidence metadata from a non-owner",
+  )
+  const outsiderDeliverableMetadata = await testClient.query(
+    "select count(*)::int as count from services.deliverable_evidence_metadata($1)",
+    [svcDeliverableId],
+  )
+  assert(
+    outsiderDeliverableMetadata.rows[0].count === 0,
+    "deliverable evidence metadata is participant-only",
+  )
+  const outsiderEvidenceRead = await testClient.query(
+    "select count(*)::int as count from services.evidence_read_for_participant($1, $2)",
+    [svcEngagementId2, svcEvidenceId],
+  )
+  assert(
+    outsiderEvidenceRead.rows[0].count === 0,
+    "private evidence read lookup is participant-only",
+  )
+  const outsiderEngagement = await testClient.query(
+    "select count(*)::int as count from services.engagements where id = $1",
+    [svcEngagementId2],
+  )
+  assert(outsiderEngagement.rows[0].count === 0, "rls hides an engagement from a non-party")
+  const outsiderEngagementUpdate = await testClient.query(
+    "update services.engagements set status = 'ACTIVE' where id = $1 returning id",
+    [svcEngagementId2],
+  )
+  assert(
+    outsiderEngagementUpdate.rowCount === 0,
+    "rls refuses an engagement update from a non-party",
+  )
+  const outsiderCompletedCount = await testClient.query(
+    "select services.public_completed_engagement_count($1::uuid) as count",
+    [svcProfessionalId],
+  )
+  assert(
+    outsiderCompletedCount.rows[0].count === 1,
+    "public discovery helper returns only the completed-engagement count",
+  )
+  const outsiderActiveAccounts = await testClient.query(
+    "select count(*)::int as count from identity.public_active_account_ids(array[$1::uuid, $2::uuid])",
+    [svcProfessionalId, svcClientId],
+  )
+  assert(
+    outsiderActiveAccounts.rows[0].count === 2,
+    "public active-account lookup returns active accounts",
+  )
+  const outsiderEligibility = await testClient.query(
+    "select offer_active, hire_active, identity_approved, trade_approved from profile.public_account_service_eligibility(array[$1::uuid])",
+    [svcProfessionalId],
+  )
+  assert(
+    outsiderEligibility.rows[0]?.offer_active === true &&
+      outsiderEligibility.rows[0]?.hire_active === false &&
+      outsiderEligibility.rows[0]?.identity_approved === true &&
+      outsiderEligibility.rows[0]?.trade_approved === true,
+    "public profile eligibility returns boolean flags for the candidate account",
+  )
+  const outsiderClientEligibility = await testClient.query(
+    "select offer_active, hire_active from profile.public_account_service_eligibility(array[$1::uuid])",
+    [svcClientId],
+  )
+  assert(
+    outsiderClientEligibility.rows[0]?.offer_active === false &&
+      outsiderClientEligibility.rows[0]?.hire_active === true,
+    "public profile eligibility reports the client Hire activation",
+  )
+  const outsiderClientCompletedCount = await testClient.query(
+    "select services.public_completed_client_engagement_count($1::uuid) as count",
+    [svcClientId],
+  )
+  assert(
+    outsiderClientCompletedCount.rows[0].count === 1,
+    "public client-engagement count helper returns the completed count",
+  )
+  const outsiderReview = await testClient.query(
+    "select count(*)::int as count from services.reviews where id = $1",
+    [svcReviewId],
+  )
+  assert(outsiderReview.rows[0].count === 1, "a revealed review is publicly visible")
+  const outsiderModeratedReview = await testClient.query(
+    "select count(*)::int as count from services.reviews where id = $1",
+    [svcReview2Id],
+  )
+  assert(
+    outsiderModeratedReview.rows[0].count === 0,
+    "rls hides a moderated review from the public",
+  )
+  const professionalRating = await testClient.query(
+    "select review_count, rating_average::text as average from services.public_rating_summary(array[$1::uuid])",
+    [svcProfessionalId],
+  )
+  assert(
+    professionalRating.rowCount === 1 &&
+      professionalRating.rows[0].review_count === 1 &&
+      professionalRating.rows[0].average === "4.00",
+    "public rating summary aggregates revealed reviews only",
+  )
+  const professionalRatingView = await testClient.query(
+    "select review_count, rating_average::text as average from services.rating_summary where reviewee_account_id = $1",
+    [svcProfessionalId],
+  )
+  assert(
+    professionalRatingView.rowCount === 1 &&
+      professionalRatingView.rows[0].review_count === 1 &&
+      professionalRatingView.rows[0].average === "4.00",
+    "rating_summary view exposes the revealed aggregate under owner RLS",
+  )
+  const clientRating = await testClient.query(
+    "select count(*)::int as count from services.public_rating_summary(array[$1::uuid])",
+    [svcClientId],
+  )
+  assert(clientRating.rows[0].count === 0, "moderated reviews are excluded from aggregate ratings")
+  const outsiderEarnings = await testClient.query(
+    "select count(*)::int as count from services.earnings_entries",
+  )
+  assert(outsiderEarnings.rows[0].count === 0, "rls hides earnings from another account")
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    svcProfessionalId,
+    svcProfessionalUserId,
+  ])
+  const ownDraft = await testClient.query(
+    "select count(*)::int as count from services.service_listings where id = $1",
+    [draftListingId],
+  )
+  assert(ownDraft.rows[0].count === 1, "the owner reads their own draft listing")
+  const ownEngagement = await testClient.query(
+    "select count(*)::int as count from services.engagements where id = $1",
+    [svcEngagementId2],
+  )
+  assert(ownEngagement.rows[0].count === 1, "a party reads their own engagement")
+  const ownApplication = await testClient.query(
+    "select count(*)::int as count from services.applications where id = $1",
+    [svcApplicationId],
+  )
+  assert(ownApplication.rows[0].count === 1, "the applicant reads their own application")
+  const ownMilestone = await testClient.query(
+    "select count(*)::int as count from services.milestones where id = $1",
+    [svcMilestoneId],
+  )
+  assert(ownMilestone.rows[0].count === 1, "a party reads the engagement milestones")
+  const ownDeliverable = await testClient.query(
+    "select count(*)::int as count from services.deliverables where id = $1",
+    [svcDeliverableId],
+  )
+  assert(ownDeliverable.rows[0].count === 1, "a party reads the engagement deliverables")
+  const ownAppointment = await testClient.query(
+    "select count(*)::int as count from services.appointments where id = $1",
+    [svcAppointmentId],
+  )
+  assert(ownAppointment.rows[0].count === 1, "a party reads their engagement appointment")
+  const ownAvailability = await testClient.query(
+    "select count(*)::int as count from services.availability_windows where id = $1",
+    [svcAvailabilityId],
+  )
+  assert(ownAvailability.rows[0].count === 1, "an owner reads their own availability window")
+  const ownPortfolio = await testClient.query(
+    "select count(*)::int as count from services.portfolio_items where id = $1",
+    [svcPortfolio.rows[0].id],
+  )
+  assert(ownPortfolio.rows[0].count === 1, "an owner reads their own portfolio item")
+  const ownAvailabilityUpdate = await testClient.query(
+    "update services.availability_windows set active = false where id = $1 returning active",
+    [svcAvailabilityId],
+  )
+  assert(
+    ownAvailabilityUpdate.rowCount === 1 && ownAvailabilityUpdate.rows[0].active === false,
+    "an owner deactivates their own availability window",
+  )
+  const ownDeliverableMetadata = await testClient.query(
+    "select count(*)::int as count from services.deliverable_evidence_metadata($1)",
+    [svcDeliverableId],
+  )
+  assert(
+    ownDeliverableMetadata.rows[0].count === 1,
+    "a party reads deliverable evidence metadata without object keys",
+  )
+  const ownEvidenceRead = await testClient.query(
+    "select count(*)::int as count from services.evidence_read_for_participant($1, $2)",
+    [svcEngagementId2, svcEvidenceId],
+  )
+  assert(
+    ownEvidenceRead.rows[0].count === 1,
+    "a party resolves the private evidence read reference",
+  )
+  const ownEarnings = await testClient.query(
+    "select count(*)::int as count from services.earnings_entries where id = $1",
+    [svcEarnings.rows[0].id],
+  )
+  assert(ownEarnings.rows[0].count === 1, "the professional reads their own earnings")
+  const earningsSummary = await testClient.query(
+    "select gross_amount::text from services.earnings_summary where milestone_id = $1",
+    [svcMilestoneId],
+  )
+  assert(
+    earningsSummary.rowCount === 1 && earningsSummary.rows[0].gross_amount === "5000.0000",
+    "earnings_summary is owner-scoped and derives the total",
+  )
+  let earningsInsertDenied = false
+  await testClient.query("savepoint services_earnings_insert_guard")
+  try {
+    await testClient.query(
+      `insert into services.earnings_entries
+         (engagement_id, milestone_id, professional_account_id, ledger_entry_id,
+          currency, gross_amount, fee_amount, net_amount)
+       values ($1, $2, $3, $4, 'NGN', 1.0000, 0.0000, 1.0000)`,
+      [svcEngagementId2, svcMilestoneId, svcProfessionalId, earningsLedgerEntryId],
+    )
+  } catch (error) {
+    earningsInsertDenied = error?.code === "42501"
+    await testClient.query("rollback to savepoint services_earnings_insert_guard")
+  }
+  assert(earningsInsertDenied, "the api role cannot insert an earnings projection directly")
+  const feeRead = await testClient.query(
+    "select count(*)::int as count from services.fee_configurations",
+  )
+  assert(feeRead.rowCount === 1, "an authenticated account may read fee configuration rows")
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    svcClientId,
+    svcClientUserId,
+  ])
+  const clientModeratedReview = await testClient.query(
+    "select count(*)::int as count from services.reviews where id = $1",
+    [svcReview2Id],
+  )
+  assert(
+    clientModeratedReview.rows[0].count === 0,
+    "rls hides a moderated review from the reviewed party",
+  )
+  const clientOwnReview = await testClient.query(
+    "select count(*)::int as count from services.reviews where id = $1",
+    [svcReviewId],
+  )
+  assert(clientOwnReview.rows[0].count === 1, "a reviewer reads their own review")
+  const clientApplication = await testClient.query(
+    "select count(*)::int as count from services.applications where id = $1",
+    [svcApplicationId],
+  )
+  assert(clientApplication.rows[0].count === 1, "the job owner reads applications to the job")
+  const clientEngagement = await testClient.query(
+    "select count(*)::int as count from services.engagements where id = $1",
+    [svcEngagementId2],
+  )
+  assert(clientEngagement.rows[0].count === 1, "the client reads their engagement")
+  const clientDeliverable = await testClient.query(
+    "select count(*)::int as count from services.deliverables where id = $1",
+    [svcDeliverableId],
+  )
+  assert(clientDeliverable.rows[0].count === 1, "the client reads the engagement deliverable")
+  const clientDeliverableMetadata = await testClient.query(
+    "select count(*)::int as count from services.deliverable_evidence_metadata($1)",
+    [svcDeliverableId],
+  )
+  assert(
+    clientDeliverableMetadata.rows[0].count === 1,
+    "the client reads linked deliverable evidence metadata",
+  )
+  const clientEvidenceRead = await testClient.query(
+    "select count(*)::int as count from services.evidence_read_for_participant($1, $2)",
+    [svcEngagementId2, svcEvidenceId],
+  )
+  assert(
+    clientEvidenceRead.rows[0].count === 1,
+    "the client resolves linked clean evidence for signed read",
+  )
+  let crossJobInsertRejected = false
+  await testClient.query("savepoint services_job_insert_guard")
+  try {
+    await testClient.query(
+      `insert into services.jobs
+         (client_account_id, title, description, budget_amount, currency)
+       values ($1, 'Forged job', 'Written for another account', 100.0000, 'NGN')`,
+      [svcProfessionalId],
+    )
+  } catch (error) {
+    crossJobInsertRejected = error?.code === "42501"
+    await testClient.query("rollback to savepoint services_job_insert_guard")
+  }
+  assert(crossJobInsertRejected, "rls refuses a job written for another client")
+  let deleteListingDenied = false
+  await testClient.query("savepoint services_delete_guard")
+  try {
+    await testClient.query("delete from services.service_listings where id = $1", [svcListingId])
+  } catch (error) {
+    deleteListingDenied = error?.code === "42501"
+    await testClient.query("rollback to savepoint services_delete_guard")
+  }
+  assert(deleteListingDenied, "the api role cannot delete a service listing")
+  await testClient.query("reset role")
+  await testClient.query("rollback")
+
+  // ---- Messaging schema, RLS, constraints and attachment scanning (EP-03-040) ----
+  const messagingTables = await testClient.query(
+    "select tablename from pg_tables where schemaname = 'messaging' order by tablename",
+  )
+  const messagingTableNames = new Set(messagingTables.rows.map((row) => row.tablename))
+  for (const table of [
+    "message_attachments",
+    "messages",
+    "notification_delivery_attempts",
+    "notification_templates",
+    "notifications",
+    "thread_participants",
+    "thread_read_states",
+    "threads",
+  ]) {
+    assert(messagingTableNames.has(table), `messaging.${table} exists`)
+  }
+  const messagingRls = await testClient.query(
+    `select c.relname, c.relrowsecurity as enabled, c.relforcerowsecurity as forced
+       from pg_class c
+      where c.relnamespace = 'messaging'::regnamespace and c.relkind = 'r'`,
+  )
+  const messagingRlsByTable = new Map(messagingRls.rows.map((row) => [row.relname, row]))
+  for (const table of messagingTableNames) {
+    const row = messagingRlsByTable.get(table)
+    assert(row?.enabled === true, `messaging.${table} enables row level security`)
+    assert(row?.forced === true, `messaging.${table} forces row level security`)
+  }
+  const messagingComments = await testClient.query(
+    `select c.relname, obj_description(c.oid, 'pg_class') as comment
+       from pg_class c
+      where c.relnamespace = 'messaging'::regnamespace and c.relkind = 'r'`,
+  )
+  assert(
+    messagingComments.rows.every((row) => Boolean(row.comment)),
+    "every messaging table has a comment",
+  )
+  const expectedMessagingPolicies = {
+    threads: ["SELECT", "INSERT", "UPDATE"],
+    thread_participants: ["SELECT", "INSERT"],
+    messages: ["SELECT", "INSERT"],
+    thread_read_states: ["SELECT", "INSERT", "UPDATE"],
+    message_attachments: ["SELECT", "INSERT", "UPDATE"],
+    notification_templates: ["SELECT"],
+    notifications: ["SELECT", "INSERT", "UPDATE"],
+    notification_delivery_attempts: ["SELECT", "INSERT", "UPDATE"],
+  }
+  const messagingPolicyRows = await testClient.query(
+    "select tablename, cmd from pg_policies where schemaname = 'messaging'",
+  )
+  const messagingPoliciesByTable = new Map()
+  for (const row of messagingPolicyRows.rows) {
+    const operations = messagingPoliciesByTable.get(row.tablename) ?? new Set()
+    operations.add(row.cmd)
+    messagingPoliciesByTable.set(row.tablename, operations)
+  }
+  for (const [table, operations] of Object.entries(expectedMessagingPolicies)) {
+    assert(
+      messagingPoliciesByTable.get(table) instanceof Set &&
+        [...messagingPoliciesByTable.get(table)].sort().join(",") ===
+          [...operations].sort().join(","),
+      `messaging.${table} has one policy per intended operation`,
+    )
+  }
+  for (const table of messagingTableNames) {
+    const deletion = await testClient.query(
+      `select has_table_privilege('hivorr_api', 'messaging.${table}', 'delete') as allowed`,
+    )
+    assert(deletion.rows[0].allowed === false, `api role cannot delete messaging.${table}`)
+    const readonlySelect = await testClient.query(
+      `select has_table_privilege('hivorr_readonly', 'messaging.${table}', 'select') as allowed`,
+    )
+    const readonlyAllowed =
+      table !== "notification_templates" && table !== "notification_delivery_attempts"
+    assert(
+      readonlySelect.rows[0].allowed === readonlyAllowed,
+      `readonly select grant on messaging.${table} is ${readonlyAllowed}`,
+    )
+    const apiSelect = await testClient.query(
+      `select has_table_privilege('hivorr_api', 'messaging.${table}', 'select') as allowed`,
+    )
+    const apiSelectAllowed =
+      table === "notifications" ||
+      table === "threads" ||
+      table === "thread_participants" ||
+      table === "messages" ||
+      table === "thread_read_states" ||
+      table === "message_attachments"
+    assert(
+      apiSelect.rows[0].allowed === apiSelectAllowed,
+      `api select grant on messaging.${table} is ${apiSelectAllowed}`,
+    )
+    const workerSelect = await testClient.query(
+      `select has_table_privilege('hivorr_worker', 'messaging.${table}', 'select') as allowed`,
+    )
+    assert(
+      workerSelect.rows[0].allowed === false,
+      `worker has no direct select on messaging.${table}`,
+    )
+  }
+  for (const [table, column, allowed] of [
+    ["threads", "updated_at", true],
+    ["threads", "created_by_account_id", false],
+    ["thread_participants", "account_id", false],
+    ["messages", "body", false],
+    ["thread_read_states", "last_read_message_id", true],
+    ["thread_read_states", "account_id", false],
+    ["message_attachments", "scan_state", false],
+    ["message_attachments", "object_key", false],
+    ["notifications", "read_at", true],
+    ["notifications", "title", false],
+    ["notifications", "body", false],
+    ["notifications", "recipient_account_id", false],
+    ["notifications", "event_id", false],
+  ]) {
+    const result = await testClient.query(
+      `select has_column_privilege('hivorr_api', 'messaging.${table}', '${column}', 'update') as allowed`,
+    )
+    assert(
+      result.rows[0].allowed === allowed,
+      `api role update grant on messaging.${table}.${column} is ${allowed}`,
+    )
+  }
+  for (const fn of [
+    "messaging.claim_attachments_for_scan(text, integer, bigint)",
+    "messaging.record_attachment_scan(uuid, text, text, text)",
+    "messaging.release_attachment_scan(uuid, text, text)",
+  ]) {
+    for (const role of ["hivorr_api", "hivorr_worker"]) {
+      const grant = await testClient.query(
+        "select has_function_privilege($1, $2, 'execute') as allowed",
+        [role, fn],
+      )
+      assert(grant.rows[0].allowed === true, `${role} may execute ${fn}`)
+    }
+    const publicGrant = await testClient.query(
+      "select has_function_privilege('public', $1, 'execute') as allowed",
+      [fn],
+    )
+    assert(publicGrant.rows[0].allowed === false, `public cannot execute ${fn}`)
+  }
+  for (const fn of [
+    "private.messaging_thread_participant(uuid)",
+    "private.messaging_message_participant(uuid)",
+    "private.messaging_thread_created_by_current(uuid)",
+  ]) {
+    const grant = await testClient.query(
+      "select has_function_privilege('hivorr_api', $1, 'execute') as allowed",
+      [fn],
+    )
+    assert(grant.rows[0].allowed === true, `api may execute ${fn}`)
+  }
+  for (const fn of [
+    "identity.notification_contact(uuid)",
+    "messaging.notification_template(text, text)",
+    "messaging.ingest_notification(uuid, text, uuid, text, integer, text, text)",
+    "messaging.list_notification_attempts(uuid)",
+    "messaging.record_notification_attempt(uuid, text, integer, text, text, text)",
+  ]) {
+    const workerGrant = await testClient.query(
+      "select has_function_privilege('hivorr_worker', $1, 'execute') as allowed",
+      [fn],
+    )
+    assert(workerGrant.rows[0].allowed === true, `worker may execute ${fn}`)
+    for (const role of ["hivorr_api", "public"]) {
+      const denied = await testClient.query(
+        "select has_function_privilege($1, $2, 'execute') as allowed",
+        [role, fn],
+      )
+      assert(denied.rows[0].allowed === false, `${role} cannot execute ${fn}`)
+    }
+  }
+
+  await testClient.query("begin")
+  await testClient.query("set role hivorr_api")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    svcClientId,
+    svcClientUserId,
+  ])
+  const msgThread = await testClient.query(
+    `insert into messaging.threads (context_type, context_id, created_by_account_id)
+     values ('engagement', $1, $2)
+     returning id`,
+    [svcEngagementId2, svcClientId],
+  )
+  const msgThreadId = msgThread.rows[0].id
+  await testClient.query(
+    `insert into messaging.thread_participants (thread_id, account_id)
+     values ($1, $2), ($1, $3)`,
+    [msgThreadId, svcClientId, svcProfessionalId],
+  )
+  await testClient.query("set constraints all immediate")
+  const msgMessage = await testClient.query(
+    `insert into messaging.messages (thread_id, sender_account_id, body)
+     values ($1, $2, 'Hello from the client')
+     returning id`,
+    [msgThreadId, svcClientId],
+  )
+  const msgMessageId = msgMessage.rows[0].id
+  const msgRead = await testClient.query(
+    `insert into messaging.thread_read_states (thread_id, account_id, last_read_message_id, last_read_at)
+     values ($1, $2, $3, now())
+     returning last_read_message_id`,
+    [msgThreadId, svcClientId, msgMessageId],
+  )
+  assert(
+    msgRead.rows[0]?.last_read_message_id === msgMessageId,
+    "a participant may mark a thread read",
+  )
+  const msgUploadId = "01900000-0000-7000-8000-0000000000c1"
+  const msgAttachment = await testClient.query(
+    `insert into messaging.message_attachments
+       (message_id, owner_account_id, bucket, object_key, file_name,
+        content_type, size_bytes, sha256)
+     values ($1, $2, 'private-documents', $3, 'plans.pdf',
+             'application/pdf', 2048, $4)
+     returning id, scan_state`,
+    [
+      msgMessageId,
+      svcClientId,
+      `messaging/${msgThreadId}/${msgMessageId}/${msgUploadId}`,
+      "a".repeat(64),
+    ],
+  )
+  const msgAttachmentId = msgAttachment.rows[0].id
+  assert(
+    msgAttachment.rows[0]?.scan_state === "PENDING",
+    "a message attachment starts pending scan",
+  )
+
+  let thirdParticipantRejected = false
+  await testClient.query("savepoint messaging_participant_guard")
+  try {
+    await testClient.query(
+      "insert into messaging.thread_participants (thread_id, account_id) values ($1, $2)",
+      [msgThreadId, svcOutsiderId],
+    )
+  } catch (error) {
+    thirdParticipantRejected = error?.code === "23514" || error?.code === "42501"
+    await testClient.query("rollback to savepoint messaging_participant_guard")
+  }
+  assert(thirdParticipantRejected, "a context thread cannot take a third participant")
+
+  let duplicateThreadRejected = false
+  await testClient.query("savepoint messaging_thread_guard")
+  try {
+    await testClient.query(
+      `insert into messaging.threads (context_type, context_id, created_by_account_id)
+       values ('engagement', $1, $2)`,
+      [svcEngagementId2, svcClientId],
+    )
+  } catch (error) {
+    duplicateThreadRejected = error?.code === "23505"
+    await testClient.query("rollback to savepoint messaging_thread_guard")
+  }
+  assert(duplicateThreadRejected, "one thread per context is enforced")
+
+  let messageUpdateRejected = false
+  await testClient.query("savepoint messaging_message_guard")
+  try {
+    await testClient.query("update messaging.messages set body = 'Edited' where id = $1", [
+      msgMessageId,
+    ])
+  } catch (error) {
+    messageUpdateRejected = error?.code === "42501"
+    await testClient.query("rollback to savepoint messaging_message_guard")
+  }
+  assert(messageUpdateRejected, "messages are append-only for the api role")
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    svcProfessionalId,
+    svcProfessionalUserId,
+  ])
+  const proReadsThread = await testClient.query(
+    "select count(*)::int as count from messaging.threads where id = $1",
+    [msgThreadId],
+  )
+  assert(proReadsThread.rows[0].count === 1, "the other participant reads the thread")
+  const proReadsMessage = await testClient.query(
+    "select count(*)::int as count from messaging.messages where id = $1",
+    [msgMessageId],
+  )
+  assert(proReadsMessage.rows[0].count === 1, "the other participant reads messages")
+  const proReadsAttachment = await testClient.query(
+    "select count(*)::int as count from messaging.message_attachments where id = $1",
+    [msgAttachmentId],
+  )
+  assert(proReadsAttachment.rows[0].count === 1, "the other participant reads attachment metadata")
+  const proReply = await testClient.query(
+    `insert into messaging.messages (thread_id, sender_account_id, body)
+     values ($1, $2, 'Reply from the professional')
+     returning id`,
+    [msgThreadId, svcProfessionalId],
+  )
+  assert(proReply.rowCount === 1, "the other participant may send a message")
+
+  let nonSenderAttachmentRejected = false
+  await testClient.query("savepoint messaging_attachment_owner_guard")
+  try {
+    await testClient.query(
+      `insert into messaging.message_attachments
+         (message_id, owner_account_id, bucket, object_key, file_name,
+          content_type, size_bytes, sha256)
+       values ($1, $2, 'private-documents', $3, 'other.pdf',
+               'application/pdf', 1024, $4)`,
+      [
+        msgMessageId,
+        svcProfessionalId,
+        `messaging/${msgThreadId}/${msgMessageId}/01900000-0000-7000-8000-0000000000c2`,
+        "b".repeat(64),
+      ],
+    )
+  } catch (error) {
+    nonSenderAttachmentRejected = error?.code === "23514"
+    await testClient.query("rollback to savepoint messaging_attachment_owner_guard")
+  }
+  assert(nonSenderAttachmentRejected, "only the message sender can attach files")
+
+  const claimedAttachments = await testClient.query(
+    "select id from messaging.claim_attachments_for_scan($1, 10, 60000)",
+    ["db-probe"],
+  )
+  assert(
+    claimedAttachments.rows.some((row) => row.id === msgAttachmentId),
+    "messaging attachments can be claimed for scanning",
+  )
+  const recordedAttachment = await testClient.query(
+    "select messaging.record_attachment_scan($1, $2, 'CLEAN', 'probe') as state",
+    [msgAttachmentId, "db-probe"],
+  )
+  assert(
+    recordedAttachment.rows[0]?.state === "CLEAN",
+    "messaging attachment scan records a verdict",
+  )
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    svcOutsiderId,
+    svcOutsiderUserId,
+  ])
+  const outsiderThread = await testClient.query(
+    "select count(*)::int as count from messaging.threads where id = $1",
+    [msgThreadId],
+  )
+  assert(outsiderThread.rows[0].count === 0, "rls hides a thread from a non-participant")
+  const outsiderMessages = await testClient.query(
+    "select count(*)::int as count from messaging.messages where thread_id = $1",
+    [msgThreadId],
+  )
+  assert(outsiderMessages.rows[0].count === 0, "rls hides messages from a non-participant")
+  const outsiderAttachments = await testClient.query(
+    "select count(*)::int as count from messaging.message_attachments where message_id = $1",
+    [msgMessageId],
+  )
+  assert(outsiderAttachments.rows[0].count === 0, "rls hides attachments from a non-participant")
+  let outsiderSendRejected = false
+  await testClient.query("savepoint messaging_outsider_send_guard")
+  try {
+    await testClient.query(
+      `insert into messaging.messages (thread_id, sender_account_id, body)
+       values ($1, $2, 'Forged message')`,
+      [msgThreadId, svcOutsiderId],
+    )
+  } catch (error) {
+    outsiderSendRejected = error?.code === "42501" || error?.code === "23514"
+    await testClient.query("rollback to savepoint messaging_outsider_send_guard")
+  }
+  assert(outsiderSendRejected, "rls and triggers refuse a message from a non-participant")
+  await testClient.query("reset role")
+  await testClient.query("rollback")
+
+  // ---- Notification templates, delivery attempts and owner-only RLS (EP-03-041) ----
+  const notificationTemplateCount = await testClient.query(
+    "select count(*)::int as count, count(distinct key)::int as keys from messaging.notification_templates where version = 1",
+  )
+  assert(
+    notificationTemplateCount.rows[0].count === 48,
+    "v1 notification templates are seeded for 16 event types and 3 channels",
+  )
+  assert(
+    notificationTemplateCount.rows[0].keys === 16,
+    "every notification event type has a template",
+  )
+
+  await testClient.query("begin")
+  const notificationEventId = "01900000-0000-7000-8000-0000000000d1"
+  await testClient.query("set role hivorr_worker")
+  const notificationContact = await testClient.query(
+    "select email, phone from identity.notification_contact($1)",
+    [svcClientId],
+  )
+  assert(
+    notificationContact.rows[0]?.email === "svc-client@example.test",
+    "worker contact lookup returns the active account email",
+  )
+  const ingestedNotification = await testClient.query(
+    `select id, template_key, template_version, title, body, created
+       from messaging.ingest_notification($1, $2, $3, $4, 1, $5, $6)`,
+    [
+      notificationEventId,
+      "milestone.submitted",
+      svcClientId,
+      "milestone.submitted",
+      "Deliverable submitted",
+      "A deliverable has been submitted for your review.",
+    ],
+  )
+  const notificationId = ingestedNotification.rows[0].id
+  assert(ingestedNotification.rows[0].created === true, "worker ingestion creates one notification")
+  const replayedNotification = await testClient.query(
+    `select id, template_version, title, created
+       from messaging.ingest_notification($1, $2, $3, $4, 1, $5, $6)`,
+    [
+      notificationEventId,
+      "milestone.submitted",
+      svcClientId,
+      "milestone.submitted",
+      "Replayed title",
+      "Replayed body",
+    ],
+  )
+  assert(
+    replayedNotification.rows[0]?.id === notificationId &&
+      replayedNotification.rows[0]?.created === false &&
+      replayedNotification.rows[0]?.title === "Deliverable submitted",
+    "replaying ingestion returns the original notification without a duplicate",
+  )
+  const inAppAttempts = await testClient.query(
+    `select channel, status, attempt_number
+       from messaging.list_notification_attempts($1)`,
+    [notificationId],
+  )
+  assert(
+    inAppAttempts.rows.length === 1 &&
+      inAppAttempts.rows[0].channel === "in_app" &&
+      inAppAttempts.rows[0].status === "SENT",
+    "ingestion records one in-app SENT attempt",
+  )
+  const failedEmailAttempt = await testClient.query(
+    `select id, status, failure_code
+       from messaging.record_notification_attempt($1, 'email', 1, 'FAILED', null, 'PROVIDER_ERROR')`,
+    [notificationId],
+  )
+  assert(
+    failedEmailAttempt.rows[0]?.status === "FAILED",
+    "worker records a failed delivery attempt",
+  )
+  const sentEmailAttempt = await testClient.query(
+    `select id, status, failure_code
+       from messaging.record_notification_attempt($1, 'email', 1, 'SENT', null, null)`,
+    [notificationId],
+  )
+  assert(
+    sentEmailAttempt.rows[0]?.id === failedEmailAttempt.rows[0]?.id &&
+      sentEmailAttempt.rows[0]?.status === "SENT" &&
+      sentEmailAttempt.rows[0]?.failure_code === null,
+    "same-attempt replay updates the attempt without a duplicate row",
+  )
+  const keptSentAttempt = await testClient.query(
+    `select status
+       from messaging.record_notification_attempt($1, 'email', 1, 'FAILED', null, 'PROVIDER_ERROR')`,
+    [notificationId],
+  )
+  assert(keptSentAttempt.rows[0]?.status === "SENT", "a SENT attempt is never downgraded")
+  const secondAttempt = await testClient.query(
+    `select attempt_number
+       from messaging.record_notification_attempt($1, 'email', 2, 'SENT', null, null)`,
+    [notificationId],
+  )
+  assert(
+    secondAttempt.rows[0]?.attempt_number === 2,
+    "a later outbox attempt records attempt number two",
+  )
+  await testClient.query("reset role")
+
+  await testClient.query(
+    `insert into messaging.notification_templates (key, version, channel, subject, body_template)
+     values ('milestone.submitted', 2, 'in_app', 'Deliverable submitted v2',
+             'Version two body for {{status}}.')`,
+  )
+  const latestTemplate = await testClient.query(
+    "select version, body_template from messaging.notification_template('milestone.submitted', 'in_app')",
+  )
+  assert(latestTemplate.rows[0]?.version === 2, "notification_template returns the latest version")
+
+  let notificationDeleteRejected = false
+  await testClient.query("savepoint notification_retain_guard")
+  try {
+    await testClient.query("delete from messaging.notifications where id = $1", [notificationId])
+  } catch (error) {
+    notificationDeleteRejected = error?.code === "42501"
+    await testClient.query("rollback to savepoint notification_retain_guard")
+  }
+  assert(notificationDeleteRejected, "notification rows are retained; no delete path exists")
+
+  await testClient.query("set role hivorr_api")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    svcClientId,
+    svcClientUserId,
+  ])
+  const ownNotification = await testClient.query(
+    "select count(*)::int as count from messaging.notifications where id = $1",
+    [notificationId],
+  )
+  assert(ownNotification.rows[0].count === 1, "a recipient reads their own notification")
+  const markedNotification = await testClient.query(
+    "update messaging.notifications set read_at = now() where id = $1 returning read_at",
+    [notificationId],
+  )
+  assert(
+    markedNotification.rows[0]?.read_at !== null,
+    "a recipient marks their own notification read",
+  )
+  let readAtRewriteRejected = false
+  await testClient.query("savepoint notification_read_at_guard")
+  try {
+    await testClient.query(
+      "update messaging.notifications set read_at = now() + interval '1 minute' where id = $1",
+      [notificationId],
+    )
+  } catch (error) {
+    readAtRewriteRejected = error?.code === "23514"
+    await testClient.query("rollback to savepoint notification_read_at_guard")
+  }
+  assert(readAtRewriteRejected, "a notification read marker cannot be rewritten once set")
+  let notificationInsertRejected = false
+  await testClient.query("savepoint notification_insert_guard")
+  try {
+    await testClient.query(
+      `insert into messaging.notifications
+         (event_id, event_type, recipient_account_id, template_key, template_version, title, body)
+       values ($1, 'milestone.submitted', $2, 'milestone.submitted', 1, 'Forged', 'Forged')`,
+      ["01900000-0000-7000-8000-0000000000d2", svcClientId],
+    )
+  } catch (error) {
+    notificationInsertRejected = error?.code === "42501"
+    await testClient.query("rollback to savepoint notification_insert_guard")
+  }
+  assert(notificationInsertRejected, "the api role cannot insert notifications directly")
+  let notificationTitleUpdateRejected = false
+  await testClient.query("savepoint notification_title_guard")
+  try {
+    await testClient.query("update messaging.notifications set title = 'Changed' where id = $1", [
+      notificationId,
+    ])
+  } catch (error) {
+    notificationTitleUpdateRejected = error?.code === "42501"
+    await testClient.query("rollback to savepoint notification_title_guard")
+  }
+  assert(notificationTitleUpdateRejected, "the api role cannot change notification content")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    svcProfessionalId,
+    svcProfessionalUserId,
+  ])
+  const otherNotification = await testClient.query(
+    "select count(*)::int as count from messaging.notifications where id = $1",
+    [notificationId],
+  )
+  assert(otherNotification.rows[0].count === 0, "rls hides a notification from another account")
+  const otherMark = await testClient.query(
+    "update messaging.notifications set read_at = now() where id = $1",
+    [notificationId],
+  )
+  assert(otherMark.rowCount === 0, "another account cannot mark a notification read")
+  await testClient.query("reset role")
+  await testClient.query("rollback")
+
   console.log(
-    "database: OK — schemas, platform tables, identity spine, roles, append-only audit verified",
+    "database: OK â€” schemas, platform tables, identity spine, roles, append-only audit, services and messaging schema verified",
   )
 } finally {
   if (testClient) await testClient.end()

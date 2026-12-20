@@ -30,7 +30,15 @@ export interface LedgerPostingContext {
   readonly ip?: string
   readonly userAgent?: string
   readonly correlationId?: string
+  /**
+   * A scheduled or system-triggered posting (for example the BD-D03
+   * auto-release worker). The entry has no creating user and the audit actor is
+   * `system`; the caller still supplies the RLS identity context.
+   */
+  readonly system?: boolean | undefined
 }
+
+const SYSTEM_ACTOR_ID = "00000000-0000-0000-0000-000000000000"
 
 export interface PostedJournalEntry {
   readonly id: string
@@ -133,6 +141,47 @@ export class LedgerService {
   }
 
   /**
+   * Provision or resolve a user's wallet ledger account on the caller's
+   * transaction. The security-definer function validates the account and
+   * currency; the caller has already established that the transfer is
+   * authorised (own funding or an approved release to the professional).
+   */
+  async ensureWalletAccountInTransaction(
+    transaction: TransactionContext,
+    accountId: string,
+    currency: string,
+  ): Promise<string> {
+    const result = await transaction.query<{ id: string }>(
+      "select finance.ensure_wallet_account($1::uuid, $2) as id",
+      [accountId, currency],
+    )
+    const id = result.rows[0]?.id
+    if (!id) {
+      throw new ApiError("INTERNAL_ERROR", "The wallet account could not be provisioned.", 500)
+    }
+    return id
+  }
+
+  /**
+   * Provision or resolve the platform fee_revenue ledger account for one
+   * currency on the caller's transaction.
+   */
+  async ensureFeeRevenueAccountInTransaction(
+    transaction: TransactionContext,
+    currency: string,
+  ): Promise<string> {
+    const result = await transaction.query<{ id: string }>(
+      "select finance.ensure_ledger_account('fee_revenue', 'platform', null::uuid, $1) as id",
+      [currency],
+    )
+    const id = result.rows[0]?.id
+    if (!id) {
+      throw new ApiError("INTERNAL_ERROR", "The fee revenue account could not be provisioned.", 500)
+    }
+    return id
+  }
+
+  /**
    * Posts on the caller's transaction so a financial write and its ledger entry
    * commit or roll back together. Used by the payout workflow (EP-02-053).
    */
@@ -199,39 +248,73 @@ export class LedgerService {
 
     const entry = validateJournalEntry(input, { reversalTarget })
 
-    const inserted = await transaction.query<EntryRow>(
-      `insert into finance.journal_entries
-         (kind, reference, currency, activity_id, idempotency_key,
-          reverses_entry_id, created_by, correlation_id)
-       values ($1, $2, $3, $4, $5, $6, $7, $8)
-       returning id, created_at`,
-      [
-        entry.kind,
-        entry.reference,
-        entry.currency,
-        entry.activityId,
-        entry.idempotencyKey,
-        entry.reversesEntryId,
-        context.userId,
-        context.correlationId ?? null,
-      ],
-    )
+    let entryId: string
+    let createdAt: string | Date
+    if (context.system) {
+      // A system posting has no creating user. Generate the id first so the
+      // insert needs no RETURNING read, which the entry select policy cannot
+      // grant before the postings exist.
+      const generated = await transaction.query<{ id: string; created_at: string | Date }>(
+        "select platform.uuidv7() as id, now() as created_at",
+      )
+      entryId = generated.rows[0]?.id ?? ""
+      if (!entryId) {
+        throw new Error("The journal entry identifier was not generated.")
+      }
+      createdAt = generated.rows[0]?.created_at ?? new Date()
+      await transaction.query(
+        `insert into finance.journal_entries
+           (id, kind, reference, currency, activity_id, idempotency_key,
+            reverses_entry_id, created_by, correlation_id)
+         values ($1, $2, $3, $4, $5, $6, $7, null, $8)`,
+        [
+          entryId,
+          entry.kind,
+          entry.reference,
+          entry.currency,
+          entry.activityId,
+          entry.idempotencyKey,
+          entry.reversesEntryId,
+          context.correlationId ?? null,
+        ],
+      )
+    } else {
+      const inserted = await transaction.query<EntryRow>(
+        `insert into finance.journal_entries
+           (kind, reference, currency, activity_id, idempotency_key,
+            reverses_entry_id, created_by, correlation_id)
+         values ($1, $2, $3, $4, $5, $6, $7, $8)
+         returning id, created_at`,
+        [
+          entry.kind,
+          entry.reference,
+          entry.currency,
+          entry.activityId,
+          entry.idempotencyKey,
+          entry.reversesEntryId,
+          context.userId,
+          context.correlationId ?? null,
+        ],
+      )
 
-    const row = inserted.rows[0]
-    if (!row) {
-      throw new Error("The ledger entry insert returned no row.")
+      const row = inserted.rows[0]
+      if (!row) {
+        throw new Error("The ledger entry insert returned no row.")
+      }
+      entryId = row.id
+      createdAt = row.created_at
     }
 
-    await this.insertPostings(transaction, row.id, entry.postings)
+    await this.insertPostings(transaction, entryId, entry.postings)
 
     await appendAudit(transaction.client, {
-      actorType: "user",
-      actorId: context.userId,
-      actorAudience: context.audience,
+      actorType: context.system ? "system" : "user",
+      actorId: context.system ? SYSTEM_ACTOR_ID : context.userId,
+      actorAudience: context.system ? "system" : context.audience,
       environment: context.environment,
       action: "finance.entry_posted",
       targetType: "journal_entry",
-      targetId: row.id,
+      targetId: entryId,
       afterSummary: {
         kind: entry.kind,
         reference: entry.reference,
@@ -245,11 +328,11 @@ export class LedgerService {
     })
 
     const posted = {
-      id: row.id,
+      id: entryId,
       kind: entry.kind,
       reference: entry.reference,
       currency: entry.currency,
-      createdAt: toIso(row.created_at),
+      createdAt: toIso(createdAt),
       effects: deriveAccountEffects(entry.postings),
     }
 
