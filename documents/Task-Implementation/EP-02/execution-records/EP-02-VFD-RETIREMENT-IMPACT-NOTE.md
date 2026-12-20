@@ -61,3 +61,18 @@ No secret or production personal data was used, printed or exposed.
 | `pnpm build:all`, `pnpm bundles:check` | **Pass** - all builds succeeded; 4 bundles within the 200 KB gzip budget (control 108.8 KB gzip) |
 | Records updated | `EP-02-ENTRY-RECORD.md` §3 row 16 and §4B.5 record the founder instruction and retirement; `EP-02-EVIDENCE-INDEX.md` marks C14 **Not applicable - VFD retired**, removes it from the unmet register, updates tally to 22 met / 0 partial / 1 not applicable / 1 unmet (`C24`), and marks `EP-02-070` `COMPLETED`; `PHASE_EXECUTION_TRACKER.md` updates phase summary, `070` row/counts, next-task section, VFD-retired paragraph and status history; `EP-02-070` task doc and execution record carry the final `COMPLETED` addendum |
 | Not yet claimed | Staging deployment and live provider-setting verification; recorded after merge to `staging`. `EP-02-073` closure record (`C24`) remains unsigned and is the founder's separate G5 act. |
+
+## 5. Staging deployment evidence (2026-12-20)
+
+No production environment was touched; no secret, token or personal data was printed.
+
+| Item | Observed result |
+| --- | --- |
+| Implementation commit | `e18b4145d357d3bdebc787d886bc8d585f1d6ef9` - `feat(ep-02): retire VFD payment provider and record founder decision` |
+| PR CI (PR #287) | Run `50605535739` - **success** (all jobs) |
+| Merge to `staging` | PR #287 merged as `9b1c8a7d2ded00f7572cfbc3efbc9d407fad0790` at `2026-12-20T09:24:00Z`; base was `staging`, no `main` change |
+| Staging runs at `9b1c8a7` | Protected branch guard `50607224094` **success**; CI `50607224016` **success**; Staging Fly deployment `50607224050` **success**; Staging deployment gate `50607224012` **success** |
+| Staging health | `GET https://staging.hivorr.com/api/v1/health/ready` at `2026-12-20T09:27:52.217Z`: `status: ready`, `checks.configuration: ok`, `checks.database: ok`, `service: hivorr-api`, `environment: staging`, `releaseSha: 9b1c8a7d2ded00f7572cfbc3efbc9d407fad0790` |
+| Staging active provider setting (read-only via Fly machine) | `platform.payment_provider_setting`: `active_provider=paystack`, `active_mode=test`; no row change was made. The router therefore remains on the Paystack path and does not hit the retired-provider fail-closed branch. `review_detail_migration_present=true` (the earlier verification-detail migration remains applied) |
+| Deployed control Payments page bundle | `https://hivorr-staging-control.pages.dev/` served asset `/assets/index-Dc92VwOP.js` (395,575 bytes, HTTP 200); the bundle contains `VFD is retired` and `Switch Paystack mode`, and does **not** contain `VFD (paused)` or `Switch provider` |
+| Live portal click-through | **Not performed by the agent** (needs the founder's Cloudflare Access + TOTP control session); the UI static render test and deployed bundle check are the evidence on this pass. |
