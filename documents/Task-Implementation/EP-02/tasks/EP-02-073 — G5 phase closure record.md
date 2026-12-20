@@ -86,12 +86,12 @@ naming.
 
 | Path | State |
 |---|---|
-| `documents/Engineering-Execution/Engineering-Phase-Records/EP-02/EP-02-G5-CLOSURE.md` | Created — unsigned draft, founder signature pending |
-| `documents/Task-Implementation/EP-02/execution-records/EP-02-073.md` | Created — execution record, `REQUIRES_REVIEW` |
+| `documents/Engineering-Execution/Engineering-Phase-Records/EP-02/EP-02-G5-CLOSURE.md` | Created and signed — founder G5 signature recorded 2026-12-20; EP-02 closed |
+| `documents/Task-Implementation/EP-02/execution-records/EP-02-073.md` | Created and updated — execution record, `COMPLETED` |
 | `documents/Task-Implementation/EP-02/tasks/EP-02-073 — G5 phase closure record.md` | Updated — this document |
-| `documents/Task-Implementation/EP-02/EP-02-EVIDENCE-INDEX.md` | Updated — closure record prepared unsigned; fresh `fd90732` exit gate; `C24` remains unmet |
-| `documents/Task-Implementation/EP-02/PHASE_EXECUTION_TRACKER.md` | Updated — `073` `REQUIRES_REVIEW`, counts and history |
-| `documents/Task-Implementation/EP-02/PHASE_OVERVIEW.md` | Updated — phase summary, counts and task rows |
+| `documents/Task-Implementation/EP-02/EP-02-EVIDENCE-INDEX.md` | Updated — closure record signed; `C24` **Met**; tally 23 met / 0 partial / 1 not applicable / 0 unmet; staging gate recorded |
+| `documents/Task-Implementation/EP-02/PHASE_EXECUTION_TRACKER.md` | Updated — `073` `COMPLETED`, phase `Closed`, counts and history |
+| `documents/Task-Implementation/EP-02/PHASE_OVERVIEW.md` | Updated — phase summary (`Closed`), counts and task rows |
 | `documents/Engineering-Execution/Engineering-Phase-Records/EP-02/EP-02-072-REVIEW.md` | Updated — additive 2026-12-20 post-review criterion-state addendum |
 | `documents/Task-Implementation/EP-02/execution-records/EP-02-071.md` | Updated — additive 2026-12-20 criterion-state addendum |
 | `documents/Task-Implementation/EP-02/execution-records/EP-02-072.md` | Updated — additive 2026-12-20 criterion-state addendum |
@@ -110,10 +110,11 @@ naming.
 | DoD-07 | Task document, tracker and execution record are current | Links |
 | DoD-08 | No production code or feature outside EP-02 scope is added | Diff review |
 
-**DoD result (prepared for signature):** DoD-02, DoD-03, DoD-04, DoD-05, DoD-06, DoD-07 and DoD-08
-are evidenced in `execution-records/EP-02-073.md`; **DoD-01 is pending the founder's G5 signature**
-(the unsigned closure record is prepared and states the pending decision). The task is
-`REQUIRES_REVIEW`, not `COMPLETED`; `C24` remains unmet and EP-02 is not closed.
+**DoD result:** **all of DoD-01–DoD-08 are met.** The founder signed the closure record on
+2026-12-20 by explicit written instruction, so DoD-01 is satisfied by the signed
+`EP-02-G5-CLOSURE.md` naming the staging digest, accepted residual risks/deviations and partial
+scope, and EP-03 entry conditions. The task is **`COMPLETED`**; `C24` is **Met** and EP-02 is
+**Closed** through G5 on staging evidence.
 
 ## 10. Acceptance criteria
 
@@ -143,11 +144,11 @@ Planned tests; no run is claimed until the execution record records the result.
 
 | Field | Value |
 |---|---|
-| **Status** | `REQUIRES_REVIEW` — closure record prepared unsigned; founder G5 signature pending; `C24` unmet; EP-02 not closed |
+| **Status** | `COMPLETED` — founder signed G5 on 2026-12-20; `C24` **Met**; `C14` Not applicable — VFD retired; tally 23 met / 0 partial / 1 not applicable / 0 unmet; EP-02 **Closed** on staging evidence |
 | **Prepared** | 2026-12-20 |
-| **Signed** | — (not signed) |
+| **Signed** | 2026-12-20 |
 | **Execution record** | `documents/Task-Implementation/EP-02/execution-records/EP-02-073.md` |
 | **Closure record** | `documents/Engineering-Execution/Engineering-Phase-Records/EP-02/EP-02-G5-CLOSURE.md` |
-| **Blocked by** | Founder G5 signature (`C24`). No implementation blocker remains |
-| **Notes** | The unsigned closure record consolidates the evidence index, `EP-02-072` review outcome, 24 criteria (22 met, 0 partial, 1 not applicable — `C14` VFD retired, 1 unmet — `C24`), residual risks, partial work-package scope and EP-03 entry conditions. A fresh `pnpm e2e:exit-gate` run against current staging `fd90732a9ec43e07e6395b77a47dd0efb2595e94` passed 12 `PASS` lines, 6/6 lanes and `database: ok` (2026-12-20T09:49:56.894Z). The remaining founder act is to sign G5 (close) or record a documented hold; the agent must not sign on the founder's behalf. After the founder's decision, update the signature block, evidence index, tracker and overview in a separate verified commit. |
+| **Blocked by** | — |
+| **Notes** | The founder signed the closure record by explicit written instruction ("close") in the implementation session on 2026-12-20, after recording decisions on the `EP-02-072` residual risks (accepted as disclosed), `D-072-01` (acknowledged, no second reviewer), SEC-15/AFS-FILE-04 inline PDF preview (confirmed accepted), `EP-02-044` webhook deviation (accepted with pre-public-launch durable replay/async condition), partial work-package scope (accepted as disclosed, statuses unchanged), `PAYOUT_ACCOUNT_MAX_ACTIVE` (kept `[OPEN]` fail-closed), and retention/KYC-AML/provisional tier caps/unselected verification vendor (carried open). The record consolidates the evidence index, review, 24 criteria, residual risks, partial scope and EP-03 entry conditions; a fresh `pnpm e2e:exit-gate` on staging `fd90732a9ec43e07e6395b77a47dd0efb2595e94` passed 12 `PASS` lines, 6/6 lanes and `database: ok` (2026-12-20T09:49:56.894Z). No production or `main` change was made. |
 
