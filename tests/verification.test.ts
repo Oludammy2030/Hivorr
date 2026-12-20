@@ -634,7 +634,7 @@ describeIntegration("verification review integration", () => {
     expect(pairedWrong.statusCode).toBe(404)
   })
 
-  it("signs clean submitted evidence as an attachment and audits the grant without secrets", async () => {
+  it("signs clean submitted evidence as an inline view and audits the grant without secrets", async () => {
     const before = await setup.query(
       "select count(*)::int as count from platform.audit_log where action = 'verification.review_evidence_read_granted' and target_id = $1",
       [subject.evidenceIds.clean],
@@ -654,7 +654,7 @@ describeIntegration("verification review integration", () => {
     expect(read.url).toContain("X-Amz-Expires=300")
     expect(read.url).toContain("response-content-type=application%2Fpdf")
     expect(read.url).toContain(
-      `response-content-disposition=attachment%3B%20filename%3D%22id_document-${subject.evidenceIds.clean}.pdf%22`,
+      `response-content-disposition=inline%3B%20filename%3D%22id_document-${subject.evidenceIds.clean}.pdf%22`,
     )
     expect(read.url).toMatch(/X-Amz-Signature=[0-9a-f]{64}$/)
     expect(Number.isNaN(Date.parse(read.expiresAt))).toBe(false)

@@ -197,3 +197,107 @@ no schema or row was changed. Output:
   `bundles:check` control 108.1 KB gzip).
 - `C14` VFD certification remains parked and `C24`/`EP-02-073` closure remains unsigned; this
   follow-up changes no phase criterion (tally remains 22 met, 0 partial, 2 unmet).
+
+## 5. Follow-up, 2026-12-20: inline document viewing and visible detail
+
+### 5.1 Observed defect and UI correction
+
+The founder reported that the queue's **View** button appeared not to respond and that a submitted
+document should be **viewed** and compared with the registration input rather than downloaded.
+The staging request log showed the View clicks did reach the API and returned `200` for
+`GET /v1/control/verification/<id>` at 07:25:58, 07:26:05 and 07:26:11 UTC; the defect was in the
+portal layout: the detail panel rendered below the queue and did not scroll into view, so from the
+reviewer's scroll position nothing visibly changed, and the evidence area only offered a download
+button.
+
+Correction being made in this follow-up:
+
+- The detail panel now renders above the queue and scrolls into view when **View** is activated
+  (including a loading panel with a Close control), so the click has an immediate visible result.
+- The main detail grid places **Applicant** registration details (display name, legal name, email,
+  phone, verification state, account status, current tier, locale/timezone, business details) and
+  **Submission** details beside a **Document preview** pane; selecting a clean submitted document
+  loads it in that pane for comparison beside the applicant details. The clean document is selected
+  automatically when a case opens, and the evidence table below the grid lets the reviewer switch
+  between clean documents and shows why non-clean documents cannot be opened.
+- The previous "Download document" action is removed from the review surface. The signed read for a
+  clean document is now signed with `Content-Disposition: inline; filename="<server-generated
+  name>"` and the allowlisted explicit content type so the portal can render PDF and image evidence
+  in place. The request remains short-lived (`300s`), capability-gated (`admin.verification.review`),
+  CLEAN-only, scoped to the case submission and audited as
+  `verification.review_evidence_read_granted` without URL or object key.
+
+### 5.2 Founder decision and recorded deviation from SEC-15 / AFS-FILE-04
+
+The standards were explained before implementation: `SEC-15` requires non-image uploads (including
+PDFs) to be served with `Content-Disposition: attachment`, and `AFS-FILE-04` requires safe serving
+headers including a restrictive disposition and a sandboxing CSP where content can be rendered.
+Inline PDF viewing conflicts with the attachment requirement; R2 pre-signed responses cannot add
+`X-Content-Type-Options: nosniff` or a CSP response header, and proxying bytes through the API would
+depart from the signed-URL architecture. The secure alternative offered was images inline with PDFs
+attachment-only.
+
+**Decision (founder, 2026-12-20):** the founder selected the inline viewer option with a recorded
+deviation for PDF preview, because reviewing identity/verification documents side by side with the
+applicant details is the purpose of the verification review.
+
+Compensating controls for the deviation:
+
+- Only `scan_state = 'CLEAN'` submission evidence can be signed; `PENDING`, `INFECTED` and `FAILED`
+  remain refused in the database function and service and have no view action in the portal.
+- Only the upload allowlist media types (`application/pdf`, `image/jpeg`, `image/png`) are served;
+  the signed response binds the explicit content type and a server-generated filename, never the
+  user's original name.
+- The signed URL stays short-lived (`300s`), single-object, capability-gated, scoped to the case's
+  submission and audited per issue; the URL and object key are never logged, audited or rendered as
+  text. The portal does not render evidence as HTML or SVG (SVG and active documents are rejected
+  at upload).
+- The portal renders PDFs in an `<iframe>` with `sandbox="allow-scripts"` (no same-origin, forms,
+  top navigation or popups) and `referrerPolicy="no-referrer"`; images render in `<img>` with
+  `referrerPolicy="no-referrer"`. The control-portal CSP is narrowed to allow `frame-src` and
+  `img-src` only for `https://*.r2.cloudflarestorage.com` beside existing sources, while keeping
+  `object-src 'none'`, `script-src 'self'`, `default-src 'self'` and `frame-ancestors 'none'`.
+- The evidence read remains audit-visible as a read grant; no download control is offered in the
+  review surface.
+
+Residual risk accepted by the founder: the browser's built-in PDF viewer parses an applicant-supplied
+PDF, and the R2 signed response itself cannot carry `nosniff`/CSP headers; the controls above
+reduce but do not remove that risk. This deviation is recorded here and should be reflected in
+the standards deviation register (§13.3) by the founder/architect if they want the governing document
+amended; this change does not edit the standards, permission matrix, architecture or prototype.
+
+### 5.3 Local implementation evidence (2026-12-20, before staging merge)
+
+- **Staging request log evidence for the defect:** the three founder View clicks are recorded in the
+  `hivorr-staging-api` log as `GET /v1/control/verification/<id>` returning `200` at
+  `2026-12-20T07:25:58.782Z`, `07:26:05.707Z` and `07:26:11.309Z` (plus a `GET /v1/control/verification`
+  queue fetch at `07:25:51.901Z`); the API was not failing. The UI layout was the defect.
+- **Local browser harness:** Playwright Chromium loaded the built control portal bundle
+  (`dist/portals/control`) with mocked synthetic API responses and an eight-row queue; after
+  scrolling to the last row and clicking **View**, the harness observed `detail_in_viewport=true`
+  (the `Applicant details` heading was inside the 1280x900 viewport), `preview_iframe_count=1` with
+  `preview_src=https://private.r2.cloudflarestorage.com/evidence/clean.pdf?X-Amz-Signature=demo`,
+  `read_requests=1` (one signed read issued), `no_download_button=true`, and no console/page errors.
+  This is a local harness with synthetic data, not a live staging portal session.
+- **Unit/contract tests:** `pnpm vitest run tests/verification-detail.test.tsx
+  tests/verification-service.test.ts tests/storage-r2.test.ts tests/openapi-contract.test.ts
+  tests/openapi-route-coverage.test.ts tests/audit-coverage.test.ts` - **Pass**, 6 files / 57 tests,
+  including PDF and image preview rendering, `sandbox="allow-scripts"` / `referrerPolicy`, no download
+  control, pending-only decision actions, inline `Content-Disposition` for PDF and PNG with matching
+  extensions, and CSP assertions that only the private R2 origin is added to `frame-src`/`img-src`
+  while `object-src 'none'` and `script-src 'self'` remain.
+- **Integration tests:** `tests/verification.test.ts` with `IDENTITY_TEST_DATABASE_URL` on local
+  PostgreSQL 17 - **Pass**, 10/10; the clean signed URL contains
+  `response-content-disposition=inline%3B%20filename%3D%22id_document-<id>.pdf%22`, `X-Amz-Expires=300`,
+  the explicit `application/pdf` response type, and the audit row is written without URL or object
+  key. Non-clean `409` and no-grant-audit tests remain green.
+- **Full suite and static checks:** `pnpm test` - **Pass**, 114 files passed / 17 skipped; 953 tests
+  passed / 136 skipped. `pnpm typecheck`, `pnpm lint` (20 baseline, 0 new/stale),
+  `pnpm lint:boundaries` (197 files / 10 modules), `pnpm format:check`, `pnpm docs:check`,
+  `pnpm security:secrets` (clean, 979 files) - all **Pass**.
+- **Build:** `pnpm build:all` and `pnpm bundles:check` - **Pass**; 4 bundles within the 200 KB gzip
+  budget (control 108.9 KB gzip). `pnpm openapi:generate` regenerated `openapi/openapi.json` (95
+  paths) and `packages/api-client/src/index.ts`; no DB migration or schema baseline change in this
+  follow-up.
+- **Not yet claimed:** staging deployment of this follow-up, live control-portal click-through and
+  real browser PDF rendering through the deployed CSP; these are recorded after merge to `staging`.

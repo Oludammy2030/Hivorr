@@ -37,7 +37,7 @@ import { NAV_GROUPS, canSee, isKnownPath, sectionFromPath, sectionTitle } from "
 import { StaffPage } from "./StaffPage"
 import { TaxonomyPage } from "./TaxonomyPage"
 import { PaymentsPage } from "./PaymentsPage"
-import { VerificationDetailPanel } from "./VerificationDetail"
+import { VerificationDetailPanel, type VerificationEvidencePreview } from "./VerificationDetail"
 
 interface LoadingView {
   kind: "loading"
@@ -465,10 +465,17 @@ function Dashboard({ session, onSignOut, signingOut }: DashboardProps) {
   const [verification, setVerification] = useState<readonly VerificationReview[] | null>(null)
   const [verificationStatus, setVerificationStatus] = useState("")
   const [selectedVerificationId, setSelectedVerificationId] = useState<string | null>(null)
+  const [verificationOpenKey, setVerificationOpenKey] = useState(0)
   const [verificationDetail, setVerificationDetail] = useState<VerificationReviewDetail | null>(
     null,
   )
   const [verificationDetailLoading, setVerificationDetailLoading] = useState(false)
+  const [verificationPreview, setVerificationPreview] =
+    useState<VerificationEvidencePreview | null>(null)
+  const [verificationPreviewLoadingId, setVerificationPreviewLoadingId] = useState<string | null>(
+    null,
+  )
+  const verificationDetailRef = useRef<HTMLDivElement | null>(null)
 
   const capabilities = own?.capabilities ?? []
   const canReadUsers = capabilities.includes("admin.user.read")
@@ -725,27 +732,60 @@ function Dashboard({ session, onSignOut, signingOut }: DashboardProps) {
 
   useEffect(() => {
     if (!selectedVerificationId || section !== "verification" || !canReviewVerification) return
+    const caseId = selectedVerificationId
     let active = true
     setVerificationDetailLoading(true)
-    api
-      .getVerificationDetail(selectedVerificationId)
-      .then((detail) => {
-        if (active) setVerificationDetail(detail)
-      })
-      .catch((value: unknown) => {
+    setVerificationDetail(null)
+    setVerificationPreview(null)
+    setVerificationPreviewLoadingId(null)
+    async function load() {
+      try {
+        const detail = await api.getVerificationDetail(caseId)
+        if (!active) return
+        setVerificationDetail(detail)
+        setVerificationDetailLoading(false)
+        const firstClean = detail.evidence.find(
+          (item) => item.source === "submission" && item.scanState === "CLEAN",
+        )
+        if (!firstClean) return
+        setVerificationPreviewLoadingId(firstClean.id)
+        try {
+          const read = await api.readVerificationEvidence(detail.caseId, firstClean.id)
+          if (!active) return
+          setVerificationPreview({
+            evidenceId: firstClean.id,
+            url: read.url,
+            expiresAt: read.expiresAt,
+            contentType: firstClean.contentType?.toLowerCase() ?? "",
+          })
+        } catch (value) {
+          if (active) setError(errorMessage(value))
+        } finally {
+          if (active) setVerificationPreviewLoadingId(null)
+        }
+      } catch (value) {
         if (active) setError(errorMessage(value))
-      })
-      .finally(() => {
+      } finally {
         if (active) setVerificationDetailLoading(false)
-      })
+      }
+    }
+    void load()
     return () => {
       active = false
     }
-  }, [selectedVerificationId, section, canReviewVerification])
+  }, [selectedVerificationId, verificationOpenKey, section, canReviewVerification])
+
+  useEffect(() => {
+    if (!selectedVerificationId) return
+    verificationDetailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+  }, [selectedVerificationId, verificationOpenKey, verificationDetailLoading])
 
   function handleOpenVerification(entry: Pick<VerificationReview, "caseId">) {
     setSelectedVerificationId(entry.caseId)
+    setVerificationOpenKey((current) => current + 1)
     setVerificationDetail(null)
+    setVerificationPreview(null)
+    setVerificationPreviewLoadingId(null)
     setError(undefined)
   }
 
@@ -753,6 +793,8 @@ function Dashboard({ session, onSignOut, signingOut }: DashboardProps) {
     setSelectedVerificationId(null)
     setVerificationDetail(null)
     setVerificationDetailLoading(false)
+    setVerificationPreview(null)
+    setVerificationPreviewLoadingId(null)
   }
 
   async function handleVerificationDecision(
@@ -776,20 +818,26 @@ function Dashboard({ session, onSignOut, signingOut }: DashboardProps) {
     }
   }
 
-  async function handleVerificationEvidence(
+  async function handleViewVerificationEvidence(
     detail: VerificationReviewDetail,
     evidence: VerificationEvidenceItem,
   ) {
     if (evidence.source !== "submission" || evidence.scanState !== "CLEAN") return
-    setBusy(true)
+    setVerificationPreviewLoadingId(evidence.id)
     setError(undefined)
     try {
       const read = await api.readVerificationEvidence(detail.caseId, evidence.id)
-      window.open(read.url, "_blank", "noopener,noreferrer")
+      setVerificationPreview({
+        evidenceId: evidence.id,
+        url: read.url,
+        expiresAt: read.expiresAt,
+        contentType: evidence.contentType?.toLowerCase() ?? "",
+      })
     } catch (value) {
       setError(errorMessage(value))
+      setVerificationPreview(null)
     } finally {
-      setBusy(false)
+      setVerificationPreviewLoadingId((current) => (current === evidence.id ? null : current))
     }
   }
 
@@ -3313,6 +3361,58 @@ function Dashboard({ session, onSignOut, signingOut }: DashboardProps) {
 
         {knownPath && section === "verification" && canReviewVerification && (
           <div className="dash-stack">
+            {selectedVerificationId && (
+              <div ref={verificationDetailRef}>
+                {verificationDetailLoading && !verificationDetail && (
+                  <section className="panel">
+                    <div className="panel-head">
+                      <h2>Verification detail</h2>
+                      <button
+                        type="button"
+                        className="button button-quiet button-small"
+                        onClick={handleCloseVerification}
+                      >
+                        Close
+                      </button>
+                    </div>
+                    <p className="muted">Loading verification case.</p>
+                  </section>
+                )}
+
+                {!verificationDetailLoading && !verificationDetail && (
+                  <section className="panel">
+                    <div className="panel-head">
+                      <h2>Verification detail</h2>
+                      <button
+                        type="button"
+                        className="button button-quiet button-small"
+                        onClick={handleCloseVerification}
+                      >
+                        Close
+                      </button>
+                    </div>
+                    <p className="muted">The verification case could not be loaded.</p>
+                  </section>
+                )}
+
+                {verificationDetail && (
+                  <VerificationDetailPanel
+                    detail={verificationDetail}
+                    preview={verificationPreview}
+                    previewLoadingId={verificationPreviewLoadingId}
+                    busy={busy}
+                    onClose={handleCloseVerification}
+                    onDecision={(decision) =>
+                      handleVerificationDecision(verificationDetail, decision)
+                    }
+                    onViewEvidence={(evidence) =>
+                      handleViewVerificationEvidence(verificationDetail, evidence)
+                    }
+                  />
+                )}
+              </div>
+            )}
+
             <section className="panel">
               <div className="panel-head">
                 <h2>Verification queue</h2>
@@ -3330,9 +3430,8 @@ function Dashboard({ session, onSignOut, signingOut }: DashboardProps) {
                 </select>
               </div>
               <p className="muted">
-                Open a case to read the applicant, submission and submitted evidence beside the
-                decision actions. A clean document downloads through a short-lived link and each
-                read is audited.
+                Open a case to view the applicant details and submitted document side by side before
+                deciding. Viewing a clean document uses a short-lived link and is audited.
               </p>
               {verification === null && <p className="muted">Loading…</p>}
               {verification && verification.length === 0 && (
@@ -3412,40 +3511,6 @@ function Dashboard({ session, onSignOut, signingOut }: DashboardProps) {
                 </div>
               )}
             </section>
-
-            {selectedVerificationId && verificationDetailLoading && !verificationDetail && (
-              <section className="panel">
-                <p className="muted">Loading verification case.</p>
-              </section>
-            )}
-
-            {selectedVerificationId && !verificationDetailLoading && !verificationDetail && (
-              <section className="panel">
-                <div className="panel-head">
-                  <h2>Verification detail</h2>
-                  <button
-                    type="button"
-                    className="button button-quiet button-small"
-                    onClick={handleCloseVerification}
-                  >
-                    Close
-                  </button>
-                </div>
-                <p className="muted">The verification case could not be loaded.</p>
-              </section>
-            )}
-
-            {selectedVerificationId && verificationDetail && (
-              <VerificationDetailPanel
-                detail={verificationDetail}
-                busy={busy}
-                onClose={handleCloseVerification}
-                onDecision={(decision) => handleVerificationDecision(verificationDetail, decision)}
-                onOpenEvidence={(evidence) =>
-                  handleVerificationEvidence(verificationDetail, evidence)
-                }
-              />
-            )}
           </div>
         )}
 
