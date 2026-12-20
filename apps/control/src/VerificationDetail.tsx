@@ -5,12 +5,21 @@ import type {
 } from "./api"
 import { formatBytes, formatTime } from "./format"
 
+export interface VerificationEvidencePreview {
+  readonly evidenceId: string
+  readonly url: string
+  readonly expiresAt: string
+  readonly contentType: string
+}
+
 export interface VerificationDetailPanelProps {
   readonly detail: VerificationReviewDetail
+  readonly preview: VerificationEvidencePreview | null
+  readonly previewLoadingId: string | null
   readonly busy: boolean
   readonly onClose: () => void
   readonly onDecision: (decision: VerificationDecision) => void
-  readonly onOpenEvidence: (evidence: VerificationEvidenceItem) => void
+  readonly onViewEvidence: (evidence: VerificationEvidenceItem) => void
 }
 
 const DOC_KIND_LABELS: Readonly<Record<string, string>> = {
@@ -71,16 +80,61 @@ function profileLine(locale: string | null, timezone: string | null): string {
   return parts.length > 0 ? parts.join(" · ") : "Not set"
 }
 
+function isViewableEvidence(item: VerificationEvidenceItem): boolean {
+  return item.source === "submission" && item.scanState === "CLEAN"
+}
+
+function PreviewBody({
+  preview,
+  selected,
+}: {
+  readonly preview: VerificationEvidencePreview
+  readonly selected: VerificationEvidenceItem | null
+}) {
+  const label = selected ? documentLabel(selected) : "Submitted document"
+  const contentType = preview.contentType.toLowerCase()
+
+  if (contentType === "application/pdf") {
+    return (
+      <iframe
+        className="document-frame"
+        src={preview.url}
+        title={`${label} preview`}
+        sandbox="allow-scripts"
+        referrerPolicy="no-referrer"
+      />
+    )
+  }
+  if (contentType === "image/jpeg" || contentType === "image/png") {
+    return (
+      <img
+        className="document-image"
+        src={preview.url}
+        alt={`${label} preview`}
+        referrerPolicy="no-referrer"
+      />
+    )
+  }
+  return <div className="document-placeholder">This evidence type cannot be previewed inline.</div>
+}
+
 export function VerificationDetailPanel({
   detail,
+  preview,
+  previewLoadingId,
   busy,
   onClose,
   onDecision,
-  onOpenEvidence,
+  onViewEvidence,
 }: VerificationDetailPanelProps) {
   const applicant = detail.applicant
   const submission = detail.submission
   const pending = detail.reviewStatus === "pending"
+  const selectedPreviewEvidence =
+    preview === null
+      ? null
+      : (detail.evidence.find((item) => item.id === preview.evidenceId) ?? null)
+  const hasCleanSubmissionEvidence = detail.evidence.some(isViewableEvidence)
 
   return (
     <section className="panel" aria-label={`Verification detail for ${detail.reference}`}>
@@ -148,18 +202,18 @@ export function VerificationDetailPanel({
 
       <div className="grid-two">
         <div>
-          <h3 className="section-title">Applicant</h3>
+          <h3 className="section-title">Applicant details</h3>
+          <p className="muted">Registration and profile information supplied by the applicant.</p>
           {applicant ? (
             <>
               <dl className="details">
                 <div>
-                  <dt>Name</dt>
-                  <dd>
-                    {applicant.displayName ??
-                      applicant.userDisplayName ??
-                      applicant.legalName ??
-                      "Not set"}
-                  </dd>
+                  <dt>Display name</dt>
+                  <dd>{applicant.displayName ?? "Not set"}</dd>
+                </div>
+                <div>
+                  <dt>User name</dt>
+                  <dd>{applicant.userDisplayName ?? "Not set"}</dd>
                 </div>
                 <div>
                   <dt>Legal name</dt>
@@ -231,8 +285,7 @@ export function VerificationDetailPanel({
           ) : (
             <p className="muted">No applicant account is linked to this case.</p>
           )}
-        </div>
-        <div>
+
           <h3 className="section-title">Submission</h3>
           {submission ? (
             <dl className="details">
@@ -275,12 +328,44 @@ export function VerificationDetailPanel({
             <p className="muted">This case has no submitted lane evidence.</p>
           )}
         </div>
+
+        <div>
+          <h3 className="section-title">Document preview</h3>
+          <p className="muted">
+            Compare a clean submitted document with the applicant details beside it.
+          </p>
+          <div className="document-preview">
+            {previewLoadingId !== null && (
+              <div className="document-placeholder">Loading document preview...</div>
+            )}
+            {previewLoadingId === null && preview !== null && (
+              <>
+                <PreviewBody preview={preview} selected={selectedPreviewEvidence} />
+                {selectedPreviewEvidence && (
+                  <p className="muted">
+                    {documentLabel(selectedPreviewEvidence)} ·{" "}
+                    {formatBytes(selectedPreviewEvidence.sizeBytes)} ·{" "}
+                    {formatTime(selectedPreviewEvidence.uploadedAt)} · link expires{" "}
+                    {formatTime(preview.expiresAt)}
+                  </p>
+                )}
+              </>
+            )}
+            {previewLoadingId === null && preview === null && (
+              <div className="document-placeholder">
+                {hasCleanSubmissionEvidence
+                  ? "Choose a clean submitted document below to view it here."
+                  : "No clean submitted document is available to view."}
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
       <h3 className="section-title">Submitted evidence</h3>
       <p className="muted">
-        Documents are private. Downloading a clean document issues a short-lived link and writes an
-        audit record. Non-clean files cannot be opened.
+        Documents are private. Viewing a clean document loads it through a short-lived link and
+        writes an audit record. Non-clean files cannot be opened.
       </p>
       {detail.evidence.length === 0 && <p className="muted">No evidence recorded on this case.</p>}
       {detail.evidence.length > 0 && (
@@ -299,7 +384,10 @@ export function VerificationDetailPanel({
             </thead>
             <tbody>
               {detail.evidence.map((item) => (
-                <tr key={`${item.source}-${item.id}`}>
+                <tr
+                  key={`${item.source}-${item.id}`}
+                  className={preview?.evidenceId === item.id ? "selected" : ""}
+                >
                   <td>
                     <div>{documentLabel(item)}</div>
                     <div className="muted mono">{item.id.slice(0, 8)}</div>
@@ -319,14 +407,14 @@ export function VerificationDetailPanel({
                     {item.sha256 ? item.sha256.slice(0, 16) : "-"}
                   </td>
                   <td>
-                    {item.source === "submission" && item.scanState === "CLEAN" ? (
+                    {isViewableEvidence(item) ? (
                       <button
                         type="button"
                         className="button button-quiet button-small"
-                        onClick={() => onOpenEvidence(item)}
-                        disabled={busy}
+                        onClick={() => onViewEvidence(item)}
+                        disabled={busy || previewLoadingId !== null}
                       >
-                        Download document
+                        View document
                       </button>
                     ) : (
                       <span className="muted">{readHint(item)}</span>

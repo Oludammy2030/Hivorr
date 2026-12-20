@@ -205,7 +205,7 @@ describe("verification review detail service", () => {
 })
 
 describe("verification review evidence read service", () => {
-  it("signs clean evidence as a server-named attachment and audits without the URL or key", async () => {
+  it("signs clean evidence as a server-named inline view and audits without the URL or key", async () => {
     const { service, storageCalls, audits } = harness()
 
     const result = await service.evidenceRead({
@@ -225,7 +225,7 @@ describe("verification review evidence read service", () => {
         key: `verification/${ACCOUNT_ID}/${SUBMISSION_ID}/clean.pdf`,
         expiresIn: 300,
         contentType: "application/pdf",
-        contentDisposition: `attachment; filename="id_document-${EVIDENCE_ID}.pdf"`,
+        contentDisposition: `inline; filename="id_document-${EVIDENCE_ID}.pdf"`,
       },
     ])
     expect(audits).toHaveLength(1)
@@ -239,6 +239,29 @@ describe("verification review evidence read service", () => {
     expect(afterSummary).toContain("CLEAN")
     expect(afterSummary).not.toContain("https://example.test")
     expect(afterSummary).not.toContain("clean.pdf")
+  })
+
+  it("signs clean images with an inline disposition and the matching extension", async () => {
+    const { service, storageCalls } = harness({
+      read: readRow({ content_type: "image/png", doc_kind: "selfie" }),
+    })
+
+    await service.evidenceRead({
+      accountId: ACCOUNT_ID,
+      userId: USER_ID,
+      caseId: CASE_ID,
+      evidenceId: EVIDENCE_ID,
+      context,
+    })
+
+    expect(storageCalls).toEqual([
+      {
+        key: `verification/${ACCOUNT_ID}/${SUBMISSION_ID}/clean.pdf`,
+        expiresIn: 300,
+        contentType: "image/png",
+        contentDisposition: `inline; filename="selfie-${EVIDENCE_ID}.png"`,
+      },
+    ])
   })
 
   it("refuses non-clean evidence before signing or auditing", async () => {

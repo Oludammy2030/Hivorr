@@ -1227,7 +1227,7 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
     id: "readReviewVerificationEvidence",
     method: "get",
     path: "/v1/control/verification/{id}/evidence/{evidenceId}/read",
-    summary: "Issue a short-lived signed download for one clean submitted evidence file",
+    summary: "Issue a short-lived signed inline view for one clean submitted evidence file",
     tag: "cases",
     audience: ["control"],
     pathParams: ["id", "evidenceId"],
@@ -1235,7 +1235,7 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
       {
         status: 200,
         description:
-          "A short-lived signed GET bound to an explicit content type and attachment disposition; issuing it writes an audit record; non-verification cases, foreign or manual-case evidence are not found and non-clean scan states conflict",
+          "A short-lived signed GET bound to an explicit allowlisted content type and inline disposition for in-portal review; issuing it writes an audit record; non-verification cases, foreign or manual-case evidence are not found and non-clean scan states conflict",
         schema: evidenceReadResponse,
       },
     ],

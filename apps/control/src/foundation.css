@@ -931,6 +931,45 @@ h1 {
   background: var(--brand-tint);
 }
 
+/* Verification document review: clean evidence preview beside applicant details. */
+.document-preview {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.document-frame {
+  width: 100%;
+  height: clamp(360px, 62vh, 640px);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.document-image {
+  display: block;
+  max-width: 100%;
+  max-height: clamp(360px, 62vh, 640px);
+  margin: 0 auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.document-placeholder {
+  display: grid;
+  place-items: center;
+  min-height: 220px;
+  padding: 16px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: center;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
 @media (max-width: 900px) {
   .page-head {
     align-items: flex-start;

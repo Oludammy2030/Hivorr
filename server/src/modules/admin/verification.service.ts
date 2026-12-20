@@ -7,21 +7,21 @@ import type { RequestContext } from "../identity"
 import { appendAudit } from "../platform"
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const REVIEW_DOWNLOAD_URL_TTL_SECONDS = 300
+const REVIEW_VIEW_URL_TTL_SECONDS = 300
 
 /**
  * Only the media types accepted at upload time can be served, and the
- * response type is the canonical lower-case form. The download filename is
+ * response type is the canonical lower-case form. The view filename is
  * generated here from the document kind and evidence UUID; no user-supplied
- * name or object key is used (AFS-FILE-04).
+ * name or object key is used (SEC-31, AFS-FILE-04).
  */
-const DOWNLOAD_EXTENSIONS: Readonly<Record<string, string>> = {
+const VIEW_EXTENSIONS: Readonly<Record<string, string>> = {
   "application/pdf": "pdf",
   "image/jpeg": "jpg",
   "image/png": "png",
 }
 
-function downloadFileName(docKind: string | null, evidenceId: string, extension: string): string {
+function evidenceFileName(docKind: string | null, evidenceId: string, extension: string): string {
   const kind = docKind && /^[a-z][a-z_]{1,31}$/.test(docKind) ? docKind : "evidence"
   const id = UUID_PATTERN.test(evidenceId) ? evidenceId : "document"
   return `${kind}-${id}.${extension}`
@@ -502,9 +502,14 @@ export class VerificationService {
   }
 
   /**
-   * Issue a short-lived signed GET for one CLEAN submitted evidence row that
-   * belongs to the case's lane submission, and audit the grant in the same
-   * transaction. The signed URL and object key are never logged or audited.
+   * Issue a short-lived signed GET to view one CLEAN submitted evidence row
+   * that belongs to the case's lane submission, and audit the grant in the
+   * same transaction. The response is signed inline with an explicit
+   * allowlisted media type and a server-generated filename so the control
+   * portal can render it beside the applicant details; this is the
+   * founder-approved PDF-preview deviation from SEC-15 recorded in
+   * `EP-02-VERIFICATION-DETAIL-IMPACT-NOTE.md` §5. The signed URL and object
+   * key are never logged or audited.
    */
   async evidenceRead(input: {
     accountId: string
@@ -538,18 +543,18 @@ export class VerificationService {
             )
           }
           const contentType = row.content_type.trim().toLowerCase()
-          const extension = DOWNLOAD_EXTENSIONS[contentType]
+          const extension = VIEW_EXTENSIONS[contentType]
           if (!extension) {
             throw new ApiError("CONFLICT", "This evidence type cannot be served.", 409)
           }
           if (!this.storage.configured) {
             throw new ApiError("SERVICE_UNAVAILABLE", "Evidence storage is not configured.", 503)
           }
-          const download = this.storage.presignDownload({
+          const view = this.storage.presignDownload({
             key: row.object_key,
-            expiresIn: REVIEW_DOWNLOAD_URL_TTL_SECONDS,
+            expiresIn: REVIEW_VIEW_URL_TTL_SECONDS,
             contentType,
-            contentDisposition: `attachment; filename="${downloadFileName(
+            contentDisposition: `inline; filename="${evidenceFileName(
               row.doc_kind,
               row.evidence_id,
               extension,
@@ -571,7 +576,7 @@ export class VerificationService {
               docKind: row.doc_kind,
               contentType: row.content_type,
               scanState: row.scan_state,
-              expiresAt: download.expiresAt,
+              expiresAt: view.expiresAt,
             },
             capability: "admin.verification.review",
             ip: input.context.ip,
@@ -579,7 +584,7 @@ export class VerificationService {
             correlationId: input.context.correlationId,
           })
 
-          return { url: download.url, expiresAt: download.expiresAt }
+          return { url: view.url, expiresAt: view.expiresAt }
         },
       )
     } catch (error) {
