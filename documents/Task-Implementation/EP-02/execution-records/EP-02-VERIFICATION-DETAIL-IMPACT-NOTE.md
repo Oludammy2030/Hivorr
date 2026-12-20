@@ -301,3 +301,19 @@ amended; this change does not edit the standards, permission matrix, architectur
   follow-up.
 - **Not yet claimed:** staging deployment of this follow-up, live control-portal click-through and
   real browser PDF rendering through the deployed CSP; these are recorded after merge to `staging`.
+
+## 6. Staging deployment evidence for the inline-view follow-up (2026-12-20)
+
+No production environment was touched and no credential, token or personal data was printed.
+
+| Item | Observed result |
+| --- | --- |
+| Implementation commit | `80f7a71e66f15dbadcfa67a531314ce9c3a829e4` - `fix(ep-02): show verification detail beside inline document preview` |
+| PR CI (PR #283) | Run `50598068328` - **success** (all jobs) |
+| Merge to `staging` | PR #283 merged as `65bec6d08a189da133900ea266f091d7326a4776` at `2026-12-20T07:49:09Z`; base was `staging`, no `main` change |
+| Staging runs at `65bec6d` | Protected branch guard `50598362820` **success**; CI `50598362747` **success**; Staging Fly deployment `50598362725` **success**; Staging deployment gate `50598362718` **success** |
+| Staging health | `GET https://staging.hivorr.com/api/v1/health/ready` at `2026-12-20T07:53:06.555Z`: `status: ready`, `checks.configuration: ok`, `checks.database: ok`, `service: hivorr-api`, `environment: staging`, `releaseSha: 65bec6d08a189da133900ea266f091d7326a4776` |
+| Deployed control bundle | `https://hivorr-staging-control.pages.dev/` served asset `/assets/index-DrVWi7fU.js` (395,832 bytes, HTTP 200); the bundle contains `Applicant details`, `Document preview`, `Loading document preview...` and `View document`, and does **not** contain `Download document` (`inline; filename=` is absent from the client bundle as expected because the disposition is constructed server-side) |
+| Deployed control CSP | Response header at `hivorr-staging-control.pages.dev` contains `img-src 'self' data: https://images.unsplash.com https://*.r2.cloudflarestorage.com; connect-src 'self' https://*.r2.cloudflarestorage.com; frame-src https://*.r2.cloudflarestorage.com; object-src 'none'; ... script-src 'self'; ... frame-ancestors 'none'`; observed checks: `has_frame_src=true`, `has_img_r2=true`, `object_src_none=true` |
+| Live control-portal click-through | **Not performed by the agent** - requires the founder's Cloudflare Access + TOTP session. The API work was verified by logs and tests; real PDF rendering through the deployed CSP and a real `verification.review_evidence_read_granted` row from the portal remain for confirmation in a founder session. |
+| Other | No DB migration or schema baseline change in this follow-up; local PostgreSQL 17 integration suite (10/10), targeted units (57 tests) and full suite (114 files / 953 passed) were green before merge. |
