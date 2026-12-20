@@ -638,6 +638,81 @@ export const verificationReviewResponse = z.object({
 
 export const verificationReviewListResponse = z.array(verificationReviewResponse)
 
+/** The lane attempt attached to a verification review case. */
+export const verificationSubmissionResponse = z.object({
+  id: z.string(),
+  state: z.string(),
+  reasonCode: z.string().nullable().optional(),
+  submittedAt: z.string().nullable().optional(),
+  decidedAt: z.string().nullable().optional(),
+  frozenAt: z.string().nullable().optional(),
+  requestedKycTier: z.string().nullable().optional(),
+})
+
+export const verificationBusinessResponse = z.object({
+  tradingName: z.string(),
+  legalName: z.string(),
+  registrationNumber: z.string(),
+  jurisdiction: z.string().nullable().optional(),
+})
+
+/** Applicant context shown beside the submission; no object keys or secrets. */
+export const verificationApplicantResponse = z.object({
+  accountId: z.string(),
+  accountStatus: z.string(),
+  legalName: z.string().nullable().optional(),
+  displayName: z.string().nullable().optional(),
+  locale: z.string().nullable().optional(),
+  timezone: z.string().nullable().optional(),
+  currentKycTier: z.string(),
+  userDisplayName: z.string().nullable().optional(),
+  email: z.string().nullable().optional(),
+  phone: z.string().nullable().optional(),
+  userStatus: z.string().nullable().optional(),
+  emailVerifiedAt: z.string().nullable().optional(),
+  phoneVerifiedAt: z.string().nullable().optional(),
+  business: verificationBusinessResponse.nullable().optional(),
+})
+
+/** One evidence reference: submission metadata or a read-only case record. */
+export const verificationEvidenceItemResponse = z.object({
+  id: z.string(),
+  source: z.enum(["submission", "case"]),
+  docKind: z.string().nullable().optional(),
+  fileName: z.string().nullable().optional(),
+  contentType: z.string().nullable().optional(),
+  sizeBytes: z.number().int().nullable().optional(),
+  sha256: z.string().nullable().optional(),
+  scanState: z.string().nullable().optional(),
+  evidenceStatus: z.string().nullable().optional(),
+  uploadedAt: z.string(),
+})
+
+export const verificationReviewDetailResponse = z.object({
+  caseId: z.string(),
+  reference: z.string(),
+  title: z.string(),
+  description: z.string().nullable().optional(),
+  lane: z.string(),
+  reviewStatus: z.string(),
+  caseStatus: z.string(),
+  priority: z.string(),
+  severity: z.string(),
+  outcome: z.string().nullable().optional(),
+  closureReason: z.string().nullable().optional(),
+  assigneeName: z.string().nullable().optional(),
+  assigneeEmail: z.string().nullable().optional(),
+  createdAt: z.string(),
+  closedAt: z.string().nullable().optional(),
+  decidedAt: z.string().nullable().optional(),
+  decisionReason: z.string().nullable().optional(),
+  decidedByName: z.string().nullable().optional(),
+  decidedByEmail: z.string().nullable().optional(),
+  submission: verificationSubmissionResponse.nullable().optional(),
+  applicant: verificationApplicantResponse.nullable().optional(),
+  evidence: z.array(verificationEvidenceItemResponse),
+})
+
 export const assignableStaffResponse = z.object({
   userId: z.string(),
   email: z.string(),

@@ -3,6 +3,7 @@ import type {
   ObjectHead,
   ObjectRead,
   ObjectStorage,
+  PresignDownloadInput,
   PresignedDownload,
   PresignedUpload,
 } from "./types"
@@ -59,8 +60,15 @@ export class R2ObjectStorage implements ObjectStorage {
     }
   }
 
-  presignDownload(input: { readonly key: string; readonly expiresIn: number }): PresignedDownload {
-    const signed = this.sign("GET", input.key, input.expiresIn)
+  presignDownload(input: PresignDownloadInput): PresignedDownload {
+    const signed = this.sign(
+      "GET",
+      input.key,
+      input.expiresIn,
+      undefined,
+      input.contentType,
+      input.contentDisposition,
+    )
     return { url: signed.url, expiresAt: signed.expiresAt }
   }
 
@@ -120,6 +128,8 @@ export class R2ObjectStorage implements ObjectStorage {
     key: string,
     expiresIn: number,
     contentType?: string,
+    responseContentType?: string,
+    responseContentDisposition?: string,
   ): PresignedUrl {
     return presignR2Request({
       method,
@@ -130,6 +140,8 @@ export class R2ObjectStorage implements ObjectStorage {
       secretAccessKey: this.options.secretAccessKey,
       expiresIn,
       ...(contentType === undefined ? {} : { contentType }),
+      ...(responseContentType === undefined ? {} : { responseContentType }),
+      ...(responseContentDisposition === undefined ? {} : { responseContentDisposition }),
       now: this.now(),
     })
   }

@@ -34,6 +34,34 @@ export class VerificationController {
     })
   }
 
+  @Get("control/verification/:id")
+  @Audience("control")
+  async detail(@Param("id") id: string, @Req() request: FastifyRequest) {
+    const { session } = await this.session(request)
+    return this.verification.detail({
+      accountId: session.accountId,
+      userId: session.userId,
+      caseId: id,
+    })
+  }
+
+  @Get("control/verification/:id/evidence/:evidenceId/read")
+  @Audience("control")
+  async readEvidence(
+    @Param("id") id: string,
+    @Param("evidenceId") evidenceId: string,
+    @Req() request: FastifyRequest,
+  ) {
+    const { context, session } = await this.session(request)
+    return this.verification.evidenceRead({
+      accountId: session.accountId,
+      userId: session.userId,
+      caseId: id,
+      evidenceId,
+      context,
+    })
+  }
+
   @Post("control/verification/:id/override")
   @HttpCode(201)
   @Audience("control")
