@@ -6,7 +6,7 @@
 | **Phase** | `EP-02` |
 | **Governing plan** | `documents/Engineering-Execution/Engineering-Phase-Plan/EP-02 — Trust, Identity & Financial Integrity Engine.md` |
 | **Phase record** | `documents/Engineering-Execution/Engineering-Phase-Records/EP-02/EP-02-ENTRY-RECORD.md` |
-| **Tracker updated** | 2026-12-18 |
+| **Tracker updated** | 2026-12-20 |
 | **Phase status** | `In build` — partial scope: non-provider finance foundation, payer-name-matched deposits, payout-account binding and VFD payout adapter |
 | **Tasks total** | 40 |
 | **Completed** | 32 |
@@ -165,7 +165,8 @@ Still open and blocking specific scopes:
 | 2026-12-16 | `EP-02-070` | `IN PROGRESS` | `IN PROGRESS` — staging promoted from `main` (`25effa9`) to `f6d133a` in #251 (deploy run `49806098948`); exit gate re-run on the deployed digest: 12 `PASS` lines, 6/6 lanes, database ok, digest read from `/v1/health/ready`. `C21` met; a table-driven DB probe for `C3` passed on PostgreSQL 17 (6 lanes × approve/reject) and `C3` met in the evidence index. Control review and VFD certification remain recorded blockers | `execution-records/EP-02-070.md` |
 | 2026-12-18 | `EP-02-051` | `PENDING` | `COMPLETED` — decision 7 recorded (2026-12-16); exact normalised token-multiset matcher, nullable payer-name extraction with no email fallback, in-transaction legal-name read, constrained `failure_reason`, allow/deny audit and idempotent `finance.queue_deposit_review`; PostgreSQL 17 DB suite OK, schema diff `0/7` then `no schema change`; `C12` met | `execution-records/EP-02-051.md` |
 | 2026-12-18 | `EP-02-052` | `IN PROGRESS` | `COMPLETED` — payer-name gate and mismatch review path integrated, closing the last named blocker from `051`; full unit suite 933 passed and DB suite OK; over-cap recovery and manual resolution remain recorded residuals | `execution-records/EP-02-052.md` |
+| 2026-12-20 | `EP-02-070` | `IN PROGRESS` | `IN PROGRESS` — staging `b670959` gate green (12 `PASS` lines, 6/6 lanes) but fresh review cases exposed a blocking `SUBMITTED`/`UNDER_REVIEW` mismatch; fixed in migration `20261220000100` with direct-`SUBMITTED` DB probes and accurate `409` mapping. Staging audit confirmed `admin@hivorr.com` already has two confirmed TOTP factors, founder role and review permissions; control review awaits founder Cloudflare Access sign-in and six portal decisions, so `C16` stays partial | `execution-records/EP-02-070.md` |
 
 ---
 
-**Tracker status:** current to 2026-12-18. Every later status change requires a task document, an execution record and this table.
+**Tracker status:** current to 2026-12-20. Every later status change requires a task document, an execution record and this table.
