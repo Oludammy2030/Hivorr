@@ -62,7 +62,12 @@ Two gates use founder comments from the account in the `FOUNDER_GITHUB_LOGIN` re
 **Main change.** Every pull request targeting `main` gets a `main-change` Issue. Before merge the
 founder's first-line comment must be exactly `/approve-main <40-character-head-sha>` for that pull
 request's current head SHA. A new head voids earlier approval; the source branch must be `staging`.
-See `BRANCH_PROTECTION.md` §3.1.
+After a verified approval, the recheck workflow re-runs the approval gate and merges the pull request
+into `main` automatically only when the exact approved head SHA is unchanged and all check runs on
+it are green (`success`, `neutral` or `skipped`, including a successful `main-change-approval`
+check). A failed or pending check, changed head or merge refusal leaves the PR unmerged and the
+Issue open. Auto-merge does not trigger production; production remains the separate founder-approved
+release gate below. See `BRANCH_PROTECTION.md` §3.1.
 
 **Production release.** Approval is a comment on the `release-candidate` Issue, whose first line is
 exactly:
@@ -82,7 +87,9 @@ The verification rules are:
 
 ## 5. Production flow
 
-`.github/workflows/deploy-production.yml` is manual and **does not build**.
+`.github/workflows/deploy-production.yml` is manual and **does not build**. A merge to `main`,
+including the automatic merge after `/approve-main`, never triggers production; the separate
+`/approve-release <sha>` founder comment and manual dispatch below are still required.
 
 1. Require the founder actor, `DEPLOY_PRODUCTION`, and a 40-hex `release_sha`.
 2. Verify the founder approval comment through the GitHub API.
