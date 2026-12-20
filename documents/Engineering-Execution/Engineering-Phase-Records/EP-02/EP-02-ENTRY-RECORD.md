@@ -76,7 +76,8 @@ No row is decided by this record. `ARCHITECTURE.md` §16.4 remains the single co
 | 12 | KYC/AML applicability | Standards §16 #25 | **OPEN** | No reporting path is built | Founder / counsel |
 | 13 | VFD webhook authentication gap | Standards API-24; VFD webhook documentation | **OPEN** | Requires compensating controls and a recorded deviation | Architect |
 | 14 | Payout approval model — user withdrawals are self-service; no staff approval | Matrix §9.3 `wallet.withdraw`; founder direction 2026-11-23 | **DECIDED 2026-11-23** — a user withdraws their own funds after KYC, a bound verified destination and limits; staff approval is not part of the user path | Removes the manual maker-checker from `EP-02-053`; the task covers the automatic path only | Founder |
-| 15 | Payment provider — Paystack active for fast integration; VFD paused | `ARCHITECTURE.md` §3.1 #10; founder direction 2026-11-26 | **DECIDED 2026-11-26** — Paystack is the active provider; VFD remains behind the provider port but paused. The control panel switches provider and mode; test/live secrets remain in the deployment secret store and are never entered or returned by the portal | Requires an architecture revision; provider adapters stay behind `PaymentProvider`; custody model remains VFD/BD-D01 | Founder |
+| 15 | Payment provider - Paystack active for fast integration; VFD paused | `ARCHITECTURE.md` §3.1 #10; founder direction 2026-11-26 | **DECIDED 2026-11-26** - Paystack is the active provider; VFD remains behind the provider port but paused. The control panel switches provider and mode; test/live secrets remain in the deployment secret store and are never entered or returned by the portal | Requires an architecture revision; provider adapters stay behind `PaymentProvider`; custody model remains VFD/BD-D01 | Founder |
+| 16 | Payment provider - VFD retired; Paystack sole active provider | Founder instruction in the implementation session, 2026-12-20: "we are not using vfd service again" | **DECIDED 2026-12-20** - VFD is retired and will not be used again. Paystack remains the sole active payment provider; no VFD service call, credential use, sandbox certification or further VFD adapter work is required. Historical partial VFD code and records stay as recorded history; the control-portal Payments page offers Paystack only and the API refuses a VFD selection (`400 VALIDATION_FAILED`). `C14` is **Not applicable - VFD retired**, not "Met"; `EP-02-073` closure remains the founder's separate G5 signature | Removes VFD as an unmet criterion and blocker for EP-02; closure record must record VFD-specific remaining scope as retired; dormant VFD adapter/config cleanup is a separate reviewed change | Founder |
 
 ---
 
@@ -173,6 +174,28 @@ altering the historical entry-gate table or claiming that every entry condition 
 
 `EP-02-051` implements this rule and closes criterion `C12`; the implementation record is
 `documents/Task-Implementation/EP-02/execution-records/EP-02-051.md`.
+
+### 4B.5 Resolution of decision 16 - VFD retired, 2026-12-20
+
+The founder instructed in the implementation session on 2026-12-20: **"we are not using vfd service again."**
+This settles the provider question as a retirement, not a pause.
+
+- **Effect on payment routing:** Paystack is the sole active provider. VFD is not used again: no
+  VFD service call, VFD credential use, sandbox certification or further VFD adapter work is
+  required. The control-portal Payments page offers Paystack only and the API refuses a VFD
+  selection before writing the setting; if a historical setting row ever names VFD, the router
+  fails closed without calling VFD (collection and deposit paths already fail closed on a
+  non-Paystack provider).
+- **Effect on records:** historical VFD partial increments (`EP-02-042`-`045`, the VFD halves of
+  `050`/`053` and the VFD adapter code/config) stay recorded and are not deleted in this decision.
+  The entry-gate VFD licence-scope question and the VFD webhook-authentication gap are moot for
+  Hivorr's operations because VFD is retired; no R2 requirement is asserted.
+- **Effect on the phase gate:** criterion `C14` ("VFD certified") is **Not applicable - VFD
+  retired**. No VFD certification exists and none is claimed as "Met". The unmet register now holds
+  only `C24` (closure signature); `EP-02-073` remains a separate founder act and is not signed by
+  this record. The evidence index, tracker and `EP-02-070` record carry the corresponding status
+  note. The pre-implementation impact note and threat analysis are in
+  `documents/Task-Implementation/EP-02/execution-records/EP-02-VFD-RETIREMENT-IMPACT-NOTE.md`.
 
 ---
 

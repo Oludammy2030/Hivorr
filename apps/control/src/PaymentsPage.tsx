@@ -12,7 +12,6 @@ function configuredChip(configured: boolean): string {
 
 export function PaymentsPage({ canManage }: PaymentsPageProps) {
   const [setting, setSetting] = useState<PaymentProviderSetting | null>(null)
-  const [provider, setProvider] = useState<"vfd" | "paystack">("paystack")
   const [mode, setMode] = useState<"test" | "live">("test")
   const [reason, setReason] = useState("")
   const [error, setError] = useState<string | undefined>()
@@ -26,7 +25,6 @@ export function PaymentsPage({ canManage }: PaymentsPageProps) {
       .then((value) => {
         if (!active) return
         setSetting(value)
-        setProvider(value.provider)
         setMode(value.mode)
       })
       .catch((value: unknown) => {
@@ -49,7 +47,7 @@ export function PaymentsPage({ canManage }: PaymentsPageProps) {
     setBusy(true)
     setError(undefined)
     try {
-      const value = await api.setPaymentProvider({ provider, mode, reason })
+      const value = await api.setPaymentProvider({ provider: "paystack", mode, reason })
       setSetting(value)
       setReason("")
     } catch (value) {
@@ -66,8 +64,9 @@ export function PaymentsPage({ canManage }: PaymentsPageProps) {
           <p className="eyebrow">Configuration</p>
           <h2>Payments</h2>
           <p className="muted">
-            Switch the active payment provider and mode. Secret keys are held in the deployment
-            secret store and are never entered or shown here.
+            Switch the active Paystack mode. Paystack is the only active payment provider; VFD is
+            retired. Secret keys are held in the deployment secret store and are never entered or
+            shown here.
           </p>
         </div>
       </header>
@@ -97,21 +96,19 @@ export function PaymentsPage({ canManage }: PaymentsPageProps) {
                   </tr>
                 </thead>
                 <tbody>
-                  {(["paystack", "vfd"] as const).map((key) => (
-                    <tr key={key}>
-                      <td>{key}</td>
-                      <td>
-                        <span className={configuredChip(setting.configured[key].test)}>
-                          {setting.configured[key].test ? "configured" : "missing"}
-                        </span>
-                      </td>
-                      <td>
-                        <span className={configuredChip(setting.configured[key].live)}>
-                          {setting.configured[key].live ? "configured" : "missing"}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
+                  <tr>
+                    <td>paystack</td>
+                    <td>
+                      <span className={configuredChip(setting.configured.paystack.test)}>
+                        {setting.configured.paystack.test ? "configured" : "missing"}
+                      </span>
+                    </td>
+                    <td>
+                      <span className={configuredChip(setting.configured.paystack.live)}>
+                        {setting.configured.paystack.live ? "configured" : "missing"}
+                      </span>
+                    </td>
+                  </tr>
                 </tbody>
               </table>
             </>
@@ -119,18 +116,7 @@ export function PaymentsPage({ canManage }: PaymentsPageProps) {
         </section>
 
         <form className="panel form" onSubmit={handleSubmit}>
-          <h3>Switch provider</h3>
-          <label className="field">
-            <span>Provider</span>
-            <select
-              value={provider}
-              onChange={(event) => setProvider(event.target.value as "vfd" | "paystack")}
-              disabled={!canManage || busy}
-            >
-              <option value="paystack">Paystack</option>
-              <option value="vfd">VFD (paused)</option>
-            </select>
-          </label>
+          <h3>Switch Paystack mode</h3>
           <label className="field">
             <span>Mode</span>
             <select
@@ -154,10 +140,10 @@ export function PaymentsPage({ canManage }: PaymentsPageProps) {
             />
           </label>
           <button className="button" type="submit" disabled={!canManage || busy}>
-            {busy ? "Saving…" : "Save provider"}
+            {busy ? "Saving." : "Save mode"}
           </button>
           {!canManage && (
-            <p className="muted">You need configuration write permission to switch providers.</p>
+            <p className="muted">You need configuration write permission to change the mode.</p>
           )}
         </form>
       </div>

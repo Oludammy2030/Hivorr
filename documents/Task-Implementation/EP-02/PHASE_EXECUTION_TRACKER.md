@@ -7,10 +7,10 @@
 | **Governing plan** | `documents/Engineering-Execution/Engineering-Phase-Plan/EP-02 — Trust, Identity & Financial Integrity Engine.md` |
 | **Phase record** | `documents/Engineering-Execution/Engineering-Phase-Records/EP-02/EP-02-ENTRY-RECORD.md` |
 | **Tracker updated** | 2026-12-20 |
-| **Phase status** | `In build` — partial scope: non-provider finance foundation, payer-name-matched deposits, payout-account binding and VFD payout adapter |
+| **Phase status** | `In build` - partial scope: non-provider finance foundation, payer-name-matched deposits and payout-account binding; VFD retired by founder decision 2026-12-20 (Paystack sole active provider) |
 | **Tasks total** | 40 |
-| **Completed** | 32 |
-| **In progress** | 6 |
+| **Completed** | 33 |
+| **In progress** | 5 |
 | **Requires review** | 0 |
 | **Blocked** | 0 |
 | **Pending** | 2 |
@@ -49,7 +49,7 @@
 | 22 | `EP-02-042` | VFD collections adapter | EP-02-041, EP-02-050. | **IN PROGRESS** — Paystack collections adapter, DVA storage and owner endpoint built; VFD collections and sandbox certification deferred | — | `execution-records/EP-02-042.md` |
 | 23 | `EP-02-043` | VFD payouts adapter | EP-02-041, EP-02-053. | **IN PROGRESS** — founder-authorised partial: documented transfer/status/recipient/source adapter with SHA-512 signer and `VFD_PAYOUTS` wiring; sandbox certification, amount unit and bank list deferred | — | `execution-records/EP-02-043.md` |
 | 24 | `EP-02-044` | VFD webhook intake, raw storage and dedupe | EP-02-042, EP-02-043, EP-02-034; founder approval for the new inbound webhook. | **IN PROGRESS** — signed Paystack webhook, status verification and idempotent posting; raw storage and asynchronous processing deferred (deviation recorded) | — | `execution-records/EP-02-044.md` |
-| 25 | `EP-02-045` | VFD sandbox certification and settlement evidence | EP-02-042/043/044. | **PENDING** | — | — |
+| 25 | `EP-02-045` | VFD sandbox certification and settlement evidence | EP-02-042/043/044. | **PENDING** - VFD retired by founder decision 2026-12-20; not applicable | - | - |
 | 26 | `EP-02-050` | Payout account binding, encryption and name enquiry | EP-02-035, EP-02-040, EP-02-043. | **IN PROGRESS** — founder-authorised partial: binding, encryption, name enquiry, disable and audit; payout execution, `043` and `014` deferred; destination count [OPEN] | — | `execution-records/EP-02-050.md` |
 | 27 | `EP-02-051` | Payer-name match rule and manual review path | EP-02-042, EP-02-050; G0 payer-name ruling. | **COMPLETED** — decision 7 recorded (2026-12-16): verified legal name only, exact normalised token multiset (order ignored, duplicates counted, no fuzzy); nullable payer name with no email fallback; match/deny audit, constrained `failure_reason`, and idempotent security-definer `finance.queue_deposit_review` case/event/link; unit tests 933 passed and PostgreSQL 17 DB suite OK; `C12` met | 2026-12-18 | `execution-records/EP-02-051.md` |
 | 28 | `EP-02-052` | Deposit posting and idempotent ledger flow | EP-02-031, EP-02-034, EP-02-051. | **COMPLETED** — exactly-once posting, CBN cap/hold, audit, payer-name gate and mismatch review path; proven end to end on staging by a real delivered Paystack charge; reconciliation matches (`055`); over-cap recovery and manual resolution remain recorded residuals | 2026-12-18 | `execution-records/EP-02-052.md` |
@@ -61,8 +61,8 @@
 | 34 | `EP-02-061` | Wallet and payout account UI | EP-02-032/035/050; design system. | **COMPLETED** — connected wallet screen in the slice (balances, deposit account, payout accounts, withdrawal, activity) with keyset-paginated statement (optional query params in the contract, generator sends them, two-page walk browser-proven at three widths); withdrawal sends the required `Idempotency-Key` through the generated client (proven live on staging `ff497f8`); dedicated `tier_0` state tested; withdrawal and binding refusals browser-proven | 2026-12-15 | `execution-records/EP-02-061.md` |
 | 35 | `EP-02-062` | Financial action dialogs and deny-state UX | EP-02-013/050/053; prototype `FinancialActionDialog`. | **COMPLETED** — every refusal has copy (16 codes, test-enforced, unknown codes never echoed); the dialog is wired to verification submit, withdrawal and payout binding; browser-proven focus in, visible keyboard ring, Tab containment, Escape and focus return; no client calculation | 2026-12-15 | `execution-records/EP-02-062.md` |
 | 36 | `EP-02-063` | Visual regression and responsive verification | EP-02-060/061/062; EP-01-050. | **COMPLETED** — deterministic slice baseline committed and gated in CI at zero threshold (a 1 px change fails, proven in `test:gates`); fonts vendored after the CDN's per-request A/B proved to be the noise source; sign-in pixel parity CI-enforced; re-verified bit-identical on 2026-12-15; the prototype's statement dialog is not ported and is not a baseline item | 2026-12-15 | `execution-records/EP-02-063.md` |
-| 37 | `EP-02-070` | EP-02 E2E suite and staging verification | EP-02-015/016/045/052/053/054/055/060/061; staging deployment. | **IN PROGRESS** — exit gate green on the deployed staging digest `00b4383` (2026-12-20: 12 `PASS` lines, 6/6 lane submissions, database ok, digest read from `/v1/health/ready`), after green runs on `f6d133a`, `e9df5b3` and `b670959`. Earlier lane-card failures were fixed by serialising refreshes (`refresh-loop.ts`); the gate forced fixes for the CSP block, the dropped `docKind`, the ClamAV OOM at 2 GB, the worker-before-engine ordering and the retry backoff (`20261205000100`). The `b670959` run exposed a blocking `SUBMITTED`/`UNDER_REVIEW` review-decision mismatch, fixed in migration `20261220000100` (PR #275, `dfe0712`, direct-`SUBMITTED` PostgreSQL 17 probes, accurate `409` mapping) and deployed as `00b4383`; a fresh `00b4383` gate run produced six new cases, and the founder approved all six in the real portal at `control-staging.hivorr.com` as `admin@hivorr.com` (Cloudflare Access + TOTP), verified on staging: six `approved`/`DECIDED` reviews, `APPROVED` submissions and lane cases with `frozen_at`, six `UNDER_REVIEW -> APPROVED` decisions with one evidence ID each, tier `tier_0 -> tier_1` on kyc, six `verification.approved` audit rows. `C16` met; the deposit leg is proven end to end (real Paystack delivery posted and reconciled at `261.0000` / `261.0000`); VFD certification remains parked and the gate's deposit sub-check still needs the founder-held `PAYSTACK_SECRET_KEY_TEST` | 2026-12-20 | `execution-records/EP-02-070.md` |
-| 38 | `EP-02-071` | Phase evidence pack and traceability index | Every EP-02 item. | **COMPLETED** — one index links all 40 work packages and the 24 phase criteria to artefacts; current tally 22 met, 0 partial and 2 unmet (`C3` and `C21` moved to met on 2026-12-16 evidence, `C12` on 2026-12-18, `C16` on 2026-12-20), each unmet row with its closure condition | 2026-12-15 | `execution-records/EP-02-071.md` |
+| 37 | `EP-02-070` | EP-02 E2E suite and staging verification | EP-02-015/016/045/052/053/054/055/060/061; staging deployment. | **COMPLETED** - exit gate green on the deployed staging digest `00b4383` (2026-12-20: 12 `PASS` lines, 6/6 lane submissions, database ok, digest read from `/v1/health/ready`), after green runs on `f6d133a`, `e9df5b3` and `b670959`. Earlier lane-card failures were fixed by serialising refreshes (`refresh-loop.ts`); the gate forced fixes for the CSP block, the dropped `docKind`, the ClamAV OOM at 2 GB, the worker-before-engine ordering and the retry backoff (`20261205000100`). The `b670959` run exposed a blocking `SUBMITTED`/`UNDER_REVIEW` review-decision mismatch, fixed in migration `20261220000100` (PR #275, `dfe0712`, direct-`SUBMITTED` PostgreSQL 17 probes, accurate `409` mapping) and deployed as `00b4383`; a fresh `00b4383` gate run produced six new cases, and the founder approved all six in the real portal at `control-staging.hivorr.com` as `admin@hivorr.com` (Cloudflare Access + TOTP), verified on staging: six `approved`/`DECIDED` reviews, `APPROVED` submissions and lane cases with `frozen_at`, six `UNDER_REVIEW -> APPROVED` decisions with one evidence ID each, tier `tier_0 -> tier_1` on kyc, six `verification.approved` audit rows. `C16` met; the deposit leg is proven end to end (real Paystack delivery posted and reconciled at `261.0000` / `261.0000`). VFD was retired by the founder decision of 2026-12-20, so the VFD certification leg is not applicable; the gate's deposit sub-check remains a documented `NOTE` because the founder-held `PAYSTACK_SECRET_KEY_TEST` is not in CI, while the deposit path itself is proven end to end | 2026-12-20 | `execution-records/EP-02-070.md` |
+| 38 | `EP-02-071` | Phase evidence pack and traceability index | Every EP-02 item. | **COMPLETED** - one index links all 40 work packages and the 24 phase criteria to artefacts; current tally 22 met, 0 partial, 1 not applicable (C14 - VFD retired 2026-12-20) and 1 unmet (`C24` closure signature) (`C3` and `C21` moved to met on 2026-12-16 evidence, `C12` on 2026-12-18, `C16` on 2026-12-20, `C14` retired on 2026-12-20), each unmet row with its closure condition | 2026-12-15 | `execution-records/EP-02-071.md` |
 | 39 | `EP-02-072` | Phase security and quality review | EP-02-071; OWASP and standards checklists. | **COMPLETED** — review record with method, OWASP checklist, findings and residual risks; found and mitigated a high concurrent-overdraw defect in the payout reserve path (per-account advisory lock, race proof, regression test) and a medium missing rate limit on provider-calling wallet writes (per-user limiter, four tests); C23 met, no unmitigated critical/high; reviewer non-independence recorded as `D-072-01` | 2026-12-15 | `execution-records/EP-02-072.md` |
 | 40 | `EP-02-073` | G5 phase closure record | EP-02-071, EP-02-072. | **PENDING** | — | — |
 
@@ -70,34 +70,36 @@
 
 ## 2. Next eligible task
 
-**The review is complete (`072`), the control-review leg is complete (`070`, `C16` met), and the
-remaining task is the closure record (`073`) — the founder's signature.** `072` found and fixed a
-high concurrent-overdraw defect in the payout reserve path and a medium missing rate limit on the
-provider-calling wallet writes; no unmitigated critical or high finding remains. `EP-02-051` closed
-the payer-match gap: decision 7 was ruled on 2026-12-16 and `EP-02-051` closed `C12` on 2026-12-18.
-`C16` was closed on 2026-12-20 when the founder's six real portal approvals on staging were
-verified (`070` §5e). `073` still cannot be signed honestly while `C14` is unmet: the closure record
-must either record it as an accepted residual or resolve it, and this tracker does not decide that
-for the founder.
+**The review is complete (`072`), the staging verification task is complete (`070`, `C16` met), and
+the only remaining task is the closure record (`073`) - the founder's G5 signature (`C24`).** `072`
+found and fixed a high concurrent-overdraw defect in the payout reserve path and a medium missing rate
+limit on the provider-calling wallet writes; no unmitigated critical or high finding remains.
+`EP-02-051` closed the payer-match gap: decision 7 was ruled on 2026-12-16 and `EP-02-051` closed
+`C12` on 2026-12-18. `C16` was closed on 2026-12-20 when the founder's six real portal approvals on
+staging were verified (`070` §5e). VFD was retired by the founder decision of 2026-12-20, recorded in
+`EP-02-ENTRY-RECORD.md` §4B.5 and `execution-records/EP-02-VFD-RETIREMENT-IMPACT-NOTE.md`; `C14` is
+**Not applicable - VFD retired**, not "Met", and no longer blocks closure. `EP-02-073` remains the
+founder's separate signature act; this tracker does not sign or close the phase.
 
 **The review is not independent.** No second reviewer exists; that is the founder's standing
 position, not an unappointed role. The `072` review was performed by the implementing agent and
 records the limitation as `D-072-01`. It is not presented as a second opinion, and it is not a
-blocker to `073` — the founder's G5 signature is the authority in either case. Production releases
+blocker to `073` - the founder's G5 signature is the authority in either case. Production releases
 continue to carry the `D-P0-1B` founder-signed exception in `PRODUCTION-RELEASES.md` §3.
 
-`070` stays `IN PROGRESS` on two legs only, both needing founder-held inputs or a founder decision:
-the gate's own deposit sub-check, which needs the founder-held `PAYSTACK_SECRET_KEY_TEST` (the
-deposit path itself is proven end to end in `070` §5b), and the parked VFD certification. The
-six-lane control review is complete: `admin@hivorr.com` signed in at `control-staging.hivorr.com`
-through Cloudflare Access + TOTP and approved the six fresh `00b4383` cases; decisions, lane
-transitions, KYC tier move and audit rows were verified on staging (`070` §5e, `C16` met). `071`
-marks the parked VFD certification, and any leg that never lands, as unmet until the founder
-accepts it.
+`070` is `COMPLETED` (2026-12-20): the runnable exit gate passed on the deployed staging digest
+`00b4383` (12 `PASS` lines, 6/6 lanes, database ok), the six-lane control review and six real portal
+approvals were verified (`C16` met), the deposit path is proven end to end in `070` §5b (the gate's
+deposit sub-check remains a documented `NOTE` because the founder-held `PAYSTACK_SECRET_KEY_TEST` is
+not in CI), and the VFD certification leg is not applicable after the founder retired VFD. The only
+remaining task is `EP-02-073`; `C24` is unmet until the founder's G5 signature.
 
-**VFD is parked** (founder, 30 November 2026). `042`–`045` and the VFD halves of `050`/`053` stay as the
-partial increments already recorded; Paystack is the only active rail, and no VFD work is scheduled until
-the founder revisits it. This is a decision, not a block — nothing is waiting on VFD correspondence.
+**VFD is retired** (founder decision, 20 December 2026: "we are not using vfd service again").
+Paystack is the sole active payment provider; no VFD service call, credential use, sandbox
+certification or further VFD adapter work is required. `042`-`045` and the VFD halves of `050`/`053`
+stay as historical partial increments already recorded; the control-portal Payments page offers
+Paystack only and the API refuses a VFD selection. Dormant VFD adapter/config cleanup is a separate
+reviewed change; nothing is waiting on VFD correspondence.
 
 Still open and blocking specific scopes:
 
@@ -176,6 +178,7 @@ Still open and blocking specific scopes:
 | 2026-12-20 | `EP-02-070` | `IN PROGRESS` | `IN PROGRESS` - PR #275 merged as `00b4383`; staging deploy and runs `50587032325`/`50587032374`/`50587032349`/`50587032338` passed; `/v1/health/ready` ready with `database: ok`; fresh gate run on `00b4383` passed (12 `PASS` lines, 6/6 lanes, six new cases). Founder approved all six cases at `control-staging.hivorr.com` as `admin@hivorr.com` (Cloudflare Access + TOTP); staging verification confirmed six `approved`/`DECIDED` reviews, six `APPROVED` submissions and lane cases with `frozen_at`, six `UNDER_REVIEW -> APPROVED` decisions with one evidence ID each, tier `tier_0 -> tier_1` on kyc and six `verification.approved` audit rows. `C16` met; status stays open only for the parked VFD certification and the gate's founder-held deposit sub-check | `execution-records/EP-02-070.md` |
 | 2026-12-20 | Control verification detail (founder-requested follow-up) | Not a phase task | Delivered to staging - capability-gated review detail read, audited clean-evidence signed read (`verification.review_evidence_read_granted`), safe attachment response headers and control-portal queue detail panel; PR #279 merged as `46813f7`; staging runs `50594909966`/`50594910076`/`50594910018`/`50594910011` green, `/api/v1/health/ready` ready at `2026-12-20T07:13:44.245Z` (`releaseSha=46813f7...`); local PostgreSQL 17 suite OK, `pnpm test` 114 files/948 passed; read-only staging DB probe confirmed migration, functions, grants, clean resolver and outsider `42501`; live portal click-through and 375/768/1280 browser run not claimed (needs founder session); no criterion or tally change (22 met, 0 partial, 2 unmet) | `execution-records/EP-02-VERIFICATION-DETAIL-IMPACT-NOTE.md` |
 | 2026-12-20 | Control verification inline-view follow-up (founder-requested fix) | Not a phase task | Delivered to staging - fixed View button visibility defect (detail now renders above the queue and scrolls into view; logs showed earlier clicks returned `200`), placed applicant registration details beside an in-portal document preview, removed download control and signed clean evidence reads inline with explicit media type (founder-approved recorded SEC-15 deviation for PDF preview, compensating controls in impact note §5). PR #283 merged as `65bec6d`; staging runs `50598362820`/`50598362747`/`50598362725`/`50598362718` green; `/api/v1/health/ready` ready at `2026-12-20T07:53:06.555Z` (`releaseSha=65bec6d...`); deployed Pages bundle `/assets/index-DrVWi7fU.js` has Applicant details/Document preview/View document and no Download document; deployed CSP allows only private R2 origin for `frame-src`/`img-src` previews with `object-src 'none'`; local tests 114 files/953 passed, Playwright synthetic harness verified click-to-visible detail and auto preview; live founder portal click-through not claimed; no criterion or tally change | `execution-records/EP-02-VERIFICATION-DETAIL-IMPACT-NOTE.md` |
+| 2026-12-20 | VFD retirement (founder decision) | Not a phase task | Founder decided "we are not using vfd service again" (recorded in `EP-02-ENTRY-RECORD.md` §4B.5; impact note `execution-records/EP-02-VFD-RETIREMENT-IMPACT-NOTE.md`). VFD is retired; Paystack is the sole active provider; `C14` is **Not applicable - VFD retired**, not "Met". Control-portal Payments page offers Paystack only, API refuses VFD selection (`400`), router fails closed without calling VFD if a historical setting names it. `EP-02-070` marked `COMPLETED` (control review verified, deposit path proven §5b, VFD leg retired; gate deposit sub-check remains a documented NOTE); tally 22 met, 0 partial, 1 not applicable (C14), 1 unmet (`C24` closure signature); `EP-02-073` remains the founder's separate G5 act | `execution-records/EP-02-VFD-RETIREMENT-IMPACT-NOTE.md` |
 
 ---
 
