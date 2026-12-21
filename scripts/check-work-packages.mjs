@@ -5,7 +5,7 @@
 // cannot drift apart:
 // - one plan per phase, one identifier per package;
 // - identifiers match EP-<phase>-<nnn> and stay inside their phase;
-// - EP-00 is contiguous (000..max); EP-01 and EP-02 use ten-wide stage blocks;
+// - EP-00 is contiguous (000..max); EP-01, EP-02, EP-03 and EP-04 use ten-wide stage blocks;
 // - every document under documents/Task-Implementation belongs to a plan item,
 //   so a package added during execution must be added to the plan in the same
 //   change.
@@ -27,14 +27,15 @@ const root =
 const planDirectory = path.join(root, "documents/Engineering-Execution/Engineering-Phase-Plan")
 const taskDirectory = path.join(root, "documents/Task-Implementation")
 
-// EP-00 predates the block scheme and was allocated contiguously. EP-01, EP-02
-// and EP-03 use the documented ten-wide stage-block scheme. New phases default
-// to contiguous.
+// EP-00 predates the block scheme and was allocated contiguously. EP-01, EP-02,
+// EP-03 and EP-04 use the documented ten-wide stage-block scheme. New phases
+// default to contiguous.
 const schemes = new Map([
   ["EP-00", "contiguous"],
   ["EP-01", "stage-blocks"],
   ["EP-02", "stage-blocks"],
   ["EP-03", "stage-blocks"],
+  ["EP-04", "stage-blocks"],
 ])
 
 const errors = []
