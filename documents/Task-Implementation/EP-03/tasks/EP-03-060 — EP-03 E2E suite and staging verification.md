@@ -119,8 +119,8 @@ Reuse check: EP-02 already built a staging exit-gate harness and evidence conven
 
 | Field | Value |
 |---|---|
-| **Status** | `PENDING` — blocked by feature tasks |
-| **Execution date** | — |
-| **Execution record** | — |
-| **Blocked by** | EP-03-001; all feature tasks; staging deployment |
-| **Next action** | Not eligible until the entry record is signed and all feature tasks are complete |
+| **Status** | `COMPLETED` |
+| **Execution date** | 2026-12-21 |
+| **Execution record** | `execution-records/EP-03-060.md` |
+| **Blocked by** | — |
+| **Notes** | Deployed staging digest `b39a40705fdbf0a46c196b2702b2a7ee45f7e855` (PR #307; Staging Fly deployment `50699459046`, Staging deployment gate `50699459173`) ran `scripts/e2e-ep03.mjs` with synthetic accounts: 80 PASS lines, 0 FAIL, Paystack test mode, `/v1/health/ready` ready/database ok. Full cycle (publish listing → discover → job → apply → accept → engagement → fund escrow → deliverable → approve → release → complete → earnings → double-blind reviews → messaging) and every deny path (unverified publish/apply/deliver, `tier_0` release/withdraw, non-party contract/milestone/messages/dispute reads, client-supplied rank/fee/eligibility/amount fields) proven on staging. Reconciliation from staging postings: escrow in `1000.0000`, released `1000.0000`, platform fee `100.0000`, held/refunded `0.0000` NGN; earnings gross `1000.0000` / fee `100.0000` / net `900.0000`. Fixed during verification: explicit service-layer participant filters for contract/milestone/engagement-dispute reads (staging DB role bypasses RLS), native select relayout after webfont load for deterministic capture, restored `platform.schema_migrations` in schema baseline. Evidence: `documents/Engineering-Execution/Engineering-Phase-Records/EP-03/evidence/EP-03-060-staging-run.md`. No production change or real money movement. Next: `EP-03-061` evidence pack |
