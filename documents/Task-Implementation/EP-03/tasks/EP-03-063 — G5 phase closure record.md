@@ -111,8 +111,10 @@ Reuse check: EP-02 closure record format exists; reuse it without creating a sec
 
 | Field | Value |
 |---|---|
-| **Status** | `PENDING` — blocked by EP-03-062 |
-| **Execution date** | — |
-| **Execution record** | — |
-| **Blocked by** | EP-03-001; EP-03-061; EP-03-062 |
-| **Next action** | Not eligible until the evidence index and review are complete |
+| **Status** | `REQUIRES_REVIEW` — draft closure record prepared for founder G5 decision; **not signed**; `C24` unmet; EP-03 not closed |
+| **Prepared** | 2026-12-21 |
+| **Signed** | — (pending founder explicit written instruction) |
+| **Execution record** | `documents/Task-Implementation/EP-03/execution-records/EP-03-063.md` |
+| **Closure record** | `documents/Engineering-Execution/Engineering-Phase-Records/EP-03/EP-03-G5-CLOSURE.md` |
+| **Blocked by** | — (awaiting founder G5 decision; agent cannot sign) |
+| **Notes** | Draft `EP-03-G5-CLOSURE.md` prepared following `EP-02-G5-CLOSURE.md` and the unsigned `EP-01-G5-CLOSURE.md` precedent. Consolidates evidence index, review record, C1–C24 (21 met, 2 partial C18/C19, 0 not applicable, 1 unmet C24), staging readiness (`c0e4906`, ready/config/database ok), residual risks M-01–M-11/L-01–L-13, deviations (`D-072-01`), documented hold/open conditions and EP-04 entry conditions. Signature block is pending; no founder instruction to close or hold has been recorded and the agent did not sign on the founder's behalf. Closure remains `REQUIRES_REVIEW` until founder decision. |
