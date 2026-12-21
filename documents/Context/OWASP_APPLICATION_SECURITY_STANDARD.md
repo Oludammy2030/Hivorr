@@ -949,7 +949,7 @@ record, not a requirement and not a certification.
 | Automated testing | No test framework is installed; `typecheck` exists. Security tests cannot yet be enforced (EX-10). |
 | CI, branch protection, review gates | Not established. No CI configuration exists (no `.github/`), no remote is configured, and branch protection and required checks cannot be verified. The repository now has commit history on `main`. |
 | Monitoring and incident tooling | Not selected. No alerting exists. |
-| Unsafe sinks | `dangerouslySetInnerHTML` exists only in the dormant `src/app/components/ui/chart.tsx`; `document.cookie` exists only in the dormant `src/app/components/ui/sidebar.tsx`. The prototype `App.tsx` has no unsafe sink and no real auth. |
+| Unsafe sinks | `dangerouslySetInnerHTML` exists only in the dormant `src/components/ui/chart.tsx`; `document.cookie` exists only in the dormant `src/components/ui/sidebar.tsx`. The prototype `App.tsx` has no unsafe sink and no real auth. |
 | Independent assessment | None has been commissioned (Hivorr standards §16 #21, #22). |
 
 **AFS-GOV-17 [MUST]** The gaps above MUST be treated as open work, not as accepted security posture.
