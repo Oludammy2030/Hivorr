@@ -83,7 +83,9 @@ interface HarnessOptions {
   } | null
   readonly jobClientId?: string | null
   readonly jobProfessionalId?: string | null
+  readonly jobCompletedProfessionalId?: string | null
   readonly jobAcceptedProfessionalId?: string | null
+  readonly jobAcceptedProfessionalIds?: readonly string[]
   readonly dispute?: {
     openedByAccountId: string
     respondentAccountId: string | null
@@ -214,16 +216,18 @@ function harness(options: HarnessOptions = {}) {
       return { rows: row ? [row] : [], rowCount: row ? 1 : 0 }
     }
     if (text.includes("from services.engagements") && text.includes("where job_id = $1")) {
-      const row = options.jobProfessionalId
-        ? { professional_account_id: options.jobProfessionalId }
-        : null
+      const professionalId = text.includes("status = 'COMPLETED'")
+        ? options.jobCompletedProfessionalId
+        : options.jobProfessionalId
+      const row = professionalId ? { professional_account_id: professionalId } : null
       return { rows: row ? [row] : [], rowCount: row ? 1 : 0 }
     }
-    if (text.includes("from services.applications") && text.includes("where job_id = $1")) {
-      const row = options.jobAcceptedProfessionalId
-        ? { professional_account_id: options.jobAcceptedProfessionalId }
-        : null
-      return { rows: row ? [row] : [], rowCount: row ? 1 : 0 }
+    if (text.includes("from services.applications") && text.includes("job_id = $1")) {
+      const ids =
+        options.jobAcceptedProfessionalIds ??
+        (options.jobAcceptedProfessionalId ? [options.jobAcceptedProfessionalId] : [])
+      const rows = ids.map((professional_account_id) => ({ professional_account_id }))
+      return { rows, rowCount: rows.length }
     }
 
     if (text.includes("insert into messaging.threads")) {
@@ -275,6 +279,16 @@ function harness(options: HarnessOptions = {}) {
     if (text.includes("update messaging.threads set updated_at")) {
       return { rows: [], rowCount: 1 }
     }
+    if (
+      text.includes("from messaging.thread_participants") &&
+      text.includes("where thread_id = $1") &&
+      !text.includes("account_id <> $2") &&
+      text.includes("order by account_id asc")
+    ) {
+      const accounts = [...(participants.get(String(values[0])) ?? [])].sort()
+      const rows = accounts.map((account_id) => ({ account_id }))
+      return { rows, rowCount: rows.length }
+    }
     if (text.includes("from messaging.thread_participants") && text.includes("account_id <> $2")) {
       const accounts = (participants.get(String(values[0])) ?? []).filter(
         (account) => account !== values[1],
@@ -305,7 +319,17 @@ function harness(options: HarnessOptions = {}) {
       if (!message || !(participants.get(message.thread_id) ?? []).includes(accountId)) {
         return { rows: [], rowCount: 0 }
       }
-      return { rows: [{ ...message }], rowCount: 1 }
+      const thread = threads.get(message.thread_id)
+      return {
+        rows: [
+          {
+            ...message,
+            context_type: thread?.context_type ?? "engagement",
+            context_id: thread?.context_id ?? ENGAGEMENT_ID,
+          },
+        ],
+        rowCount: 1,
+      }
     }
     if (text.includes("from messaging.messages m") && text.includes("where m.thread_id = $1")) {
       const rows = [...messages.values()]
@@ -511,6 +535,62 @@ describe("messaging service — threads, participants and context scoping", () =
     expect(replay.id).toBe(created.id)
     expect(h.audits).toHaveLength(1)
     expect(h.inserts.filter((entry) => entry.text.includes("messaging.threads"))).toHaveLength(1)
+  })
+
+  it("hides and denies a job thread when the job's current professional changed", async () => {
+    const staleThreadId = "01900000-0000-7000-8000-000000000299"
+    const h = harness({
+      jobClientId: CLIENT_ACCOUNT_ID,
+      jobProfessionalId: OUTSIDER_ACCOUNT_ID,
+      threads: [
+        {
+          id: staleThreadId,
+          context_type: "job",
+          context_id: JOB_ID,
+          created_at: new Date(NOW),
+          updated_at: new Date(NOW),
+        },
+      ],
+      participants: { [staleThreadId]: [CLIENT_ACCOUNT_ID, PRO_ACCOUNT_ID] },
+      messages: [
+        {
+          id: MESSAGE_ID,
+          thread_id: staleThreadId,
+          sender_account_id: PRO_ACCOUNT_ID,
+          body: "Message from the previous professional",
+          created_at: new Date(NOW),
+        },
+      ],
+    })
+
+    for (const actor of [proActor, clientActor]) {
+      await expect(
+        h.service.getThread({ ...actor, threadId: staleThreadId }),
+      ).rejects.toMatchObject({ code: "NOT_FOUND", statusCode: 404 })
+      await expect(
+        h.service.listMessages({ ...actor, threadId: staleThreadId }),
+      ).rejects.toMatchObject({ code: "NOT_FOUND", statusCode: 404 })
+      await expect(
+        h.service.sendMessage({
+          ...actor,
+          threadId: staleThreadId,
+          body: "Still here?",
+          idempotencyKey: "stale-job-thread-0001",
+          requestHash: "stale-job-thread-hash",
+        }),
+      ).rejects.toMatchObject({ code: "NOT_FOUND", statusCode: 404 })
+      await expect(
+        h.service.listAttachments({ ...actor, messageId: MESSAGE_ID }),
+      ).rejects.toMatchObject({ code: "NOT_FOUND", statusCode: 404 })
+      await expect(h.service.listThreads(actor)).resolves.toEqual([])
+    }
+
+    await expect(
+      h.service.getThread({ ...outsiderActor, threadId: staleThreadId }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND", statusCode: 404 })
+    await expect(
+      h.service.createThread({ ...clientActor, contextType: "job", contextId: JOB_ID }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND", statusCode: 404 })
   })
 
   it("resolves job, milestone and dispute contexts and denies non-parties", async () => {

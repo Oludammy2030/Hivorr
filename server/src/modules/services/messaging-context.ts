@@ -80,9 +80,12 @@ export async function resolveServicesMessagingContextInTransaction(
     return participants ? { participants } : null
   }
 
-  // Job context: the job client and the professional from the job's engagement
-  // (or, before hire, its accepted application). No accepted professional means
-  // there is no two-party context to message yet.
+  // Job context: the job client and the job's current professional. The
+  // current professional is the professional on an active engagement, else
+  // the single accepted application not yet tied to an engagement, else the
+  // professional on the most recent completed engagement. Cancelled
+  // engagements never grant job-context access, and an ambiguous set of
+  // accepted applications returns no context rather than picking one.
   const job = await transaction.query<JobContextRow>(
     `select client_account_id
        from services.jobs
@@ -92,25 +95,44 @@ export async function resolveServicesMessagingContextInTransaction(
   const jobRow = job.rows[0]
   if (!jobRow) return null
 
-  const engagement = await transaction.query<ProfessionalRow>(
+  const activeEngagement = await transaction.query<ProfessionalRow>(
     `select professional_account_id
        from services.engagements
       where job_id = $1
-      order by created_at asc, id asc
+        and status in ('PENDING_FUNDING', 'ACTIVE', 'DISPUTED')
+      order by created_at desc, id desc
       limit 1`,
     [input.contextId],
   )
-  let professionalAccountId = engagement.rows[0]?.professional_account_id ?? null
+  let professionalAccountId = activeEngagement.rows[0]?.professional_account_id ?? null
   if (!professionalAccountId) {
-    const application = await transaction.query<ProfessionalRow>(
+    const acceptedApplications = await transaction.query<ProfessionalRow>(
+      `select a.professional_account_id
+         from services.applications a
+        where a.job_id = $1
+          and a.status = 'ACCEPTED'
+          and not exists (
+            select 1
+              from services.engagements e
+             where e.application_id = a.id
+          )
+        order by a.created_at desc, a.id desc
+        limit 2`,
+      [input.contextId],
+    )
+    if (acceptedApplications.rows.length > 1) return null
+    professionalAccountId = acceptedApplications.rows[0]?.professional_account_id ?? null
+  }
+  if (!professionalAccountId) {
+    const completedEngagement = await transaction.query<ProfessionalRow>(
       `select professional_account_id
-         from services.applications
-        where job_id = $1 and status = 'ACCEPTED'
-        order by created_at asc, id asc
+         from services.engagements
+        where job_id = $1 and status = 'COMPLETED'
+        order by created_at desc, id desc
         limit 1`,
       [input.contextId],
     )
-    professionalAccountId = application.rows[0]?.professional_account_id ?? null
+    professionalAccountId = completedEngagement.rows[0]?.professional_account_id ?? null
   }
   if (!professionalAccountId) return null
   if (jobRow.client_account_id !== input.accountId && professionalAccountId !== input.accountId) {

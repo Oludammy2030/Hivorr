@@ -154,6 +154,7 @@ interface Options {
     readonly scan_state: "PENDING" | "CLEAN" | "INFECTED" | "FAILED"
   } | null
   readonly feeRateBps?: number
+  readonly financialHold?: string | null
 }
 
 function harness(options: Options = {}) {
@@ -225,6 +226,9 @@ function harness(options: Options = {}) {
     async query(text: string, values?: readonly unknown[]) {
       queryCalls.push({ text, values })
       if (text.includes("pg_advisory_xact_lock")) return { rows: [], rowCount: 0 }
+      if (text.includes("identity.account_financial_hold")) {
+        return { rows: [{ hold: options.financialHold ?? null }], rowCount: 1 }
+      }
       if (text.includes("order by sequence asc")) {
         const rows = milestones
           .slice()
@@ -1022,6 +1026,45 @@ describe("services disputes service — dual-control outcome execution", () => {
     ])
     expect(h.audits[2]?.[15]).toBe("admin.case.approve")
     expect(h.outbox.map((row) => row[1])).toEqual(["escrow.released", "dispute.updated"])
+  })
+
+  it("refuses an approved release while the client account has a financial hold and moves no money", async () => {
+    const h = harness({
+      permissions: ["admin.approval.decide", "admin.case.approve"],
+      milestones: [
+        {
+          id: MILESTONE_ID,
+          engagement_id: ENGAGEMENT_ID,
+          sequence: 1,
+          title: "Full repair",
+          amount: "5000.0000",
+          currency: "NGN",
+          status: "DISPUTED",
+          released_at: null,
+        },
+      ],
+      decisionResult: decisionView({
+        dispute: adminView({
+          outcome: "RELEASE_TO_PROVIDER",
+          releaseAmount: "5000.0000",
+          refundAmount: "0.0000",
+          resolvedAt: AT_LATER,
+          updatedAt: AT_LATER,
+        }),
+      }),
+      financialHold: "kyc_upgrade_required",
+    })
+    await expect(h.service.decideOutcome(decideInput())).rejects.toMatchObject({
+      code: "RELEASE_NOT_PERMITTED",
+      statusCode: 409,
+    })
+    expect(h.ledgerCalls).toHaveLength(0)
+    expect(h.feesCalls).toHaveLength(0)
+    expect(h.milestones[0]?.status).toBe("DISPUTED")
+    expect(h.engagement.status).toBe("ACTIVE")
+    expect(h.queryCalls.some((call) => call.text.includes("identity.account_financial_hold"))).toBe(
+      true,
+    )
   })
 
   it("executes an approved full refund without a release or fee, cancels the engagement and emits escrow.refunded", async () => {

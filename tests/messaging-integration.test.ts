@@ -531,4 +531,84 @@ describeIntegration("messaging integration", () => {
     })
     expect(await countAudits("messaging.attachment_read_granted", upload.attachmentId)).toBe(1)
   })
+
+  it("revokes a stale job thread after the engagement is cancelled and the job is re-accepted", async () => {
+    const service = serviceFor()
+    const stale = await seedEngagement(client, professional, `stale-${RUN}`)
+    const jobThread = await service.createThread({
+      accountId: client.accountId,
+      userId: client.userId,
+      context,
+      contextType: "job",
+      contextId: stale.jobId,
+    })
+    expect(jobThread).toMatchObject({ contextType: "job", contextId: stale.jobId })
+
+    await db.query("update services.engagements set status = 'CANCELLED' where id = $1", [
+      stale.engagementId,
+    ])
+    await expect(
+      service.createThread({
+        accountId: client.accountId,
+        userId: client.userId,
+        context,
+        contextType: "job",
+        contextId: stale.jobId,
+      }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND", statusCode: 404 })
+
+    const replacement = await db.query<{ id: string }>(
+      `insert into services.applications (job_id, professional_account_id, cover_note)
+       values ($1, $2, 'Replacement professional') returning id`,
+      [stale.jobId, outsider.accountId],
+    )
+    await db.query("update services.applications set status = 'SUBMITTED' where id = $1", [
+      replacement.rows[0]!.id,
+    ])
+    await db.query("update services.applications set status = 'ACCEPTED' where id = $1", [
+      replacement.rows[0]!.id,
+    ])
+
+    for (const actor of [client, professional]) {
+      await expect(
+        service.getThread({ ...actor, context, threadId: jobThread.id }),
+      ).rejects.toMatchObject({ code: "NOT_FOUND", statusCode: 404 })
+      await expect(
+        service.listMessages({ ...actor, context, threadId: jobThread.id }),
+      ).rejects.toMatchObject({ code: "NOT_FOUND", statusCode: 404 })
+      await expect(
+        service.sendMessage({
+          ...actor,
+          context,
+          threadId: jobThread.id,
+          body: "Stale job thread message",
+          idempotencyKey: `stale-job-${RUN}-${actor.accountId}`.slice(0, 60),
+          requestHash: "stale-job-hash",
+        }),
+      ).rejects.toMatchObject({ code: "NOT_FOUND", statusCode: 404 })
+      const threads = await service.listThreads({ ...actor, context })
+      expect(threads.map((thread) => thread.id)).not.toContain(jobThread.id)
+    }
+    await expect(
+      service.createThread({
+        accountId: client.accountId,
+        userId: client.userId,
+        context,
+        contextType: "job",
+        contextId: stale.jobId,
+      }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND", statusCode: 404 })
+    await expect(
+      service.createThread({
+        accountId: outsider.accountId,
+        userId: outsider.userId,
+        context,
+        contextType: "job",
+        contextId: stale.jobId,
+      }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND", statusCode: 404 })
+    await expect(
+      service.getThread({ ...outsider, context, threadId: jobThread.id }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND", statusCode: 404 })
+  })
 })

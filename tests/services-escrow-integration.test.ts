@@ -1273,6 +1273,89 @@ describeIntegration("services escrow funding and release integration", () => {
     ).rejects.toMatchObject({ code: "CONFLICT", statusCode: 409 })
   })
 
+  it("blocks an approved dispute release while the client has a financial hold, then succeeds after it clears", async () => {
+    const engagement = await seedEngagement(
+      client,
+      professional,
+      "1500.0000",
+      `dispute-hold-${RUN}`,
+    )
+    await serviceFor("hivorr_api").fundEngagement({
+      accountId: client.accountId,
+      userId: client.userId,
+      context,
+      engagementId: engagement.engagementId,
+      idempotencyKey: "fund-dispute-hold-0001",
+      requestHash: "fund-dispute-hold",
+    })
+    const disputes = disputesServiceFor("hivorr_api")
+    const opened = await disputes.openDispute({
+      accountId: client.accountId,
+      userId: client.userId,
+      context,
+      engagementId: engagement.engagementId,
+      milestoneId: engagement.milestoneId,
+      reason: "The delivered work does not match the agreed scope",
+    })
+    const requested = await disputes.requestOutcome({
+      accountId: controlRequester.accountId,
+      userId: controlRequester.userId,
+      context: controlContext,
+      disputeId: opened.id,
+      outcome: "RELEASE_TO_PROVIDER",
+      reason: "The evidence supports release to the provider",
+    })
+    const professionalBefore = await walletAvailable(professional.accountId)
+    await db.query(
+      "update identity.accounts set financial_hold_reason = 'kyc_upgrade_required' where id = $1",
+      [client.accountId],
+    )
+    try {
+      await expect(
+        disputes.decideOutcome({
+          accountId: controlApprover.accountId,
+          userId: controlApprover.userId,
+          context: controlContext,
+          disputeId: opened.id,
+          requestId: requested.id,
+          decision: "approve",
+          reason: "Independently reviewed the evidence",
+        }),
+      ).rejects.toMatchObject({ code: "RELEASE_NOT_PERMITTED", statusCode: 409 })
+      expect(await countLedgerEntries(`SVC-REL-${engagement.milestoneId}`)).toBe(0)
+      expect(await walletAvailable(professional.accountId)).toBe(professionalBefore)
+      const milestone = await db.query<{ status: string }>(
+        "select status from services.milestones where id = $1",
+        [engagement.milestoneId],
+      )
+      expect(milestone.rows[0]!.status).toBe("DISPUTED")
+      const escrow = await db.query<{ state: string }>(
+        "select state from finance.escrow_accounts where activity_ref = $1",
+        [engagement.milestoneId],
+      )
+      expect(escrow.rows[0]!.state).toBe("disputed")
+    } finally {
+      await db.query("update identity.accounts set financial_hold_reason = null where id = $1", [
+        client.accountId,
+      ])
+    }
+    const decided = await disputes.decideOutcome({
+      accountId: controlApprover.accountId,
+      userId: controlApprover.userId,
+      context: controlContext,
+      disputeId: opened.id,
+      requestId: requested.id,
+      decision: "approve",
+      reason: "Independently reviewed the evidence",
+    })
+    expect(decided).toMatchObject({
+      requestStatus: "approved",
+      decision: "approve",
+      dispute: { outcome: "RELEASE_TO_PROVIDER", releaseAmount: "1500.0000" },
+    })
+    expect(await countLedgerEntries(`SVC-REL-${engagement.milestoneId}`)).toBe(1)
+  })
+
   it("refunds the client wallet on an approved full-refund outcome with no release or fee", async () => {
     const engagement = await seedEngagement(client, professional, "2000.0000", `dispute-b-${RUN}`)
     await serviceFor("hivorr_api").fundEngagement({

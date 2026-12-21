@@ -122,6 +122,11 @@ interface MessageRow {
   created_at: string | Date
 }
 
+interface MessageContextRow extends MessageRow {
+  context_type: MessageThreadContext
+  context_id: string
+}
+
 interface ReadStateRow {
   thread_id: string
   account_id: string
@@ -223,7 +228,13 @@ export class MessagingService {
               limit 100`,
             [input.accountId],
           )
-          return result.rows.map(toThread)
+          const visible: ThreadRow[] = []
+          for (const row of result.rows) {
+            if (await this.isCurrentJobThreadContext(transaction, row, input.accountId)) {
+              visible.push(row)
+            }
+          }
+          return visible.map(toThread)
         },
       )
     } catch (error) {
@@ -284,14 +295,38 @@ export class MessagingService {
               where t.context_type = $1 and t.context_id = $2`,
             [input.contextType, contextId],
           )
-          if (existing.rows[0]) return toThread(existing.rows[0])
+          if (existing.rows[0]) {
+            const existingRow = existing.rows[0]
+            if (existingRow.context_type === "job") {
+              const stored = await this.loadThreadParticipantIds(transaction, existingRow.id)
+              if (!this.participantsMatch(stored, participants)) {
+                throw new ApiError("NOT_FOUND", "The messaging context was not found.", 404)
+              }
+            }
+            return toThread(existingRow)
+          }
 
-          const inserted = await transaction.query<ThreadRow>(
-            `insert into messaging.threads (context_type, context_id, created_by_account_id)
-             values ($1, $2, $3)
-             returning id, context_type, context_id, created_at, updated_at`,
-            [input.contextType, contextId, input.accountId],
-          )
+          let inserted
+          try {
+            inserted = await transaction.query<ThreadRow>(
+              `insert into messaging.threads (context_type, context_id, created_by_account_id)
+               values ($1, $2, $3)
+               returning id, context_type, context_id, created_at, updated_at`,
+              [input.contextType, contextId, input.accountId],
+            )
+          } catch (error) {
+            // Under RLS an existing thread for another participant pair is
+            // invisible; the unique (context_type, context_id) index surfaces
+            // it as a conflict. Treat that as a stale/not-found context.
+            const code =
+              typeof error === "object" && error !== null && "code" in error
+                ? (error as { code?: unknown }).code
+                : undefined
+            if (code === "23505") {
+              throw new ApiError("NOT_FOUND", "The messaging context was not found.", 404)
+            }
+            throw error
+          }
           const row = inserted.rows[0]
           if (!row) throw new ApiError("INTERNAL_ERROR", "The thread could not be created.", 500)
 
@@ -777,6 +812,55 @@ export class MessagingService {
     }
   }
 
+  private participantsMatch(
+    actual: readonly string[],
+    expected: readonly [string, string],
+  ): boolean {
+    if (actual.length !== 2) return false
+    const sortedActual = [...actual].sort()
+    const sortedExpected = [...expected].sort()
+    return sortedActual[0] === sortedExpected[0] && sortedActual[1] === sortedExpected[1]
+  }
+
+  private async loadThreadParticipantIds(
+    transaction: TransactionContext,
+    threadId: string,
+  ): Promise<string[]> {
+    const result = await transaction.query<{ account_id: string }>(
+      `select account_id
+         from messaging.thread_participants
+        where thread_id = $1
+        order by account_id asc`,
+      [threadId],
+    )
+    return result.rows.map((row) => row.account_id)
+  }
+
+  /**
+   * Job-context participants can change when an engagement is cancelled and
+   * the job is re-hired. A job thread whose stored pair no longer matches the
+   * job's current professional is stale and must not be exposed.
+   */
+  private async isCurrentJobThreadContext(
+    transaction: TransactionContext,
+    thread: {
+      readonly id: string
+      readonly context_type: MessageThreadContext
+      readonly context_id: string
+    },
+    accountId: string,
+  ): Promise<boolean> {
+    if (thread.context_type !== "job") return true
+    const context = await resolveServicesMessagingContextInTransaction(transaction, {
+      contextType: "job",
+      contextId: thread.context_id,
+      accountId,
+    })
+    if (!context) return false
+    const stored = await this.loadThreadParticipantIds(transaction, thread.id)
+    return this.participantsMatch(stored, context.participants)
+  }
+
   private async loadParticipantThread(
     transaction: TransactionContext,
     threadId: string,
@@ -791,6 +875,9 @@ export class MessagingService {
     )
     const row = result.rows[0]
     if (!row) throw new ApiError("NOT_FOUND", "The thread was not found.", 404)
+    if (!(await this.isCurrentJobThreadContext(transaction, row, accountId))) {
+      throw new ApiError("NOT_FOUND", "The thread was not found.", 404)
+    }
     return row
   }
 
@@ -799,15 +886,30 @@ export class MessagingService {
     messageId: string,
     accountId: string,
   ): Promise<MessageRow> {
-    const result = await transaction.query<MessageRow>(
-      `select ${MESSAGE_COLUMNS}
+    const result = await transaction.query<MessageContextRow>(
+      `select m.id, m.thread_id, m.sender_account_id, m.body, m.created_at,
+              t.context_type, t.context_id
          from messaging.messages m
+         join messaging.threads t on t.id = m.thread_id
          join messaging.thread_participants p on p.thread_id = m.thread_id
         where m.id = $1 and p.account_id = $2`,
       [messageId, accountId],
     )
     const row = result.rows[0]
     if (!row) throw new ApiError("NOT_FOUND", "The message was not found.", 404)
+    if (
+      !(await this.isCurrentJobThreadContext(
+        transaction,
+        {
+          id: row.thread_id,
+          context_type: row.context_type,
+          context_id: row.context_id,
+        },
+        accountId,
+      ))
+    ) {
+      throw new ApiError("NOT_FOUND", "The message was not found.", 404)
+    }
     return row
   }
 }
