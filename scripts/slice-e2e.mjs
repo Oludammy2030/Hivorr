@@ -550,6 +550,15 @@ async function settle(page) {
     ]
     await Promise.all(faces.map((face) => document.fonts.load(face)))
     await document.fonts.ready
+    // A native select can compute its inner text baseline before the webfont
+    // loads and keep that 1px-shifted position even after document.fonts.ready.
+    // Force a relayout of each select now that the fonts are present.
+    for (const select of document.querySelectorAll("select")) {
+      const display = select.style.display
+      select.style.display = "none"
+      void select.offsetHeight
+      select.style.display = display
+    }
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
   })
   const loaded = await page.evaluate(
