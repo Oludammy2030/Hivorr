@@ -180,10 +180,10 @@ recorded decision:
 | `@mui/material`, `@mui/icons-material`, `@emotion/react`, `@emotion/styled` | Removed from `package.json` on 3 November 2026. `pnpm-lock.yaml` still resolves them until `pnpm install` runs (EX-19) | Do not re-add. |
 | `@popperjs/core`, `react-popper` | Installed, imported nowhere | Dead weight. Do not use. Candidate for removal when the prototype is retired. |
 | `motion`, `date-fns`, `react-dnd`, `react-slick`, `react-responsive-masonry`, `canvas-confetti` | Installed, imported nowhere | Not part of the design language. Do not introduce. |
-| `src/app/components/ui/*` (50 shadcn files) | Installed and self-consistent, imported by **nothing** | A second, unused component system. The prototype does not use it. See §8.3. |
+| `src/components/ui/*` (48 shadcn files) | Installed and self-consistent, imported by **nothing** | A second, unused component system. The prototype does not use it. See §8.3. |
 | `next-themes` | Reachable only through the unused shadcn `sonner` wrapper | Hivorr is light-only (`theme.css`); no dark mode exists. |
-| `src/app/components/ui/sidebar.tsx` | 21 KB shadcn sidebar, unused | **Must never replace** the prototype's own `Sidebar` / `ActivitySidebar`. |
-| `src/app/components/figma/ImageWithFallback.tsx` | Exported, never imported | Harmless; do not treat as part of the design system. |
+| `src/components/ui/sidebar.tsx` | 21 KB shadcn sidebar, unused | **Must never replace** the prototype's own `Sidebar` / `ActivitySidebar`. |
+| `src/components/figma/ImageWithFallback.tsx` | Exported, never imported | Harmless; do not treat as part of the design system. |
 
 The reason this matters: two component systems in one repository is how visual drift starts. The
 prototype's primitives are the design system (§8.4). The shadcn kit is scaffolding that came with
@@ -905,7 +905,7 @@ the number should be right.
 | --- | --- | --- | --- |
 | 1 | **Prototype primitives** — the design system | extracted from `App.tsx` to `packages/design` (§14) | Every screen uses these. They are the visual authority. |
 | 2 | **Feature components** — one per module | `src/features/<module>/components` | Composed from tier 1. Never restyle tier 1. |
-| 3 | **shadcn kit** | `src/app/components/ui/*` | **Dormant.** Not imported by the prototype. Not a design source. Not to be used for new UI. |
+| 3 | **shadcn kit** | `src/components/ui/*` | **Dormant.** Not imported by the prototype. Not a design source. Not to be used for new UI. |
 
 The prototype's primitives are:
 
@@ -2031,10 +2031,16 @@ this section was created by this revision.
 ```
 /                          # repository root
 ├── src/                   # current Figma Make web app (the prototype)
-│   ├── app/
-│   │   ├── App.tsx        # shrinks as screens are extracted
-│   │   ├── shells/        # MarketShell, ClientShell, AdminShell (extracted)
-│   │   └── routes.tsx     # route table (new)
+│   ├── app/               # composition only
+│   │   ├── App.tsx        # prototype (visual authority; shrinks as screens are extracted)
+│   │   ├── shells/        # ClientShell, ProfessionalShell (MarketShell remains in App.tsx)
+│   │   ├── routes.tsx     # route table and router components
+│   │   ├── route-manifest.ts
+│   │   ├── providers.tsx
+│   │   ├── session-context.tsx / session-state.ts
+│   │   ├── api-client.ts / client.ts / denial-from.ts / expect-result.ts
+│   │   ├── not-found.tsx
+│   │   └── slice-entry.tsx # slice.html entry
 │   ├── features/          # one folder per module boundary (§9.2)
 │   │   ├── identity/
 │   │   ├── profile/
@@ -2046,30 +2052,41 @@ this section was created by this revision.
 │   │   ├── messaging/
 │   │   └── admin/
 │   ├── styles/            # theme.css, fonts.css, tailwind.css, index.css
-│   ├── components/        # app-level composition (thin)
+│   ├── components/        # standalone component folder (dormant shadcn kit)
 │   └── main.tsx
 │
 ├── apps/                  # additional entry points (new)
 │   ├── control/           # control.hivorr.com
 │   ├── staff/             # staff.hivorr.com
-│   └── partner/          # partner.hivorr.com
+│   └── partner/           # partner.hivorr.com
 │
 ├── server/                # API + worker (new package)
 │   ├── src/
+│   │   ├── api/           # HTTP composition controllers outside modules (EP-01-033)
 │   │   ├── modules/       # identity, profile, market, services, errands,
 │   │   │                  # logistics, finance, messaging, admin, platform
 │   │   ├── integrations/  # payment, sms, email, storage, kyc, geo adapters
 │   │   ├── common/        # guards, interceptors, errors, correlation id
+│   │   ├── contracts/     # request validation schemas
+│   │   ├── db/            # pool, transaction and database service
+│   │   ├── domain/        # shared pure domain rules (capabilities, split arithmetic)
+│   │   ├── openapi/       # OpenAPI generation and scanning
+│   │   ├── worker/        # outbox, notification, scan and release workers
 │   │   ├── main.ts        # API entry point
 │   │   └── worker.ts      # worker entry point
-│   ├── migrations/        # forward-only SQL
-│   └── test/
+│   └── ...
 │
 ├── packages/
 │   ├── design/            # tokens + prototype primitives (§8.4)
 │   ├── shared/            # types, zod schemas, capability constants, activity registry
 │   └── api-client/        # generated OpenAPI client
 │
+├── supabase/migrations/   # forward-only SQL (database rules §9)
+├── tests/                 # unit, integration, contract, UI and E2E tests
+├── config/                # environment and configuration contracts
+├── openapi/               # generated OpenAPI document and approvals
+├── scripts/               # build, migration, verification and test tooling
+├── workers/               # Cloudflare edge API proxy worker
 ├── documents/Context/     # governance documents (this file lives here)
 ├── guidelines/
 ├── .figma/                # Figma Make configuration — do not disturb
@@ -2094,14 +2111,17 @@ Therefore:
 
 | Path | Responsibility | Rule |
 | --- | --- | --- |
-| `src/app/` | Composition: shells, route table, providers | No business logic, no raw SQL, no capability decisions |
+| `src/app/` | Composition: shells, route table, route manifest, providers, session context and client helpers | No business logic, no raw SQL, no capability decisions |
 | `src/features/<module>/` | Screens and feature components for one module | May import `packages/design` and `packages/api-client`; never another feature's internals |
+| `src/components/` | Standalone component folder (dormant shadcn kit) | Not imported by the prototype; not a design source; do not use for new UI |
 | `packages/design/` | Tokens + primitives | **The only place a primitive is defined.** Never restyled by a feature |
 | `packages/shared/` | Types, schemas, capability constants, activity registry | Pure. No React, no database access |
 | `packages/api-client/` | Generated client | Generated, never hand-edited |
-| `server/src/modules/<module>/` | Controller → service → domain → repository | One schema per module (§9.2) |
+| `server/src/modules/<module>/` | Service → domain → repository; module-owned controllers where not cross-module | One schema per module (§9.2) |
+| `server/src/api/` | HTTP composition controllers for cross-module endpoints | Parse, validate and map only; no SQL; recorded EP-01-033 cycle avoidance |
 | `server/src/integrations/` | Provider adapters | The only place a provider SDK is imported |
-| `server/migrations/` | Forward-only SQL | Reviewed, never hand-applied (§12.4) |
+| `supabase/migrations/` | Forward-only SQL | Reviewed, never hand-applied (§12.4) |
+| `tests/` | Unit, integration, contract, UI and E2E tests | Shared test suite for the repository |
 | `apps/<app>/` | One privileged entry point | Consumes shared packages; contains no domain logic |
 | `documents/Context/` | Governance | Source of truth for rules, not code |
 

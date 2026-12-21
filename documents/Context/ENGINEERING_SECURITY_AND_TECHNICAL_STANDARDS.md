@@ -294,7 +294,7 @@ boundaries are fixed (`ARCHITECTURE.md` §9.2).
 **ENG-04 [STD]** A new implementation of something that already exists requires a stated reason in
 the pull request: what the existing one cannot do, and why extending it is worse than duplicating it.
 
-**ENG-05 [STD]** The 50-file shadcn kit in `src/app/components/ui/*` is dormant and imported by
+**ENG-05 [STD]** The 48-file shadcn kit in `src/components/ui/*` is dormant and imported by
 nothing (`ARCHITECTURE.md` §8.3). It is not an existing implementation to reuse, and
 `sidebar.tsx` must never replace the prototype `Sidebar`. Copying a shadcn component into use
 requires **[REVIEW]**, because it introduces a second component language.
@@ -2417,7 +2417,7 @@ treats them as precedent, and so that the exit condition is visible.
 | **EX-03** | `index.html` declares `color-scheme: light dark` while `theme.css` is light-only | Recorded, deliberately not changed; the prototype is light-only | `index.html` | A dark palette is approved, or the meta tag is corrected with founder approval |
 | **EX-04** | The prototype hotlinks Unsplash images | Licensed for prototype use only | `src/app/App.tsx` | Production photography is served from Hivorr-controlled storage (`ARCHITECTURE.md` §16.3 #10) |
 | **EX-05** | `ActivitiesHub` is unreachable | Recorded as an MVP requirement, not a new feature | Prototype navigation | The hub is wired or removed, by product decision |
-| **EX-06** | A 50-file shadcn kit exists and is imported by nothing | Dormant; the prototype's primitives are the design system | `src/app/components/ui/*` | The kit is removed, or a component is adopted through **[REVIEW]** |
+| **EX-06** | A 48-file shadcn kit exists and is imported by nothing | Dormant; the prototype's primitives are the design system | `src/components/ui/*` | The kit is removed, or a component is adopted through **[REVIEW]** |
 | **EX-07** | `@mui/material`, `@mui/icons-material`, `@emotion/react`, `@emotion/styled`, `@popperjs/core`, `react-popper` were installed and unused | Dead weight, not adopted | `package.json` | **Partly resolved 3 November 2026** - the four MUI/emotion entries are removed from `package.json`; the lockfile still resolves them until `pnpm install` runs (EX-19). `@popperjs/core` and `react-popper` remain, removed when the prototype is retired (`ARCHITECTURE.md` §2.4) |
 | **EX-08** | `@types/react` was `^19.0.0` while `react` is `18.3.1` | Types described a different runtime than the one shipped | `package.json` | **Resolved 3 November 2026** - `@types/react` `18.3.31` and `@types/react-dom` `18.3.7`, the latest 18.x definitions, matching React 18.3.1 |
 | **EX-09** | `skipLibCheck: true` | Present; masks type errors inside dependencies | `tsconfig.json` | Reconsidered when the dependency tree is pruned |
