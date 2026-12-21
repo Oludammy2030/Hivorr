@@ -5,8 +5,8 @@ import { Zap } from "lucide-react"
 import { ApiClientError } from "@hivorr/api-client"
 import { Button, TextField, colorTokens, fontTokens, gradientTokens } from "@hivorr/design"
 
-import { apiClient } from "@hivorr/app-shell"
-import { useSession } from "@hivorr/app-shell"
+import { apiClient } from "@/app/client"
+import { useSession } from "@/app/session-context"
 
 const onBrand = {
   strong: "rgba(255,255,255,0.88)",

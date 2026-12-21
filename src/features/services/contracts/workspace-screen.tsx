@@ -15,9 +15,9 @@ import type {
   ServiceDispute,
 } from "@hivorr/shared"
 
-import { denialFrom } from "@hivorr/app-shell"
-import { apiClient } from "@hivorr/app-shell"
-import { expectResult } from "@hivorr/app-shell"
+import { denialFrom } from "@/app/client"
+import { apiClient } from "@/app/client"
+import { expectResult } from "@/app/client"
 import {
   Card,
   DenialNotice,

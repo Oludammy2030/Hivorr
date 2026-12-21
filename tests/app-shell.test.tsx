@@ -3,9 +3,8 @@ import { StaticRouter } from "react-router"
 import { describe, expect, it } from "vitest"
 
 import { ApiClientError, type SessionResponse } from "../packages/api-client/src/index"
+import { AppProviders, createQueryClient } from "../src/app/providers"
 import {
-  ANONYMOUS_SESSION,
-  AppProviders,
   APPROVED_ROUTE_IDS,
   CLIENT_ROUTE_IDS,
   CLIENT_ROUTES,
@@ -13,17 +12,14 @@ import {
   PROFESSIONAL_ROUTES,
   SLICE_ROUTE_IDS,
   SLICE_ROUTES,
-  SESSION_QUERY_KEY,
-  SliceRoutes,
-  createQueryClient,
   isApprovedButUnreachable,
   matchClientPath,
   matchProfessionalPath,
   matchSlicePath,
-  sessionQueryOptions,
-  sessionStateFrom,
-  useSession,
-} from "../packages/app-shell/src/index"
+} from "../src/app/route-manifest"
+import { SliceRoutes } from "../src/app/routes"
+import { SESSION_QUERY_KEY, sessionQueryOptions, useSession } from "../src/app/session-context"
+import { ANONYMOUS_SESSION, sessionStateFrom } from "../src/app/session-state"
 import { ROUTE_IDS } from "../packages/shared/src/index"
 
 const screens = {

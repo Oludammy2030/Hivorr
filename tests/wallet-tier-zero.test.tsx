@@ -3,7 +3,8 @@ import { StaticRouter } from "react-router"
 import { describe, expect, it } from "vitest"
 
 import type { SessionResponse } from "../packages/api-client/src/index"
-import { AppProviders, SESSION_QUERY_KEY, createQueryClient } from "../packages/app-shell/src/index"
+import { AppProviders, createQueryClient } from "../src/app/providers"
+import { SESSION_QUERY_KEY } from "../src/app/session-context"
 import { WalletScreen } from "../src/features/finance/wallet-screen"
 
 /**

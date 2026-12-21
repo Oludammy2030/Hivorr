@@ -6,7 +6,7 @@ import {
   type RouteAudience,
 } from "../server/src/common/audience"
 import { GrantsController } from "../server/src/modules/identity/grants/grants.controller"
-import { HealthController } from "../server/src/health/health.controller"
+import { HealthController } from "../server/src/api/health.controller"
 import { IdentityController } from "../server/src/modules/identity/identity.controller"
 import { SessionController } from "../server/src/api/session.controller"
 import { ActivityController } from "../server/src/api/activity.controller"

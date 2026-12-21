@@ -632,6 +632,7 @@ function frontendBoundaryFixture(name) {
   }
   write(path.join(directory, "src", "app", "shells", "index.ts"), "export {}\n")
   write(path.join(directory, "src", "app", "routes.tsx"), "export {}\n")
+  write(path.join(directory, "src", "components", "index.ts"), "export {}\n")
   return directory
 }
 
@@ -727,6 +728,16 @@ check("frontend boundary blocks a cross-feature internal import", () => {
     nodeRun("scripts/lint-boundaries.mjs", ["--root", directory]),
     1,
     "cross-feature internal import",
+  )
+})
+
+check("frontend boundary blocks an extra workspace package", () => {
+  const directory = frontendBoundaryFixture("frontend-extra-package")
+  write(path.join(directory, "packages", "app-shell", "package.json"), "{}\n")
+  expectExit(
+    nodeRun("scripts/lint-boundaries.mjs", ["--root", directory]),
+    1,
+    "extra workspace package",
   )
 })
 

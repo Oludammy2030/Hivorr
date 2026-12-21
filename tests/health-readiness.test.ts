@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import type { ApiConfig } from "../server/src/config"
 import type { DatabaseService } from "../server/src/db/database.service"
-import { HealthController } from "../server/src/health/health.controller"
+import { HealthController } from "../server/src/api/health.controller"
 
 /**
  * Readiness must be earned, not assumed.

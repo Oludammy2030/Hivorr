@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { HealthController } from "../server/src/health/health.controller"
+import { HealthController } from "../server/src/api/health.controller"
 import { GrantsController } from "../server/src/modules/identity/grants/grants.controller"
 import { IdentityController } from "../server/src/modules/identity/identity.controller"
 import { SessionController } from "../server/src/api/session.controller"

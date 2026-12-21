@@ -18,8 +18,8 @@ import {
 import type { LucideIcon } from "lucide-react"
 
 import type { SessionResponse } from "@hivorr/api-client"
-import { useSession } from "@hivorr/app-shell"
-import { CLIENT_ROUTES, type ClientRouteId } from "@hivorr/app-shell"
+import { useSession } from "../session-context"
+import { CLIENT_ROUTES, type ClientRouteId } from "../route-manifest"
 import { Button, Pill, colorTokens, fontTokens, shadowTokens } from "@hivorr/design"
 
 import { LinkButton, initialsOf, useBreakpoint } from "@hivorr/design"

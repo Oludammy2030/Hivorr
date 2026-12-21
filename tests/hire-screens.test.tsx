@@ -7,7 +7,8 @@ import { StaticRouter } from "react-router"
 import { describe, expect, it } from "vitest"
 
 import type { SessionResponse } from "../packages/api-client/src/index"
-import { CLIENT_ROUTES, SliceRoutes } from "../packages/app-shell/src/index"
+import { CLIENT_ROUTES } from "../src/app/route-manifest"
+import { SliceRoutes } from "../src/app/routes"
 import type {
   Application,
   Engagement,
@@ -34,7 +35,7 @@ import { ClientJobsView } from "../src/features/services/client/jobs-screen"
 import { ClientMessagesView } from "../src/features/services/client/messages-screen"
 import { ClientPaymentsView } from "../src/features/services/client/payments-screen"
 import { ClientPostJobView } from "../src/features/services/client/post-job-screen"
-import { expectResult } from "../packages/app-shell/src/index"
+import { expectResult } from "../src/app/expect-result"
 import {
   ClientProfileView,
   type ClientActivityEntry,

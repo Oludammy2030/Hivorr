@@ -17,10 +17,10 @@ import type {
   WalletBalanceView,
 } from "@hivorr/shared"
 
-import { denialFrom } from "@hivorr/app-shell"
+import { denialFrom } from "@/app/client"
 import { denialFor, type DenialCopy } from "@hivorr/shared"
-import { apiClient } from "@hivorr/app-shell"
-import { expectResult } from "@hivorr/app-shell"
+import { apiClient } from "@/app/client"
+import { expectResult } from "@/app/client"
 import { ProfessionalScreen } from "../../../app/shells/professional-shell"
 import {
   Card,

@@ -20,7 +20,7 @@ import {
   VfdPayoutClient,
   VfdSha512TransferSigner,
 } from "./integrations/vfd"
-import { HealthController } from "./health/health.controller"
+import { HealthController } from "./api/health.controller"
 import {
   OBJECT_STORAGE,
   R2ObjectStorage,
