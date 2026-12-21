@@ -1041,6 +1041,20 @@ export class ServicesDisputesService {
       throw new ApiError("CONFLICT", "The escrow balance does not match the approved outcome.", 409)
     }
 
+    if (split.releaseMinor > 0n) {
+      const hold = await transaction.query<{ hold: string | null }>(
+        "select identity.account_financial_hold($1::uuid) as hold",
+        [engagement.client_account_id],
+      )
+      if (hold.rows[0]?.hold) {
+        throw new ApiError(
+          "RELEASE_NOT_PERMITTED",
+          "The client account has an active financial hold; release is blocked.",
+          409,
+        )
+      }
+    }
+
     const ledgerContext = this.ledgerContext(input)
     let releaseEntryId: string | null = null
     let refundEntryId: string | null = null
