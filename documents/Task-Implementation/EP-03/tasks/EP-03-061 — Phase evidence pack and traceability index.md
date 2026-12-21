@@ -107,8 +107,8 @@ Reuse check: EP-02 evidence index format exists; reuse it without creating a sec
 
 | Field | Value |
 |---|---|
-| **Status** | `PENDING` — blocked by EP-03-060 |
-| **Execution date** | — |
-| **Execution record** | — |
-| **Blocked by** | EP-03-001; every EP-03 item; EP-03-060 |
-| **Next action** | Not eligible until all EP-03 items have execution evidence |
+| **Status** | `COMPLETED` for the evidence-index artefact — not phase closure |
+| **Execution date** | 2026-12-21 |
+| **Execution record** | `documents/Task-Implementation/EP-03/execution-records/EP-03-061.md` |
+| **Blocked by** | — |
+| **Notes** | `documents/Task-Implementation/EP-03/EP-03-EVIDENCE-INDEX.md` created with all 26 work packages, C1–C24 criterion evidence and status, partial/unmet register with owners and closing conditions, `REQ-001`–`REQ-022` R1–R5 traceability register (R1/R2 `[OPEN]`), run/probe index, plan §13 non-proofs and non-closure statement. Tally: **20 met, 2 partial (C18 RLS runtime-role gap; C19 additive tokens/baseline approval route), 0 not applicable, 2 unmet (C23 review pending `EP-03-062`; C24 closure pending `EP-03-063`)**. All referenced paths checked; docs/format/secret/governance checks passed. No runtime, test, migration, token or prototype change. **This index is not closure and does not sign G5; `EP-03-062` is next.** |
