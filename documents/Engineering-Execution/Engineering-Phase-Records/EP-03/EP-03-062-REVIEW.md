@@ -190,3 +190,9 @@ None found in the reviewed paths.
 
 - Staging Fly deployment run `50718635594` and Staging deployment gate run `50718635619` — succeeded (recorded after PR #313 merge; release identity smoke test passed).
 - Application code changed from the EP-03-060 evidence digest `b39a407` to `bac7e11`; the EP-03-060 80 PASS staging E2E log remains the evidence for that earlier digest, and the remediation diff is covered by the PR #313 CI, unit and real-PostgreSQL integration suites above. No production deployment or real money movement occurred.
+
+---
+
+## 10. Post-review addendum — 2026-12-21 (G5 closure)
+
+The findings, checklist, residual register and non-independence limitation above remain the record of the review. After this review, the founder signed the G5 closure record `EP-03-G5-CLOSURE.md` on 2026-12-21 via explicit written instruction "approved": `C24` is **Met**, `C18`/`C19` remain **Partial accepted as disclosed with conditions** before production/G4, and the phase tally is **22 met, 2 partial, 0 not applicable, 0 unmet**. EP-03 is **Closed through G5 on staging evidence**; EP-04 is not opened and production/G4 remain separate. Medium/low residuals remain accepted/carried as recorded in the closure record and are not claimed fixed. This addendum does not alter the historical review findings or the `D-072-01` limitation.

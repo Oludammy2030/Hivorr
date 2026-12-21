@@ -111,10 +111,10 @@ Reuse check: EP-02 closure record format exists; reuse it without creating a sec
 
 | Field | Value |
 |---|---|
-| **Status** | `REQUIRES_REVIEW` — draft closure record prepared for founder G5 decision; **not signed**; `C24` unmet; EP-03 not closed |
+| **Status** | `COMPLETED` — founder signed G5 on 2026-12-21 via explicit written instruction "approved"; `C24` **Met**; `C18`/`C19` remain partial accepted as disclosed with conditions; tally 22 met / 2 partial / 0 not applicable / 0 unmet; **EP-03 Closed through G5 on staging evidence** |
 | **Prepared** | 2026-12-21 |
-| **Signed** | — (pending founder explicit written instruction) |
+| **Signed** | 2026-12-21 |
 | **Execution record** | `documents/Task-Implementation/EP-03/execution-records/EP-03-063.md` |
 | **Closure record** | `documents/Engineering-Execution/Engineering-Phase-Records/EP-03/EP-03-G5-CLOSURE.md` |
-| **Blocked by** | — (awaiting founder G5 decision; agent cannot sign) |
-| **Notes** | Draft `EP-03-G5-CLOSURE.md` prepared following `EP-02-G5-CLOSURE.md` and the unsigned `EP-01-G5-CLOSURE.md` precedent. Consolidates evidence index, review record, C1–C24 (21 met, 2 partial C18/C19, 0 not applicable, 1 unmet C24), staging readiness (`c0e4906`, ready/config/database ok), residual risks M-01–M-11/L-01–L-13, deviations (`D-072-01`), documented hold/open conditions and EP-04 entry conditions. Signature block is pending; no founder instruction to close or hold has been recorded and the agent did not sign on the founder's behalf. Closure remains `REQUIRES_REVIEW` until founder decision. |
+| **Blocked by** | — |
+| **Notes** | The founder signed the closure record by explicit written instruction ("approved") in the implementation session on 2026-12-21, after the draft closure record and decision points were presented. The record consolidates the evidence index, review record, C1–C24 (22 met, 2 partial C18/C19 accepted as disclosed, 0 not applicable, 0 unmet), staging readiness (`3d66cc8`, ready/configuration ok/database ok at `2026-12-21T04:29:18.386Z`), residual risks M-01–M-11/L-01–L-13 accepted/carried as disclosed, `D-072-01`, open conditions and EP-04 entry conditions. `C18`/`C19` are not relabelled as met; `M-07` accepted as disclosed with a pre-production/G4 renewal/patch condition; R1/R2 carried open; EP-04 not opened; production/G4 separate. No production or `main` change was made. |
