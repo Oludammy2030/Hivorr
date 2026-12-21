@@ -53,13 +53,11 @@ export const ESCROW_STATES = ["held", "released", "refunded", "disputed", "cance
 export type EscrowState = (typeof ESCROW_STATES)[number]
 
 /**
- * The defined escrow lifecycle. `enabled` is deliberately false for every
- * transition that moves money or ends the reservation: release, refund and
- * cancellation are BD-D03 and remain unapproved. Opening a dispute is enabled
- * because it moves no money and only asks for review.
- *
- * The database enforces the same list; `EP-02-033` refuses a disabled
- * transition even if a caller bypasses this helper.
+ * The defined escrow lifecycle. BD-D03 (decided 2026-12-20) approves
+ * `held -> released` (EP-03-030) and the dispute/refund/cancellation
+ * transitions `held -> refunded`, `held -> cancelled`, `disputed -> released`
+ * and `disputed -> refunded` (EP-03-032). The database enforces the same list;
+ * the finance service refuses any transition the shared table does not enable.
  */
 export interface EscrowTransitionRule {
   readonly from: EscrowState
@@ -70,11 +68,11 @@ export interface EscrowTransitionRule {
 
 export const ESCROW_TRANSITIONS: readonly EscrowTransitionRule[] = [
   { from: "held", to: "disputed", enabled: true },
-  { from: "held", to: "released", enabled: false, policy: "BD-D03" },
-  { from: "held", to: "refunded", enabled: false, policy: "BD-D03" },
-  { from: "held", to: "cancelled", enabled: false, policy: "BD-D03" },
-  { from: "disputed", to: "released", enabled: false, policy: "BD-D03" },
-  { from: "disputed", to: "refunded", enabled: false, policy: "BD-D03" },
+  { from: "held", to: "released", enabled: true, policy: "BD-D03" },
+  { from: "held", to: "refunded", enabled: true, policy: "BD-D03" },
+  { from: "held", to: "cancelled", enabled: true, policy: "BD-D03" },
+  { from: "disputed", to: "released", enabled: true, policy: "BD-D03" },
+  { from: "disputed", to: "refunded", enabled: true, policy: "BD-D03" },
 ] as const
 
 export type EscrowTransitionStatus = "enabled" | "disabled" | "invalid"

@@ -192,7 +192,7 @@ export type ReactivateAccountResponse = { "userId": string; "status": string; "s
 
 export type CloseAccountRequest = { "reason"?: string }
 
-export type CloseAccountResponse = { "userId": string; "status": string; "sessionsRevoked": number; "grantsRevoked": number; "rolesRevoked": number } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+export type CloseAccountResponse = { "userId": string; "status": string; "sessionsRevoked": number; "grantsRevoked": number; "rolesRevoked": number } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
 
 export type RevokeUserSessionsRequest = { "reason"?: string }
 
@@ -222,9 +222,9 @@ export type RequestCaseDecisionResponse = { "id": string; "reference": string; "
 
 export type ListVerificationQueueResponse = ({ "caseId": string; "reference": string; "title": string; "lane": string; "reviewStatus": string; "caseStatus": string; "priority": string; "subjectType"?: string | null; "subjectId"?: string | null; "assigneeEmail"?: string | null; "evidenceCount"?: number; "createdAt": string })[]
 
-export type GetVerificationReviewDetailResponse = { "caseId": string; "reference": string; "title": string; "description"?: string | null; "lane": string; "reviewStatus": string; "caseStatus": string; "priority": string; "severity": string; "outcome"?: string | null; "closureReason"?: string | null; "assigneeName"?: string | null; "assigneeEmail"?: string | null; "createdAt": string; "closedAt"?: string | null; "decidedAt"?: string | null; "decisionReason"?: string | null; "decidedByName"?: string | null; "decidedByEmail"?: string | null; "submission"?: { "id": string; "state": string; "reasonCode"?: string | null; "submittedAt"?: string | null; "decidedAt"?: string | null; "frozenAt"?: string | null; "requestedKycTier"?: string | null } | null; "applicant"?: { "accountId": string; "accountStatus": string; "legalName"?: string | null; "displayName"?: string | null; "locale"?: string | null; "timezone"?: string | null; "currentKycTier": string; "userDisplayName"?: string | null; "email"?: string | null; "phone"?: string | null; "userStatus"?: string | null; "emailVerifiedAt"?: string | null; "phoneVerifiedAt"?: string | null; "business"?: { "tradingName": string; "legalName": string; "registrationNumber": string; "jurisdiction"?: string | null } | null } | null; "evidence": ({ "id": string; "source": "submission" | "case"; "docKind"?: string | null; "fileName"?: string | null; "contentType"?: string | null; "sizeBytes"?: number | null; "sha256"?: string | null; "scanState"?: string | null; "evidenceStatus"?: string | null; "uploadedAt": string })[] } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+export type GetVerificationReviewDetailResponse = { "caseId": string; "reference": string; "title": string; "description"?: string | null; "lane": string; "reviewStatus": string; "caseStatus": string; "priority": string; "severity": string; "outcome"?: string | null; "closureReason"?: string | null; "assigneeName"?: string | null; "assigneeEmail"?: string | null; "createdAt": string; "closedAt"?: string | null; "decidedAt"?: string | null; "decisionReason"?: string | null; "decidedByName"?: string | null; "decidedByEmail"?: string | null; "submission"?: { "id": string; "state": string; "reasonCode"?: string | null; "submittedAt"?: string | null; "decidedAt"?: string | null; "frozenAt"?: string | null; "requestedKycTier"?: string | null } | null; "applicant"?: { "accountId": string; "accountStatus": string; "legalName"?: string | null; "displayName"?: string | null; "locale"?: string | null; "timezone"?: string | null; "currentKycTier": string; "userDisplayName"?: string | null; "email"?: string | null; "phone"?: string | null; "userStatus"?: string | null; "emailVerifiedAt"?: string | null; "phoneVerifiedAt"?: string | null; "business"?: { "tradingName": string; "legalName": string; "registrationNumber": string; "jurisdiction"?: string | null } | null } | null; "evidence": ({ "id": string; "source": "submission" | "case"; "docKind"?: string | null; "fileName"?: string | null; "contentType"?: string | null; "sizeBytes"?: number | null; "sha256"?: string | null; "scanState"?: string | null; "evidenceStatus"?: string | null; "uploadedAt": string })[] } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
 
-export type ReadReviewVerificationEvidenceResponse = { "url": string; "expiresAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+export type ReadReviewVerificationEvidenceResponse = { "url": string; "expiresAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
 
 export type RequestVerificationOverrideRequest = { "requestedState": "APPROVED" | "REJECTED"; "reason": string }
 
@@ -360,9 +360,251 @@ export type PaystackWebhookResponse = { "accepted": boolean; "posted": boolean; 
 
 export type ListReconciliationRunsResponse = ({ "id": string; "provider": string; "periodStart": string; "periodEnd": string; "currency": string; "providerTotal": string; "ledgerTotal": string; "difference": string; "status": "running" | "matched" | "mismatch" | "resolved"; "ownerUserId": string | null; "ownerDisplayName": string | null; "notes": string | null; "createdAt": string; "completedAt": string | null; "itemCount": number })[]
 
-export type GetReconciliationReportResponse = { "run": { "id": string; "provider": string; "periodStart": string; "periodEnd": string; "currency": string; "providerTotal": string; "ledgerTotal": string; "difference": string; "status": "running" | "matched" | "mismatch" | "resolved"; "ownerUserId": string | null; "ownerDisplayName": string | null; "notes": string | null; "createdAt": string; "completedAt": string | null; "itemCount": number }; "items": ({ "id": string; "providerReference": string | null; "journalEntryId": string | null; "itemType": string; "providerAmount": string | null; "ledgerAmount": string | null; "difference": string; "resolution": string | null; "createdAt": string; "resolvedAt": string | null })[] } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+export type GetReconciliationReportResponse = { "run": { "id": string; "provider": string; "periodStart": string; "periodEnd": string; "currency": string; "providerTotal": string; "ledgerTotal": string; "difference": string; "status": "running" | "matched" | "mismatch" | "resolved"; "ownerUserId": string | null; "ownerDisplayName": string | null; "notes": string | null; "createdAt": string; "completedAt": string | null; "itemCount": number }; "items": ({ "id": string; "providerReference": string | null; "journalEntryId": string | null; "itemType": string; "providerAmount": string | null; "ledgerAmount": string | null; "difference": string; "resolution": string | null; "createdAt": string; "resolvedAt": string | null })[] } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
 
-export type GetFinancialTraceResponse = { "correlationId": string; "audit": ({ "id": string; "occurredAt": string; "actorType": string; "actorId": string | null; "action": string; "targetType": string | null; "targetId": string | null; "beforeSummary": { [key: string]: unknown } | null; "afterSummary": { [key: string]: unknown } | null; "reason": string | null; "capability": string | null })[]; "entries": ({ "id": string; "kind": string; "reference": string; "currency": string; "activityId": string | null; "createdBy": string | null; "reversesEntryId": string | null; "createdAt": string })[]; "postings": ({ "id": string; "entryId": string; "ledgerAccountId": string; "direction": string; "amount": string; "currency": string; "createdAt": string })[]; "providerReferences": ({ "id": string; "provider": string; "providerReference": string; "direction": string; "status": string; "amount": string; "currency": string; "journalEntryId": string | null; "createdAt": string })[]; "reconciliationItems": ({ "id": string; "runId": string; "providerReference": string | null; "journalEntryId": string | null; "itemType": string; "providerAmount": string | null; "ledgerAmount": string | null; "difference": string; "resolution": string | null; "resolvedAt": string | null; "createdAt": string })[] } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+export type GetFinancialTraceResponse = { "correlationId": string; "audit": ({ "id": string; "occurredAt": string; "actorType": string; "actorId": string | null; "action": string; "targetType": string | null; "targetId": string | null; "beforeSummary": { [key: string]: unknown } | null; "afterSummary": { [key: string]: unknown } | null; "reason": string | null; "capability": string | null })[]; "entries": ({ "id": string; "kind": string; "reference": string; "currency": string; "activityId": string | null; "createdBy": string | null; "reversesEntryId": string | null; "createdAt": string })[]; "postings": ({ "id": string; "entryId": string; "ledgerAccountId": string; "direction": string; "amount": string; "currency": string; "createdAt": string })[]; "providerReferences": ({ "id": string; "provider": string; "providerReference": string; "direction": string; "status": string; "amount": string; "currency": string; "journalEntryId": string | null; "createdAt": string })[]; "reconciliationItems": ({ "id": string; "runId": string; "providerReference": string | null; "journalEntryId": string | null; "itemType": string; "providerAmount": string | null; "ledgerAmount": string | null; "difference": string; "resolution": string | null; "resolvedAt": string | null; "createdAt": string })[] } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type SearchServiceListingsResponse = { "data": ({ "id": string; "title": string; "description": string; "professionId": string | null; "skills": (string)[]; "rateAmount": string; "currency": "NGN"; "status": "DRAFT" | "PUBLISHED" | "PAUSED" | "ARCHIVED"; "publishedAt": string | null })[]; "page": { "hasMore": boolean; "nextCursor": string | null } } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type CreateServiceListingRequest = { "title": string; "description": string; "professionId"?: string | null; "skills"?: (string)[]; "rateAmount": string; "currency": "NGN" }
+
+export type CreateServiceListingResponse = { "id": string; "professionalAccountId": string; "title": string; "description": string; "professionId": string | null; "skills": (string)[]; "rateAmount": string; "currency": "NGN"; "status": "DRAFT" | "PUBLISHED" | "PAUSED" | "ARCHIVED"; "publishedAt": string | null; "createdAt": string; "updatedAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type ListMyServiceListingsResponse = ({ "id": string; "professionalAccountId": string; "title": string; "description": string; "professionId": string | null; "skills": (string)[]; "rateAmount": string; "currency": "NGN"; "status": "DRAFT" | "PUBLISHED" | "PAUSED" | "ARCHIVED"; "publishedAt": string | null; "createdAt": string; "updatedAt": string })[] | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type GetPublicServiceListingResponse = { "id": string; "title": string; "description": string; "professionId": string | null; "skills": (string)[]; "rateAmount": string; "currency": "NGN"; "status": "DRAFT" | "PUBLISHED" | "PAUSED" | "ARCHIVED"; "publishedAt": string | null; "portfolio": ({ "id": string; "title": string; "description": string | null; "mediaKey": string | null; "professionId": string | null; "status": "DRAFT" | "PUBLISHED" | "ARCHIVED" })[] } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type UpdateServiceListingRequest = { "title"?: string; "description"?: string; "professionId"?: string | null; "skills"?: (string)[]; "rateAmount"?: string; "currency"?: "NGN" }
+
+export type UpdateServiceListingResponse = { "id": string; "professionalAccountId": string; "title": string; "description": string; "professionId": string | null; "skills": (string)[]; "rateAmount": string; "currency": "NGN"; "status": "DRAFT" | "PUBLISHED" | "PAUSED" | "ARCHIVED"; "publishedAt": string | null; "createdAt": string; "updatedAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type PublishServiceListingResponse = { "id": string; "professionalAccountId": string; "title": string; "description": string; "professionId": string | null; "skills": (string)[]; "rateAmount": string; "currency": "NGN"; "status": "DRAFT" | "PUBLISHED" | "PAUSED" | "ARCHIVED"; "publishedAt": string | null; "createdAt": string; "updatedAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type PauseServiceListingResponse = { "id": string; "professionalAccountId": string; "title": string; "description": string; "professionId": string | null; "skills": (string)[]; "rateAmount": string; "currency": "NGN"; "status": "DRAFT" | "PUBLISHED" | "PAUSED" | "ARCHIVED"; "publishedAt": string | null; "createdAt": string; "updatedAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type ArchiveServiceListingResponse = { "id": string; "professionalAccountId": string; "title": string; "description": string; "professionId": string | null; "skills": (string)[]; "rateAmount": string; "currency": "NGN"; "status": "DRAFT" | "PUBLISHED" | "PAUSED" | "ARCHIVED"; "publishedAt": string | null; "createdAt": string; "updatedAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type ListMyPortfolioItemsResponse = ({ "id": string; "professionalAccountId": string; "title": string; "description": string | null; "mediaKey": string | null; "professionId": string | null; "status": "DRAFT" | "PUBLISHED" | "ARCHIVED"; "createdAt": string; "updatedAt": string })[] | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type CreatePortfolioItemRequest = { "title": string; "description"?: string | null; "mediaKey"?: string | null; "professionId"?: string | null }
+
+export type CreatePortfolioItemResponse = { "id": string; "professionalAccountId": string; "title": string; "description": string | null; "mediaKey": string | null; "professionId": string | null; "status": "DRAFT" | "PUBLISHED" | "ARCHIVED"; "createdAt": string; "updatedAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type BeginPortfolioMediaUploadRequest = { "contentType": "image/jpeg" | "image/png" | "image/webp"; "sizeBytes": number }
+
+export type BeginPortfolioMediaUploadResponse = { "mediaKey": string; "bucket": "public-media"; "uploadUrl": string; "headers": { [key: string]: string }; "expiresAt": string; "publicUrl": string | null } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type ListPublicPortfolioForProfessionalResponse = ({ "id": string; "title": string; "description": string | null; "mediaKey": string | null; "professionId": string | null; "status": "DRAFT" | "PUBLISHED" | "ARCHIVED" })[] | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type GetPublicPortfolioItemResponse = { "id": string; "title": string; "description": string | null; "mediaKey": string | null; "professionId": string | null; "status": "DRAFT" | "PUBLISHED" | "ARCHIVED" } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type GetMyPortfolioItemResponse = { "id": string; "professionalAccountId": string; "title": string; "description": string | null; "mediaKey": string | null; "professionId": string | null; "status": "DRAFT" | "PUBLISHED" | "ARCHIVED"; "createdAt": string; "updatedAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type UpdatePortfolioItemRequest = { "title"?: string; "description"?: string | null; "mediaKey"?: string | null; "professionId"?: string | null }
+
+export type UpdatePortfolioItemResponse = { "id": string; "professionalAccountId": string; "title": string; "description": string | null; "mediaKey": string | null; "professionId": string | null; "status": "DRAFT" | "PUBLISHED" | "ARCHIVED"; "createdAt": string; "updatedAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type PublishPortfolioItemResponse = { "id": string; "professionalAccountId": string; "title": string; "description": string | null; "mediaKey": string | null; "professionId": string | null; "status": "DRAFT" | "PUBLISHED" | "ARCHIVED"; "createdAt": string; "updatedAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type UnpublishPortfolioItemResponse = { "id": string; "professionalAccountId": string; "title": string; "description": string | null; "mediaKey": string | null; "professionId": string | null; "status": "DRAFT" | "PUBLISHED" | "ARCHIVED"; "createdAt": string; "updatedAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type ArchivePortfolioItemResponse = { "id": string; "professionalAccountId": string; "title": string; "description": string | null; "mediaKey": string | null; "professionId": string | null; "status": "DRAFT" | "PUBLISHED" | "ARCHIVED"; "createdAt": string; "updatedAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type ListMessagingThreadsResponse = ({ "id": string; "contextType": "job" | "engagement" | "milestone" | "dispute"; "contextId": string; "createdAt": string; "updatedAt": string })[] | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type CreateMessagingThreadRequest = { "contextType": "job" | "engagement" | "milestone" | "dispute"; "contextId": string }
+
+export type CreateMessagingThreadResponse = { "id": string; "contextType": "job" | "engagement" | "milestone" | "dispute"; "contextId": string; "createdAt": string; "updatedAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type GetMessagingThreadResponse = { "id": string; "contextType": "job" | "engagement" | "milestone" | "dispute"; "contextId": string; "createdAt": string; "updatedAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type ListMessagingMessagesResponse = ({ "id": string; "threadId": string; "senderAccountId": string; "body": string; "createdAt": string })[] | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type SendMessagingMessageRequest = { "body": string }
+
+export type SendMessagingMessageResponse = { "id": string; "threadId": string; "senderAccountId": string; "body": string; "createdAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type GetMessagingReadStateResponse = { "threadId": string; "accountId": string; "lastReadMessageId": string | null; "lastReadAt": string | null } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type MarkMessagingThreadReadRequest = { "lastReadMessageId": string }
+
+export type MarkMessagingThreadReadResponse = { "threadId": string; "accountId": string; "lastReadMessageId": string | null; "lastReadAt": string | null } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type ListMessagingAttachmentsResponse = ({ "id": string; "messageId": string; "fileName": string; "contentType": string; "sizeBytes": number; "sha256": string; "scanState": "PENDING" | "CLEAN" | "INFECTED" | "FAILED"; "createdAt": string })[] | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type BeginMessagingAttachmentUploadRequest = { "fileName": string; "contentType": string; "sizeBytes": number; "sha256": string }
+
+export type BeginMessagingAttachmentUploadResponse = { "attachmentId": string; "uploadUrl": string; "headers": { [key: string]: string }; "expiresAt": string; "scanState": "PENDING" | "CLEAN" | "INFECTED" | "FAILED" } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type ReadMessagingAttachmentResponse = { "url": string; "expiresAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type ListNotificationsResponse = { "data": ({ "id": string; "recipientAccountId": string; "eventType": "job.application_submitted" | "application.decided" | "engagement.created" | "milestone.submitted" | "milestone.decided" | "escrow.funded" | "escrow.released" | "escrow.refunded" | "review.submitted" | "review.revealed" | "review.response_posted" | "review.moderated" | "dispute.opened" | "dispute.updated" | "message.received" | "appointment.reminder"; "templateKey": string; "templateVersion": number; "title": string; "body": string; "readAt": string | null; "createdAt": string })[]; "page": { "hasMore": boolean; "nextCursor": string | null } } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type MarkNotificationReadResponse = { "id": string; "recipientAccountId": string; "eventType": "job.application_submitted" | "application.decided" | "engagement.created" | "milestone.submitted" | "milestone.decided" | "escrow.funded" | "escrow.released" | "escrow.refunded" | "review.submitted" | "review.revealed" | "review.response_posted" | "review.moderated" | "dispute.opened" | "dispute.updated" | "message.received" | "appointment.reminder"; "templateKey": string; "templateVersion": number; "title": string; "body": string; "readAt": string | null; "createdAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type SearchJobsResponse = { "data": ({ "id": string; "title": string; "description": string; "professionId": string | null; "budgetAmount": string; "currency": "NGN"; "locationText": string | null; "status": "DRAFT" | "OPEN" | "PAUSED" | "CLOSED" | "CANCELLED"; "publishedAt": string | null })[]; "page": { "hasMore": boolean; "nextCursor": string | null } } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type CreateJobRequest = { "businessId"?: string; "title": string; "description": string; "professionId"?: string | null; "budgetAmount": string; "currency": "NGN"; "locationText"?: string }
+
+export type CreateJobResponse = { "id": string; "clientAccountId": string; "businessId": string | null; "title": string; "description": string; "professionId": string | null; "budgetAmount": string; "currency": "NGN"; "locationText": string | null; "status": "DRAFT" | "OPEN" | "PAUSED" | "CLOSED" | "CANCELLED"; "publishedAt": string | null; "createdAt": string; "updatedAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type ListMyJobsResponse = ({ "id": string; "clientAccountId": string; "businessId": string | null; "title": string; "description": string; "professionId": string | null; "budgetAmount": string; "currency": "NGN"; "locationText": string | null; "status": "DRAFT" | "OPEN" | "PAUSED" | "CLOSED" | "CANCELLED"; "publishedAt": string | null; "createdAt": string; "updatedAt": string })[] | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type GetJobResponse = { "id": string; "clientAccountId": string; "businessId": string | null; "title": string; "description": string; "professionId": string | null; "budgetAmount": string; "currency": "NGN"; "locationText": string | null; "status": "DRAFT" | "OPEN" | "PAUSED" | "CLOSED" | "CANCELLED"; "publishedAt": string | null; "createdAt": string; "updatedAt": string } | { "id": string; "title": string; "description": string; "professionId": string | null; "budgetAmount": string; "currency": "NGN"; "locationText": string | null; "status": "DRAFT" | "OPEN" | "PAUSED" | "CLOSED" | "CANCELLED"; "publishedAt": string | null } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type UpdateJobRequest = { "title"?: string; "description"?: string; "professionId"?: string | null; "budgetAmount"?: string; "currency"?: "NGN"; "locationText"?: string }
+
+export type UpdateJobResponse = { "id": string; "clientAccountId": string; "businessId": string | null; "title": string; "description": string; "professionId": string | null; "budgetAmount": string; "currency": "NGN"; "locationText": string | null; "status": "DRAFT" | "OPEN" | "PAUSED" | "CLOSED" | "CANCELLED"; "publishedAt": string | null; "createdAt": string; "updatedAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type PublishJobResponse = { "id": string; "clientAccountId": string; "businessId": string | null; "title": string; "description": string; "professionId": string | null; "budgetAmount": string; "currency": "NGN"; "locationText": string | null; "status": "DRAFT" | "OPEN" | "PAUSED" | "CLOSED" | "CANCELLED"; "publishedAt": string | null; "createdAt": string; "updatedAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type PauseJobResponse = { "id": string; "clientAccountId": string; "businessId": string | null; "title": string; "description": string; "professionId": string | null; "budgetAmount": string; "currency": "NGN"; "locationText": string | null; "status": "DRAFT" | "OPEN" | "PAUSED" | "CLOSED" | "CANCELLED"; "publishedAt": string | null; "createdAt": string; "updatedAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type ResumeJobResponse = { "id": string; "clientAccountId": string; "businessId": string | null; "title": string; "description": string; "professionId": string | null; "budgetAmount": string; "currency": "NGN"; "locationText": string | null; "status": "DRAFT" | "OPEN" | "PAUSED" | "CLOSED" | "CANCELLED"; "publishedAt": string | null; "createdAt": string; "updatedAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type CloseJobResponse = { "id": string; "clientAccountId": string; "businessId": string | null; "title": string; "description": string; "professionId": string | null; "budgetAmount": string; "currency": "NGN"; "locationText": string | null; "status": "DRAFT" | "OPEN" | "PAUSED" | "CLOSED" | "CANCELLED"; "publishedAt": string | null; "createdAt": string; "updatedAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type CancelJobResponse = { "id": string; "clientAccountId": string; "businessId": string | null; "title": string; "description": string; "professionId": string | null; "budgetAmount": string; "currency": "NGN"; "locationText": string | null; "status": "DRAFT" | "OPEN" | "PAUSED" | "CLOSED" | "CANCELLED"; "publishedAt": string | null; "createdAt": string; "updatedAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type ListJobApplicationsResponse = ({ "id": string; "jobId": string; "professionalAccountId": string; "coverNote": string; "proposedAmount": string | null; "currency": "NGN" | null; "status": "DRAFT" | "SUBMITTED" | "SHORTLISTED" | "REJECTED" | "WITHDRAWN" | "ACCEPTED"; "submittedAt": string | null; "createdAt": string; "updatedAt": string })[] | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type CreateApplicationRequest = { "coverNote": string; "proposedAmount"?: string; "currency"?: "NGN" }
+
+export type CreateApplicationResponse = { "id": string; "jobId": string; "professionalAccountId": string; "coverNote": string; "proposedAmount": string | null; "currency": "NGN" | null; "status": "DRAFT" | "SUBMITTED" | "SHORTLISTED" | "REJECTED" | "WITHDRAWN" | "ACCEPTED"; "submittedAt": string | null; "createdAt": string; "updatedAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type GetJobApplicationResponse = { "id": string; "jobId": string; "professionalAccountId": string; "coverNote": string; "proposedAmount": string | null; "currency": "NGN" | null; "status": "DRAFT" | "SUBMITTED" | "SHORTLISTED" | "REJECTED" | "WITHDRAWN" | "ACCEPTED"; "submittedAt": string | null; "createdAt": string; "updatedAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type DecideJobApplicationRequest = { "decision": "SHORTLIST" | "REJECT" | "ACCEPT"; "reason"?: string }
+
+export type DecideJobApplicationResponse = { "id": string; "jobId": string; "professionalAccountId": string; "coverNote": string; "proposedAmount": string | null; "currency": "NGN" | null; "status": "DRAFT" | "SUBMITTED" | "SHORTLISTED" | "REJECTED" | "WITHDRAWN" | "ACCEPTED"; "submittedAt": string | null; "createdAt": string; "updatedAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type ListMyApplicationsResponse = ({ "id": string; "jobId": string; "professionalAccountId": string; "coverNote": string; "proposedAmount": string | null; "currency": "NGN" | null; "status": "DRAFT" | "SUBMITTED" | "SHORTLISTED" | "REJECTED" | "WITHDRAWN" | "ACCEPTED"; "submittedAt": string | null; "createdAt": string; "updatedAt": string })[] | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type GetOwnApplicationResponse = { "id": string; "jobId": string; "professionalAccountId": string; "coverNote": string; "proposedAmount": string | null; "currency": "NGN" | null; "status": "DRAFT" | "SUBMITTED" | "SHORTLISTED" | "REJECTED" | "WITHDRAWN" | "ACCEPTED"; "submittedAt": string | null; "createdAt": string; "updatedAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type UpdateApplicationRequest = { "coverNote"?: string; "proposedAmount"?: string | null; "currency"?: "NGN" | null }
+
+export type UpdateApplicationResponse = { "id": string; "jobId": string; "professionalAccountId": string; "coverNote": string; "proposedAmount": string | null; "currency": "NGN" | null; "status": "DRAFT" | "SUBMITTED" | "SHORTLISTED" | "REJECTED" | "WITHDRAWN" | "ACCEPTED"; "submittedAt": string | null; "createdAt": string; "updatedAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type SubmitApplicationResponse = { "id": string; "jobId": string; "professionalAccountId": string; "coverNote": string; "proposedAmount": string | null; "currency": "NGN" | null; "status": "DRAFT" | "SUBMITTED" | "SHORTLISTED" | "REJECTED" | "WITHDRAWN" | "ACCEPTED"; "submittedAt": string | null; "createdAt": string; "updatedAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type WithdrawApplicationResponse = { "id": string; "jobId": string; "professionalAccountId": string; "coverNote": string; "proposedAmount": string | null; "currency": "NGN" | null; "status": "DRAFT" | "SUBMITTED" | "SHORTLISTED" | "REJECTED" | "WITHDRAWN" | "ACCEPTED"; "submittedAt": string | null; "createdAt": string; "updatedAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type ListMyEngagementsResponse = ({ "id": string; "jobId": string; "applicationId": string; "clientAccountId": string; "professionalAccountId": string; "title": string; "totalAmount": string; "currency": "NGN"; "releaseArrangement": "daily" | "weekly" | "monthly" | "milestone" | "completion"; "status": "PENDING_FUNDING" | "ACTIVE" | "COMPLETED" | "CANCELLED" | "DISPUTED"; "termsReference": string; "termsVersion": number; "termsSnapshot": { "version": number; "title": string; "description": string; "clientAccountId": string; "professionalAccountId": string; "jobId": string; "applicationId": string; "totalAmount": string; "currency": "NGN"; "releaseArrangement": "daily" | "weekly" | "monthly" | "milestone" | "completion"; "milestones": ({ "sequence": number; "title": string; "description": string | null; "amount": string; "currency": "NGN"; "dueAt": string | null })[] }; "completedAt": string | null; "createdAt": string; "updatedAt": string })[] | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type CreateEngagementRequest = { "applicationId": string; "releaseArrangement": "daily" | "weekly" | "monthly" | "milestone" | "completion"; "milestones"?: ({ "title": string; "description"?: string; "amount": string; "dueAt"?: string })[] }
+
+export type CreateEngagementResponse = { "id": string; "jobId": string; "applicationId": string; "clientAccountId": string; "professionalAccountId": string; "title": string; "totalAmount": string; "currency": "NGN"; "releaseArrangement": "daily" | "weekly" | "monthly" | "milestone" | "completion"; "status": "PENDING_FUNDING" | "ACTIVE" | "COMPLETED" | "CANCELLED" | "DISPUTED"; "termsReference": string; "termsVersion": number; "termsSnapshot": { "version": number; "title": string; "description": string; "clientAccountId": string; "professionalAccountId": string; "jobId": string; "applicationId": string; "totalAmount": string; "currency": "NGN"; "releaseArrangement": "daily" | "weekly" | "monthly" | "milestone" | "completion"; "milestones": ({ "sequence": number; "title": string; "description": string | null; "amount": string; "currency": "NGN"; "dueAt": string | null })[] }; "completedAt": string | null; "createdAt": string; "updatedAt": string; "milestones": ({ "id": string; "engagementId": string; "sequence": number; "title": string; "description": string | null; "amount": string; "currency": "NGN"; "status": "PENDING_FUNDING" | "FUNDED" | "SUBMITTED" | "REVISION_REQUESTED" | "APPROVED" | "REJECTED" | "RELEASED" | "REFUNDED" | "CANCELLED" | "DISPUTED" | "PARTIALLY_RELEASED"; "dueAt": string | null; "submittedAt": string | null; "approvedAt": string | null; "releasedAt": string | null; "createdAt": string; "updatedAt": string })[] } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type GetEngagementResponse = { "id": string; "jobId": string; "applicationId": string; "clientAccountId": string; "professionalAccountId": string; "title": string; "totalAmount": string; "currency": "NGN"; "releaseArrangement": "daily" | "weekly" | "monthly" | "milestone" | "completion"; "status": "PENDING_FUNDING" | "ACTIVE" | "COMPLETED" | "CANCELLED" | "DISPUTED"; "termsReference": string; "termsVersion": number; "termsSnapshot": { "version": number; "title": string; "description": string; "clientAccountId": string; "professionalAccountId": string; "jobId": string; "applicationId": string; "totalAmount": string; "currency": "NGN"; "releaseArrangement": "daily" | "weekly" | "monthly" | "milestone" | "completion"; "milestones": ({ "sequence": number; "title": string; "description": string | null; "amount": string; "currency": "NGN"; "dueAt": string | null })[] }; "completedAt": string | null; "createdAt": string; "updatedAt": string; "milestones": ({ "id": string; "engagementId": string; "sequence": number; "title": string; "description": string | null; "amount": string; "currency": "NGN"; "status": "PENDING_FUNDING" | "FUNDED" | "SUBMITTED" | "REVISION_REQUESTED" | "APPROVED" | "REJECTED" | "RELEASED" | "REFUNDED" | "CANCELLED" | "DISPUTED" | "PARTIALLY_RELEASED"; "dueAt": string | null; "submittedAt": string | null; "approvedAt": string | null; "releasedAt": string | null; "createdAt": string; "updatedAt": string })[] } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type CancelEngagementResponse = { "id": string; "jobId": string; "applicationId": string; "clientAccountId": string; "professionalAccountId": string; "title": string; "totalAmount": string; "currency": "NGN"; "releaseArrangement": "daily" | "weekly" | "monthly" | "milestone" | "completion"; "status": "PENDING_FUNDING" | "ACTIVE" | "COMPLETED" | "CANCELLED" | "DISPUTED"; "termsReference": string; "termsVersion": number; "termsSnapshot": { "version": number; "title": string; "description": string; "clientAccountId": string; "professionalAccountId": string; "jobId": string; "applicationId": string; "totalAmount": string; "currency": "NGN"; "releaseArrangement": "daily" | "weekly" | "monthly" | "milestone" | "completion"; "milestones": ({ "sequence": number; "title": string; "description": string | null; "amount": string; "currency": "NGN"; "dueAt": string | null })[] }; "completedAt": string | null; "createdAt": string; "updatedAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type ListMilestonesResponse = ({ "id": string; "engagementId": string; "sequence": number; "title": string; "description": string | null; "amount": string; "currency": "NGN"; "status": "PENDING_FUNDING" | "FUNDED" | "SUBMITTED" | "REVISION_REQUESTED" | "APPROVED" | "REJECTED" | "RELEASED" | "REFUNDED" | "CANCELLED" | "DISPUTED" | "PARTIALLY_RELEASED"; "dueAt": string | null; "submittedAt": string | null; "approvedAt": string | null; "releasedAt": string | null; "createdAt": string; "updatedAt": string; "deliverables": ({ "id": string; "milestoneId": string; "submittedByAccountId": string; "description": string; "evidenceIds": (string)[]; "status": "SUBMITTED" | "ACCEPTED" | "REJECTED" | "SUPERSEDED"; "submittedAt": string; "reviewedAt": string | null; "evidence": ({ "evidenceId": string; "contentType": string; "sizeBytes": number; "sha256": string; "scanState": "PENDING" | "CLEAN" | "INFECTED" | "FAILED" })[] })[]; "releaseEligibility": { "eligible": boolean; "reasonCode": "CLIENT_ACCEPTED" | "AUTO_RELEASE_WINDOW_ELAPSED" | "AWAITING_CLIENT_DECISION" | "AUTO_RELEASE_WINDOW_OPEN" | "DISPUTED" | "ENGAGEMENT_NOT_ACTIVE" | "REVISION_REQUESTED" | "REJECTED" | "NOT_FUNDED" | "NOT_SUBMITTED" | "ALREADY_TERMINAL" | "CANCELLED"; "autoReleaseAt": string | null } })[] | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type GetMilestoneResponse = { "id": string; "engagementId": string; "sequence": number; "title": string; "description": string | null; "amount": string; "currency": "NGN"; "status": "PENDING_FUNDING" | "FUNDED" | "SUBMITTED" | "REVISION_REQUESTED" | "APPROVED" | "REJECTED" | "RELEASED" | "REFUNDED" | "CANCELLED" | "DISPUTED" | "PARTIALLY_RELEASED"; "dueAt": string | null; "submittedAt": string | null; "approvedAt": string | null; "releasedAt": string | null; "createdAt": string; "updatedAt": string; "deliverables": ({ "id": string; "milestoneId": string; "submittedByAccountId": string; "description": string; "evidenceIds": (string)[]; "status": "SUBMITTED" | "ACCEPTED" | "REJECTED" | "SUPERSEDED"; "submittedAt": string; "reviewedAt": string | null; "evidence": ({ "evidenceId": string; "contentType": string; "sizeBytes": number; "sha256": string; "scanState": "PENDING" | "CLEAN" | "INFECTED" | "FAILED" })[] })[]; "releaseEligibility": { "eligible": boolean; "reasonCode": "CLIENT_ACCEPTED" | "AUTO_RELEASE_WINDOW_ELAPSED" | "AWAITING_CLIENT_DECISION" | "AUTO_RELEASE_WINDOW_OPEN" | "DISPUTED" | "ENGAGEMENT_NOT_ACTIVE" | "REVISION_REQUESTED" | "REJECTED" | "NOT_FUNDED" | "NOT_SUBMITTED" | "ALREADY_TERMINAL" | "CANCELLED"; "autoReleaseAt": string | null } } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type SubmitDeliverableRequest = { "description": string; "evidenceIds": (string)[] }
+
+export type SubmitDeliverableResponse = { "id": string; "milestoneId": string; "submittedByAccountId": string; "description": string; "evidenceIds": (string)[]; "status": "SUBMITTED" | "ACCEPTED" | "REJECTED" | "SUPERSEDED"; "submittedAt": string; "reviewedAt": string | null; "evidence": ({ "evidenceId": string; "contentType": string; "sizeBytes": number; "sha256": string; "scanState": "PENDING" | "CLEAN" | "INFECTED" | "FAILED" })[] } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type DecideMilestoneRequest = { "decision": "approve" | "reject" | "request_revision"; "reason"?: string }
+
+export type DecideMilestoneResponse = { "id": string; "engagementId": string; "sequence": number; "title": string; "description": string | null; "amount": string; "currency": "NGN"; "status": "PENDING_FUNDING" | "FUNDED" | "SUBMITTED" | "REVISION_REQUESTED" | "APPROVED" | "REJECTED" | "RELEASED" | "REFUNDED" | "CANCELLED" | "DISPUTED" | "PARTIALLY_RELEASED"; "dueAt": string | null; "submittedAt": string | null; "approvedAt": string | null; "releasedAt": string | null; "createdAt": string; "updatedAt": string; "deliverables": ({ "id": string; "milestoneId": string; "submittedByAccountId": string; "description": string; "evidenceIds": (string)[]; "status": "SUBMITTED" | "ACCEPTED" | "REJECTED" | "SUPERSEDED"; "submittedAt": string; "reviewedAt": string | null; "evidence": ({ "evidenceId": string; "contentType": string; "sizeBytes": number; "sha256": string; "scanState": "PENDING" | "CLEAN" | "INFECTED" | "FAILED" })[] })[]; "releaseEligibility": { "eligible": boolean; "reasonCode": "CLIENT_ACCEPTED" | "AUTO_RELEASE_WINDOW_ELAPSED" | "AWAITING_CLIENT_DECISION" | "AUTO_RELEASE_WINDOW_OPEN" | "DISPUTED" | "ENGAGEMENT_NOT_ACTIVE" | "REVISION_REQUESTED" | "REJECTED" | "NOT_FUNDED" | "NOT_SUBMITTED" | "ALREADY_TERMINAL" | "CANCELLED"; "autoReleaseAt": string | null } } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type UploadServiceEvidenceRequest = { "contentType": string; "sizeBytes": number; "sha256": string }
+
+export type UploadServiceEvidenceResponse = { "evidenceId": string; "uploadUrl": string; "headers": { [key: string]: string }; "expiresAt": string; "scanState": "PENDING" | "CLEAN" | "INFECTED" | "FAILED" } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type ReadServiceEvidenceResponse = { "url": string; "expiresAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type ListEngagementAppointmentsResponse = ({ "id": string; "engagementId": string; "startsAt": string; "endsAt": string; "timezone": string; "status": "SCHEDULED" | "RESCHEDULED" | "CANCELLED" | "COMPLETED"; "note": string | null; "rescheduleReason": string | null; "cancelReason": string | null; "createdAt": string; "updatedAt": string })[] | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type CreateAppointmentRequest = { "startsAt": string; "endsAt": string; "timezone": string; "note"?: string }
+
+export type CreateAppointmentResponse = { "id": string; "engagementId": string; "startsAt": string; "endsAt": string; "timezone": string; "status": "SCHEDULED" | "RESCHEDULED" | "CANCELLED" | "COMPLETED"; "note": string | null; "rescheduleReason": string | null; "cancelReason": string | null; "createdAt": string; "updatedAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type GetAppointmentResponse = { "id": string; "engagementId": string; "startsAt": string; "endsAt": string; "timezone": string; "status": "SCHEDULED" | "RESCHEDULED" | "CANCELLED" | "COMPLETED"; "note": string | null; "rescheduleReason": string | null; "cancelReason": string | null; "createdAt": string; "updatedAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type RescheduleAppointmentRequest = { "startsAt": string; "endsAt": string; "timezone": string; "reason": string }
+
+export type RescheduleAppointmentResponse = { "id": string; "engagementId": string; "startsAt": string; "endsAt": string; "timezone": string; "status": "SCHEDULED" | "RESCHEDULED" | "CANCELLED" | "COMPLETED"; "note": string | null; "rescheduleReason": string | null; "cancelReason": string | null; "createdAt": string; "updatedAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type CancelAppointmentRequest = { "reason": string }
+
+export type CancelAppointmentResponse = { "id": string; "engagementId": string; "startsAt": string; "endsAt": string; "timezone": string; "status": "SCHEDULED" | "RESCHEDULED" | "CANCELLED" | "COMPLETED"; "note": string | null; "rescheduleReason": string | null; "cancelReason": string | null; "createdAt": string; "updatedAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type ListAvailabilityResponse = ({ "id": string; "professionalAccountId": string; "dayOfWeek": number; "localStartTime": string; "localEndTime": string; "timezone": string; "active": boolean; "createdAt": string; "updatedAt": string })[] | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type CreateAvailabilityWindowRequest = { "dayOfWeek": number; "localStartTime": string; "localEndTime": string; "timezone": string }
+
+export type CreateAvailabilityWindowResponse = { "id": string; "professionalAccountId": string; "dayOfWeek": number; "localStartTime": string; "localEndTime": string; "timezone": string; "active": boolean; "createdAt": string; "updatedAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type UpdateAvailabilityWindowRequest = { "dayOfWeek"?: number; "localStartTime"?: string; "localEndTime"?: string; "timezone"?: string; "active"?: boolean }
+
+export type UpdateAvailabilityWindowResponse = { "id": string; "professionalAccountId": string; "dayOfWeek": number; "localStartTime": string; "localEndTime": string; "timezone": string; "active": boolean; "createdAt": string; "updatedAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type ListEngagementReviewsResponse = { "engagementId": string; "engagementStatus": "PENDING_FUNDING" | "ACTIVE" | "COMPLETED" | "CANCELLED" | "DISPUTED"; "completedAt": string | null; "reviewWindowClosesAt": string | null; "windowOpen": boolean; "canSubmit": boolean; "myReview": { "id": string; "engagementId": string; "reviewerAccountId": string; "revieweeAccountId": string; "rating": number; "comment": string | null; "status": "SUBMITTED" | "REVEALED" | "MODERATED"; "createdAt": string; "revealedAt": string | null; "moderatedAt": string | null; "moderationReason": string | null; "response": { "id": string; "reviewId": string; "responderAccountId": string; "body": string; "createdAt": string } | null } | null; "counterpartyReview": { "id": string; "engagementId": string; "reviewerAccountId": string; "revieweeAccountId": string; "rating": number; "comment": string | null; "status": "SUBMITTED" | "REVEALED" | "MODERATED"; "createdAt": string; "revealedAt": string | null; "moderatedAt": string | null; "moderationReason": string | null; "response": { "id": string; "reviewId": string; "responderAccountId": string; "body": string; "createdAt": string } | null } | null } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type SubmitReviewRequest = { "rating": number; "comment"?: string }
+
+export type SubmitReviewResponse = { "id": string; "engagementId": string; "reviewerAccountId": string; "revieweeAccountId": string; "rating": number; "comment": string | null; "status": "SUBMITTED" | "REVEALED" | "MODERATED"; "createdAt": string; "revealedAt": string | null; "moderatedAt": string | null; "moderationReason": string | null; "response": { "id": string; "reviewId": string; "responderAccountId": string; "body": string; "createdAt": string } | null } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type PostReviewResponseRequest = { "body": string }
+
+export type PostReviewResponseResponse = { "id": string; "reviewId": string; "responderAccountId": string; "body": string; "createdAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type GetRatingSummaryResponse = { "accountId": string; "reviewCount": number; "ratingAverage": number | null } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type ModerateReviewRequest = { "reason": string }
+
+export type ModerateReviewResponse = { "id": string; "engagementId": string; "reviewerAccountId": string; "revieweeAccountId": string; "rating": number; "comment": string | null; "status": "SUBMITTED" | "REVEALED" | "MODERATED"; "createdAt": string; "revealedAt": string | null; "moderatedAt": string | null; "moderationReason": string | null } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type FundEngagementRequest = { "milestoneId"?: string }
+
+export type FundEngagementResponse = { "engagementId": string; "currency": "NGN"; "escrowIn": string; "held": string; "released": string; "refunded": string; "platformFee": string; "milestones": ({ "milestoneId": string; "sequence": number; "title": string; "amount": string; "currency": "NGN"; "milestoneStatus": "PENDING_FUNDING" | "FUNDED" | "SUBMITTED" | "REVISION_REQUESTED" | "APPROVED" | "REJECTED" | "RELEASED" | "REFUNDED" | "CANCELLED" | "DISPUTED" | "PARTIALLY_RELEASED"; "escrowId": string | null; "escrowState": "held" | "released" | "refunded" | "disputed" | "cancelled" | null; "escrowIn": string; "held": string; "released": string; "refunded": string; "platformFee": string; "releasedAt": string | null })[] } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type ReleaseMilestoneRequest = Record<string, unknown>
+
+export type ReleaseMilestoneResponse = { "engagementId": string; "currency": "NGN"; "escrowIn": string; "held": string; "released": string; "refunded": string; "platformFee": string; "milestones": ({ "milestoneId": string; "sequence": number; "title": string; "amount": string; "currency": "NGN"; "milestoneStatus": "PENDING_FUNDING" | "FUNDED" | "SUBMITTED" | "REVISION_REQUESTED" | "APPROVED" | "REJECTED" | "RELEASED" | "REFUNDED" | "CANCELLED" | "DISPUTED" | "PARTIALLY_RELEASED"; "escrowId": string | null; "escrowState": "held" | "released" | "refunded" | "disputed" | "cancelled" | null; "escrowIn": string; "held": string; "released": string; "refunded": string; "platformFee": string; "releasedAt": string | null })[] } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type GetEscrowStatementResponse = { "engagementId": string; "currency": "NGN"; "escrowIn": string; "held": string; "released": string; "refunded": string; "platformFee": string; "milestones": ({ "milestoneId": string; "sequence": number; "title": string; "amount": string; "currency": "NGN"; "milestoneStatus": "PENDING_FUNDING" | "FUNDED" | "SUBMITTED" | "REVISION_REQUESTED" | "APPROVED" | "REJECTED" | "RELEASED" | "REFUNDED" | "CANCELLED" | "DISPUTED" | "PARTIALLY_RELEASED"; "escrowId": string | null; "escrowState": "held" | "released" | "refunded" | "disputed" | "cancelled" | null; "escrowIn": string; "held": string; "released": string; "refunded": string; "platformFee": string; "releasedAt": string | null })[] } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type GetServicesEarningsResponse = { "summary": { "currency": "NGN"; "gross": string; "fee": string; "net": string }; "entries": ({ "id": string; "engagementId": string; "milestoneId": string | null; "ledgerEntryId": string | null; "currency": "NGN"; "gross": string; "fee": string; "net": string; "activityId": "services.offer"; "occurredAt": string })[] } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type GetServicesEngagementEarningsResponse = { "engagementId": string; "summary": { "currency": "NGN"; "gross": string; "fee": string; "net": string }; "entries": ({ "id": string; "engagementId": string; "milestoneId": string | null; "ledgerEntryId": string | null; "currency": "NGN"; "gross": string; "fee": string; "net": string; "activityId": "services.offer"; "occurredAt": string })[] } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type GetServicesWithdrawalEligibilityResponse = { "eligible": boolean; "tier": "tier_0" | "tier_1" | "tier_2" | "tier_3"; "payoutAccountRequired": boolean; "reasonCode": string | null } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type ListServiceDisputesResponse = ({ "id": string; "engagementId": string; "milestoneId": string | null; "escrowId": string | null; "openedByAccountId": string; "respondentAccountId": string; "status": "OPENED" | "UNDER_REVIEW" | "AWAITING_EVIDENCE"; "outcome": "RELEASE_TO_PROVIDER" | "REFUND_TO_CLIENT" | "PARTIAL_RELEASE_REFUND" | null; "releaseAmount": string | null; "refundAmount": string | null; "currency": "NGN"; "disputedAmount": string; "createdAt": string; "updatedAt": string; "resolvedAt": string | null })[] | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type OpenServiceDisputeRequest = { "milestoneId"?: string; "reason": string }
+
+export type OpenServiceDisputeResponse = { "id": string; "engagementId": string; "milestoneId": string | null; "escrowId": string | null; "openedByAccountId": string; "respondentAccountId": string; "status": "OPENED" | "UNDER_REVIEW" | "AWAITING_EVIDENCE"; "outcome": "RELEASE_TO_PROVIDER" | "REFUND_TO_CLIENT" | "PARTIAL_RELEASE_REFUND" | null; "releaseAmount": string | null; "refundAmount": string | null; "currency": "NGN"; "disputedAmount": string; "createdAt": string; "updatedAt": string; "resolvedAt": string | null } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type GetServiceDisputeResponse = { "id": string; "engagementId": string; "milestoneId": string | null; "escrowId": string | null; "openedByAccountId": string; "respondentAccountId": string; "status": "OPENED" | "UNDER_REVIEW" | "AWAITING_EVIDENCE"; "outcome": "RELEASE_TO_PROVIDER" | "REFUND_TO_CLIENT" | "PARTIAL_RELEASE_REFUND" | null; "releaseAmount": string | null; "refundAmount": string | null; "currency": "NGN"; "disputedAmount": string; "createdAt": string; "updatedAt": string; "resolvedAt": string | null } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type ListServiceDisputeEvidenceResponse = ({ "evidenceId": string; "contentType": string; "sizeBytes": number; "sha256": string; "scanState": "PENDING" | "CLEAN" | "INFECTED" | "FAILED" })[] | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type UploadServiceDisputeEvidenceRequest = { "contentType": string; "sizeBytes": number; "sha256": string }
+
+export type UploadServiceDisputeEvidenceResponse = { "evidenceId": string; "uploadUrl": string; "headers": { [key: string]: string }; "expiresAt": string; "scanState": "PENDING" | "CLEAN" | "INFECTED" | "FAILED" } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type ReadServiceDisputeEvidenceResponse = { "url": string; "expiresAt": string } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type GetControlServiceDisputeResponse = { "id": string; "engagementId": string; "milestoneId": string | null; "escrowId": string | null; "openedByAccountId": string; "respondentAccountId": string; "status": "OPENED" | "UNDER_REVIEW" | "AWAITING_EVIDENCE"; "outcome": "RELEASE_TO_PROVIDER" | "REFUND_TO_CLIENT" | "PARTIAL_RELEASE_REFUND" | null; "releaseAmount": string | null; "refundAmount": string | null; "currency": "NGN"; "disputedAmount": string; "createdAt": string; "updatedAt": string; "resolvedAt": string | null } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type ChangeServiceDisputeStatusRequest = { "status": "OPENED" | "UNDER_REVIEW" | "AWAITING_EVIDENCE"; "reason": string }
+
+export type ChangeServiceDisputeStatusResponse = { "id": string; "engagementId": string; "milestoneId": string | null; "escrowId": string | null; "openedByAccountId": string; "respondentAccountId": string; "status": "OPENED" | "UNDER_REVIEW" | "AWAITING_EVIDENCE"; "outcome": "RELEASE_TO_PROVIDER" | "REFUND_TO_CLIENT" | "PARTIAL_RELEASE_REFUND" | null; "releaseAmount": string | null; "refundAmount": string | null; "currency": "NGN"; "disputedAmount": string; "createdAt": string; "updatedAt": string; "resolvedAt": string | null } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type RequestServiceDisputeOutcomeRequest = { "outcome": "RELEASE_TO_PROVIDER" | "REFUND_TO_CLIENT" | "PARTIAL_RELEASE_REFUND"; "releaseAmount"?: string; "refundAmount"?: string; "reason": string }
+
+export type RequestServiceDisputeOutcomeResponse = { "id": string; "reference": string; "actionType": string; "targetType": string; "targetId": string; "status": string; "reason": string; "requesterUserId": string; "requesterName"?: string | null; "requesterEmail"?: string | null; "createdAt": string; "decidedAt"?: string | null } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
+
+export type DecideServiceDisputeOutcomeRequest = { "decision": "approve" | "reject"; "reason": string }
+
+export type DecideServiceDisputeOutcomeResponse = { "requestId": string; "requestReference": string; "requestStatus": "approved" | "rejected"; "decision": "approve" | "reject"; "dispute": { "id": string; "engagementId": string; "milestoneId": string | null; "escrowId": string | null; "openedByAccountId": string; "respondentAccountId": string; "status": "OPENED" | "UNDER_REVIEW" | "AWAITING_EVIDENCE"; "outcome": "RELEASE_TO_PROVIDER" | "REFUND_TO_CLIENT" | "PARTIAL_RELEASE_REFUND" | null; "releaseAmount": string | null; "refundAmount": string | null; "currency": "NGN"; "disputedAmount": string; "createdAt": string; "updatedAt": string; "resolvedAt": string | null } } | { "error": { "code": "UNAUTHENTICATED" | "FORBIDDEN" | "ACTIVITY_INACTIVE" | "VALIDATION_FAILED" | "VERIFICATION_REQUIRED" | "KYC_REQUIRED" | "PAYOUT_ACCOUNT_REQUIRED" | "INSUFFICIENT_FUNDS" | "LIMIT_EXCEEDED" | "DUPLICATE_REQUEST" | "PROVIDER_ERROR" | "SELF_DEALING_FORBIDDEN" | "REPRESENTATIVE_REQUIRED" | "INVALID_STATE_TRANSITION" | "RELEASE_NOT_PERMITTED" | "CONFIGURATION_MISSING" | "NOT_FOUND" | "CONFLICT" | "RATE_LIMITED" | "SERVICE_UNAVAILABLE" | "INTERNAL_ERROR"; "message": string; "correlationId"?: string } }
 
 export function createHivorrClient(options: HivorrClientOptions) {
   const fetchImpl = options.fetch ?? globalThis.fetch
@@ -1181,6 +1423,626 @@ export function createHivorrClient(options: HivorrClientOptions) {
         `/v1/control/finance/trace/${encodeURIComponent(params.correlationId)}`,
         undefined,
         [200, 400],
+      ),
+    searchServiceListings: (query?: { q?: string; professionId?: string; skills?: string; cursor?: string; limit?: string }) =>
+      request<SearchServiceListingsResponse>(
+        "GET",
+        `/v1/services/listings${queryString(query)}`,
+        undefined,
+        [200, 400, 429],
+      ),
+    createServiceListing: (input: CreateServiceListingRequest) =>
+      request<CreateServiceListingResponse>(
+        "POST",
+        "/v1/services/listings",
+        input,
+        [201, 403, 429],
+      ),
+    listMyServiceListings: () =>
+      request<ListMyServiceListingsResponse>(
+        "GET",
+        "/v1/services/listings/mine",
+        undefined,
+        [200, 429],
+      ),
+    getPublicServiceListing: (params: { id: string }) =>
+      request<GetPublicServiceListingResponse>(
+        "GET",
+        `/v1/services/listings/${encodeURIComponent(params.id)}`,
+        undefined,
+        [200, 404],
+      ),
+    updateServiceListing: (params: { id: string }, input: UpdateServiceListingRequest) =>
+      request<UpdateServiceListingResponse>(
+        "PATCH",
+        `/v1/services/listings/${encodeURIComponent(params.id)}`,
+        input,
+        [200, 404, 409, 429],
+      ),
+    publishServiceListing: (params: { id: string }) =>
+      request<PublishServiceListingResponse>(
+        "POST",
+        `/v1/services/listings/${encodeURIComponent(params.id)}/publish`,
+        undefined,
+        [200, 403, 404, 409, 429],
+      ),
+    pauseServiceListing: (params: { id: string }) =>
+      request<PauseServiceListingResponse>(
+        "POST",
+        `/v1/services/listings/${encodeURIComponent(params.id)}/pause`,
+        undefined,
+        [200, 403, 404, 409, 429],
+      ),
+    archiveServiceListing: (params: { id: string }) =>
+      request<ArchiveServiceListingResponse>(
+        "POST",
+        `/v1/services/listings/${encodeURIComponent(params.id)}/archive`,
+        undefined,
+        [200, 403, 404, 429],
+      ),
+    listMyPortfolioItems: () =>
+      request<ListMyPortfolioItemsResponse>(
+        "GET",
+        "/v1/services/portfolio",
+        undefined,
+        [200, 429],
+      ),
+    createPortfolioItem: (input: CreatePortfolioItemRequest) =>
+      request<CreatePortfolioItemResponse>(
+        "POST",
+        "/v1/services/portfolio",
+        input,
+        [201, 400, 403, 429],
+      ),
+    beginPortfolioMediaUpload: (input: BeginPortfolioMediaUploadRequest) =>
+      request<BeginPortfolioMediaUploadResponse>(
+        "POST",
+        "/v1/services/portfolio/media-upload",
+        input,
+        [201, 400, 403, 429, 503],
+      ),
+    listPublicPortfolioForProfessional: (params: { accountId: string }) =>
+      request<ListPublicPortfolioForProfessionalResponse>(
+        "GET",
+        `/v1/services/portfolio/public/professionals/${encodeURIComponent(params.accountId)}`,
+        undefined,
+        [200, 404, 429],
+      ),
+    getPublicPortfolioItem: (params: { id: string }) =>
+      request<GetPublicPortfolioItemResponse>(
+        "GET",
+        `/v1/services/portfolio/public/${encodeURIComponent(params.id)}`,
+        undefined,
+        [200, 404, 429],
+      ),
+    getMyPortfolioItem: (params: { id: string }) =>
+      request<GetMyPortfolioItemResponse>(
+        "GET",
+        `/v1/services/portfolio/${encodeURIComponent(params.id)}`,
+        undefined,
+        [200, 404, 429],
+      ),
+    updatePortfolioItem: (params: { id: string }, input: UpdatePortfolioItemRequest) =>
+      request<UpdatePortfolioItemResponse>(
+        "PATCH",
+        `/v1/services/portfolio/${encodeURIComponent(params.id)}`,
+        input,
+        [200, 400, 403, 404, 409, 429],
+      ),
+    publishPortfolioItem: (params: { id: string }) =>
+      request<PublishPortfolioItemResponse>(
+        "POST",
+        `/v1/services/portfolio/${encodeURIComponent(params.id)}/publish`,
+        undefined,
+        [200, 403, 404, 409, 429],
+      ),
+    unpublishPortfolioItem: (params: { id: string }) =>
+      request<UnpublishPortfolioItemResponse>(
+        "POST",
+        `/v1/services/portfolio/${encodeURIComponent(params.id)}/unpublish`,
+        undefined,
+        [200, 403, 404, 409, 429],
+      ),
+    archivePortfolioItem: (params: { id: string }) =>
+      request<ArchivePortfolioItemResponse>(
+        "POST",
+        `/v1/services/portfolio/${encodeURIComponent(params.id)}/archive`,
+        undefined,
+        [200, 403, 404, 409, 429],
+      ),
+    listMessagingThreads: () =>
+      request<ListMessagingThreadsResponse>(
+        "GET",
+        "/v1/messaging/threads",
+        undefined,
+        [200, 429],
+      ),
+    createMessagingThread: (input: CreateMessagingThreadRequest) =>
+      request<CreateMessagingThreadResponse>(
+        "POST",
+        "/v1/messaging/threads",
+        input,
+        [201, 400, 404, 409, 429],
+      ),
+    getMessagingThread: (params: { threadId: string }) =>
+      request<GetMessagingThreadResponse>(
+        "GET",
+        `/v1/messaging/threads/${encodeURIComponent(params.threadId)}`,
+        undefined,
+        [200, 404, 429],
+      ),
+    listMessagingMessages: (params: { threadId: string }) =>
+      request<ListMessagingMessagesResponse>(
+        "GET",
+        `/v1/messaging/threads/${encodeURIComponent(params.threadId)}/messages`,
+        undefined,
+        [200, 404, 429],
+      ),
+    sendMessagingMessage: (params: { threadId: string }, input: SendMessagingMessageRequest, headers: { "Idempotency-Key": string }) =>
+      request<SendMessagingMessageResponse>(
+        "POST",
+        `/v1/messaging/threads/${encodeURIComponent(params.threadId)}/messages`,
+        input,
+        [201, 400, 404, 409, 429],
+        headers,
+      ),
+    getMessagingReadState: (params: { threadId: string }) =>
+      request<GetMessagingReadStateResponse>(
+        "GET",
+        `/v1/messaging/threads/${encodeURIComponent(params.threadId)}/read`,
+        undefined,
+        [200, 404, 429],
+      ),
+    markMessagingThreadRead: (params: { threadId: string }, input: MarkMessagingThreadReadRequest) =>
+      request<MarkMessagingThreadReadResponse>(
+        "POST",
+        `/v1/messaging/threads/${encodeURIComponent(params.threadId)}/read`,
+        input,
+        [200, 400, 404, 429],
+      ),
+    listMessagingAttachments: (params: { messageId: string }) =>
+      request<ListMessagingAttachmentsResponse>(
+        "GET",
+        `/v1/messaging/messages/${encodeURIComponent(params.messageId)}/attachments`,
+        undefined,
+        [200, 404, 429],
+      ),
+    beginMessagingAttachmentUpload: (params: { messageId: string }, input: BeginMessagingAttachmentUploadRequest) =>
+      request<BeginMessagingAttachmentUploadResponse>(
+        "POST",
+        `/v1/messaging/messages/${encodeURIComponent(params.messageId)}/attachments`,
+        input,
+        [201, 400, 403, 404, 429, 503],
+      ),
+    readMessagingAttachment: (params: { messageId: string; attachmentId: string }) =>
+      request<ReadMessagingAttachmentResponse>(
+        "GET",
+        `/v1/messaging/messages/${encodeURIComponent(params.messageId)}/attachments/${encodeURIComponent(params.attachmentId)}/read`,
+        undefined,
+        [200, 404, 409, 429, 503],
+      ),
+    listNotifications: (query?: { limit?: string; cursor?: string }) =>
+      request<ListNotificationsResponse>(
+        "GET",
+        `/v1/notifications${queryString(query)}`,
+        undefined,
+        [200, 400, 429],
+      ),
+    markNotificationRead: (params: { notificationId: string }) =>
+      request<MarkNotificationReadResponse>(
+        "POST",
+        `/v1/notifications/${encodeURIComponent(params.notificationId)}/read`,
+        undefined,
+        [200, 404, 429],
+      ),
+    searchJobs: (query?: { q?: string; professionId?: string; locationText?: string; cursor?: string; limit?: string }) =>
+      request<SearchJobsResponse>(
+        "GET",
+        `/v1/services/jobs${queryString(query)}`,
+        undefined,
+        [200, 400, 429],
+      ),
+    createJob: (input: CreateJobRequest) =>
+      request<CreateJobResponse>(
+        "POST",
+        "/v1/services/jobs",
+        input,
+        [201, 403, 404, 429],
+      ),
+    listMyJobs: () =>
+      request<ListMyJobsResponse>(
+        "GET",
+        "/v1/services/jobs/mine",
+        undefined,
+        [200, 429],
+      ),
+    getJob: (params: { id: string }) =>
+      request<GetJobResponse>(
+        "GET",
+        `/v1/services/jobs/${encodeURIComponent(params.id)}`,
+        undefined,
+        [200, 404],
+      ),
+    updateJob: (params: { id: string }, input: UpdateJobRequest) =>
+      request<UpdateJobResponse>(
+        "PATCH",
+        `/v1/services/jobs/${encodeURIComponent(params.id)}`,
+        input,
+        [200, 403, 404, 409, 429],
+      ),
+    publishJob: (params: { id: string }) =>
+      request<PublishJobResponse>(
+        "POST",
+        `/v1/services/jobs/${encodeURIComponent(params.id)}/publish`,
+        undefined,
+        [200, 403, 404, 409, 429],
+      ),
+    pauseJob: (params: { id: string }) =>
+      request<PauseJobResponse>(
+        "POST",
+        `/v1/services/jobs/${encodeURIComponent(params.id)}/pause`,
+        undefined,
+        [200, 403, 404, 409, 429],
+      ),
+    resumeJob: (params: { id: string }) =>
+      request<ResumeJobResponse>(
+        "POST",
+        `/v1/services/jobs/${encodeURIComponent(params.id)}/resume`,
+        undefined,
+        [200, 403, 404, 409, 429],
+      ),
+    closeJob: (params: { id: string }) =>
+      request<CloseJobResponse>(
+        "POST",
+        `/v1/services/jobs/${encodeURIComponent(params.id)}/close`,
+        undefined,
+        [200, 403, 404, 409, 429],
+      ),
+    cancelJob: (params: { id: string }) =>
+      request<CancelJobResponse>(
+        "POST",
+        `/v1/services/jobs/${encodeURIComponent(params.id)}/cancel`,
+        undefined,
+        [200, 403, 404, 409, 429],
+      ),
+    listJobApplications: (params: { id: string }) =>
+      request<ListJobApplicationsResponse>(
+        "GET",
+        `/v1/services/jobs/${encodeURIComponent(params.id)}/applications`,
+        undefined,
+        [200, 403, 404, 429],
+      ),
+    createApplication: (params: { id: string }, input: CreateApplicationRequest) =>
+      request<CreateApplicationResponse>(
+        "POST",
+        `/v1/services/jobs/${encodeURIComponent(params.id)}/applications`,
+        input,
+        [201, 400, 403, 404, 409, 429],
+      ),
+    getJobApplication: (params: { id: string; applicationId: string }) =>
+      request<GetJobApplicationResponse>(
+        "GET",
+        `/v1/services/jobs/${encodeURIComponent(params.id)}/applications/${encodeURIComponent(params.applicationId)}`,
+        undefined,
+        [200, 403, 404, 429],
+      ),
+    decideJobApplication: (params: { id: string; applicationId: string }, input: DecideJobApplicationRequest) =>
+      request<DecideJobApplicationResponse>(
+        "POST",
+        `/v1/services/jobs/${encodeURIComponent(params.id)}/applications/${encodeURIComponent(params.applicationId)}/decision`,
+        input,
+        [200, 403, 404, 409, 429],
+      ),
+    listMyApplications: () =>
+      request<ListMyApplicationsResponse>(
+        "GET",
+        "/v1/services/applications/mine",
+        undefined,
+        [200, 429],
+      ),
+    getOwnApplication: (params: { id: string }) =>
+      request<GetOwnApplicationResponse>(
+        "GET",
+        `/v1/services/applications/${encodeURIComponent(params.id)}`,
+        undefined,
+        [200, 404, 429],
+      ),
+    updateApplication: (params: { id: string }, input: UpdateApplicationRequest) =>
+      request<UpdateApplicationResponse>(
+        "PATCH",
+        `/v1/services/applications/${encodeURIComponent(params.id)}`,
+        input,
+        [200, 403, 404, 409, 429],
+      ),
+    submitApplication: (params: { id: string }) =>
+      request<SubmitApplicationResponse>(
+        "POST",
+        `/v1/services/applications/${encodeURIComponent(params.id)}/submit`,
+        undefined,
+        [200, 403, 404, 409, 429],
+      ),
+    withdrawApplication: (params: { id: string }) =>
+      request<WithdrawApplicationResponse>(
+        "POST",
+        `/v1/services/applications/${encodeURIComponent(params.id)}/withdraw`,
+        undefined,
+        [200, 404, 409, 429],
+      ),
+    listMyEngagements: () =>
+      request<ListMyEngagementsResponse>(
+        "GET",
+        "/v1/services/engagements",
+        undefined,
+        [200, 429],
+      ),
+    createEngagement: (input: CreateEngagementRequest, headers: { "Idempotency-Key": string }) =>
+      request<CreateEngagementResponse>(
+        "POST",
+        "/v1/services/engagements",
+        input,
+        [201, 400, 403, 404, 409, 429],
+        headers,
+      ),
+    getEngagement: (params: { id: string }) =>
+      request<GetEngagementResponse>(
+        "GET",
+        `/v1/services/engagements/${encodeURIComponent(params.id)}`,
+        undefined,
+        [200, 404, 429],
+      ),
+    cancelEngagement: (params: { id: string }) =>
+      request<CancelEngagementResponse>(
+        "POST",
+        `/v1/services/engagements/${encodeURIComponent(params.id)}/cancel`,
+        undefined,
+        [200, 404, 409, 429],
+      ),
+    listMilestones: (params: { id: string }) =>
+      request<ListMilestonesResponse>(
+        "GET",
+        `/v1/services/engagements/${encodeURIComponent(params.id)}/milestones`,
+        undefined,
+        [200, 404, 429],
+      ),
+    getMilestone: (params: { id: string; milestoneId: string }) =>
+      request<GetMilestoneResponse>(
+        "GET",
+        `/v1/services/engagements/${encodeURIComponent(params.id)}/milestones/${encodeURIComponent(params.milestoneId)}`,
+        undefined,
+        [200, 404, 429],
+      ),
+    submitDeliverable: (params: { id: string; milestoneId: string }, input: SubmitDeliverableRequest) =>
+      request<SubmitDeliverableResponse>(
+        "POST",
+        `/v1/services/engagements/${encodeURIComponent(params.id)}/milestones/${encodeURIComponent(params.milestoneId)}/deliverables`,
+        input,
+        [201, 400, 403, 404, 409, 429],
+      ),
+    decideMilestone: (params: { id: string; milestoneId: string }, input: DecideMilestoneRequest) =>
+      request<DecideMilestoneResponse>(
+        "POST",
+        `/v1/services/engagements/${encodeURIComponent(params.id)}/milestones/${encodeURIComponent(params.milestoneId)}/decision`,
+        input,
+        [200, 400, 403, 404, 409, 429],
+      ),
+    uploadServiceEvidence: (params: { id: string }, input: UploadServiceEvidenceRequest) =>
+      request<UploadServiceEvidenceResponse>(
+        "POST",
+        `/v1/services/engagements/${encodeURIComponent(params.id)}/evidence`,
+        input,
+        [201, 400, 403, 404, 429, 503],
+      ),
+    readServiceEvidence: (params: { id: string; evidenceId: string }) =>
+      request<ReadServiceEvidenceResponse>(
+        "GET",
+        `/v1/services/engagements/${encodeURIComponent(params.id)}/evidence/${encodeURIComponent(params.evidenceId)}/read`,
+        undefined,
+        [200, 404, 409, 429, 503],
+      ),
+    listEngagementAppointments: (params: { id: string }) =>
+      request<ListEngagementAppointmentsResponse>(
+        "GET",
+        `/v1/services/engagements/${encodeURIComponent(params.id)}/appointments`,
+        undefined,
+        [200, 404, 429],
+      ),
+    createAppointment: (params: { id: string }, input: CreateAppointmentRequest) =>
+      request<CreateAppointmentResponse>(
+        "POST",
+        `/v1/services/engagements/${encodeURIComponent(params.id)}/appointments`,
+        input,
+        [201, 400, 404, 409, 429],
+      ),
+    getAppointment: (params: { appointmentId: string }) =>
+      request<GetAppointmentResponse>(
+        "GET",
+        `/v1/services/appointments/${encodeURIComponent(params.appointmentId)}`,
+        undefined,
+        [200, 404, 429],
+      ),
+    rescheduleAppointment: (params: { appointmentId: string }, input: RescheduleAppointmentRequest) =>
+      request<RescheduleAppointmentResponse>(
+        "POST",
+        `/v1/services/appointments/${encodeURIComponent(params.appointmentId)}/reschedule`,
+        input,
+        [200, 400, 404, 409, 429],
+      ),
+    cancelAppointment: (params: { appointmentId: string }, input: CancelAppointmentRequest) =>
+      request<CancelAppointmentResponse>(
+        "POST",
+        `/v1/services/appointments/${encodeURIComponent(params.appointmentId)}/cancel`,
+        input,
+        [200, 400, 404, 409, 429],
+      ),
+    listAvailability: () =>
+      request<ListAvailabilityResponse>(
+        "GET",
+        "/v1/services/availability",
+        undefined,
+        [200, 429],
+      ),
+    createAvailabilityWindow: (input: CreateAvailabilityWindowRequest) =>
+      request<CreateAvailabilityWindowResponse>(
+        "POST",
+        "/v1/services/availability",
+        input,
+        [201, 400, 429],
+      ),
+    updateAvailabilityWindow: (params: { windowId: string }, input: UpdateAvailabilityWindowRequest) =>
+      request<UpdateAvailabilityWindowResponse>(
+        "PATCH",
+        `/v1/services/availability/${encodeURIComponent(params.windowId)}`,
+        input,
+        [200, 400, 404, 429],
+      ),
+    listEngagementReviews: (params: { id: string }) =>
+      request<ListEngagementReviewsResponse>(
+        "GET",
+        `/v1/services/engagements/${encodeURIComponent(params.id)}/reviews`,
+        undefined,
+        [200, 404, 429],
+      ),
+    submitReview: (params: { id: string }, input: SubmitReviewRequest) =>
+      request<SubmitReviewResponse>(
+        "POST",
+        `/v1/services/engagements/${encodeURIComponent(params.id)}/reviews`,
+        input,
+        [201, 400, 403, 404, 409, 429],
+      ),
+    postReviewResponse: (params: { reviewId: string }, input: PostReviewResponseRequest) =>
+      request<PostReviewResponseResponse>(
+        "POST",
+        `/v1/services/reviews/${encodeURIComponent(params.reviewId)}/response`,
+        input,
+        [201, 400, 403, 404, 409, 429],
+      ),
+    getRatingSummary: (params: { accountId: string }) =>
+      request<GetRatingSummaryResponse>(
+        "GET",
+        `/v1/services/ratings/${encodeURIComponent(params.accountId)}`,
+        undefined,
+        [200, 404, 429],
+      ),
+    moderateReview: (params: { reviewId: string }, input: ModerateReviewRequest) =>
+      request<ModerateReviewResponse>(
+        "POST",
+        `/v1/control/services/reviews/${encodeURIComponent(params.reviewId)}/moderation`,
+        input,
+        [200, 400, 403, 404, 409, 429],
+      ),
+    fundEngagement: (params: { id: string }, input: FundEngagementRequest, headers: { "Idempotency-Key": string }) =>
+      request<FundEngagementResponse>(
+        "POST",
+        `/v1/services/engagements/${encodeURIComponent(params.id)}/fund`,
+        input,
+        [201, 400, 403, 404, 409, 429],
+        headers,
+      ),
+    releaseMilestone: (params: { id: string; milestoneId: string }, input: ReleaseMilestoneRequest, headers: { "Idempotency-Key": string }) =>
+      request<ReleaseMilestoneResponse>(
+        "POST",
+        `/v1/services/engagements/${encodeURIComponent(params.id)}/milestones/${encodeURIComponent(params.milestoneId)}/release`,
+        input,
+        [200, 400, 403, 404, 409, 429],
+        headers,
+      ),
+    getEscrowStatement: (params: { id: string }) =>
+      request<GetEscrowStatementResponse>(
+        "GET",
+        `/v1/services/engagements/${encodeURIComponent(params.id)}/escrow`,
+        undefined,
+        [200, 404, 429],
+      ),
+    getServicesEarnings: () =>
+      request<GetServicesEarningsResponse>(
+        "GET",
+        "/v1/services/earnings",
+        undefined,
+        [200, 429],
+      ),
+    getServicesEngagementEarnings: (params: { id: string }) =>
+      request<GetServicesEngagementEarningsResponse>(
+        "GET",
+        `/v1/services/engagements/${encodeURIComponent(params.id)}/earnings`,
+        undefined,
+        [200, 404, 429],
+      ),
+    getServicesWithdrawalEligibility: () =>
+      request<GetServicesWithdrawalEligibilityResponse>(
+        "GET",
+        "/v1/services/earnings/withdrawal-eligibility",
+        undefined,
+        [200, 429],
+      ),
+    listServiceDisputes: (params: { id: string }) =>
+      request<ListServiceDisputesResponse>(
+        "GET",
+        `/v1/services/engagements/${encodeURIComponent(params.id)}/disputes`,
+        undefined,
+        [200, 404, 429],
+      ),
+    openServiceDispute: (params: { id: string }, input: OpenServiceDisputeRequest) =>
+      request<OpenServiceDisputeResponse>(
+        "POST",
+        `/v1/services/engagements/${encodeURIComponent(params.id)}/disputes`,
+        input,
+        [201, 400, 403, 404, 409, 429],
+      ),
+    getServiceDispute: (params: { id: string }) =>
+      request<GetServiceDisputeResponse>(
+        "GET",
+        `/v1/services/disputes/${encodeURIComponent(params.id)}`,
+        undefined,
+        [200, 404, 429],
+      ),
+    listServiceDisputeEvidence: (params: { id: string }) =>
+      request<ListServiceDisputeEvidenceResponse>(
+        "GET",
+        `/v1/services/disputes/${encodeURIComponent(params.id)}/evidence`,
+        undefined,
+        [200, 404, 429],
+      ),
+    uploadServiceDisputeEvidence: (params: { id: string }, input: UploadServiceDisputeEvidenceRequest) =>
+      request<UploadServiceDisputeEvidenceResponse>(
+        "POST",
+        `/v1/services/disputes/${encodeURIComponent(params.id)}/evidence`,
+        input,
+        [201, 400, 403, 404, 409, 429, 503],
+      ),
+    readServiceDisputeEvidence: (params: { id: string; evidenceId: string }) =>
+      request<ReadServiceDisputeEvidenceResponse>(
+        "GET",
+        `/v1/services/disputes/${encodeURIComponent(params.id)}/evidence/${encodeURIComponent(params.evidenceId)}/read`,
+        undefined,
+        [200, 404, 409, 429, 503],
+      ),
+    getControlServiceDispute: (params: { id: string }) =>
+      request<GetControlServiceDisputeResponse>(
+        "GET",
+        `/v1/control/services/disputes/${encodeURIComponent(params.id)}`,
+        undefined,
+        [200, 403, 404, 429],
+      ),
+    changeServiceDisputeStatus: (params: { id: string }, input: ChangeServiceDisputeStatusRequest) =>
+      request<ChangeServiceDisputeStatusResponse>(
+        "POST",
+        `/v1/control/services/disputes/${encodeURIComponent(params.id)}/status`,
+        input,
+        [200, 400, 403, 404, 409, 429],
+      ),
+    requestServiceDisputeOutcome: (params: { id: string }, input: RequestServiceDisputeOutcomeRequest) =>
+      request<RequestServiceDisputeOutcomeResponse>(
+        "POST",
+        `/v1/control/services/disputes/${encodeURIComponent(params.id)}/outcomes`,
+        input,
+        [201, 400, 403, 404, 409, 429],
+      ),
+    decideServiceDisputeOutcome: (params: { id: string; requestId: string }, input: DecideServiceDisputeOutcomeRequest) =>
+      request<DecideServiceDisputeOutcomeResponse>(
+        "POST",
+        `/v1/control/services/disputes/${encodeURIComponent(params.id)}/outcomes/${encodeURIComponent(params.requestId)}/decide`,
+        input,
+        [200, 400, 403, 404, 409, 429],
       ),
   }
 }

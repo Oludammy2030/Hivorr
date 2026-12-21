@@ -25,4 +25,7 @@ export type {
   DisputeEvidenceAccessInput,
   DisputeStatusInput,
   OpenDisputeInput,
+  ServicesDisputeOutcomeDecision,
+  ServicesDisputeOutcomeRequestView,
+  ServicesDisputeView,
 } from "./dispute.service"

@@ -2,6 +2,7 @@ import { z } from "zod"
 
 import { errorResponse } from "../contracts/schemas"
 import { API_OPERATIONS, type ApiOperation } from "./operations"
+import { OPENAPI_COMPONENT_SCHEMAS } from "./schemas"
 import type { OpenApiDocument, OpenApiOperation, OpenApiResponse } from "./types"
 
 const ERROR_RESPONSES: Readonly<Record<number, string>> = {
@@ -147,6 +148,11 @@ export function buildDocument(
     paths,
     components: {
       securitySchemes: SECURITY_SCHEMES,
+      schemas: Object.fromEntries(
+        Object.entries(OPENAPI_COMPONENT_SCHEMAS)
+          .sort(([left], [right]) => left.localeCompare(right))
+          .map(([name, schema]) => [name, jsonSchema(schema)]),
+      ),
     },
   }
 }

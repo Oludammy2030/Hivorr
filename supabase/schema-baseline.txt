@@ -16,7 +16,7 @@ profile
 public
 services
 
-## tables (74)
+## tables (99)
 admin | access_denials
 admin | approval_decisions
 admin | approval_requests
@@ -74,6 +74,14 @@ identity | refresh_tokens
 identity | sessions
 identity | tokens
 identity | users
+messaging | message_attachments
+messaging | messages
+messaging | notification_delivery_attempts
+messaging | notification_templates
+messaging | notifications
+messaging | thread_participants
+messaging | thread_read_states
+messaging | threads
 platform | audit_log
 platform | feature_flags
 platform | idempotency_keys
@@ -91,8 +99,25 @@ profile | verification_decisions
 profile | verification_evidence
 profile | verification_lanes
 profile | verification_submissions
+services | applications
+services | appointments
+services | availability_windows
+services | deliverable_evidence
+services | deliverables
+services | dispute_evidence
+services | earnings_entries
+services | engagements
+services | evidence_references
+services | fee_configurations
+services | jobs
+services | milestones
+services | portfolio_items
+services | portfolio_media_uploads
+services | review_responses
+services | reviews
+services | service_listings
 
-## columns (744)
+## columns (991)
 admin | access_denials | id | uuid | uuid | NO | platform.uuidv7()
 admin | access_denials | user_id | uuid | uuid | NO | -
 admin | access_denials | permission_key | text | text | NO | -
@@ -292,6 +317,12 @@ admin | disputes | status | text | text | NO | 'OPENED'::text
 admin | disputes | opened_by_user_id | uuid | uuid | NO | -
 admin | disputes | created_at | timestamp with time zone | timestamptz | NO | now()
 admin | disputes | updated_at | timestamp with time zone | timestamptz | NO | now()
+admin | disputes | engagement_id | uuid | uuid | YES | -
+admin | disputes | milestone_id | uuid | uuid | YES | -
+admin | disputes | outcome | text | text | YES | -
+admin | disputes | release_amount | numeric | numeric | YES | -
+admin | disputes | refund_amount | numeric | numeric | YES | -
+admin | disputes | resolved_at | timestamp with time zone | timestamptz | YES | -
 admin | partner_agreements | id | uuid | uuid | NO | platform.uuidv7()
 admin | partner_agreements | organisation_id | uuid | uuid | NO | -
 admin | partner_agreements | reference | text | text | NO | -
@@ -671,6 +702,65 @@ identity | users | email_verified_at | timestamp with time zone | timestamptz | 
 identity | users | phone_verified_at | timestamp with time zone | timestamptz | YES | -
 identity | users | created_at | timestamp with time zone | timestamptz | NO | now()
 identity | users | updated_at | timestamp with time zone | timestamptz | NO | now()
+messaging | message_attachments | id | uuid | uuid | NO | platform.uuidv7()
+messaging | message_attachments | message_id | uuid | uuid | NO | -
+messaging | message_attachments | owner_account_id | uuid | uuid | NO | -
+messaging | message_attachments | bucket | text | text | NO | 'private-documents'::text
+messaging | message_attachments | object_key | text | text | NO | -
+messaging | message_attachments | file_name | text | text | NO | -
+messaging | message_attachments | content_type | text | text | NO | -
+messaging | message_attachments | size_bytes | integer | int4 | NO | -
+messaging | message_attachments | sha256 | text | text | NO | -
+messaging | message_attachments | scan_state | text | text | NO | 'PENDING'::text
+messaging | message_attachments | scan_claimed_at | timestamp with time zone | timestamptz | YES | -
+messaging | message_attachments | scan_claimed_by | text | text | YES | -
+messaging | message_attachments | scan_attempts | integer | int4 | NO | 0
+messaging | message_attachments | scan_next_attempt_at | timestamp with time zone | timestamptz | YES | -
+messaging | message_attachments | scanned_at | timestamp with time zone | timestamptz | YES | -
+messaging | message_attachments | scan_detail | text | text | YES | -
+messaging | message_attachments | created_at | timestamp with time zone | timestamptz | NO | now()
+messaging | messages | id | uuid | uuid | NO | platform.uuidv7()
+messaging | messages | thread_id | uuid | uuid | NO | -
+messaging | messages | sender_account_id | uuid | uuid | NO | -
+messaging | messages | body | text | text | NO | -
+messaging | messages | created_at | timestamp with time zone | timestamptz | NO | now()
+messaging | notification_delivery_attempts | id | uuid | uuid | NO | platform.uuidv7()
+messaging | notification_delivery_attempts | notification_id | uuid | uuid | NO | -
+messaging | notification_delivery_attempts | channel | text | text | NO | -
+messaging | notification_delivery_attempts | status | text | text | NO | -
+messaging | notification_delivery_attempts | attempt_number | integer | int4 | NO | -
+messaging | notification_delivery_attempts | provider_reference | text | text | YES | -
+messaging | notification_delivery_attempts | failure_code | text | text | YES | -
+messaging | notification_delivery_attempts | attempted_at | timestamp with time zone | timestamptz | NO | now()
+messaging | notification_templates | key | text | text | NO | -
+messaging | notification_templates | version | integer | int4 | NO | -
+messaging | notification_templates | channel | text | text | NO | -
+messaging | notification_templates | subject | text | text | YES | -
+messaging | notification_templates | body_template | text | text | NO | -
+messaging | notification_templates | created_at | timestamp with time zone | timestamptz | NO | now()
+messaging | notifications | id | uuid | uuid | NO | platform.uuidv7()
+messaging | notifications | event_id | uuid | uuid | NO | -
+messaging | notifications | event_type | text | text | NO | -
+messaging | notifications | recipient_account_id | uuid | uuid | NO | -
+messaging | notifications | template_key | text | text | NO | -
+messaging | notifications | template_version | integer | int4 | NO | -
+messaging | notifications | title | text | text | NO | -
+messaging | notifications | body | text | text | NO | -
+messaging | notifications | read_at | timestamp with time zone | timestamptz | YES | -
+messaging | notifications | created_at | timestamp with time zone | timestamptz | NO | now()
+messaging | thread_participants | thread_id | uuid | uuid | NO | -
+messaging | thread_participants | account_id | uuid | uuid | NO | -
+messaging | thread_participants | joined_at | timestamp with time zone | timestamptz | NO | now()
+messaging | thread_read_states | thread_id | uuid | uuid | NO | -
+messaging | thread_read_states | account_id | uuid | uuid | NO | -
+messaging | thread_read_states | last_read_message_id | uuid | uuid | YES | -
+messaging | thread_read_states | last_read_at | timestamp with time zone | timestamptz | YES | -
+messaging | threads | id | uuid | uuid | NO | platform.uuidv7()
+messaging | threads | context_type | text | text | NO | -
+messaging | threads | context_id | uuid | uuid | NO | -
+messaging | threads | created_by_account_id | uuid | uuid | NO | -
+messaging | threads | created_at | timestamp with time zone | timestamptz | NO | now()
+messaging | threads | updated_at | timestamp with time zone | timestamptz | NO | now()
 platform | audit_log | id | uuid | uuid | NO | gen_random_uuid()
 platform | audit_log | occurred_at | timestamp with time zone | timestamptz | NO | now()
 platform | audit_log | actor_type | text | text | NO | -
@@ -717,6 +807,7 @@ platform | outbox | last_error | text | text | YES | -
 platform | outbox | locked_at | timestamp with time zone | timestamptz | YES | -
 platform | outbox | locked_by | text | text | YES | -
 platform | outbox | dead_lettered_at | timestamp with time zone | timestamptz | YES | -
+platform | outbox | superseded_at | timestamp with time zone | timestamptz | YES | -
 platform | payment_provider_setting | id | boolean | bool | NO | true
 platform | payment_provider_setting | active_provider | text | text | NO | 'paystack'::text
 platform | payment_provider_setting | active_mode | text | text | NO | 'test'::text
@@ -837,8 +928,189 @@ profile | verification_submissions | frozen_at | timestamp with time zone | time
 profile | verification_submissions | created_at | timestamp with time zone | timestamptz | NO | now()
 profile | verification_submissions | updated_at | timestamp with time zone | timestamptz | NO | now()
 profile | verification_submissions | requested_kyc_tier | text | text | YES | -
+services | applications | id | uuid | uuid | NO | platform.uuidv7()
+services | applications | job_id | uuid | uuid | NO | -
+services | applications | professional_account_id | uuid | uuid | NO | -
+services | applications | cover_note | text | text | NO | -
+services | applications | proposed_amount | numeric | numeric | YES | -
+services | applications | currency | text | text | YES | -
+services | applications | status | text | text | NO | 'DRAFT'::text
+services | applications | submitted_at | timestamp with time zone | timestamptz | YES | -
+services | applications | created_at | timestamp with time zone | timestamptz | NO | now()
+services | applications | updated_at | timestamp with time zone | timestamptz | NO | now()
+services | appointments | id | uuid | uuid | NO | platform.uuidv7()
+services | appointments | engagement_id | uuid | uuid | NO | -
+services | appointments | starts_at | timestamp with time zone | timestamptz | NO | -
+services | appointments | ends_at | timestamp with time zone | timestamptz | NO | -
+services | appointments | timezone | text | text | NO | -
+services | appointments | status | text | text | NO | 'SCHEDULED'::text
+services | appointments | note | text | text | YES | -
+services | appointments | created_by_account_id | uuid | uuid | NO | -
+services | appointments | created_at | timestamp with time zone | timestamptz | NO | now()
+services | appointments | updated_at | timestamp with time zone | timestamptz | NO | now()
+services | appointments | reschedule_reason | text | text | YES | -
+services | appointments | cancel_reason | text | text | YES | -
+services | availability_windows | id | uuid | uuid | NO | platform.uuidv7()
+services | availability_windows | professional_account_id | uuid | uuid | NO | -
+services | availability_windows | day_of_week | smallint | int2 | NO | -
+services | availability_windows | local_start_time | time without time zone | time | NO | -
+services | availability_windows | local_end_time | time without time zone | time | NO | -
+services | availability_windows | timezone | text | text | NO | -
+services | availability_windows | active | boolean | bool | NO | true
+services | availability_windows | created_at | timestamp with time zone | timestamptz | NO | now()
+services | availability_windows | updated_at | timestamp with time zone | timestamptz | NO | now()
+services | deliverable_evidence | deliverable_id | uuid | uuid | NO | -
+services | deliverable_evidence | evidence_id | uuid | uuid | NO | -
+services | deliverable_evidence | created_at | timestamp with time zone | timestamptz | NO | now()
+services | deliverables | id | uuid | uuid | NO | platform.uuidv7()
+services | deliverables | milestone_id | uuid | uuid | NO | -
+services | deliverables | submitted_by_account_id | uuid | uuid | NO | -
+services | deliverables | description | text | text | NO | -
+services | deliverables | status | text | text | NO | 'SUBMITTED'::text
+services | deliverables | submitted_at | timestamp with time zone | timestamptz | NO | now()
+services | deliverables | reviewed_at | timestamp with time zone | timestamptz | YES | -
+services | deliverables | created_at | timestamp with time zone | timestamptz | NO | now()
+services | deliverables | updated_at | timestamp with time zone | timestamptz | NO | now()
+services | dispute_evidence | id | uuid | uuid | NO | platform.uuidv7()
+services | dispute_evidence | dispute_id | uuid | uuid | NO | -
+services | dispute_evidence | engagement_id | uuid | uuid | NO | -
+services | dispute_evidence | evidence_id | uuid | uuid | NO | -
+services | dispute_evidence | added_by_account_id | uuid | uuid | NO | -
+services | dispute_evidence | created_at | timestamp with time zone | timestamptz | NO | now()
+services | earnings_entries | id | uuid | uuid | NO | platform.uuidv7()
+services | earnings_entries | engagement_id | uuid | uuid | NO | -
+services | earnings_entries | milestone_id | uuid | uuid | NO | -
+services | earnings_entries | professional_account_id | uuid | uuid | NO | -
+services | earnings_entries | ledger_entry_id | uuid | uuid | NO | -
+services | earnings_entries | currency | text | text | NO | -
+services | earnings_entries | gross_amount | numeric | numeric | NO | -
+services | earnings_entries | fee_amount | numeric | numeric | NO | -
+services | earnings_entries | net_amount | numeric | numeric | NO | -
+services | earnings_entries | activity_id | text | text | NO | 'services.offer'::text
+services | earnings_entries | occurred_at | timestamp with time zone | timestamptz | NO | now()
+services | earnings_entries | created_at | timestamp with time zone | timestamptz | NO | now()
+services | earnings_summary | engagement_id | uuid | uuid | YES | -
+services | earnings_summary | milestone_id | uuid | uuid | YES | -
+services | earnings_summary | currency | text | text | YES | -
+services | earnings_summary | gross_amount | numeric | numeric | YES | -
+services | earnings_summary | fee_amount | numeric | numeric | YES | -
+services | earnings_summary | net_amount | numeric | numeric | YES | -
+services | engagements | id | uuid | uuid | NO | platform.uuidv7()
+services | engagements | job_id | uuid | uuid | NO | -
+services | engagements | application_id | uuid | uuid | NO | -
+services | engagements | client_account_id | uuid | uuid | NO | -
+services | engagements | professional_account_id | uuid | uuid | NO | -
+services | engagements | title | text | text | NO | -
+services | engagements | total_amount | numeric | numeric | NO | -
+services | engagements | currency | text | text | NO | -
+services | engagements | release_arrangement | text | text | NO | -
+services | engagements | status | text | text | NO | 'PENDING_FUNDING'::text
+services | engagements | terms_reference | text | text | NO | -
+services | engagements | completed_at | timestamp with time zone | timestamptz | YES | -
+services | engagements | review_window_closes_at | timestamp with time zone | timestamptz | YES | -
+services | engagements | created_at | timestamp with time zone | timestamptz | NO | now()
+services | engagements | updated_at | timestamp with time zone | timestamptz | NO | now()
+services | engagements | terms_version | integer | int4 | NO | 1
+services | engagements | terms_snapshot | jsonb | jsonb | NO | '{}'::jsonb
+services | evidence_references | id | uuid | uuid | NO | platform.uuidv7()
+services | evidence_references | owner_account_id | uuid | uuid | NO | -
+services | evidence_references | bucket | text | text | NO | 'private-documents'::text
+services | evidence_references | object_key | text | text | NO | -
+services | evidence_references | content_type | text | text | NO | -
+services | evidence_references | size_bytes | bigint | int8 | NO | -
+services | evidence_references | sha256 | text | text | NO | -
+services | evidence_references | scan_state | text | text | NO | 'PENDING'::text
+services | evidence_references | uploaded_at | timestamp with time zone | timestamptz | NO | now()
+services | evidence_references | created_at | timestamp with time zone | timestamptz | NO | now()
+services | evidence_references | scan_claimed_at | timestamp with time zone | timestamptz | YES | -
+services | evidence_references | scan_claimed_by | text | text | YES | -
+services | evidence_references | scan_attempts | integer | int4 | NO | 0
+services | evidence_references | scan_next_attempt_at | timestamp with time zone | timestamptz | YES | -
+services | evidence_references | scanned_at | timestamp with time zone | timestamptz | YES | -
+services | evidence_references | scan_detail | text | text | YES | -
+services | fee_configurations | id | uuid | uuid | NO | platform.uuidv7()
+services | fee_configurations | rate_bps | integer | int4 | NO | -
+services | fee_configurations | currency | text | text | NO | -
+services | fee_configurations | effective_from | timestamp with time zone | timestamptz | NO | -
+services | fee_configurations | effective_to | timestamp with time zone | timestamptz | YES | -
+services | fee_configurations | created_by | uuid | uuid | YES | -
+services | fee_configurations | created_at | timestamp with time zone | timestamptz | NO | now()
+services | jobs | id | uuid | uuid | NO | platform.uuidv7()
+services | jobs | client_account_id | uuid | uuid | NO | -
+services | jobs | business_id | uuid | uuid | YES | -
+services | jobs | title | text | text | NO | -
+services | jobs | description | text | text | NO | -
+services | jobs | profession_id | uuid | uuid | YES | -
+services | jobs | budget_amount | numeric | numeric | NO | -
+services | jobs | currency | text | text | NO | -
+services | jobs | location_text | text | text | YES | -
+services | jobs | status | text | text | NO | 'DRAFT'::text
+services | jobs | published_at | timestamp with time zone | timestamptz | YES | -
+services | jobs | created_at | timestamp with time zone | timestamptz | NO | now()
+services | jobs | updated_at | timestamp with time zone | timestamptz | NO | now()
+services | milestones | id | uuid | uuid | NO | platform.uuidv7()
+services | milestones | engagement_id | uuid | uuid | NO | -
+services | milestones | sequence | integer | int4 | NO | -
+services | milestones | title | text | text | NO | -
+services | milestones | description | text | text | YES | -
+services | milestones | amount | numeric | numeric | NO | -
+services | milestones | currency | text | text | NO | -
+services | milestones | status | text | text | NO | 'PENDING_FUNDING'::text
+services | milestones | due_at | timestamp with time zone | timestamptz | YES | -
+services | milestones | submitted_at | timestamp with time zone | timestamptz | YES | -
+services | milestones | approved_at | timestamp with time zone | timestamptz | YES | -
+services | milestones | released_at | timestamp with time zone | timestamptz | YES | -
+services | milestones | created_at | timestamp with time zone | timestamptz | NO | now()
+services | milestones | updated_at | timestamp with time zone | timestamptz | NO | now()
+services | portfolio_items | id | uuid | uuid | NO | platform.uuidv7()
+services | portfolio_items | professional_account_id | uuid | uuid | NO | -
+services | portfolio_items | title | text | text | NO | -
+services | portfolio_items | description | text | text | YES | -
+services | portfolio_items | media_key | text | text | YES | -
+services | portfolio_items | profession_id | uuid | uuid | YES | -
+services | portfolio_items | status | text | text | NO | 'DRAFT'::text
+services | portfolio_items | created_at | timestamp with time zone | timestamptz | NO | now()
+services | portfolio_items | updated_at | timestamp with time zone | timestamptz | NO | now()
+services | portfolio_media_uploads | id | uuid | uuid | NO | platform.uuidv7()
+services | portfolio_media_uploads | owner_account_id | uuid | uuid | NO | -
+services | portfolio_media_uploads | media_key | text | text | NO | -
+services | portfolio_media_uploads | content_type | text | text | NO | -
+services | portfolio_media_uploads | size_bytes | integer | int4 | NO | -
+services | portfolio_media_uploads | created_at | timestamp with time zone | timestamptz | NO | now()
+services | rating_summary | reviewee_account_id | uuid | uuid | YES | -
+services | rating_summary | review_count | integer | int4 | YES | -
+services | rating_summary | rating_average | numeric | numeric | YES | -
+services | review_responses | id | uuid | uuid | NO | platform.uuidv7()
+services | review_responses | review_id | uuid | uuid | NO | -
+services | review_responses | responder_account_id | uuid | uuid | NO | -
+services | review_responses | body | text | text | NO | -
+services | review_responses | created_at | timestamp with time zone | timestamptz | NO | now()
+services | reviews | id | uuid | uuid | NO | platform.uuidv7()
+services | reviews | engagement_id | uuid | uuid | NO | -
+services | reviews | reviewer_account_id | uuid | uuid | NO | -
+services | reviews | reviewee_account_id | uuid | uuid | NO | -
+services | reviews | rating | integer | int4 | NO | -
+services | reviews | comment | text | text | YES | -
+services | reviews | status | text | text | NO | 'SUBMITTED'::text
+services | reviews | created_at | timestamp with time zone | timestamptz | NO | now()
+services | reviews | revealed_at | timestamp with time zone | timestamptz | YES | -
+services | reviews | moderated_at | timestamp with time zone | timestamptz | YES | -
+services | reviews | moderation_reason | text | text | YES | -
+services | reviews | moderated_by | uuid | uuid | YES | -
+services | service_listings | id | uuid | uuid | NO | platform.uuidv7()
+services | service_listings | professional_account_id | uuid | uuid | NO | -
+services | service_listings | title | text | text | NO | -
+services | service_listings | description | text | text | NO | -
+services | service_listings | profession_id | uuid | uuid | YES | -
+services | service_listings | skills | ARRAY | _text | NO | '{}'::text[]
+services | service_listings | rate_amount | numeric | numeric | NO | -
+services | service_listings | currency | text | text | NO | -
+services | service_listings | status | text | text | NO | 'DRAFT'::text
+services | service_listings | published_at | timestamp with time zone | timestamptz | YES | -
+services | service_listings | created_at | timestamp with time zone | timestamptz | NO | now()
+services | service_listings | updated_at | timestamp with time zone | timestamptz | NO | now()
 
-## constraints (449)
+## constraints (659)
 admin | access_denials | access_denials_created_by_fkey | f | FOREIGN KEY (created_by) REFERENCES identity.users(id) ON DELETE SET NULL
 admin | access_denials | access_denials_expiry_after_creation | c | CHECK (expires_at IS NULL OR expires_at > created_at)
 admin | access_denials | access_denials_permission_key_fkey | f | FOREIGN KEY (permission_key) REFERENCES admin.permissions(key) ON DELETE CASCADE
@@ -956,9 +1228,12 @@ admin | disputes | disputes_currency_check | c | CHECK (currency ~ '^[A-Z]{3}$':
 admin | disputes | disputes_escrow_id_fkey | f | FOREIGN KEY (escrow_id) REFERENCES finance.escrow_accounts(id) ON DELETE RESTRICT
 admin | disputes | disputes_opened_by_account_id_fkey | f | FOREIGN KEY (opened_by_account_id) REFERENCES identity.accounts(id) ON DELETE RESTRICT
 admin | disputes | disputes_opened_by_user_id_fkey | f | FOREIGN KEY (opened_by_user_id) REFERENCES identity.users(id) ON DELETE RESTRICT
+admin | disputes | disputes_outcome_check | c | CHECK (outcome IS NULL OR (outcome = ANY (ARRAY['RELEASE_TO_PROVIDER'::text, 'REFUND_TO_CLIENT'::text, 'PARTIAL_RELEASE_REFUND'::text])))
 admin | disputes | disputes_pkey | p | PRIMARY KEY (id)
 admin | disputes | disputes_reference_key | u | UNIQUE (reference)
+admin | disputes | disputes_resolution_check | c | CHECK (outcome IS NULL AND release_amount IS NULL AND refund_amount IS NULL AND resolved_at IS NULL OR outcome IS NOT NULL AND resolved_at IS NOT NULL AND release_amount IS NOT NULL AND refund_amount IS NOT NULL AND release_amount >= 0::numeric AND refund_amount >= 0::numeric AND (release_amount + refund_amount) = claimed_amount)
 admin | disputes | disputes_respondent_account_id_fkey | f | FOREIGN KEY (respondent_account_id) REFERENCES identity.accounts(id) ON DELETE RESTRICT
+admin | disputes | disputes_services_link_check | c | CHECK (activity_id <> 'services.hire'::text OR engagement_id IS NOT NULL AND milestone_id IS NOT NULL AND respondent_account_id IS NOT NULL)
 admin | disputes | disputes_status_check | c | CHECK (status = ANY (ARRAY['OPENED'::text, 'UNDER_REVIEW'::text, 'AWAITING_EVIDENCE'::text]))
 admin | partner_agreements | partner_agreements_dates | c | CHECK (ends_on IS NULL OR ends_on >= starts_on)
 admin | partner_agreements | partner_agreements_organisation_id_fkey | f | FOREIGN KEY (organisation_id) REFERENCES admin.partner_organisations(id) ON DELETE CASCADE
@@ -1193,6 +1468,62 @@ identity | tokens | tokens_user_id_fkey | f | FOREIGN KEY (user_id) REFERENCES i
 identity | users | users_account_id_fkey | f | FOREIGN KEY (account_id) REFERENCES identity.accounts(id) ON DELETE RESTRICT
 identity | users | users_pkey | p | PRIMARY KEY (id)
 identity | users | users_status_check | c | CHECK (status = ANY (ARRAY['active'::text, 'suspended'::text, 'closed'::text]))
+messaging | message_attachments | message_attachments_bucket_check | c | CHECK (bucket = 'private-documents'::text)
+messaging | message_attachments | message_attachments_check | c | CHECK ((scan_state = 'PENDING'::text) = (scanned_at IS NULL))
+messaging | message_attachments | message_attachments_content_type_check | c | CHECK (content_type = ANY (ARRAY['application/pdf'::text, 'image/jpeg'::text, 'image/png'::text]))
+messaging | message_attachments | message_attachments_file_name_check | c | CHECK (length(btrim(file_name)) >= 1 AND length(btrim(file_name)) <= 255)
+messaging | message_attachments | message_attachments_message_id_fkey | f | FOREIGN KEY (message_id) REFERENCES messaging.messages(id) ON DELETE RESTRICT
+messaging | message_attachments | message_attachments_object_key_check | c | CHECK (object_key ~ '^messaging/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'::text)
+messaging | message_attachments | message_attachments_object_key_key | u | UNIQUE (object_key)
+messaging | message_attachments | message_attachments_owner_account_id_fkey | f | FOREIGN KEY (owner_account_id) REFERENCES identity.accounts(id) ON DELETE RESTRICT
+messaging | message_attachments | message_attachments_pkey | p | PRIMARY KEY (id)
+messaging | message_attachments | message_attachments_scan_attempts_check | c | CHECK (scan_attempts >= 0)
+messaging | message_attachments | message_attachments_scan_claimed_by_check | c | CHECK (scan_claimed_by IS NULL OR length(btrim(scan_claimed_by)) >= 1 AND length(btrim(scan_claimed_by)) <= 120)
+messaging | message_attachments | message_attachments_scan_detail_check | c | CHECK (scan_detail IS NULL OR length(scan_detail) <= 200)
+messaging | message_attachments | message_attachments_scan_state_check | c | CHECK (scan_state = ANY (ARRAY['PENDING'::text, 'CLEAN'::text, 'INFECTED'::text, 'FAILED'::text]))
+messaging | message_attachments | message_attachments_sha256_check | c | CHECK (sha256 ~ '^[a-f0-9]{64}$'::text)
+messaging | message_attachments | message_attachments_size_bytes_check | c | CHECK (size_bytes >= 1 AND size_bytes <= 26214400)
+messaging | messages | messages_body_check | c | CHECK (length(btrim(body)) >= 1 AND length(btrim(body)) <= 4000)
+messaging | messages | messages_pkey | p | PRIMARY KEY (id)
+messaging | messages | messages_sender_account_id_fkey | f | FOREIGN KEY (sender_account_id) REFERENCES identity.accounts(id) ON DELETE RESTRICT
+messaging | messages | messages_thread_id_fkey | f | FOREIGN KEY (thread_id) REFERENCES messaging.threads(id) ON DELETE RESTRICT
+messaging | notification_delivery_attempts | notification_delivery_attempt_notification_id_channel_attem_key | u | UNIQUE (notification_id, channel, attempt_number)
+messaging | notification_delivery_attempts | notification_delivery_attempts_attempt_number_check | c | CHECK (attempt_number > 0)
+messaging | notification_delivery_attempts | notification_delivery_attempts_channel_check | c | CHECK (channel = ANY (ARRAY['in_app'::text, 'email'::text, 'sms'::text]))
+messaging | notification_delivery_attempts | notification_delivery_attempts_check | c | CHECK (status = 'PENDING'::text AND failure_code IS NULL OR status = 'SENT'::text AND failure_code IS NULL OR status = 'FAILED'::text AND failure_code IS NOT NULL)
+messaging | notification_delivery_attempts | notification_delivery_attempts_failure_code_check | c | CHECK (failure_code IS NULL OR length(btrim(failure_code)) >= 1 AND length(btrim(failure_code)) <= 64)
+messaging | notification_delivery_attempts | notification_delivery_attempts_notification_id_fkey | f | FOREIGN KEY (notification_id) REFERENCES messaging.notifications(id) ON DELETE RESTRICT
+messaging | notification_delivery_attempts | notification_delivery_attempts_pkey | p | PRIMARY KEY (id)
+messaging | notification_delivery_attempts | notification_delivery_attempts_provider_reference_check | c | CHECK (provider_reference IS NULL OR length(btrim(provider_reference)) <= 120)
+messaging | notification_delivery_attempts | notification_delivery_attempts_status_check | c | CHECK (status = ANY (ARRAY['PENDING'::text, 'SENT'::text, 'FAILED'::text]))
+messaging | notification_templates | notification_templates_body_template_check | c | CHECK (length(btrim(body_template)) >= 1 AND length(btrim(body_template)) <= 10000)
+messaging | notification_templates | notification_templates_channel_check | c | CHECK (channel = ANY (ARRAY['in_app'::text, 'email'::text, 'sms'::text]))
+messaging | notification_templates | notification_templates_key_check | c | CHECK (length(btrim(key)) >= 1 AND length(btrim(key)) <= 80)
+messaging | notification_templates | notification_templates_pkey | p | PRIMARY KEY (key, version, channel)
+messaging | notification_templates | notification_templates_subject_check | c | CHECK (subject IS NULL OR length(btrim(subject)) >= 1 AND length(btrim(subject)) <= 200)
+messaging | notification_templates | notification_templates_version_check | c | CHECK (version > 0)
+messaging | notifications | notifications_body_check | c | CHECK (length(btrim(body)) >= 1 AND length(btrim(body)) <= 4000)
+messaging | notifications | notifications_event_id_recipient_account_id_key | u | UNIQUE (event_id, recipient_account_id)
+messaging | notifications | notifications_event_type_check | c | CHECK (event_type = ANY (ARRAY['job.application_submitted'::text, 'application.decided'::text, 'engagement.created'::text, 'milestone.submitted'::text, 'milestone.decided'::text, 'escrow.funded'::text, 'escrow.released'::text, 'escrow.refunded'::text, 'review.submitted'::text, 'review.revealed'::text, 'review.response_posted'::text, 'review.moderated'::text, 'dispute.opened'::text, 'dispute.updated'::text, 'message.received'::text, 'appointment.reminder'::text]))
+messaging | notifications | notifications_pkey | p | PRIMARY KEY (id)
+messaging | notifications | notifications_recipient_account_id_fkey | f | FOREIGN KEY (recipient_account_id) REFERENCES identity.accounts(id) ON DELETE RESTRICT
+messaging | notifications | notifications_template_key_check | c | CHECK (length(btrim(template_key)) >= 1 AND length(btrim(template_key)) <= 80)
+messaging | notifications | notifications_template_version_check | c | CHECK (template_version > 0)
+messaging | notifications | notifications_title_check | c | CHECK (length(btrim(title)) >= 1 AND length(btrim(title)) <= 200)
+messaging | thread_participants | thread_participants_account_id_fkey | f | FOREIGN KEY (account_id) REFERENCES identity.accounts(id) ON DELETE RESTRICT
+messaging | thread_participants | thread_participants_count_check | t | TRIGGER DEFERRABLE INITIALLY DEFERRED
+messaging | thread_participants | thread_participants_pkey | p | PRIMARY KEY (thread_id, account_id)
+messaging | thread_participants | thread_participants_thread_id_fkey | f | FOREIGN KEY (thread_id) REFERENCES messaging.threads(id) ON DELETE RESTRICT
+messaging | thread_read_states | thread_read_states_account_id_fkey | f | FOREIGN KEY (account_id) REFERENCES identity.accounts(id) ON DELETE RESTRICT
+messaging | thread_read_states | thread_read_states_check | c | CHECK ((last_read_message_id IS NULL) = (last_read_at IS NULL))
+messaging | thread_read_states | thread_read_states_last_read_message_id_fkey | f | FOREIGN KEY (last_read_message_id) REFERENCES messaging.messages(id) ON DELETE RESTRICT
+messaging | thread_read_states | thread_read_states_pkey | p | PRIMARY KEY (thread_id, account_id)
+messaging | thread_read_states | thread_read_states_thread_id_fkey | f | FOREIGN KEY (thread_id) REFERENCES messaging.threads(id) ON DELETE RESTRICT
+messaging | threads | threads_context_type_check | c | CHECK (context_type = ANY (ARRAY['job'::text, 'engagement'::text, 'milestone'::text, 'dispute'::text]))
+messaging | threads | threads_context_type_context_id_key | u | UNIQUE (context_type, context_id)
+messaging | threads | threads_created_by_account_id_fkey | f | FOREIGN KEY (created_by_account_id) REFERENCES identity.accounts(id) ON DELETE RESTRICT
+messaging | threads | threads_participants_check | t | TRIGGER DEFERRABLE INITIALLY DEFERRED
+messaging | threads | threads_pkey | p | PRIMARY KEY (id)
 platform | audit_log | audit_log_actor_audience_check | c | CHECK (actor_audience = ANY (ARRAY['app'::text, 'control'::text, 'staff'::text, 'partner'::text, 'system'::text]))
 platform | audit_log | audit_log_actor_type_check | c | CHECK (actor_type = ANY (ARRAY['user'::text, 'staff'::text, 'admin'::text, 'partner'::text, 'developer'::text, 'system'::text]))
 platform | audit_log | audit_log_environment_check | c | CHECK (environment = ANY (ARRAY['development'::text, 'test'::text, 'staging'::text, 'production'::text]))
@@ -1288,8 +1619,159 @@ profile | verification_submissions | verification_submissions_pkey | p | PRIMARY
 profile | verification_submissions | verification_submissions_reason_code_check | c | CHECK (reason_code IS NULL OR length(btrim(reason_code)) >= 1 AND length(btrim(reason_code)) <= 64)
 profile | verification_submissions | verification_submissions_requested_kyc_tier_check | c | CHECK (requested_kyc_tier IS NULL OR (requested_kyc_tier = ANY (ARRAY['tier_1'::text, 'tier_2'::text, 'tier_3'::text])))
 profile | verification_submissions | verification_submissions_state_check | c | CHECK (state = ANY (ARRAY['DRAFT'::text, 'SUBMITTED'::text, 'UNDER_REVIEW'::text, 'APPROVED'::text, 'REJECTED'::text, 'EXPIRED'::text]))
+services | applications | applications_check | c | CHECK ((proposed_amount IS NULL) = (currency IS NULL))
+services | applications | applications_check1 | c | CHECK ((status = 'DRAFT'::text) = (submitted_at IS NULL))
+services | applications | applications_cover_note_check | c | CHECK (length(btrim(cover_note)) >= 1 AND length(btrim(cover_note)) <= 4000)
+services | applications | applications_currency_check | c | CHECK (currency IS NULL OR currency ~ '^[A-Z]{3}$'::text)
+services | applications | applications_job_id_fkey | f | FOREIGN KEY (job_id) REFERENCES services.jobs(id) ON DELETE RESTRICT
+services | applications | applications_pkey | p | PRIMARY KEY (id)
+services | applications | applications_professional_account_id_fkey | f | FOREIGN KEY (professional_account_id) REFERENCES identity.accounts(id) ON DELETE RESTRICT
+services | applications | applications_proposed_amount_check | c | CHECK (proposed_amount IS NULL OR proposed_amount >= 0::numeric)
+services | applications | applications_status_check | c | CHECK (status = ANY (ARRAY['DRAFT'::text, 'SUBMITTED'::text, 'SHORTLISTED'::text, 'REJECTED'::text, 'WITHDRAWN'::text, 'ACCEPTED'::text]))
+services | appointments | appointments_cancel_reason_check | c | CHECK (cancel_reason IS NULL OR length(btrim(cancel_reason)) >= 3 AND length(btrim(cancel_reason)) <= 1000)
+services | appointments | appointments_cancelled_reason_required | c | CHECK (status <> 'CANCELLED'::text OR cancel_reason IS NOT NULL)
+services | appointments | appointments_check | c | CHECK (ends_at > starts_at)
+services | appointments | appointments_created_by_account_id_fkey | f | FOREIGN KEY (created_by_account_id) REFERENCES identity.accounts(id) ON DELETE RESTRICT
+services | appointments | appointments_engagement_id_fkey | f | FOREIGN KEY (engagement_id) REFERENCES services.engagements(id) ON DELETE RESTRICT
+services | appointments | appointments_note_check | c | CHECK (note IS NULL OR length(note) <= 1000)
+services | appointments | appointments_pkey | p | PRIMARY KEY (id)
+services | appointments | appointments_reschedule_reason_check | c | CHECK (reschedule_reason IS NULL OR length(btrim(reschedule_reason)) >= 3 AND length(btrim(reschedule_reason)) <= 1000)
+services | appointments | appointments_rescheduled_reason_required | c | CHECK (status <> 'RESCHEDULED'::text OR reschedule_reason IS NOT NULL)
+services | appointments | appointments_status_check | c | CHECK (status = ANY (ARRAY['SCHEDULED'::text, 'RESCHEDULED'::text, 'CANCELLED'::text, 'COMPLETED'::text]))
+services | appointments | appointments_timezone_check | c | CHECK (length(btrim(timezone)) >= 1 AND length(btrim(timezone)) <= 64)
+services | appointments | appointments_timezone_iana_check | c | CHECK (timezone = 'UTC'::text OR timezone ~ '^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+)+$'::text AND timezone !~ '^Etc/GMT'::text)
+services | availability_windows | availability_windows_check | c | CHECK (local_end_time > local_start_time)
+services | availability_windows | availability_windows_day_of_week_check | c | CHECK (day_of_week >= 1 AND day_of_week <= 7)
+services | availability_windows | availability_windows_pkey | p | PRIMARY KEY (id)
+services | availability_windows | availability_windows_professional_account_id_fkey | f | FOREIGN KEY (professional_account_id) REFERENCES identity.accounts(id) ON DELETE RESTRICT
+services | availability_windows | availability_windows_timezone_check | c | CHECK (length(btrim(timezone)) >= 1 AND length(btrim(timezone)) <= 64 AND (timezone = 'UTC'::text OR timezone ~ '^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+)+$'::text AND timezone !~ '^Etc/GMT'::text))
+services | deliverable_evidence | deliverable_evidence_deliverable_id_fkey | f | FOREIGN KEY (deliverable_id) REFERENCES services.deliverables(id) ON DELETE RESTRICT
+services | deliverable_evidence | deliverable_evidence_evidence_id_fkey | f | FOREIGN KEY (evidence_id) REFERENCES services.evidence_references(id) ON DELETE RESTRICT
+services | deliverable_evidence | deliverable_evidence_pkey | p | PRIMARY KEY (deliverable_id, evidence_id)
+services | deliverables | deliverables_check | c | CHECK (status <> 'SUBMITTED'::text OR reviewed_at IS NULL)
+services | deliverables | deliverables_check1 | c | CHECK ((status <> ALL (ARRAY['ACCEPTED'::text, 'REJECTED'::text])) OR reviewed_at IS NOT NULL)
+services | deliverables | deliverables_description_check | c | CHECK (length(btrim(description)) >= 1 AND length(btrim(description)) <= 4000)
+services | deliverables | deliverables_milestone_id_fkey | f | FOREIGN KEY (milestone_id) REFERENCES services.milestones(id) ON DELETE RESTRICT
+services | deliverables | deliverables_pkey | p | PRIMARY KEY (id)
+services | deliverables | deliverables_status_check | c | CHECK (status = ANY (ARRAY['SUBMITTED'::text, 'ACCEPTED'::text, 'REJECTED'::text, 'SUPERSEDED'::text]))
+services | deliverables | deliverables_submitted_by_account_id_fkey | f | FOREIGN KEY (submitted_by_account_id) REFERENCES identity.accounts(id) ON DELETE RESTRICT
+services | dispute_evidence | dispute_evidence_added_by_account_id_fkey | f | FOREIGN KEY (added_by_account_id) REFERENCES identity.accounts(id) ON DELETE RESTRICT
+services | dispute_evidence | dispute_evidence_dispute_id_fkey | f | FOREIGN KEY (dispute_id) REFERENCES admin.disputes(id) ON DELETE RESTRICT
+services | dispute_evidence | dispute_evidence_engagement_id_fkey | f | FOREIGN KEY (engagement_id) REFERENCES services.engagements(id) ON DELETE RESTRICT
+services | dispute_evidence | dispute_evidence_evidence_id_fkey | f | FOREIGN KEY (evidence_id) REFERENCES services.evidence_references(id) ON DELETE RESTRICT
+services | dispute_evidence | dispute_evidence_evidence_id_key | u | UNIQUE (evidence_id)
+services | dispute_evidence | dispute_evidence_pkey | p | PRIMARY KEY (id)
+services | earnings_entries | earnings_entries_activity_id_check | c | CHECK (activity_id = 'services.offer'::text)
+services | earnings_entries | earnings_entries_check | c | CHECK (gross_amount = (fee_amount + net_amount))
+services | earnings_entries | earnings_entries_currency_check | c | CHECK (currency ~ '^[A-Z]{3}$'::text)
+services | earnings_entries | earnings_entries_engagement_id_fkey | f | FOREIGN KEY (engagement_id) REFERENCES services.engagements(id) ON DELETE RESTRICT
+services | earnings_entries | earnings_entries_fee_amount_check | c | CHECK (fee_amount >= 0::numeric)
+services | earnings_entries | earnings_entries_gross_amount_check | c | CHECK (gross_amount > 0::numeric)
+services | earnings_entries | earnings_entries_ledger_entry_id_fkey | f | FOREIGN KEY (ledger_entry_id) REFERENCES finance.journal_entries(id) ON DELETE RESTRICT
+services | earnings_entries | earnings_entries_ledger_entry_id_key | u | UNIQUE (ledger_entry_id)
+services | earnings_entries | earnings_entries_milestone_id_fkey | f | FOREIGN KEY (milestone_id) REFERENCES services.milestones(id) ON DELETE RESTRICT
+services | earnings_entries | earnings_entries_net_amount_check | c | CHECK (net_amount >= 0::numeric)
+services | earnings_entries | earnings_entries_pkey | p | PRIMARY KEY (id)
+services | earnings_entries | earnings_entries_professional_account_id_fkey | f | FOREIGN KEY (professional_account_id) REFERENCES identity.accounts(id) ON DELETE RESTRICT
+services | engagements | engagements_application_id_fkey | f | FOREIGN KEY (application_id) REFERENCES services.applications(id) ON DELETE RESTRICT
+services | engagements | engagements_application_id_key | u | UNIQUE (application_id)
+services | engagements | engagements_check | c | CHECK (client_account_id <> professional_account_id)
+services | engagements | engagements_check1 | c | CHECK ((status = 'COMPLETED'::text) = (completed_at IS NOT NULL AND review_window_closes_at IS NOT NULL))
+services | engagements | engagements_client_account_id_fkey | f | FOREIGN KEY (client_account_id) REFERENCES identity.accounts(id) ON DELETE RESTRICT
+services | engagements | engagements_currency_check | c | CHECK (currency ~ '^[A-Z]{3}$'::text)
+services | engagements | engagements_job_id_fkey | f | FOREIGN KEY (job_id) REFERENCES services.jobs(id) ON DELETE RESTRICT
+services | engagements | engagements_milestones_check | t | TRIGGER DEFERRABLE INITIALLY DEFERRED
+services | engagements | engagements_pkey | p | PRIMARY KEY (id)
+services | engagements | engagements_professional_account_id_fkey | f | FOREIGN KEY (professional_account_id) REFERENCES identity.accounts(id) ON DELETE RESTRICT
+services | engagements | engagements_release_arrangement_check | c | CHECK (release_arrangement = ANY (ARRAY['daily'::text, 'weekly'::text, 'monthly'::text, 'milestone'::text, 'completion'::text]))
+services | engagements | engagements_status_check | c | CHECK (status = ANY (ARRAY['PENDING_FUNDING'::text, 'ACTIVE'::text, 'COMPLETED'::text, 'CANCELLED'::text, 'DISPUTED'::text]))
+services | engagements | engagements_terms_reference_check | c | CHECK (length(btrim(terms_reference)) >= 1 AND length(btrim(terms_reference)) <= 120)
+services | engagements | engagements_terms_snapshot_check | c | CHECK (jsonb_typeof(terms_snapshot) = 'object'::text)
+services | engagements | engagements_terms_version_check | c | CHECK (terms_version > 0)
+services | engagements | engagements_title_check | c | CHECK (length(btrim(title)) >= 3 AND length(btrim(title)) <= 160)
+services | engagements | engagements_total_amount_check | c | CHECK (total_amount >= 0::numeric)
+services | evidence_references | evidence_references_bucket_check | c | CHECK (bucket = 'private-documents'::text)
+services | evidence_references | evidence_references_bucket_object_key_key | u | UNIQUE (bucket, object_key)
+services | evidence_references | evidence_references_content_type_check | c | CHECK (length(btrim(content_type)) >= 1 AND length(btrim(content_type)) <= 120)
+services | evidence_references | evidence_references_object_key_check | c | CHECK (length(btrim(object_key)) >= 1 AND length(btrim(object_key)) <= 512)
+services | evidence_references | evidence_references_owner_account_id_fkey | f | FOREIGN KEY (owner_account_id) REFERENCES identity.accounts(id) ON DELETE RESTRICT
+services | evidence_references | evidence_references_pkey | p | PRIMARY KEY (id)
+services | evidence_references | evidence_references_scan_state_check | c | CHECK (scan_state = ANY (ARRAY['PENDING'::text, 'CLEAN'::text, 'INFECTED'::text, 'FAILED'::text]))
+services | evidence_references | evidence_references_sha256_check | c | CHECK (sha256 ~ '^[a-f0-9]{64}$'::text)
+services | evidence_references | evidence_references_size_bytes_check | c | CHECK (size_bytes > 0 AND size_bytes <= 26214400)
+services | evidence_references | services_evidence_scan_attempts_non_negative | c | CHECK (scan_attempts >= 0)
+services | evidence_references | services_evidence_scan_claimed_by_length | c | CHECK (scan_claimed_by IS NULL OR length(btrim(scan_claimed_by)) >= 1 AND length(btrim(scan_claimed_by)) <= 120)
+services | evidence_references | services_evidence_scan_detail_length | c | CHECK (scan_detail IS NULL OR length(scan_detail) <= 200)
+services | fee_configurations | fee_configurations_check | c | CHECK (effective_to IS NULL OR effective_to > effective_from)
+services | fee_configurations | fee_configurations_created_by_fkey | f | FOREIGN KEY (created_by) REFERENCES identity.users(id) ON DELETE RESTRICT
+services | fee_configurations | fee_configurations_currency_check | c | CHECK (currency ~ '^[A-Z]{3}$'::text)
+services | fee_configurations | fee_configurations_currency_effective_from_key | u | UNIQUE (currency, effective_from)
+services | fee_configurations | fee_configurations_pkey | p | PRIMARY KEY (id)
+services | fee_configurations | fee_configurations_rate_bps_check | c | CHECK (rate_bps >= 0 AND rate_bps <= 10000)
+services | jobs | jobs_budget_amount_check | c | CHECK (budget_amount >= 0::numeric)
+services | jobs | jobs_business_id_fkey | f | FOREIGN KEY (business_id) REFERENCES profile.businesses(id) ON DELETE RESTRICT
+services | jobs | jobs_check | c | CHECK (status <> 'OPEN'::text OR published_at IS NOT NULL)
+services | jobs | jobs_client_account_id_fkey | f | FOREIGN KEY (client_account_id) REFERENCES identity.accounts(id) ON DELETE RESTRICT
+services | jobs | jobs_currency_check | c | CHECK (currency ~ '^[A-Z]{3}$'::text)
+services | jobs | jobs_description_check | c | CHECK (length(btrim(description)) >= 1 AND length(btrim(description)) <= 8000)
+services | jobs | jobs_location_text_check | c | CHECK (location_text IS NULL OR length(btrim(location_text)) >= 1 AND length(btrim(location_text)) <= 200)
+services | jobs | jobs_pkey | p | PRIMARY KEY (id)
+services | jobs | jobs_status_check | c | CHECK (status = ANY (ARRAY['DRAFT'::text, 'OPEN'::text, 'PAUSED'::text, 'CLOSED'::text, 'CANCELLED'::text]))
+services | jobs | jobs_title_check | c | CHECK (length(btrim(title)) >= 3 AND length(btrim(title)) <= 160)
+services | milestones | milestones_amount_check | c | CHECK (amount > 0::numeric)
+services | milestones | milestones_check | c | CHECK ((status <> ALL (ARRAY['SUBMITTED'::text, 'REVISION_REQUESTED'::text, 'APPROVED'::text, 'REJECTED'::text])) OR submitted_at IS NOT NULL)
+services | milestones | milestones_check1 | c | CHECK (status <> 'APPROVED'::text OR approved_at IS NOT NULL)
+services | milestones | milestones_check2 | c | CHECK ((status <> ALL (ARRAY['RELEASED'::text, 'PARTIALLY_RELEASED'::text])) OR released_at IS NOT NULL)
+services | milestones | milestones_currency_check | c | CHECK (currency ~ '^[A-Z]{3}$'::text)
+services | milestones | milestones_description_check | c | CHECK (description IS NULL OR length(description) <= 4000)
+services | milestones | milestones_engagement_check | t | TRIGGER DEFERRABLE INITIALLY DEFERRED
+services | milestones | milestones_engagement_id_fkey | f | FOREIGN KEY (engagement_id) REFERENCES services.engagements(id) ON DELETE RESTRICT
+services | milestones | milestones_engagement_id_sequence_key | u | UNIQUE (engagement_id, sequence)
+services | milestones | milestones_pkey | p | PRIMARY KEY (id)
+services | milestones | milestones_sequence_check | c | CHECK (sequence > 0)
+services | milestones | milestones_status_check | c | CHECK (status = ANY (ARRAY['PENDING_FUNDING'::text, 'FUNDED'::text, 'SUBMITTED'::text, 'REVISION_REQUESTED'::text, 'APPROVED'::text, 'REJECTED'::text, 'RELEASED'::text, 'REFUNDED'::text, 'CANCELLED'::text, 'DISPUTED'::text, 'PARTIALLY_RELEASED'::text]))
+services | milestones | milestones_title_check | c | CHECK (length(btrim(title)) >= 1 AND length(btrim(title)) <= 160)
+services | portfolio_items | portfolio_items_description_check | c | CHECK (description IS NULL OR length(description) <= 2000)
+services | portfolio_items | portfolio_items_media_key_check | c | CHECK (media_key IS NULL OR length(btrim(media_key)) >= 1 AND length(btrim(media_key)) <= 512)
+services | portfolio_items | portfolio_items_pkey | p | PRIMARY KEY (id)
+services | portfolio_items | portfolio_items_professional_account_id_fkey | f | FOREIGN KEY (professional_account_id) REFERENCES identity.accounts(id) ON DELETE RESTRICT
+services | portfolio_items | portfolio_items_public_media_key_check | c | CHECK (media_key IS NULL OR media_key ~ '^public-media/portfolio/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|jpeg|png|webp)$'::text AND media_key !~~* '%private-documents%'::text AND media_key !~~ '%..%'::text AND media_key !~~ '%//%'::text)
+services | portfolio_items | portfolio_items_status_check | c | CHECK (status = ANY (ARRAY['DRAFT'::text, 'PUBLISHED'::text, 'ARCHIVED'::text]))
+services | portfolio_items | portfolio_items_title_check | c | CHECK (length(btrim(title)) >= 1 AND length(btrim(title)) <= 160)
+services | portfolio_media_uploads | portfolio_media_uploads_content_type_check | c | CHECK (content_type = ANY (ARRAY['image/jpeg'::text, 'image/png'::text, 'image/webp'::text]))
+services | portfolio_media_uploads | portfolio_media_uploads_media_key_check | c | CHECK (media_key ~ '^public-media/portfolio/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|jpeg|png|webp)$'::text AND media_key !~~* '%private-documents%'::text)
+services | portfolio_media_uploads | portfolio_media_uploads_media_key_key | u | UNIQUE (media_key)
+services | portfolio_media_uploads | portfolio_media_uploads_owner_account_id_fkey | f | FOREIGN KEY (owner_account_id) REFERENCES identity.accounts(id) ON DELETE RESTRICT
+services | portfolio_media_uploads | portfolio_media_uploads_pkey | p | PRIMARY KEY (id)
+services | portfolio_media_uploads | portfolio_media_uploads_size_bytes_check | c | CHECK (size_bytes >= 1 AND size_bytes <= 10485760)
+services | review_responses | review_responses_body_check | c | CHECK (length(btrim(body)) >= 1 AND length(btrim(body)) <= 2000)
+services | review_responses | review_responses_pkey | p | PRIMARY KEY (id)
+services | review_responses | review_responses_responder_account_id_fkey | f | FOREIGN KEY (responder_account_id) REFERENCES identity.accounts(id) ON DELETE RESTRICT
+services | review_responses | review_responses_review_id_fkey | f | FOREIGN KEY (review_id) REFERENCES services.reviews(id) ON DELETE RESTRICT
+services | review_responses | review_responses_review_id_key | u | UNIQUE (review_id)
+services | reviews | reviews_check | c | CHECK (reviewer_account_id <> reviewee_account_id)
+services | reviews | reviews_check1 | c | CHECK ((status = 'MODERATED'::text) = (moderated_at IS NOT NULL AND moderation_reason IS NOT NULL))
+services | reviews | reviews_comment_check | c | CHECK (comment IS NULL OR length(comment) <= 2000)
+services | reviews | reviews_engagement_id_fkey | f | FOREIGN KEY (engagement_id) REFERENCES services.engagements(id) ON DELETE RESTRICT
+services | reviews | reviews_engagement_id_reviewer_account_id_key | u | UNIQUE (engagement_id, reviewer_account_id)
+services | reviews | reviews_moderated_by_fkey | f | FOREIGN KEY (moderated_by) REFERENCES identity.users(id) ON DELETE RESTRICT
+services | reviews | reviews_moderation_reason_check | c | CHECK (moderation_reason IS NULL OR length(btrim(moderation_reason)) >= 1 AND length(btrim(moderation_reason)) <= 1000)
+services | reviews | reviews_pkey | p | PRIMARY KEY (id)
+services | reviews | reviews_rating_check | c | CHECK (rating >= 1 AND rating <= 5)
+services | reviews | reviews_reviewee_account_id_fkey | f | FOREIGN KEY (reviewee_account_id) REFERENCES identity.accounts(id) ON DELETE RESTRICT
+services | reviews | reviews_reviewer_account_id_fkey | f | FOREIGN KEY (reviewer_account_id) REFERENCES identity.accounts(id) ON DELETE RESTRICT
+services | reviews | reviews_status_check | c | CHECK (status = ANY (ARRAY['SUBMITTED'::text, 'REVEALED'::text, 'MODERATED'::text]))
+services | service_listings | service_listings_check | c | CHECK (status <> 'PUBLISHED'::text OR published_at IS NOT NULL)
+services | service_listings | service_listings_currency_check | c | CHECK (currency ~ '^[A-Z]{3}$'::text)
+services | service_listings | service_listings_description_check | c | CHECK (length(btrim(description)) >= 1 AND length(btrim(description)) <= 4000)
+services | service_listings | service_listings_pkey | p | PRIMARY KEY (id)
+services | service_listings | service_listings_professional_account_id_fkey | f | FOREIGN KEY (professional_account_id) REFERENCES identity.accounts(id) ON DELETE RESTRICT
+services | service_listings | service_listings_rate_amount_check | c | CHECK (rate_amount >= 0::numeric)
+services | service_listings | service_listings_skills_check | c | CHECK (cardinality(skills) <= 50 AND array_position(skills, NULL::text) IS NULL)
+services | service_listings | service_listings_status_check | c | CHECK (status = ANY (ARRAY['DRAFT'::text, 'PUBLISHED'::text, 'PAUSED'::text, 'ARCHIVED'::text]))
+services | service_listings | service_listings_title_check | c | CHECK (length(btrim(title)) >= 3 AND length(btrim(title)) <= 160)
 
-## indexes (233)
+## indexes (316)
 admin | access_denials | access_denials_active_unique | CREATE UNIQUE INDEX access_denials_active_unique ON admin.access_denials USING btree (user_id, permission_key, COALESCE(scope_type, ''::text), COALESCE(scope_id, '00000000-0000-0000-0000-000000000000'::uuid)) WHERE (revoked_at IS NULL)
 admin | access_denials | access_denials_pkey | CREATE UNIQUE INDEX access_denials_pkey ON admin.access_denials USING btree (id)
 admin | access_denials | access_denials_user_active_idx | CREATE INDEX access_denials_user_active_idx ON admin.access_denials USING btree (user_id, permission_key) WHERE (revoked_at IS NULL)
@@ -1347,10 +1829,12 @@ admin | departments | departments_parent_idx | CREATE INDEX departments_parent_i
 admin | departments | departments_pkey | CREATE UNIQUE INDEX departments_pkey ON admin.departments USING btree (id)
 admin | disputes | disputes_activity_idx | CREATE INDEX disputes_activity_idx ON admin.disputes USING btree (activity_id, activity_ref)
 admin | disputes | disputes_case_id_key | CREATE UNIQUE INDEX disputes_case_id_key ON admin.disputes USING btree (case_id)
+admin | disputes | disputes_engagement_idx | CREATE INDEX disputes_engagement_idx ON admin.disputes USING btree (engagement_id) WHERE (engagement_id IS NOT NULL)
 admin | disputes | disputes_opened_by_idx | CREATE INDEX disputes_opened_by_idx ON admin.disputes USING btree (opened_by_account_id, created_at)
 admin | disputes | disputes_pkey | CREATE UNIQUE INDEX disputes_pkey ON admin.disputes USING btree (id)
 admin | disputes | disputes_reference_key | CREATE UNIQUE INDEX disputes_reference_key ON admin.disputes USING btree (reference)
 admin | disputes | disputes_respondent_idx | CREATE INDEX disputes_respondent_idx ON admin.disputes USING btree (respondent_account_id, created_at) WHERE (respondent_account_id IS NOT NULL)
+admin | disputes | disputes_services_active_milestone_idx | CREATE UNIQUE INDEX disputes_services_active_milestone_idx ON admin.disputes USING btree (milestone_id) WHERE ((activity_id = 'services.hire'::text) AND (outcome IS NULL))
 admin | disputes | disputes_status_idx | CREATE INDEX disputes_status_idx ON admin.disputes USING btree (status, created_at)
 admin | partner_agreements | partner_agreements_org_idx | CREATE INDEX partner_agreements_org_idx ON admin.partner_agreements USING btree (organisation_id)
 admin | partner_agreements | partner_agreements_pkey | CREATE UNIQUE INDEX partner_agreements_pkey ON admin.partner_agreements USING btree (id)
@@ -1478,6 +1962,26 @@ identity | users | users_account_idx | CREATE INDEX users_account_idx ON identit
 identity | users | users_email_unique | CREATE UNIQUE INDEX users_email_unique ON identity.users USING btree (lower(email))
 identity | users | users_phone_unique | CREATE UNIQUE INDEX users_phone_unique ON identity.users USING btree (phone) WHERE (phone IS NOT NULL)
 identity | users | users_pkey | CREATE UNIQUE INDEX users_pkey ON identity.users USING btree (id)
+messaging | message_attachments | message_attachments_message_idx | CREATE INDEX message_attachments_message_idx ON messaging.message_attachments USING btree (message_id, created_at, id)
+messaging | message_attachments | message_attachments_object_key_key | CREATE UNIQUE INDEX message_attachments_object_key_key ON messaging.message_attachments USING btree (object_key)
+messaging | message_attachments | message_attachments_pkey | CREATE UNIQUE INDEX message_attachments_pkey ON messaging.message_attachments USING btree (id)
+messaging | message_attachments | message_attachments_scan_queue_idx | CREATE INDEX message_attachments_scan_queue_idx ON messaging.message_attachments USING btree (created_at) WHERE (scan_state = 'PENDING'::text)
+messaging | messages | messages_pkey | CREATE UNIQUE INDEX messages_pkey ON messaging.messages USING btree (id)
+messaging | messages | messages_thread_idx | CREATE INDEX messages_thread_idx ON messaging.messages USING btree (thread_id, created_at, id)
+messaging | notification_delivery_attempts | notification_delivery_attempt_notification_id_channel_attem_key | CREATE UNIQUE INDEX notification_delivery_attempt_notification_id_channel_attem_key ON messaging.notification_delivery_attempts USING btree (notification_id, channel, attempt_number)
+messaging | notification_delivery_attempts | notification_delivery_attempts_notification_idx | CREATE INDEX notification_delivery_attempts_notification_idx ON messaging.notification_delivery_attempts USING btree (notification_id, channel, attempt_number)
+messaging | notification_delivery_attempts | notification_delivery_attempts_pkey | CREATE UNIQUE INDEX notification_delivery_attempts_pkey ON messaging.notification_delivery_attempts USING btree (id)
+messaging | notification_templates | notification_templates_pkey | CREATE UNIQUE INDEX notification_templates_pkey ON messaging.notification_templates USING btree (key, version, channel)
+messaging | notifications | notifications_event_id_recipient_account_id_key | CREATE UNIQUE INDEX notifications_event_id_recipient_account_id_key ON messaging.notifications USING btree (event_id, recipient_account_id)
+messaging | notifications | notifications_pkey | CREATE UNIQUE INDEX notifications_pkey ON messaging.notifications USING btree (id)
+messaging | notifications | notifications_recipient_feed_idx | CREATE INDEX notifications_recipient_feed_idx ON messaging.notifications USING btree (recipient_account_id, created_at DESC, id DESC)
+messaging | notifications | notifications_recipient_unread_idx | CREATE INDEX notifications_recipient_unread_idx ON messaging.notifications USING btree (recipient_account_id, created_at DESC) WHERE (read_at IS NULL)
+messaging | thread_participants | thread_participants_account_idx | CREATE INDEX thread_participants_account_idx ON messaging.thread_participants USING btree (account_id, thread_id)
+messaging | thread_participants | thread_participants_pkey | CREATE UNIQUE INDEX thread_participants_pkey ON messaging.thread_participants USING btree (thread_id, account_id)
+messaging | thread_read_states | thread_read_states_pkey | CREATE UNIQUE INDEX thread_read_states_pkey ON messaging.thread_read_states USING btree (thread_id, account_id)
+messaging | threads | threads_context_type_context_id_key | CREATE UNIQUE INDEX threads_context_type_context_id_key ON messaging.threads USING btree (context_type, context_id)
+messaging | threads | threads_pkey | CREATE UNIQUE INDEX threads_pkey ON messaging.threads USING btree (id)
+messaging | threads | threads_updated_idx | CREATE INDEX threads_updated_idx ON messaging.threads USING btree (updated_at DESC, id DESC)
 platform | audit_log | audit_log_action_idx | CREATE INDEX audit_log_action_idx ON platform.audit_log USING btree (action, occurred_at DESC)
 platform | audit_log | audit_log_actor_idx | CREATE INDEX audit_log_actor_idx ON platform.audit_log USING btree (actor_id, occurred_at DESC)
 platform | audit_log | audit_log_correlation_idx | CREATE INDEX audit_log_correlation_idx ON platform.audit_log USING btree (correlation_id)
@@ -1487,7 +1991,7 @@ platform | audit_log | audit_log_target_idx | CREATE INDEX audit_log_target_idx 
 platform | feature_flags | feature_flags_pkey | CREATE UNIQUE INDEX feature_flags_pkey ON platform.feature_flags USING btree (key)
 platform | idempotency_keys | idempotency_keys_expiry_idx | CREATE INDEX idempotency_keys_expiry_idx ON platform.idempotency_keys USING btree (expires_at)
 platform | idempotency_keys | idempotency_keys_pkey | CREATE UNIQUE INDEX idempotency_keys_pkey ON platform.idempotency_keys USING btree (key)
-platform | outbox | outbox_claimable_idx | CREATE INDEX outbox_claimable_idx ON platform.outbox USING btree (available_at) WHERE ((processed_at IS NULL) AND (dead_lettered_at IS NULL))
+platform | outbox | outbox_claimable_idx | CREATE INDEX outbox_claimable_idx ON platform.outbox USING btree (available_at) WHERE ((processed_at IS NULL) AND (dead_lettered_at IS NULL) AND (superseded_at IS NULL))
 platform | outbox | outbox_dead_letter_idx | CREATE INDEX outbox_dead_letter_idx ON platform.outbox USING btree (dead_lettered_at DESC) WHERE (dead_lettered_at IS NOT NULL)
 platform | outbox | outbox_pkey | CREATE UNIQUE INDEX outbox_pkey ON platform.outbox USING btree (id)
 platform | payment_provider_setting | payment_provider_setting_pkey | CREATE UNIQUE INDEX payment_provider_setting_pkey ON platform.payment_provider_setting USING btree (id)
@@ -1523,8 +2027,69 @@ profile | verification_lanes | verification_lanes_sort_order_key | CREATE UNIQUE
 profile | verification_submissions | verification_submissions_active_lane_idx | CREATE UNIQUE INDEX verification_submissions_active_lane_idx ON profile.verification_submissions USING btree (account_id, lane) WHERE (state = ANY (ARRAY['DRAFT'::text, 'SUBMITTED'::text, 'UNDER_REVIEW'::text]))
 profile | verification_submissions | verification_submissions_case_idx | CREATE INDEX verification_submissions_case_idx ON profile.verification_submissions USING btree (case_id, created_at DESC)
 profile | verification_submissions | verification_submissions_pkey | CREATE UNIQUE INDEX verification_submissions_pkey ON profile.verification_submissions USING btree (id)
+services | applications | applications_active_idx | CREATE UNIQUE INDEX applications_active_idx ON services.applications USING btree (job_id, professional_account_id) WHERE (status = ANY (ARRAY['DRAFT'::text, 'SUBMITTED'::text, 'SHORTLISTED'::text, 'ACCEPTED'::text]))
+services | applications | applications_job_idx | CREATE INDEX applications_job_idx ON services.applications USING btree (job_id, status)
+services | applications | applications_pkey | CREATE UNIQUE INDEX applications_pkey ON services.applications USING btree (id)
+services | applications | applications_professional_idx | CREATE INDEX applications_professional_idx ON services.applications USING btree (professional_account_id, status)
+services | appointments | appointments_creator_idx | CREATE INDEX appointments_creator_idx ON services.appointments USING btree (created_by_account_id)
+services | appointments | appointments_engagement_idx | CREATE INDEX appointments_engagement_idx ON services.appointments USING btree (engagement_id, starts_at)
+services | appointments | appointments_pkey | CREATE UNIQUE INDEX appointments_pkey ON services.appointments USING btree (id)
+services | availability_windows | availability_windows_pkey | CREATE UNIQUE INDEX availability_windows_pkey ON services.availability_windows USING btree (id)
+services | availability_windows | availability_windows_professional_idx | CREATE INDEX availability_windows_professional_idx ON services.availability_windows USING btree (professional_account_id, active, day_of_week, local_start_time)
+services | deliverable_evidence | deliverable_evidence_evidence_idx | CREATE INDEX deliverable_evidence_evidence_idx ON services.deliverable_evidence USING btree (evidence_id)
+services | deliverable_evidence | deliverable_evidence_pkey | CREATE UNIQUE INDEX deliverable_evidence_pkey ON services.deliverable_evidence USING btree (deliverable_id, evidence_id)
+services | deliverables | deliverables_milestone_idx | CREATE INDEX deliverables_milestone_idx ON services.deliverables USING btree (milestone_id, submitted_at DESC)
+services | deliverables | deliverables_pkey | CREATE UNIQUE INDEX deliverables_pkey ON services.deliverables USING btree (id)
+services | deliverables | deliverables_submitter_idx | CREATE INDEX deliverables_submitter_idx ON services.deliverables USING btree (submitted_by_account_id)
+services | dispute_evidence | dispute_evidence_dispute_idx | CREATE INDEX dispute_evidence_dispute_idx ON services.dispute_evidence USING btree (dispute_id, created_at)
+services | dispute_evidence | dispute_evidence_engagement_idx | CREATE INDEX dispute_evidence_engagement_idx ON services.dispute_evidence USING btree (engagement_id)
+services | dispute_evidence | dispute_evidence_evidence_id_key | CREATE UNIQUE INDEX dispute_evidence_evidence_id_key ON services.dispute_evidence USING btree (evidence_id)
+services | dispute_evidence | dispute_evidence_pkey | CREATE UNIQUE INDEX dispute_evidence_pkey ON services.dispute_evidence USING btree (id)
+services | earnings_entries | earnings_entries_engagement_idx | CREATE INDEX earnings_entries_engagement_idx ON services.earnings_entries USING btree (engagement_id, milestone_id)
+services | earnings_entries | earnings_entries_ledger_entry_id_key | CREATE UNIQUE INDEX earnings_entries_ledger_entry_id_key ON services.earnings_entries USING btree (ledger_entry_id)
+services | earnings_entries | earnings_entries_pkey | CREATE UNIQUE INDEX earnings_entries_pkey ON services.earnings_entries USING btree (id)
+services | earnings_entries | earnings_entries_professional_idx | CREATE INDEX earnings_entries_professional_idx ON services.earnings_entries USING btree (professional_account_id, occurred_at DESC)
+services | engagements | engagements_active_job_idx | CREATE UNIQUE INDEX engagements_active_job_idx ON services.engagements USING btree (job_id) WHERE (status = ANY (ARRAY['PENDING_FUNDING'::text, 'ACTIVE'::text, 'DISPUTED'::text]))
+services | engagements | engagements_application_id_key | CREATE UNIQUE INDEX engagements_application_id_key ON services.engagements USING btree (application_id)
+services | engagements | engagements_client_idx | CREATE INDEX engagements_client_idx ON services.engagements USING btree (client_account_id, status)
+services | engagements | engagements_job_idx | CREATE INDEX engagements_job_idx ON services.engagements USING btree (job_id)
+services | engagements | engagements_pkey | CREATE UNIQUE INDEX engagements_pkey ON services.engagements USING btree (id)
+services | engagements | engagements_professional_idx | CREATE INDEX engagements_professional_idx ON services.engagements USING btree (professional_account_id, status)
+services | evidence_references | evidence_references_bucket_object_key_key | CREATE UNIQUE INDEX evidence_references_bucket_object_key_key ON services.evidence_references USING btree (bucket, object_key)
+services | evidence_references | evidence_references_owner_idx | CREATE INDEX evidence_references_owner_idx ON services.evidence_references USING btree (owner_account_id, uploaded_at DESC)
+services | evidence_references | evidence_references_pkey | CREATE UNIQUE INDEX evidence_references_pkey ON services.evidence_references USING btree (id)
+services | evidence_references | services_evidence_scan_queue_idx | CREATE INDEX services_evidence_scan_queue_idx ON services.evidence_references USING btree (uploaded_at) WHERE (scan_state = 'PENDING'::text)
+services | fee_configurations | fee_configurations_currency_effective_from_key | CREATE UNIQUE INDEX fee_configurations_currency_effective_from_key ON services.fee_configurations USING btree (currency, effective_from)
+services | fee_configurations | fee_configurations_currency_idx | CREATE INDEX fee_configurations_currency_idx ON services.fee_configurations USING btree (currency, effective_from)
+services | fee_configurations | fee_configurations_pkey | CREATE UNIQUE INDEX fee_configurations_pkey ON services.fee_configurations USING btree (id)
+services | jobs | jobs_business_idx | CREATE INDEX jobs_business_idx ON services.jobs USING btree (business_id) WHERE (business_id IS NOT NULL)
+services | jobs | jobs_client_idx | CREATE INDEX jobs_client_idx ON services.jobs USING btree (client_account_id, status)
+services | jobs | jobs_pkey | CREATE UNIQUE INDEX jobs_pkey ON services.jobs USING btree (id)
+services | jobs | jobs_status_idx | CREATE INDEX jobs_status_idx ON services.jobs USING btree (status, published_at DESC)
+services | milestones | milestones_engagement_id_sequence_key | CREATE UNIQUE INDEX milestones_engagement_id_sequence_key ON services.milestones USING btree (engagement_id, sequence)
+services | milestones | milestones_engagement_idx | CREATE INDEX milestones_engagement_idx ON services.milestones USING btree (engagement_id, sequence)
+services | milestones | milestones_one_active_review_idx | CREATE UNIQUE INDEX milestones_one_active_review_idx ON services.milestones USING btree (engagement_id) WHERE (status = ANY (ARRAY['SUBMITTED'::text, 'REVISION_REQUESTED'::text, 'APPROVED'::text, 'REJECTED'::text, 'DISPUTED'::text]))
+services | milestones | milestones_pkey | CREATE UNIQUE INDEX milestones_pkey ON services.milestones USING btree (id)
+services | milestones | milestones_status_idx | CREATE INDEX milestones_status_idx ON services.milestones USING btree (engagement_id, status)
+services | portfolio_items | portfolio_items_pkey | CREATE UNIQUE INDEX portfolio_items_pkey ON services.portfolio_items USING btree (id)
+services | portfolio_items | portfolio_items_professional_idx | CREATE INDEX portfolio_items_professional_idx ON services.portfolio_items USING btree (professional_account_id, status)
+services | portfolio_items | portfolio_items_status_idx | CREATE INDEX portfolio_items_status_idx ON services.portfolio_items USING btree (status)
+services | portfolio_media_uploads | portfolio_media_uploads_media_key_key | CREATE UNIQUE INDEX portfolio_media_uploads_media_key_key ON services.portfolio_media_uploads USING btree (media_key)
+services | portfolio_media_uploads | portfolio_media_uploads_owner_idx | CREATE INDEX portfolio_media_uploads_owner_idx ON services.portfolio_media_uploads USING btree (owner_account_id, created_at DESC)
+services | portfolio_media_uploads | portfolio_media_uploads_pkey | CREATE UNIQUE INDEX portfolio_media_uploads_pkey ON services.portfolio_media_uploads USING btree (id)
+services | review_responses | review_responses_pkey | CREATE UNIQUE INDEX review_responses_pkey ON services.review_responses USING btree (id)
+services | review_responses | review_responses_review_id_key | CREATE UNIQUE INDEX review_responses_review_id_key ON services.review_responses USING btree (review_id)
+services | reviews | reviews_engagement_id_reviewer_account_id_key | CREATE UNIQUE INDEX reviews_engagement_id_reviewer_account_id_key ON services.reviews USING btree (engagement_id, reviewer_account_id)
+services | reviews | reviews_engagement_idx | CREATE INDEX reviews_engagement_idx ON services.reviews USING btree (engagement_id, status)
+services | reviews | reviews_pkey | CREATE UNIQUE INDEX reviews_pkey ON services.reviews USING btree (id)
+services | reviews | reviews_reviewee_idx | CREATE INDEX reviews_reviewee_idx ON services.reviews USING btree (reviewee_account_id, status)
+services | reviews | reviews_reviewer_idx | CREATE INDEX reviews_reviewer_idx ON services.reviews USING btree (reviewer_account_id)
+services | service_listings | service_listings_pkey | CREATE UNIQUE INDEX service_listings_pkey ON services.service_listings USING btree (id)
+services | service_listings | service_listings_profession_idx | CREATE INDEX service_listings_profession_idx ON services.service_listings USING btree (profession_id) WHERE (profession_id IS NOT NULL)
+services | service_listings | service_listings_professional_idx | CREATE INDEX service_listings_professional_idx ON services.service_listings USING btree (professional_account_id, status)
+services | service_listings | service_listings_public_idx | CREATE INDEX service_listings_public_idx ON services.service_listings USING btree (status, published_at DESC)
 
-## row-level-security (74)
+## row-level-security (99)
 admin | access_denials | true | true
 admin | approval_decisions | true | true
 admin | approval_requests | true | true
@@ -1582,6 +2147,14 @@ identity | refresh_tokens | true | true
 identity | sessions | true | true
 identity | tokens | true | true
 identity | users | true | true
+messaging | message_attachments | true | true
+messaging | messages | true | true
+messaging | notification_delivery_attempts | true | true
+messaging | notification_templates | true | true
+messaging | notifications | true | true
+messaging | thread_participants | true | true
+messaging | thread_read_states | true | true
+messaging | threads | true | true
 platform | audit_log | false | false
 platform | feature_flags | false | false
 platform | idempotency_keys | false | false
@@ -1599,8 +2172,25 @@ profile | verification_decisions | true | true
 profile | verification_evidence | true | true
 profile | verification_lanes | true | true
 profile | verification_submissions | true | true
+services | applications | true | true
+services | appointments | true | true
+services | availability_windows | true | true
+services | deliverable_evidence | true | true
+services | deliverables | true | true
+services | dispute_evidence | true | true
+services | earnings_entries | true | true
+services | engagements | true | true
+services | evidence_references | true | true
+services | fee_configurations | true | true
+services | jobs | true | true
+services | milestones | true | true
+services | portfolio_items | true | true
+services | portfolio_media_uploads | true | true
+services | review_responses | true | true
+services | reviews | true | true
+services | service_listings | true | true
 
-## policies (99)
+## policies (184)
 admin | access_denials | access_denials_select_own | PERMISSIVE | {hivorr_api} | SELECT | (user_id = platform.current_user_id()) | -
 admin | approval_steps | approval_steps_select_self | PERMISSIVE | {hivorr_api} | SELECT | (assignee_user_id = platform.current_user_id()) | -
 admin | case_assignments | case_assignments_select_self | PERMISSIVE | {hivorr_api} | SELECT | (assignee_user_id = platform.current_user_id()) | -
@@ -1617,8 +2207,11 @@ finance | collection_accounts | collection_accounts_select | PERMISSIVE | {hivor
 finance | escrow_accounts | escrow_accounts_insert | PERMISSIVE | {hivorr_api} | INSERT | - | (payer_account_id = platform.current_account_id())
 finance | escrow_accounts | escrow_accounts_select | PERMISSIVE | {hivorr_api} | SELECT | (payer_account_id = platform.current_account_id()) | -
 finance | escrow_accounts | escrow_accounts_update | PERMISSIVE | {hivorr_api} | UPDATE | (payer_account_id = platform.current_account_id()) | (payer_account_id = platform.current_account_id())
+finance | escrow_accounts | escrow_accounts_worker_select | PERMISSIVE | {hivorr_worker} | SELECT | (payer_account_id = platform.current_account_id()) | -
+finance | escrow_accounts | escrow_accounts_worker_update | PERMISSIVE | {hivorr_worker} | UPDATE | (payer_account_id = platform.current_account_id()) | (payer_account_id = platform.current_account_id())
 finance | journal_entries | journal_entries_insert | PERMISSIVE | {hivorr_api} | INSERT | - | (platform.current_account_id() IS NOT NULL)
 finance | journal_entries | journal_entries_select | PERMISSIVE | {hivorr_api} | SELECT | ((created_by = platform.current_user_id()) OR (EXISTS ( SELECT 1 FROM (finance.postings p JOIN finance.ledger_accounts a ON ((a.id = p.ledger_account_id))) WHERE ((p.entry_id = journal_entries.id) AND (a.owner_type = 'account'::text) AND (a.owner_id = platform.current_account_id()))))) | -
+finance | journal_entries | journal_entries_worker_insert | PERMISSIVE | {hivorr_worker} | INSERT | - | (platform.current_account_id() IS NOT NULL)
 finance | ledger_accounts | ledger_accounts_insert | PERMISSIVE | {hivorr_api} | INSERT | - | ((kind = 'escrow'::text) AND (owner_type = 'activity'::text) AND (owner_id IS NOT NULL) AND (platform.current_account_id() IS NOT NULL))
 finance | ledger_accounts | ledger_accounts_select | PERMISSIVE | {hivorr_api} | SELECT | ((owner_type = 'account'::text) AND (owner_id = platform.current_account_id())) | -
 finance | limits | limits_insert | PERMISSIVE | {hivorr_api} | INSERT | - | admin.actor_holds_platform_permission(platform.current_user_id(), 'admin.configuration.write'::text)
@@ -1631,9 +2224,11 @@ finance | payout_requests | payout_requests_select | PERMISSIVE | {hivorr_api} |
 finance | payout_requests | payout_requests_update | PERMISSIVE | {hivorr_api} | UPDATE | (account_id = platform.current_account_id()) | (account_id = platform.current_account_id())
 finance | postings | postings_insert | PERMISSIVE | {hivorr_api} | INSERT | - | (platform.current_account_id() IS NOT NULL)
 finance | postings | postings_select | PERMISSIVE | {hivorr_api} | SELECT | ((EXISTS ( SELECT 1 FROM finance.ledger_accounts a WHERE ((a.id = postings.ledger_account_id) AND (a.owner_type = 'account'::text) AND (a.owner_id = platform.current_account_id())))) OR (EXISTS ( SELECT 1 FROM finance.escrow_accounts ea WHERE ((ea.ledger_account_id = postings.ledger_account_id) AND (ea.payer_account_id = platform.current_account_id()))))) | -
+finance | postings | postings_worker_insert | PERMISSIVE | {hivorr_worker} | INSERT | - | (platform.current_account_id() IS NOT NULL)
 finance | provider_references | provider_references_insert | PERMISSIVE | {hivorr_api} | INSERT | - | (account_id = platform.current_account_id())
 finance | provider_references | provider_references_select | PERMISSIVE | {hivorr_api} | SELECT | ((account_id = platform.current_account_id()) OR ((journal_entry_id IS NOT NULL) AND (EXISTS ( SELECT 1 FROM finance.journal_entries je WHERE (je.id = provider_references.journal_entry_id))))) | -
 finance | provider_references | provider_references_update | PERMISSIVE | {hivorr_api} | UPDATE | (account_id = platform.current_account_id()) | (account_id = platform.current_account_id())
+identity | accounts | accounts_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
 identity | accounts | accounts_insert | PERMISSIVE | {hivorr_api} | INSERT | - | (id = platform.current_account_id())
 identity | accounts | accounts_select | PERMISSIVE | {hivorr_api} | SELECT | (id = platform.current_account_id()) | -
 identity | accounts | accounts_update | PERMISSIVE | {hivorr_api} | UPDATE | (id = platform.current_account_id()) | (id = platform.current_account_id())
@@ -1678,9 +2273,35 @@ identity | users | users_definer_select | PERMISSIVE | {hivorr_migrator,postgres
 identity | users | users_insert | PERMISSIVE | {hivorr_api} | INSERT | - | (account_id = platform.current_account_id())
 identity | users | users_select | PERMISSIVE | {hivorr_api} | SELECT | (account_id = platform.current_account_id()) | -
 identity | users | users_update | PERMISSIVE | {hivorr_api} | UPDATE | (account_id = platform.current_account_id()) | (account_id = platform.current_account_id())
+messaging | message_attachments | message_attachments_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
+messaging | message_attachments | message_attachments_definer_update | PERMISSIVE | {hivorr_migrator,postgres} | UPDATE | true | true
+messaging | message_attachments | message_attachments_insert | PERMISSIVE | {public} | INSERT | - | ((platform.current_account_id() IS NOT NULL) AND (owner_account_id = platform.current_account_id()) AND (bucket = 'private-documents'::text) AND private.messaging_message_participant(message_id))
+messaging | message_attachments | message_attachments_select | PERMISSIVE | {public} | SELECT | private.messaging_message_participant(message_id) | -
+messaging | messages | messages_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
+messaging | messages | messages_insert | PERMISSIVE | {public} | INSERT | - | ((platform.current_account_id() IS NOT NULL) AND (sender_account_id = platform.current_account_id()) AND private.messaging_thread_participant(thread_id))
+messaging | messages | messages_select | PERMISSIVE | {public} | SELECT | private.messaging_thread_participant(thread_id) | -
+messaging | notification_delivery_attempts | notification_delivery_attempts_definer_insert | PERMISSIVE | {hivorr_migrator,postgres} | INSERT | - | true
+messaging | notification_delivery_attempts | notification_delivery_attempts_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
+messaging | notification_delivery_attempts | notification_delivery_attempts_definer_update | PERMISSIVE | {hivorr_migrator,postgres} | UPDATE | true | true
+messaging | notification_templates | notification_templates_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
+messaging | notifications | notifications_definer_insert | PERMISSIVE | {hivorr_migrator,postgres} | INSERT | - | true
+messaging | notifications | notifications_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
+messaging | notifications | notifications_owner_select | PERMISSIVE | {public} | SELECT | (recipient_account_id = platform.current_account_id()) | -
+messaging | notifications | notifications_owner_update | PERMISSIVE | {public} | UPDATE | (recipient_account_id = platform.current_account_id()) | (recipient_account_id = platform.current_account_id())
+messaging | thread_participants | thread_participants_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
+messaging | thread_participants | thread_participants_insert | PERMISSIVE | {public} | INSERT | - | ((platform.current_account_id() IS NOT NULL) AND ((account_id = platform.current_account_id()) OR private.messaging_thread_created_by_current(thread_id)))
+messaging | thread_participants | thread_participants_select | PERMISSIVE | {public} | SELECT | private.messaging_thread_participant(thread_id) | -
+messaging | thread_read_states | thread_read_states_insert | PERMISSIVE | {public} | INSERT | - | ((account_id = platform.current_account_id()) AND private.messaging_thread_participant(thread_id))
+messaging | thread_read_states | thread_read_states_select | PERMISSIVE | {public} | SELECT | ((account_id = platform.current_account_id()) AND private.messaging_thread_participant(thread_id)) | -
+messaging | thread_read_states | thread_read_states_update | PERMISSIVE | {public} | UPDATE | ((account_id = platform.current_account_id()) AND private.messaging_thread_participant(thread_id)) | ((account_id = platform.current_account_id()) AND private.messaging_thread_participant(thread_id))
+messaging | threads | threads_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
+messaging | threads | threads_insert | PERMISSIVE | {public} | INSERT | - | ((platform.current_account_id() IS NOT NULL) AND (created_by_account_id = platform.current_account_id()))
+messaging | threads | threads_select | PERMISSIVE | {public} | SELECT | ((created_by_account_id = platform.current_account_id()) OR private.messaging_thread_participant(id)) | -
+messaging | threads | threads_update | PERMISSIVE | {public} | UPDATE | private.messaging_thread_participant(id) | private.messaging_thread_participant(id)
 platform | payment_provider_setting | payment_provider_setting_select | PERMISSIVE | {hivorr_api} | SELECT | true | -
 platform | taxonomy_attributes | taxonomy_attributes_select | PERMISSIVE | {hivorr_api,hivorr_readonly} | SELECT | true | -
 platform | taxonomy_nodes | taxonomy_nodes_select | PERMISSIVE | {hivorr_api,hivorr_readonly} | SELECT | true | -
+profile | activity_activations | activity_activations_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
 profile | activity_activations | activity_activations_insert | PERMISSIVE | {hivorr_api} | INSERT | - | (account_id = platform.current_account_id())
 profile | activity_activations | activity_activations_select | PERMISSIVE | {hivorr_api,hivorr_readonly} | SELECT | (account_id = platform.current_account_id()) | -
 profile | activity_activations | activity_activations_update | PERMISSIVE | {hivorr_api} | UPDATE | (account_id = platform.current_account_id()) | (account_id = platform.current_account_id())
@@ -1690,6 +2311,7 @@ profile | businesses | businesses_update | PERMISSIVE | {public} | UPDATE | (acc
 profile | profiles | profiles_insert | PERMISSIVE | {hivorr_api} | INSERT | - | (account_id = platform.current_account_id())
 profile | profiles | profiles_select | PERMISSIVE | {hivorr_api,hivorr_readonly} | SELECT | (account_id = platform.current_account_id()) | -
 profile | profiles | profiles_update | PERMISSIVE | {hivorr_api} | UPDATE | (account_id = platform.current_account_id()) | (account_id = platform.current_account_id())
+profile | verification_cases | verification_cases_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
 profile | verification_cases | verification_cases_insert | PERMISSIVE | {public} | INSERT | - | (account_id = platform.current_account_id())
 profile | verification_cases | verification_cases_select | PERMISSIVE | {public} | SELECT | (account_id = platform.current_account_id()) | -
 profile | verification_cases | verification_cases_update | PERMISSIVE | {public} | UPDATE | (account_id = platform.current_account_id()) | (account_id = platform.current_account_id())
@@ -1700,8 +2322,61 @@ profile | verification_lanes | verification_lanes_select | PERMISSIVE | {public}
 profile | verification_submissions | verification_submissions_insert | PERMISSIVE | {public} | INSERT | - | ((account_id = platform.current_account_id()) AND (EXISTS ( SELECT 1 FROM profile.verification_cases c WHERE ((c.id = verification_submissions.case_id) AND (c.account_id = platform.current_account_id()) AND (c.lane = c.lane)))))
 profile | verification_submissions | verification_submissions_select | PERMISSIVE | {public} | SELECT | (account_id = platform.current_account_id()) | -
 profile | verification_submissions | verification_submissions_update | PERMISSIVE | {public} | UPDATE | (account_id = platform.current_account_id()) | (account_id = platform.current_account_id())
+services | applications | applications_insert | PERMISSIVE | {public} | INSERT | - | ((professional_account_id = platform.current_account_id()) AND (EXISTS ( SELECT 1 FROM services.jobs j WHERE ((j.id = applications.job_id) AND (j.status = 'OPEN'::text) AND (j.client_account_id <> platform.current_account_id())))))
+services | applications | applications_select | PERMISSIVE | {public} | SELECT | ((platform.current_account_id() IS NOT NULL) AND ((professional_account_id = platform.current_account_id()) OR (EXISTS ( SELECT 1 FROM services.jobs j WHERE ((j.id = applications.job_id) AND (j.client_account_id = platform.current_account_id())))))) | -
+services | applications | applications_update | PERMISSIVE | {public} | UPDATE | ((professional_account_id = platform.current_account_id()) OR (EXISTS ( SELECT 1 FROM services.jobs j WHERE ((j.id = applications.job_id) AND (j.client_account_id = platform.current_account_id()))))) | ((professional_account_id = platform.current_account_id()) OR (EXISTS ( SELECT 1 FROM services.jobs j WHERE ((j.id = applications.job_id) AND (j.client_account_id = platform.current_account_id())))))
+services | appointments | appointments_insert | PERMISSIVE | {public} | INSERT | - | ((created_by_account_id = platform.current_account_id()) AND private.services_engagement_participant(engagement_id))
+services | appointments | appointments_select | PERMISSIVE | {public} | SELECT | private.services_engagement_participant(engagement_id) | -
+services | appointments | appointments_update | PERMISSIVE | {public} | UPDATE | private.services_engagement_participant(engagement_id) | private.services_engagement_participant(engagement_id)
+services | availability_windows | availability_windows_insert | PERMISSIVE | {public} | INSERT | - | (professional_account_id = platform.current_account_id())
+services | availability_windows | availability_windows_select | PERMISSIVE | {public} | SELECT | (professional_account_id = platform.current_account_id()) | -
+services | availability_windows | availability_windows_update | PERMISSIVE | {public} | UPDATE | (professional_account_id = platform.current_account_id()) | (professional_account_id = platform.current_account_id())
+services | deliverable_evidence | deliverable_evidence_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
+services | deliverable_evidence | deliverable_evidence_insert | PERMISSIVE | {public} | INSERT | - | (private.services_deliverable_participant(deliverable_id) AND (EXISTS ( SELECT 1 FROM services.evidence_references e WHERE ((e.id = deliverable_evidence.evidence_id) AND (e.owner_account_id = platform.current_account_id())))))
+services | deliverable_evidence | deliverable_evidence_select | PERMISSIVE | {public} | SELECT | private.services_deliverable_participant(deliverable_id) | -
+services | deliverables | deliverables_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
+services | deliverables | deliverables_insert | PERMISSIVE | {public} | INSERT | - | ((submitted_by_account_id = platform.current_account_id()) AND private.services_milestone_participant(milestone_id))
+services | deliverables | deliverables_select | PERMISSIVE | {public} | SELECT | private.services_milestone_participant(milestone_id) | -
+services | deliverables | deliverables_update | PERMISSIVE | {public} | UPDATE | private.services_milestone_participant(milestone_id) | private.services_milestone_participant(milestone_id)
+services | dispute_evidence | dispute_evidence_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
+services | dispute_evidence | dispute_evidence_insert | PERMISSIVE | {public} | INSERT | - | ((added_by_account_id = platform.current_account_id()) AND private.services_engagement_participant(engagement_id) AND (EXISTS ( SELECT 1 FROM services.evidence_references e WHERE ((e.id = dispute_evidence.evidence_id) AND (e.owner_account_id = platform.current_account_id())))))
+services | dispute_evidence | dispute_evidence_select | PERMISSIVE | {public} | SELECT | private.services_engagement_participant(engagement_id) | -
+services | earnings_entries | earnings_entries_definer_insert | PERMISSIVE | {hivorr_migrator,postgres} | INSERT | - | true
+services | earnings_entries | earnings_entries_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
+services | earnings_entries | earnings_entries_select | PERMISSIVE | {public} | SELECT | (professional_account_id = platform.current_account_id()) | -
+services | engagements | engagements_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
+services | engagements | engagements_insert | PERMISSIVE | {public} | INSERT | - | ((client_account_id = platform.current_account_id()) AND (professional_account_id <> platform.current_account_id()) AND (EXISTS ( SELECT 1 FROM services.jobs j WHERE ((j.id = engagements.job_id) AND (j.client_account_id = platform.current_account_id())))))
+services | engagements | engagements_select | PERMISSIVE | {public} | SELECT | ((client_account_id = platform.current_account_id()) OR (professional_account_id = platform.current_account_id())) | -
+services | engagements | engagements_update | PERMISSIVE | {public} | UPDATE | ((client_account_id = platform.current_account_id()) OR (professional_account_id = platform.current_account_id())) | ((client_account_id = platform.current_account_id()) OR (professional_account_id = platform.current_account_id()))
+services | evidence_references | evidence_references_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
+services | evidence_references | evidence_references_definer_update | PERMISSIVE | {hivorr_migrator,postgres} | UPDATE | true | true
+services | evidence_references | evidence_references_insert | PERMISSIVE | {public} | INSERT | - | (owner_account_id = platform.current_account_id())
+services | evidence_references | evidence_references_select | PERMISSIVE | {public} | SELECT | (owner_account_id = platform.current_account_id()) | -
+services | fee_configurations | fee_configurations_select | PERMISSIVE | {public} | SELECT | (platform.current_account_id() IS NOT NULL) | -
+services | jobs | jobs_insert | PERMISSIVE | {public} | INSERT | - | (client_account_id = platform.current_account_id())
+services | jobs | jobs_select | PERMISSIVE | {public} | SELECT | ((platform.current_account_id() IS NOT NULL) AND ((status = 'OPEN'::text) OR (client_account_id = platform.current_account_id()))) | -
+services | jobs | jobs_update | PERMISSIVE | {public} | UPDATE | (client_account_id = platform.current_account_id()) | (client_account_id = platform.current_account_id())
+services | milestones | milestones_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
+services | milestones | milestones_insert | PERMISSIVE | {public} | INSERT | - | (EXISTS ( SELECT 1 FROM services.engagements e WHERE ((e.id = milestones.engagement_id) AND (e.client_account_id = platform.current_account_id()))))
+services | milestones | milestones_select | PERMISSIVE | {public} | SELECT | private.services_engagement_participant(engagement_id) | -
+services | milestones | milestones_update | PERMISSIVE | {public} | UPDATE | private.services_engagement_participant(engagement_id) | private.services_engagement_participant(engagement_id)
+services | portfolio_items | portfolio_items_insert | PERMISSIVE | {public} | INSERT | - | (professional_account_id = platform.current_account_id())
+services | portfolio_items | portfolio_items_select | PERMISSIVE | {public} | SELECT | ((platform.current_account_id() IS NOT NULL) AND ((status = 'PUBLISHED'::text) OR (professional_account_id = platform.current_account_id()))) | -
+services | portfolio_items | portfolio_items_update | PERMISSIVE | {public} | UPDATE | (professional_account_id = platform.current_account_id()) | (professional_account_id = platform.current_account_id())
+services | portfolio_media_uploads | portfolio_media_uploads_insert | PERMISSIVE | {public} | INSERT | - | (owner_account_id = platform.current_account_id())
+services | portfolio_media_uploads | portfolio_media_uploads_select | PERMISSIVE | {public} | SELECT | (owner_account_id = platform.current_account_id()) | -
+services | review_responses | review_responses_insert | PERMISSIVE | {public} | INSERT | - | ((responder_account_id = platform.current_account_id()) AND (EXISTS ( SELECT 1 FROM services.reviews r WHERE ((r.id = review_responses.review_id) AND (r.reviewee_account_id = platform.current_account_id()) AND (r.status = 'REVEALED'::text)))))
+services | review_responses | review_responses_select | PERMISSIVE | {public} | SELECT | ((platform.current_account_id() IS NOT NULL) AND (EXISTS ( SELECT 1 FROM services.reviews r WHERE ((r.id = review_responses.review_id) AND ((r.status = 'REVEALED'::text) OR (r.reviewer_account_id = platform.current_account_id())))))) | -
+services | reviews | reviews_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
+services | reviews | reviews_definer_update | PERMISSIVE | {hivorr_migrator,postgres} | UPDATE | true | true
+services | reviews | reviews_insert | PERMISSIVE | {public} | INSERT | - | ((reviewer_account_id = platform.current_account_id()) AND (status = 'SUBMITTED'::text))
+services | reviews | reviews_select | PERMISSIVE | {public} | SELECT | ((platform.current_account_id() IS NOT NULL) AND ((status = 'REVEALED'::text) OR (reviewer_account_id = platform.current_account_id()))) | -
+services | reviews | reviews_update | PERMISSIVE | {public} | UPDATE | ((reviewer_account_id = platform.current_account_id()) OR (reviewee_account_id = platform.current_account_id())) | ((reviewer_account_id = platform.current_account_id()) OR (reviewee_account_id = platform.current_account_id()))
+services | service_listings | service_listings_insert | PERMISSIVE | {public} | INSERT | - | (professional_account_id = platform.current_account_id())
+services | service_listings | service_listings_select | PERMISSIVE | {public} | SELECT | ((platform.current_account_id() IS NOT NULL) AND ((status = 'PUBLISHED'::text) OR (professional_account_id = platform.current_account_id()))) | -
+services | service_listings | service_listings_update | PERMISSIVE | {public} | UPDATE | (professional_account_id = platform.current_account_id()) | (professional_account_id = platform.current_account_id())
 
-## table-grants (655)
+## table-grants (923)
 admin | access_denials | hivorr_api | SELECT | NO
 admin | access_denials | postgres | DELETE | YES
 admin | access_denials | postgres | INSERT | YES
@@ -1965,6 +2640,7 @@ finance | collection_accounts | postgres | TRUNCATE | YES
 finance | collection_accounts | postgres | UPDATE | YES
 finance | escrow_accounts | hivorr_api | INSERT | NO
 finance | escrow_accounts | hivorr_api | SELECT | NO
+finance | escrow_accounts | hivorr_worker | SELECT | NO
 finance | escrow_accounts | postgres | DELETE | YES
 finance | escrow_accounts | postgres | INSERT | YES
 finance | escrow_accounts | postgres | REFERENCES | YES
@@ -1974,6 +2650,7 @@ finance | escrow_accounts | postgres | TRUNCATE | YES
 finance | escrow_accounts | postgres | UPDATE | YES
 finance | journal_entries | hivorr_api | INSERT | NO
 finance | journal_entries | hivorr_api | SELECT | NO
+finance | journal_entries | hivorr_worker | INSERT | NO
 finance | journal_entries | postgres | DELETE | YES
 finance | journal_entries | postgres | INSERT | YES
 finance | journal_entries | postgres | REFERENCES | YES
@@ -2021,6 +2698,7 @@ finance | payout_requests | postgres | TRUNCATE | YES
 finance | payout_requests | postgres | UPDATE | YES
 finance | postings | hivorr_api | INSERT | NO
 finance | postings | hivorr_api | SELECT | NO
+finance | postings | hivorr_worker | INSERT | NO
 finance | postings | postgres | DELETE | YES
 finance | postings | postgres | INSERT | YES
 finance | postings | postgres | REFERENCES | YES
@@ -2187,6 +2865,79 @@ identity | users | postgres | SELECT | YES
 identity | users | postgres | TRIGGER | YES
 identity | users | postgres | TRUNCATE | YES
 identity | users | postgres | UPDATE | YES
+messaging | message_attachments | hivorr_api | INSERT | NO
+messaging | message_attachments | hivorr_api | SELECT | NO
+messaging | message_attachments | hivorr_readonly | SELECT | NO
+messaging | message_attachments | postgres | DELETE | YES
+messaging | message_attachments | postgres | INSERT | YES
+messaging | message_attachments | postgres | REFERENCES | YES
+messaging | message_attachments | postgres | SELECT | YES
+messaging | message_attachments | postgres | TRIGGER | YES
+messaging | message_attachments | postgres | TRUNCATE | YES
+messaging | message_attachments | postgres | UPDATE | YES
+messaging | messages | hivorr_api | INSERT | NO
+messaging | messages | hivorr_api | SELECT | NO
+messaging | messages | hivorr_readonly | SELECT | NO
+messaging | messages | postgres | DELETE | YES
+messaging | messages | postgres | INSERT | YES
+messaging | messages | postgres | REFERENCES | YES
+messaging | messages | postgres | SELECT | YES
+messaging | messages | postgres | TRIGGER | YES
+messaging | messages | postgres | TRUNCATE | YES
+messaging | messages | postgres | UPDATE | YES
+messaging | notification_delivery_attempts | postgres | DELETE | YES
+messaging | notification_delivery_attempts | postgres | INSERT | YES
+messaging | notification_delivery_attempts | postgres | REFERENCES | YES
+messaging | notification_delivery_attempts | postgres | SELECT | YES
+messaging | notification_delivery_attempts | postgres | TRIGGER | YES
+messaging | notification_delivery_attempts | postgres | TRUNCATE | YES
+messaging | notification_delivery_attempts | postgres | UPDATE | YES
+messaging | notification_templates | postgres | DELETE | YES
+messaging | notification_templates | postgres | INSERT | YES
+messaging | notification_templates | postgres | REFERENCES | YES
+messaging | notification_templates | postgres | SELECT | YES
+messaging | notification_templates | postgres | TRIGGER | YES
+messaging | notification_templates | postgres | TRUNCATE | YES
+messaging | notification_templates | postgres | UPDATE | YES
+messaging | notifications | hivorr_api | SELECT | NO
+messaging | notifications | hivorr_readonly | SELECT | NO
+messaging | notifications | postgres | DELETE | YES
+messaging | notifications | postgres | INSERT | YES
+messaging | notifications | postgres | REFERENCES | YES
+messaging | notifications | postgres | SELECT | YES
+messaging | notifications | postgres | TRIGGER | YES
+messaging | notifications | postgres | TRUNCATE | YES
+messaging | notifications | postgres | UPDATE | YES
+messaging | thread_participants | hivorr_api | INSERT | NO
+messaging | thread_participants | hivorr_api | SELECT | NO
+messaging | thread_participants | hivorr_readonly | SELECT | NO
+messaging | thread_participants | postgres | DELETE | YES
+messaging | thread_participants | postgres | INSERT | YES
+messaging | thread_participants | postgres | REFERENCES | YES
+messaging | thread_participants | postgres | SELECT | YES
+messaging | thread_participants | postgres | TRIGGER | YES
+messaging | thread_participants | postgres | TRUNCATE | YES
+messaging | thread_participants | postgres | UPDATE | YES
+messaging | thread_read_states | hivorr_api | INSERT | NO
+messaging | thread_read_states | hivorr_api | SELECT | NO
+messaging | thread_read_states | hivorr_readonly | SELECT | NO
+messaging | thread_read_states | postgres | DELETE | YES
+messaging | thread_read_states | postgres | INSERT | YES
+messaging | thread_read_states | postgres | REFERENCES | YES
+messaging | thread_read_states | postgres | SELECT | YES
+messaging | thread_read_states | postgres | TRIGGER | YES
+messaging | thread_read_states | postgres | TRUNCATE | YES
+messaging | thread_read_states | postgres | UPDATE | YES
+messaging | threads | hivorr_api | INSERT | NO
+messaging | threads | hivorr_api | SELECT | NO
+messaging | threads | hivorr_readonly | SELECT | NO
+messaging | threads | postgres | DELETE | YES
+messaging | threads | postgres | INSERT | YES
+messaging | threads | postgres | REFERENCES | YES
+messaging | threads | postgres | SELECT | YES
+messaging | threads | postgres | TRIGGER | YES
+messaging | threads | postgres | TRUNCATE | YES
+messaging | threads | postgres | UPDATE | YES
 platform | audit_log | hivorr_api | INSERT | NO
 platform | audit_log | hivorr_api | SELECT | NO
 platform | audit_log | hivorr_readonly | SELECT | NO
@@ -2212,6 +2963,9 @@ platform | feature_flags | postgres | UPDATE | YES
 platform | idempotency_keys | hivorr_api | INSERT | NO
 platform | idempotency_keys | hivorr_api | SELECT | NO
 platform | idempotency_keys | hivorr_api | UPDATE | NO
+platform | idempotency_keys | hivorr_worker | INSERT | NO
+platform | idempotency_keys | hivorr_worker | SELECT | NO
+platform | idempotency_keys | hivorr_worker | UPDATE | NO
 platform | idempotency_keys | postgres | DELETE | YES
 platform | idempotency_keys | postgres | INSERT | YES
 platform | idempotency_keys | postgres | REFERENCES | YES
@@ -2357,14 +3111,204 @@ profile | verification_submissions | postgres | SELECT | YES
 profile | verification_submissions | postgres | TRIGGER | YES
 profile | verification_submissions | postgres | TRUNCATE | YES
 profile | verification_submissions | postgres | UPDATE | YES
+services | applications | hivorr_api | INSERT | NO
+services | applications | hivorr_api | SELECT | NO
+services | applications | hivorr_readonly | SELECT | NO
+services | applications | postgres | DELETE | YES
+services | applications | postgres | INSERT | YES
+services | applications | postgres | REFERENCES | YES
+services | applications | postgres | SELECT | YES
+services | applications | postgres | TRIGGER | YES
+services | applications | postgres | TRUNCATE | YES
+services | applications | postgres | UPDATE | YES
+services | appointments | hivorr_api | INSERT | NO
+services | appointments | hivorr_api | SELECT | NO
+services | appointments | hivorr_readonly | SELECT | NO
+services | appointments | postgres | DELETE | YES
+services | appointments | postgres | INSERT | YES
+services | appointments | postgres | REFERENCES | YES
+services | appointments | postgres | SELECT | YES
+services | appointments | postgres | TRIGGER | YES
+services | appointments | postgres | TRUNCATE | YES
+services | appointments | postgres | UPDATE | YES
+services | availability_windows | hivorr_api | INSERT | NO
+services | availability_windows | hivorr_api | SELECT | NO
+services | availability_windows | hivorr_readonly | SELECT | NO
+services | availability_windows | postgres | DELETE | YES
+services | availability_windows | postgres | INSERT | YES
+services | availability_windows | postgres | REFERENCES | YES
+services | availability_windows | postgres | SELECT | YES
+services | availability_windows | postgres | TRIGGER | YES
+services | availability_windows | postgres | TRUNCATE | YES
+services | availability_windows | postgres | UPDATE | YES
+services | deliverable_evidence | hivorr_api | INSERT | NO
+services | deliverable_evidence | hivorr_api | SELECT | NO
+services | deliverable_evidence | hivorr_readonly | SELECT | NO
+services | deliverable_evidence | postgres | DELETE | YES
+services | deliverable_evidence | postgres | INSERT | YES
+services | deliverable_evidence | postgres | REFERENCES | YES
+services | deliverable_evidence | postgres | SELECT | YES
+services | deliverable_evidence | postgres | TRIGGER | YES
+services | deliverable_evidence | postgres | TRUNCATE | YES
+services | deliverable_evidence | postgres | UPDATE | YES
+services | deliverables | hivorr_api | INSERT | NO
+services | deliverables | hivorr_api | SELECT | NO
+services | deliverables | hivorr_readonly | SELECT | NO
+services | deliverables | postgres | DELETE | YES
+services | deliverables | postgres | INSERT | YES
+services | deliverables | postgres | REFERENCES | YES
+services | deliverables | postgres | SELECT | YES
+services | deliverables | postgres | TRIGGER | YES
+services | deliverables | postgres | TRUNCATE | YES
+services | deliverables | postgres | UPDATE | YES
+services | dispute_evidence | hivorr_api | INSERT | NO
+services | dispute_evidence | hivorr_api | SELECT | NO
+services | dispute_evidence | hivorr_readonly | SELECT | NO
+services | dispute_evidence | postgres | DELETE | YES
+services | dispute_evidence | postgres | INSERT | YES
+services | dispute_evidence | postgres | REFERENCES | YES
+services | dispute_evidence | postgres | SELECT | YES
+services | dispute_evidence | postgres | TRIGGER | YES
+services | dispute_evidence | postgres | TRUNCATE | YES
+services | dispute_evidence | postgres | UPDATE | YES
+services | earnings_entries | hivorr_api | SELECT | NO
+services | earnings_entries | hivorr_readonly | SELECT | NO
+services | earnings_entries | postgres | DELETE | YES
+services | earnings_entries | postgres | INSERT | YES
+services | earnings_entries | postgres | REFERENCES | YES
+services | earnings_entries | postgres | SELECT | YES
+services | earnings_entries | postgres | TRIGGER | YES
+services | earnings_entries | postgres | TRUNCATE | YES
+services | earnings_entries | postgres | UPDATE | YES
+services | earnings_summary | hivorr_api | SELECT | NO
+services | earnings_summary | hivorr_readonly | SELECT | NO
+services | earnings_summary | postgres | DELETE | YES
+services | earnings_summary | postgres | INSERT | YES
+services | earnings_summary | postgres | REFERENCES | YES
+services | earnings_summary | postgres | SELECT | YES
+services | earnings_summary | postgres | TRIGGER | YES
+services | earnings_summary | postgres | TRUNCATE | YES
+services | earnings_summary | postgres | UPDATE | YES
+services | engagements | hivorr_api | INSERT | NO
+services | engagements | hivorr_api | SELECT | NO
+services | engagements | hivorr_readonly | SELECT | NO
+services | engagements | hivorr_worker | SELECT | NO
+services | engagements | postgres | DELETE | YES
+services | engagements | postgres | INSERT | YES
+services | engagements | postgres | REFERENCES | YES
+services | engagements | postgres | SELECT | YES
+services | engagements | postgres | TRIGGER | YES
+services | engagements | postgres | TRUNCATE | YES
+services | engagements | postgres | UPDATE | YES
+services | evidence_references | hivorr_api | INSERT | NO
+services | evidence_references | hivorr_api | SELECT | NO
+services | evidence_references | hivorr_readonly | SELECT | NO
+services | evidence_references | postgres | DELETE | YES
+services | evidence_references | postgres | INSERT | YES
+services | evidence_references | postgres | REFERENCES | YES
+services | evidence_references | postgres | SELECT | YES
+services | evidence_references | postgres | TRIGGER | YES
+services | evidence_references | postgres | TRUNCATE | YES
+services | evidence_references | postgres | UPDATE | YES
+services | fee_configurations | hivorr_api | SELECT | NO
+services | fee_configurations | hivorr_readonly | SELECT | NO
+services | fee_configurations | hivorr_worker | SELECT | NO
+services | fee_configurations | postgres | DELETE | YES
+services | fee_configurations | postgres | INSERT | YES
+services | fee_configurations | postgres | REFERENCES | YES
+services | fee_configurations | postgres | SELECT | YES
+services | fee_configurations | postgres | TRIGGER | YES
+services | fee_configurations | postgres | TRUNCATE | YES
+services | fee_configurations | postgres | UPDATE | YES
+services | jobs | hivorr_api | INSERT | NO
+services | jobs | hivorr_api | SELECT | NO
+services | jobs | hivorr_readonly | SELECT | NO
+services | jobs | postgres | DELETE | YES
+services | jobs | postgres | INSERT | YES
+services | jobs | postgres | REFERENCES | YES
+services | jobs | postgres | SELECT | YES
+services | jobs | postgres | TRIGGER | YES
+services | jobs | postgres | TRUNCATE | YES
+services | jobs | postgres | UPDATE | YES
+services | milestones | hivorr_api | INSERT | NO
+services | milestones | hivorr_api | SELECT | NO
+services | milestones | hivorr_readonly | SELECT | NO
+services | milestones | hivorr_worker | SELECT | NO
+services | milestones | postgres | DELETE | YES
+services | milestones | postgres | INSERT | YES
+services | milestones | postgres | REFERENCES | YES
+services | milestones | postgres | SELECT | YES
+services | milestones | postgres | TRIGGER | YES
+services | milestones | postgres | TRUNCATE | YES
+services | milestones | postgres | UPDATE | YES
+services | portfolio_items | hivorr_api | INSERT | NO
+services | portfolio_items | hivorr_api | SELECT | NO
+services | portfolio_items | hivorr_readonly | SELECT | NO
+services | portfolio_items | postgres | DELETE | YES
+services | portfolio_items | postgres | INSERT | YES
+services | portfolio_items | postgres | REFERENCES | YES
+services | portfolio_items | postgres | SELECT | YES
+services | portfolio_items | postgres | TRIGGER | YES
+services | portfolio_items | postgres | TRUNCATE | YES
+services | portfolio_items | postgres | UPDATE | YES
+services | portfolio_media_uploads | hivorr_api | INSERT | NO
+services | portfolio_media_uploads | hivorr_api | SELECT | NO
+services | portfolio_media_uploads | hivorr_readonly | SELECT | NO
+services | portfolio_media_uploads | postgres | DELETE | YES
+services | portfolio_media_uploads | postgres | INSERT | YES
+services | portfolio_media_uploads | postgres | REFERENCES | YES
+services | portfolio_media_uploads | postgres | SELECT | YES
+services | portfolio_media_uploads | postgres | TRIGGER | YES
+services | portfolio_media_uploads | postgres | TRUNCATE | YES
+services | portfolio_media_uploads | postgres | UPDATE | YES
+services | rating_summary | hivorr_api | SELECT | NO
+services | rating_summary | hivorr_readonly | SELECT | NO
+services | rating_summary | postgres | DELETE | YES
+services | rating_summary | postgres | INSERT | YES
+services | rating_summary | postgres | REFERENCES | YES
+services | rating_summary | postgres | SELECT | YES
+services | rating_summary | postgres | TRIGGER | YES
+services | rating_summary | postgres | TRUNCATE | YES
+services | rating_summary | postgres | UPDATE | YES
+services | review_responses | hivorr_api | INSERT | NO
+services | review_responses | hivorr_api | SELECT | NO
+services | review_responses | hivorr_readonly | SELECT | NO
+services | review_responses | postgres | DELETE | YES
+services | review_responses | postgres | INSERT | YES
+services | review_responses | postgres | REFERENCES | YES
+services | review_responses | postgres | SELECT | YES
+services | review_responses | postgres | TRIGGER | YES
+services | review_responses | postgres | TRUNCATE | YES
+services | review_responses | postgres | UPDATE | YES
+services | reviews | hivorr_api | INSERT | NO
+services | reviews | hivorr_api | SELECT | NO
+services | reviews | hivorr_readonly | SELECT | NO
+services | reviews | postgres | DELETE | YES
+services | reviews | postgres | INSERT | YES
+services | reviews | postgres | REFERENCES | YES
+services | reviews | postgres | SELECT | YES
+services | reviews | postgres | TRIGGER | YES
+services | reviews | postgres | TRUNCATE | YES
+services | reviews | postgres | UPDATE | YES
+services | service_listings | hivorr_api | INSERT | NO
+services | service_listings | hivorr_api | SELECT | NO
+services | service_listings | hivorr_readonly | SELECT | NO
+services | service_listings | postgres | DELETE | YES
+services | service_listings | postgres | INSERT | YES
+services | service_listings | postgres | REFERENCES | YES
+services | service_listings | postgres | SELECT | YES
+services | service_listings | postgres | TRIGGER | YES
+services | service_listings | postgres | TRUNCATE | YES
+services | service_listings | postgres | UPDATE | YES
 
-## functions (124)
+## functions (195)
 admin | accept_staff_invite | p_token_hash text, p_password_hash text, p_display_name text | true | v | search_path=""
 admin | actor_has_platform_permission | p_permission text | true | s | search_path=""
 admin | actor_holds_platform_permission | p_actor_user_id uuid, p_permission text | true | s | search_path=""
 admin | add_case_event | p_actor_user_id uuid, p_case_id uuid, p_event_type text, p_summary text | true | v | search_path=""
 admin | add_case_evidence | p_actor_user_id uuid, p_case_id uuid, p_storage_key text, p_file_name text, p_mime_type text, p_size_bytes bigint, p_sha256 text, p_classification text, p_reason text | true | v | search_path=""
 admin | add_partner_representative | p_actor_user_id uuid, p_organisation_id uuid, p_email text, p_role text, p_reason text | true | v | search_path=""
+admin | add_party_dispute_evidence | p_actor_user_id uuid, p_dispute_id uuid, p_storage_key text, p_file_name text, p_mime_type text, p_size_bytes bigint, p_sha256 text | true | v | search_path=""
 admin | add_user_note | p_actor_user_id uuid, p_user_id uuid, p_body text | true | v | search_path=""
 admin | assign_case | p_actor_user_id uuid, p_case_id uuid, p_email text, p_queue_key text | true | v | search_path=""
 admin | assign_role | p_actor_user_id uuid, p_user_email text, p_role_key text, p_scope_type text, p_scope_id uuid, p_expires_at timestamp with time zone, p_reason text, p_environment text | true | v | search_path=""
@@ -2376,6 +3320,7 @@ admin | create_case | p_actor_user_id uuid, p_case_type text, p_title text, p_de
 admin | create_partner_organisation | p_actor_user_id uuid, p_legal_name text, p_trading_name text, p_category text, p_country text, p_reason text | true | v | search_path=""
 admin | create_staff_invite | p_email text, p_delivery_email text, p_department_key text, p_job_title text, p_token_hash text, p_reason text, p_expires_at timestamp with time zone, p_work_domain text | true | v | search_path=""
 admin | decide_approval | p_actor_user_id uuid, p_request_id uuid, p_decision text, p_reason text | true | v | search_path=""
+admin | decide_service_dispute_outcome | p_actor_user_id uuid, p_request_id uuid, p_decision text, p_reason text | true | v | search_path=""
 admin | dispute_view | p_actor_user_id uuid, p_dispute_id uuid | true | s | search_path=""
 admin | get_staff_invite | p_token_hash text | true | s | search_path=""
 admin | govern_user | p_actor_user_id uuid, p_user_id uuid, p_action text, p_reason text | true | v | search_path=""
@@ -2391,6 +3336,7 @@ admin | list_disputes | p_actor_user_id uuid, p_case_id uuid | true | s | search
 admin | list_own_partner_organisations | p_user_id uuid | true | s | search_path=""
 admin | list_partner_organisations | p_actor_user_id uuid | true | s | search_path=""
 admin | list_partner_representatives | p_actor_user_id uuid, p_organisation_id uuid | true | s | search_path=""
+admin | list_party_services_disputes | p_actor_user_id uuid, p_engagement_id uuid | true | s | search_path=""
 admin | list_role_assignments | p_actor_user_id uuid, p_environment text | true | s | search_path=""
 admin | list_role_scope_targets | p_actor_user_id uuid, p_scope_type text | true | s | search_path=""
 admin | list_roles | p_actor_user_id uuid, p_environment text | true | s | search_path=""
@@ -2399,19 +3345,24 @@ admin | list_user_notes | p_actor_user_id uuid, p_user_id uuid | true | s | sear
 admin | list_users | p_query text, p_status text, p_before timestamp with time zone, p_before_id uuid, p_limit integer | true | s | search_path=""
 admin | list_verification_queue | p_actor_user_id uuid, p_status text | true | s | search_path=""
 admin | open_dispute | p_actor_user_id uuid, p_case_id uuid, p_activity_id text, p_activity_ref uuid, p_opened_by_account_id uuid, p_respondent_account_id uuid, p_currency text, p_claimed_amount numeric, p_escrow_id uuid, p_reason text | true | v | search_path=""
+admin | open_party_services_dispute | p_actor_user_id uuid, p_engagement_id uuid, p_milestone_id uuid, p_reason text | true | v | search_path=""
 admin | open_verification_review | p_actor_user_id uuid, p_account_id uuid, p_submission_id uuid, p_title text | true | v | search_path=""
+admin | party_services_dispute_view | p_actor_user_id uuid, p_dispute_id uuid | true | s | search_path=""
 admin | platform_permission_holders | p_permission text | true | s | search_path=""
 admin | record_dispute_evidence_access | p_actor_user_id uuid, p_dispute_id uuid, p_evidence_id uuid, p_purpose text | true | v | search_path=""
 admin | record_evidence_access | p_actor_user_id uuid, p_evidence_id uuid, p_purpose text | true | v | search_path=""
 admin | record_verification_decision | p_actor_user_id uuid, p_case_id uuid, p_decision text, p_reason text | true | v | search_path=""
 admin | request_approval | p_actor_user_id uuid, p_action_type text, p_target_type text, p_target_id text, p_reason text | true | v | search_path=""
 admin | request_case_decision | p_actor_user_id uuid, p_case_id uuid, p_outcome text, p_reason text | true | v | search_path=""
+admin | request_service_dispute_outcome | p_actor_user_id uuid, p_dispute_id uuid, p_outcome text, p_release_amount numeric, p_refund_amount numeric, p_reason text | true | v | search_path=""
 admin | request_verification_override | p_actor_user_id uuid, p_case_id uuid, p_requested_state text, p_reason text | true | v | search_path=""
 admin | revoke_access_denial | p_actor_user_id uuid, p_denial_id uuid, p_reason text, p_environment text | true | v | search_path=""
 admin | revoke_role | p_actor_user_id uuid, p_assignment_id uuid, p_reason text, p_environment text | true | v | search_path=""
+admin | services_dispute_view | p_actor_user_id uuid, p_dispute_id uuid | true | s | search_path=""
 admin | set_case_status | p_actor_user_id uuid, p_case_id uuid, p_status text, p_reason text | true | v | search_path=""
 admin | set_dispute_status | p_actor_user_id uuid, p_dispute_id uuid, p_status text, p_reason text | true | v | search_path=""
 admin | set_partner_status | p_actor_user_id uuid, p_organisation_id uuid, p_status text, p_reason text | true | v | search_path=""
+admin | set_services_dispute_status | p_actor_user_id uuid, p_dispute_id uuid, p_status text, p_reason text | true | v | search_path=""
 admin | set_staff_department | p_user_id uuid, p_department_key text, p_reason text | true | v | search_path=""
 admin | set_staff_status | p_user_id uuid, p_status text, p_reason text | true | v | search_path=""
 admin | staff_status_of | p_actor_user_id uuid, p_user_id uuid | true | s | search_path=""
@@ -2420,8 +3371,13 @@ admin | verification_decision_context | p_actor_user_id uuid, p_case_id uuid | t
 admin | verification_review_detail | p_actor_user_id uuid, p_case_id uuid | true | s | search_path=""
 admin | verification_review_evidence | p_actor_user_id uuid, p_case_id uuid | true | s | search_path=""
 admin | verification_review_evidence_read | p_actor_user_id uuid, p_case_id uuid, p_evidence_id uuid | true | s | search_path=""
+finance | activity_escrow_summary | p_activity_id text, p_activity_refs uuid[] | true | s | search_path=""
+finance | apply_dispute_escrow_transition | p_escrow_id uuid, p_activity_id text, p_activity_ref uuid, p_to_state text, p_reason text | true | v | search_path=""
 finance | complete_reconciliation_run | p_run_id uuid, p_provider_total numeric, p_ledger_total numeric, p_status text, p_notes text | true | v | search_path=""
+finance | dispute_escrow_view | p_escrow_id uuid | true | s | search_path=""
 finance | ensure_ledger_account | p_kind text, p_owner_type text, p_owner_id uuid, p_currency text | true | v | search_path=""
+finance | ensure_wallet_account | p_account_id uuid, p_currency text | true | v | search_path=""
+finance | escrow_held_amount | p_escrow_id uuid | true | s | search_path=""
 finance | list_reconciliation_items | p_actor_user_id uuid, p_run_id uuid, p_limit integer | true | s | search_path=""
 finance | list_reconciliation_runs | p_actor_user_id uuid, p_run_id uuid, p_limit integer, p_provider text, p_status text, p_currency text, p_before timestamp with time zone, p_before_id uuid | true | s | search_path=""
 finance | open_reconciliation_run | p_provider text, p_period_start timestamp with time zone, p_period_end timestamp with time zone, p_currency text, p_owner_user_id uuid | true | v | search_path=""
@@ -2430,6 +3386,7 @@ finance | reconciliation_ledger_rows | p_provider text, p_period_start timestamp
 finance | record_reconciliation_item | p_run_id uuid, p_provider_reference text, p_journal_entry_id uuid, p_item_type text, p_provider_amount numeric, p_ledger_amount numeric, p_resolution text | true | v | search_path=""
 finance | resolve_reconciliation_item | p_item_id uuid, p_resolution text | true | v | search_path=""
 finance | trace_correlation | p_actor_user_id uuid, p_correlation_id text | true | s | search_path=""
+identity | account_financial_hold | p_account_id uuid | true | s | search_path=""
 identity | actor_has_grant | p_actor_user_id uuid, p_scope text, p_environment text | true | s | search_path=identity, pg_temp
 identity | create_grant | p_actor_user_id uuid, p_email text, p_grant_type text, p_scope text, p_environment text, p_expires_at timestamp with time zone | true | v | search_path=identity, pg_temp
 identity | find_email_verification_token | p_token_hash text | true | s | search_path=identity, pg_temp
@@ -2440,11 +3397,22 @@ identity | find_refresh_token | p_token_hash text | true | v | search_path=ident
 identity | find_session_by_access | p_token_hash text | true | v | search_path=identity, pg_temp
 identity | grant_scope_is_valid | p_grant_type text, p_scope text | false | i | -
 identity | list_grants | p_actor_user_id uuid, p_environment text | true | v | search_path=identity, pg_temp
+identity | notification_contact | p_account_id uuid | true | s | search_path=""
+identity | public_account_kyc_tier | p_account_id uuid | true | s | search_path=""
+identity | public_active_account_ids | p_account_ids uuid[] | true | s | search_path=""
 identity | revoke_grant | p_actor_user_id uuid, p_grant_id uuid, p_environment text | true | v | search_path=identity, pg_temp
 identity | set_grant_department | p_actor_user_id uuid, p_grant_id uuid, p_department_key text, p_environment text | true | v | search_path=identity, pg_temp
 identity | set_kyc_tier | p_actor_user_id uuid, p_account_id uuid, p_tier text, p_reason text | true | v | search_path=""
 identity | set_kyc_upgrade_hold | p_account_id uuid | true | v | search_path=""
+messaging | claim_attachments_for_scan | p_worker text, p_limit integer, p_lease_ms bigint | true | v | search_path=""
+messaging | ingest_notification | p_event_id uuid, p_event_type text, p_recipient_account_id uuid, p_template_key text, p_template_version integer, p_title text, p_body text | true | v | search_path=""
+messaging | list_notification_attempts | p_notification_id uuid | true | s | search_path=""
+messaging | notification_template | p_key text, p_channel text | true | s | search_path=""
+messaging | record_attachment_scan | p_id uuid, p_worker text, p_state text, p_detail text | true | v | search_path=""
+messaging | record_notification_attempt | p_notification_id uuid, p_channel text, p_attempt_number integer, p_status text, p_provider_reference text, p_failure_code text | true | v | search_path=""
+messaging | release_attachment_scan | p_id uuid, p_worker text, p_detail text | true | v | search_path=""
 platform | active_payment_provider |  | true | s | search_path=""
+platform | append_outbox_event | p_event_type text, p_aggregate_type text, p_aggregate_id text, p_payload jsonb | true | v | search_path=""
 platform | create_taxonomy_attribute | p_actor_user_id uuid, p_node_id uuid, p_key text, p_label text, p_data_type text, p_is_required boolean, p_enum_values text[], p_unit text, p_sort_order integer | true | v | search_path=""
 platform | create_taxonomy_node | p_actor_user_id uuid, p_taxonomy text, p_level text, p_parent_id uuid, p_slug text, p_name text, p_description text, p_version integer, p_effective_from timestamp with time zone | true | v | search_path=""
 platform | current_account_id |  | true | s | search_path=private, pg_temp
@@ -2464,15 +3432,45 @@ platform | validate_taxonomy_node |  | false | v | search_path=""
 private | assert_journal_entry_balanced |  | true | v | search_path=""
 private | current_account_id |  | false | s | -
 private | current_user_id |  | false | s | -
+private | enforce_services_transition |  | true | v | search_path=""
+private | messaging_assert_participant_count |  | true | v | search_path=""
+private | messaging_assert_thread_has_two_participants |  | true | v | search_path=""
+private | messaging_message_participant | p_message_id uuid | true | s | search_path=""
+private | messaging_thread_created_by_current | p_thread_id uuid | true | s | search_path=""
+private | messaging_thread_participant | p_thread_id uuid | true | s | search_path=""
 private | reject_ledger_mutation |  | true | v | search_path=""
 private | reject_ledger_truncate |  | true | v | search_path=""
+private | reject_messaging_append_only |  | true | v | search_path=""
+private | reject_notification_delete |  | true | v | search_path=""
 private | reject_payout_account_delete |  | true | v | search_path=""
+private | reject_services_append_only |  | true | v | search_path=""
+private | services_assert_engagement_milestones |  | true | v | search_path=""
+private | services_deliverable_participant | p_deliverable_id uuid | true | s | search_path=""
+private | services_engagement_participant | p_engagement_id uuid | true | s | search_path=""
+private | services_milestone_participant | p_milestone_id uuid | true | s | search_path=""
+private | services_transition_allowed | p_entity text, p_from text, p_to text | false | i | search_path=""
 private | set_identity_context | account_id uuid, user_id uuid | false | v | -
 private | validate_escrow_account |  | true | v | search_path=""
 private | validate_escrow_transition |  | true | v | search_path=""
+private | validate_messaging_attachment |  | true | v | search_path=""
+private | validate_messaging_message |  | true | v | search_path=""
+private | validate_messaging_read_state |  | true | v | search_path=""
+private | validate_messaging_thread_participant |  | true | v | search_path=""
+private | validate_notification_attempt_update |  | true | v | search_path=""
+private | validate_notification_update |  | true | v | search_path=""
 private | validate_payout_account_write |  | true | v | search_path=""
 private | validate_payout_request_transition |  | true | v | search_path=""
 private | validate_posting |  | true | v | search_path=""
+private | validate_services_application |  | true | v | search_path=""
+private | validate_services_appointment |  | true | v | search_path=""
+private | validate_services_deliverable |  | true | v | search_path=""
+private | validate_services_earnings_entry |  | true | v | search_path=""
+private | validate_services_engagement |  | true | v | search_path=""
+private | validate_services_job |  | true | v | search_path=""
+private | validate_services_milestone |  | true | v | search_path=""
+private | validate_services_portfolio_item |  | true | v | search_path=""
+private | validate_services_review |  | true | v | search_path=""
+private | validate_services_review_response |  | true | v | search_path=""
 profile | claim_evidence_for_scan | p_worker text, p_limit integer, p_lease_ms bigint | true | v | search_path=""
 profile | enforce_activation_transition |  | false | v | -
 profile | enforce_evidence_scan_transition |  | false | v | search_path=""
@@ -2480,9 +3478,25 @@ profile | enforce_identity_freeze |  | false | v | search_path=""
 profile | enforce_verification_transition |  | false | v | search_path=""
 profile | evidence_scan_transition_allowed | p_from text, p_to text | false | i | search_path=""
 profile | identity_fields_are_frozen | p_account_id uuid | true | s | search_path=""
+profile | public_account_service_eligibility | p_account_ids uuid[] | true | s | search_path=""
 profile | record_evidence_scan | p_id uuid, p_worker text, p_state text, p_detail text | true | v | search_path=""
 profile | release_evidence_scan | p_id uuid, p_worker text, p_detail text | true | v | search_path=""
 profile | verification_transition_allowed | p_from text, p_to text | false | i | search_path=""
+services | appointment_overlap_exists | p_client_account_id uuid, p_professional_account_id uuid, p_starts_at timestamp with time zone, p_ends_at timestamp with time zone, p_exclude_appointment_id uuid | true | s | search_path=""
+services | claim_evidence_for_scan | p_worker text, p_limit integer, p_lease_ms bigint | true | v | search_path=""
+services | deliverable_evidence_metadata | p_deliverable_id uuid | true | s | search_path=""
+services | dispute_evidence_metadata | p_dispute_id uuid | true | s | search_path=""
+services | dispute_evidence_read | p_dispute_id uuid, p_evidence_id uuid | true | s | search_path=""
+services | due_milestone_releases | p_limit integer | true | s | search_path=""
+services | evidence_read_for_participant | p_engagement_id uuid, p_evidence_id uuid | true | s | search_path=""
+services | moderate_review | p_actor_user_id uuid, p_review_id uuid, p_reason text | true | v | search_path=""
+services | public_completed_client_engagement_count | p_client_account_id uuid | true | s | search_path=""
+services | public_completed_engagement_count | p_professional_account_id uuid | true | s | search_path=""
+services | public_rating_summary | p_reviewee_account_ids uuid[] | true | s | search_path=""
+services | record_earnings_entry | p_ledger_entry_id uuid, p_engagement_id uuid, p_milestone_id uuid, p_professional_account_id uuid, p_currency text, p_gross numeric, p_fee numeric, p_net numeric | true | v | search_path=""
+services | record_evidence_scan | p_id uuid, p_worker text, p_state text, p_detail text | true | v | search_path=""
+services | release_evidence_scan | p_id uuid, p_worker text, p_detail text | true | v | search_path=""
+services | reveal_due_reviews | p_engagement_id uuid | true | v | search_path=""
 
 ## roles (6)
 hivorr_api | false | true | false | false | false | false

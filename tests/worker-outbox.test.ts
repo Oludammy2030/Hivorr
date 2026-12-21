@@ -96,6 +96,13 @@ describeIntegration("outbox worker integration", () => {
     expect(again.map((event) => event.id)).not.toContain(id)
   })
 
+  it("does not claim a superseded event", async () => {
+    const id = await insertEvent("test.superseded")
+    await setup.query("update platform.outbox set superseded_at = now() where id = $1", [id])
+    const claimed = await repository.claim(10)
+    expect(claimed.map((event) => event.id)).not.toContain(id)
+  })
+
   it("retries with backoff and dead-letters after the attempt budget", async () => {
     const id = await insertEvent()
     let events = await repository.claim(10)

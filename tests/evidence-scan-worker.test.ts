@@ -36,6 +36,7 @@ interface Harness {
   readonly worker: EvidenceScanWorker
   readonly records: { id: string; state: string; detail: string }[]
   readonly releases: { id: string; detail: string }[]
+  readonly sources: string[]
   readonly headCalls: string[]
   readonly scanCalls: number
   readonly openReadCalls: number
@@ -53,17 +54,20 @@ function harness(options: {
 }): Harness {
   const records: Harness["records"] = []
   const releases: Harness["releases"] = []
+  const sources: string[] = []
   const headCalls: string[] = []
   let scanCalls = 0
   let openReadCalls = 0
 
   const repository = {
     claim: async () => options.rows ?? [claimed()],
-    record: async (id: string, state: string, detail: string) => {
+    record: async (id: string, state: string, detail: string, source = "profile") => {
       records.push({ id, state, detail })
+      sources.push(source)
     },
-    release: async (id: string, detail: string) => {
+    release: async (id: string, detail: string, source = "profile") => {
       releases.push({ id, detail })
+      sources.push(source)
     },
   } as unknown as EvidenceScanRepository
 
@@ -105,6 +109,7 @@ function harness(options: {
     }),
     records,
     releases,
+    sources,
     headCalls,
     get scanCalls() {
       return scanCalls
@@ -124,6 +129,15 @@ describe("evidence scan worker — verdicts", () => {
     expect(result).toMatchObject({ claimed: 1, clean: 1, failed: 0, released: 0 })
     expect(test.records).toEqual([{ id: claimed().id, state: "CLEAN", detail: "stream: OK" }])
     expect(test.releases).toHaveLength(0)
+  })
+
+  it("records a messaging attachment through the messaging scan source", async () => {
+    const test = harness({ rows: [claimed({ source: "messaging" })] })
+
+    await test.worker.runOnce()
+
+    expect(test.records[0]).toMatchObject({ state: "CLEAN" })
+    expect(test.sources).toEqual(["messaging"])
   })
 
   it("records an infected file with the signature", async () => {

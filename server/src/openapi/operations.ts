@@ -122,6 +122,86 @@ import {
   reconciliationReportResponse,
   reconciliationRunListResponse,
   financialTraceResponse,
+  createServiceListingRequest,
+  publicServiceListingDetailSchema,
+  serviceListingListResponse,
+  serviceListingPageResponse,
+  serviceListingSchema,
+  updateServiceListingRequest,
+  applicationListResponse,
+  applicationReviewDecisionRequest,
+  applicationSchema,
+  appointmentListResponse,
+  appointmentResponse,
+  availabilityWindowListResponse,
+  availabilityWindowResponse,
+  cancelAppointmentRequest,
+  clientMilestoneDecisionRequest,
+  createApplicationRequest,
+  createAppointmentRequest,
+  createAvailabilityWindowRequest,
+  createEngagementRequest,
+  createJobRequest,
+  createMessageAttachmentRequest,
+  createMessageThreadRequest,
+  createPortfolioItemRequest,
+  createReviewRequest,
+  createReviewResponseRequest,
+  changeServiceDisputeStatusRequest,
+  decideServiceDisputeOutcomeRequest,
+  deliverableDetailResponse,
+  engagementDetailResponse,
+  engagementListResponse,
+  engagementReviewsResponse,
+  engagementSchema,
+  escrowStatementResponse,
+  fundEngagementRequest,
+  jobDetailResponse,
+  jobListResponse,
+  jobSchema,
+  milestoneListResponse,
+  milestoneWorkflowResponse,
+  moderateReviewRequest,
+  markThreadReadRequest,
+  messageAttachmentListResponse,
+  messageAttachmentReadResponse,
+  messageAttachmentUploadResponse,
+  messageListResponse,
+  messageReadStateResponse,
+  messageResponse,
+  messageThreadListResponse,
+  messageThreadResponse,
+  notificationPageResponse,
+  notificationResponse,
+  openServiceDisputeRequest,
+  portfolioItemListResponse,
+  portfolioItemResponse,
+  portfolioMediaUploadRequest,
+  portfolioMediaUploadResponse,
+  publicJobPageResponse,
+  publicPortfolioItemListResponse,
+  publicPortfolioItemResponse,
+  ratingSummaryResponse,
+  releaseMilestoneRequest,
+  rescheduleAppointmentRequest,
+  resolveServiceDisputeRequest,
+  reviewDetailResponse,
+  reviewModerationResponse,
+  reviewResponsePostedResponse,
+  sendMessageRequest,
+  serviceDisputeEvidenceListResponse,
+  serviceDisputeListResponse,
+  serviceDisputeOutcomeDecisionResponse,
+  serviceDisputeResponse,
+  serviceEvidenceUploadRequest,
+  servicesEarningsViewResponse,
+  servicesEngagementEarningsViewResponse,
+  servicesWithdrawalEligibilityResponse,
+  submitDeliverableRequest,
+  updateApplicationRequest,
+  updateAvailabilityWindowRequest,
+  updateJobRequest,
+  updatePortfolioItemRequest,
 } from "../contracts/schemas"
 
 export type ApiAudience = PortalId | "public"
@@ -154,6 +234,9 @@ export interface ApiOperation {
     | "verification"
     | "payments"
     | "finance"
+    | "services"
+    | "messaging"
+    | "notifications"
   readonly audience: readonly ApiAudience[]
   readonly request?: {
     readonly schema: z.ZodType
@@ -2059,5 +2142,1731 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
       },
     ],
     expected: [400],
+  },
+  {
+    id: "searchServiceListings",
+    method: "get",
+    path: "/v1/services/listings",
+    summary: "Search published service listings with deterministic cursor pagination",
+    tag: "services",
+    audience: ["app"],
+    optionalQueryParams: ["q", "professionId", "skills", "cursor", "limit"],
+    success: [
+      {
+        status: 200,
+        description:
+          "A page of public listing projections ordered by the pure ep03-v1 deterministic engine (exact profession match, availability, revealed rating, completed engagements, recency, id); excludes unpublished listings, inactive/unapproved profiles and the caller's own listings; q searches title, description and skills, skills is a comma-separated normalised filter; unknown query fields such as score, weight or eligibility are rejected; rate limited",
+        schema: serviceListingPageResponse,
+      },
+    ],
+    expected: [400, 429],
+  },
+  {
+    id: "listMyServiceListings",
+    method: "get",
+    path: "/v1/services/listings/mine",
+    summary: "List the caller's own service listings, including drafts",
+    tag: "services",
+    audience: ["app"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The caller's listings, newest updated first; drafts remain private to the owner",
+        schema: serviceListingListResponse,
+      },
+    ],
+    expected: [429],
+  },
+  {
+    id: "getPublicServiceListing",
+    method: "get",
+    path: "/v1/services/listings/{id}",
+    summary: "Read one published service listing with its published portfolio projection",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The public listing projection and up to twenty published portfolio items; drafts, paused and archived listings are not found and no private account, legal, evidence or payout field is returned",
+        schema: publicServiceListingDetailSchema,
+      },
+    ],
+    expected: [404],
+  },
+  {
+    id: "createServiceListing",
+    method: "post",
+    path: "/v1/services/listings",
+    summary: "Create a private service listing draft",
+    tag: "services",
+    audience: ["app"],
+    request: {
+      schema: createServiceListingRequest,
+      description:
+        "Title, description, optional profession and skills, NGN rate; drafts are allowed before verification but require an active Offer services activity",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "The created draft with its ETag; the owning account comes from the session; NGN only at launch (G0-01); rate limited",
+        schema: serviceListingSchema,
+      },
+    ],
+    expected: [403, 429],
+  },
+  {
+    id: "updateServiceListing",
+    method: "patch",
+    path: "/v1/services/listings/{id}",
+    summary: "Edit a service listing owned by the caller",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    request: {
+      schema: updateServiceListingRequest,
+      description:
+        "Any editable listing field; currency must be NGN; an optional If-Match header carrying the ETag from a prior response refuses a stale write with 409",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The updated listing with its new ETag; another account's listing is not found; archived listings conflict; rate limited",
+        schema: serviceListingSchema,
+      },
+    ],
+    expected: [404, 409, 429],
+  },
+  {
+    id: "publishServiceListing",
+    method: "post",
+    path: "/v1/services/listings/{id}/publish",
+    summary: "Publish a service listing",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The published listing with its ETag; requires active Offer services plus approved identity and trade lanes (services.service.publish); another account's listing is not found; archived listings conflict; optional If-Match; rate limited",
+        schema: serviceListingSchema,
+      },
+    ],
+    expected: [403, 404, 409, 429],
+  },
+  {
+    id: "pauseServiceListing",
+    method: "post",
+    path: "/v1/services/listings/{id}/pause",
+    summary: "Pause a published service listing",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The paused listing with its ETag; only a published listing can be paused; another account's listing is not found; optional If-Match; rate limited",
+        schema: serviceListingSchema,
+      },
+    ],
+    expected: [403, 404, 409, 429],
+  },
+  {
+    id: "archiveServiceListing",
+    method: "post",
+    path: "/v1/services/listings/{id}/archive",
+    summary: "Archive a service listing",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The archived listing with its ETag; an archived listing is no longer discoverable; another account's listing is not found; optional If-Match; rate limited",
+        schema: serviceListingSchema,
+      },
+    ],
+    expected: [403, 404, 429],
+  },
+  {
+    id: "listMyPortfolioItems",
+    method: "get",
+    path: "/v1/services/portfolio",
+    summary: "List the caller's own portfolio items, including drafts and archived",
+    tag: "services",
+    audience: ["app"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Owner-only portfolio items newest updated first; private account, evidence, contract and message data is never present; rate limited",
+        schema: portfolioItemListResponse,
+      },
+    ],
+    expected: [429],
+  },
+  {
+    id: "createPortfolioItem",
+    method: "post",
+    path: "/v1/services/portfolio",
+    summary: "Create a private portfolio draft with self-authored metadata",
+    tag: "services",
+    audience: ["app"],
+    request: {
+      schema: createPortfolioItemRequest,
+      description:
+        "Self-authored title, optional description/profession and an optional owned public-media key; status, owner and timestamps are server-owned",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "The created DRAFT with its ETag; requires active Offer; media keys must be owned public-media portfolio paths; audit emitted; rate limited",
+        schema: portfolioItemResponse,
+      },
+    ],
+    expected: [400, 403, 429],
+  },
+  {
+    id: "beginPortfolioMediaUpload",
+    method: "post",
+    path: "/v1/services/portfolio/media-upload",
+    summary: "Validate a public portfolio image and issue a pre-signed public-media PUT",
+    tag: "services",
+    audience: ["app"],
+    request: {
+      schema: portfolioMediaUploadRequest,
+      description:
+        "Declared JPEG, PNG or WebP image up to 10 MiB; object key, bucket and ownership are server-owned",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "A pre-signed PUT for the public-media bucket under the caller's owned portfolio prefix, with media key and optional CDN public URL; disallowed type or size is refused before signing; storage unconfigured returns 503; audit emitted; rate limited",
+        schema: portfolioMediaUploadResponse,
+      },
+    ],
+    expected: [400, 403, 429, 503],
+  },
+  {
+    id: "listPublicPortfolioForProfessional",
+    method: "get",
+    path: "/v1/services/portfolio/public/professionals/{accountId}",
+    summary: "Read a professional's published portfolio projection",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["accountId"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Up to twenty published portfolio items in the explicit public allowlist; drafts and archived items are never returned and no account, evidence, contract or message field is projected; rate limited",
+        schema: publicPortfolioItemListResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "getPublicPortfolioItem",
+    method: "get",
+    path: "/v1/services/portfolio/public/{id}",
+    summary: "Read one published portfolio item projection",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The explicit public allowlist for a PUBLISHED portfolio item; drafts and archived items are not found; rate limited",
+        schema: publicPortfolioItemResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "getMyPortfolioItem",
+    method: "get",
+    path: "/v1/services/portfolio/{id}",
+    summary: "Read one private portfolio item owned by the caller",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Owner-only private portfolio item including draft or archived state; non-owners receive not-found; rate limited",
+        schema: portfolioItemResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "updatePortfolioItem",
+    method: "patch",
+    path: "/v1/services/portfolio/{id}",
+    summary: "Edit a portfolio item owned by the caller",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    request: {
+      schema: updatePortfolioItemRequest,
+      description:
+        "Any editable self-authored field and owned public-media key; archived items cannot be edited; optional If-Match refuses a stale write with 409",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The updated portfolio item with its ETag; requires active Offer and ownership; audit emitted; non-owners and archived items are refused; rate limited",
+        schema: portfolioItemResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "publishPortfolioItem",
+    method: "post",
+    path: "/v1/services/portfolio/{id}/publish",
+    summary: "Publish an owned portfolio item through the recorded publication gate",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The published portfolio item; requires services.service.publish (active Offer + approved identity and trade); archived items cannot be published; optional If-Match; audit emitted; rate limited",
+        schema: portfolioItemResponse,
+      },
+    ],
+    expected: [403, 404, 409, 429],
+  },
+  {
+    id: "unpublishPortfolioItem",
+    method: "post",
+    path: "/v1/services/portfolio/{id}/unpublish",
+    summary: "Return a published portfolio item to draft",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The unpublished DRAFT portfolio item; requires active Offer and ownership; archived items cannot be unpublished; optional If-Match; audit emitted; rate limited",
+        schema: portfolioItemResponse,
+      },
+    ],
+    expected: [403, 404, 409, 429],
+  },
+  {
+    id: "archivePortfolioItem",
+    method: "post",
+    path: "/v1/services/portfolio/{id}/archive",
+    summary: "Archive a portfolio item owned by the caller",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The archived portfolio item; ARCHIVED is terminal and no longer projected publicly; requires active Offer and ownership; optional If-Match; audit emitted; rate limited",
+        schema: portfolioItemResponse,
+      },
+    ],
+    expected: [403, 404, 409, 429],
+  },
+  {
+    id: "listMessagingThreads",
+    method: "get",
+    path: "/v1/messaging/threads",
+    summary: "List the caller's context-scoped messaging threads across activities",
+    tag: "messaging",
+    audience: ["app"],
+    success: [
+      {
+        status: 200,
+        description:
+          "One inbox across activities: only threads where the caller is a participant, newest activity first; non-participants never see a thread; rate limited",
+        schema: messageThreadListResponse,
+      },
+    ],
+    expected: [429],
+  },
+  {
+    id: "createMessagingThread",
+    method: "post",
+    path: "/v1/messaging/threads",
+    summary: "Open or return the context-scoped thread for a job, engagement, milestone or dispute",
+    tag: "messaging",
+    audience: ["app"],
+    request: {
+      schema: createMessageThreadRequest,
+      description:
+        "Context type and context id only; participants are derived server-side and never accepted from the client",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "The context thread with exactly two derived participants; existing thread is returned for the same context; non-parties receive not-found; audit emitted; rate limited",
+        schema: messageThreadResponse,
+      },
+    ],
+    expected: [400, 404, 409, 429],
+  },
+  {
+    id: "getMessagingThread",
+    method: "get",
+    path: "/v1/messaging/threads/{threadId}",
+    summary: "Read one participant messaging thread",
+    tag: "messaging",
+    audience: ["app"],
+    pathParams: ["threadId"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Participant-only thread metadata; non-participants receive not-found; rate limited",
+        schema: messageThreadResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "listMessagingMessages",
+    method: "get",
+    path: "/v1/messaging/threads/{threadId}/messages",
+    summary: "List messages in a participant thread",
+    tag: "messaging",
+    audience: ["app"],
+    pathParams: ["threadId"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Participant-only message history oldest first; non-participants receive not-found; message bodies are never logged or audited; rate limited",
+        schema: messageListResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "sendMessagingMessage",
+    method: "post",
+    path: "/v1/messaging/threads/{threadId}/messages",
+    summary: "Send a message into a participant thread with idempotency",
+    tag: "messaging",
+    audience: ["app"],
+    pathParams: ["threadId"],
+    requiredHeaders: ["Idempotency-Key"],
+    request: {
+      schema: sendMessageRequest,
+      description: "Message body only; sender is derived from the session",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "The sent message; participant-only; replay with the same Idempotency-Key and body returns the original message; same key with a different body conflicts; audit and message.received outbox emitted; rate limited",
+        schema: messageResponse,
+      },
+    ],
+    expected: [400, 404, 409, 429],
+  },
+  {
+    id: "getMessagingReadState",
+    method: "get",
+    path: "/v1/messaging/threads/{threadId}/read",
+    summary: "Read the caller's read marker for a participant thread",
+    tag: "messaging",
+    audience: ["app"],
+    pathParams: ["threadId"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The caller's read marker, or nulls when unread; non-participants receive not-found; rate limited",
+        schema: messageReadStateResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "markMessagingThreadRead",
+    method: "post",
+    path: "/v1/messaging/threads/{threadId}/read",
+    summary: "Advance the caller's read marker to a message in the thread",
+    tag: "messaging",
+    audience: ["app"],
+    pathParams: ["threadId"],
+    request: {
+      schema: markThreadReadRequest,
+      description: "Message id in the same thread; the account comes from the session",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The updated read marker; participant-only; message must belong to the thread; audit emitted; rate limited",
+        schema: messageReadStateResponse,
+      },
+    ],
+    expected: [400, 404, 429],
+  },
+  {
+    id: "beginMessagingAttachmentUpload",
+    method: "post",
+    path: "/v1/messaging/messages/{messageId}/attachments",
+    summary: "Validate a private attachment and issue a pre-signed private-documents PUT",
+    tag: "messaging",
+    audience: ["app"],
+    pathParams: ["messageId"],
+    request: {
+      schema: createMessageAttachmentRequest,
+      description:
+        "Declared PDF, JPEG or PNG up to 25 MiB with file name and SHA-256; object key and bucket are server-owned",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "A PENDING private attachment reference and pre-signed upload; only the message sender in a participant thread may attach; disallowed type/size refused before signing; storage unconfigured returns 503; audit emitted; rate limited",
+        schema: messageAttachmentUploadResponse,
+      },
+    ],
+    expected: [400, 403, 404, 429, 503],
+  },
+  {
+    id: "listMessagingAttachments",
+    method: "get",
+    path: "/v1/messaging/messages/{messageId}/attachments",
+    summary: "List private attachment metadata for a participant message",
+    tag: "messaging",
+    audience: ["app"],
+    pathParams: ["messageId"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Participant-only attachment metadata without object keys or URLs; non-participants receive not-found; rate limited",
+        schema: messageAttachmentListResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "readMessagingAttachment",
+    method: "get",
+    path: "/v1/messaging/messages/{messageId}/attachments/{attachmentId}/read",
+    summary: "Issue a short-lived signed read for a clean private attachment",
+    tag: "messaging",
+    audience: ["app"],
+    pathParams: ["messageId", "attachmentId"],
+    success: [
+      {
+        status: 200,
+        description:
+          "A short-lived signed GET for a participant; attachment must be scanned CLEAN; issuing it writes an audit record; non-participants and unknown attachments receive not-found; pending/infected/failed return conflict; storage unconfigured returns 503; rate limited",
+        schema: messageAttachmentReadResponse,
+      },
+    ],
+    expected: [404, 409, 429, 503],
+  },
+  {
+    id: "listNotifications",
+    method: "get",
+    path: "/v1/notifications",
+    summary: "List the caller's own notifications with cursor pagination",
+    tag: "notifications",
+    audience: ["app"],
+    optionalQueryParams: ["limit", "cursor"],
+    success: [
+      {
+        status: 200,
+        description:
+          "A cursor-paginated page of notifications addressed to the session account, newest first; content is rendered server-side from versioned templates and never includes another account's notifications; unknown query fields are rejected; rate limited",
+        schema: notificationPageResponse,
+      },
+    ],
+    expected: [400, 429],
+  },
+  {
+    id: "markNotificationRead",
+    method: "post",
+    path: "/v1/notifications/{notificationId}/read",
+    summary: "Mark one of the caller's notifications read",
+    tag: "notifications",
+    audience: ["app"],
+    pathParams: ["notificationId"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The notification with readAt set; owner-only and idempotent when already read; another account's or unknown notification returns not-found; first read emits audit; rate limited",
+        schema: notificationResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "searchJobs",
+    method: "get",
+    path: "/v1/services/jobs",
+    summary: "Search open job posts with deterministic cursor pagination",
+    tag: "services",
+    audience: ["app"],
+    optionalQueryParams: ["q", "professionId", "locationText", "cursor", "limit"],
+    success: [
+      {
+        status: 200,
+        description:
+          "A page of public job projections ordered by the pure ep03-v1 deterministic engine; only OPEN jobs from active accounts with active Hire are returned and the caller's own jobs are excluded; q searches title and description, locationText matches recorded location text; unknown ranking-authority query fields are rejected; rate limited",
+        schema: publicJobPageResponse,
+      },
+    ],
+    expected: [400, 429],
+  },
+  {
+    id: "listMyJobs",
+    method: "get",
+    path: "/v1/services/jobs/mine",
+    summary: "List the caller's own jobs, including drafts",
+    tag: "services",
+    audience: ["app"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The caller's jobs, newest updated first; drafts and closed jobs remain private to the owner",
+        schema: jobListResponse,
+      },
+    ],
+    expected: [429],
+  },
+  {
+    id: "getJob",
+    method: "get",
+    path: "/v1/services/jobs/{id}",
+    summary: "Read a job post",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The owner reads the full job in any state; another authenticated account reads the public projection only while the job is OPEN; drafts, paused, closed and cancelled jobs are not found to others",
+        schema: jobDetailResponse,
+      },
+    ],
+    expected: [404],
+  },
+  {
+    id: "createJob",
+    method: "post",
+    path: "/v1/services/jobs",
+    summary: "Create a private job draft",
+    tag: "services",
+    audience: ["app"],
+    request: {
+      schema: createJobRequest,
+      description:
+        "Title, description, optional profession and location, NGN budget and optional businessId; personal jobs require active Hire, business-backed jobs require approved business lane and representative membership",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "The created draft with its ETag; the client account comes from the session; NGN only at launch; rate limited",
+        schema: jobSchema,
+      },
+    ],
+    expected: [403, 404, 429],
+  },
+  {
+    id: "updateJob",
+    method: "patch",
+    path: "/v1/services/jobs/{id}",
+    summary: "Edit a job owned by the caller",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    request: {
+      schema: updateJobRequest,
+      description:
+        "Any editable job field; currency must be NGN; an optional If-Match header carrying the ETag from a prior response refuses a stale write with 409",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The updated job with its new ETag; another account's job is not found; closed or cancelled jobs conflict; rate limited",
+        schema: jobSchema,
+      },
+    ],
+    expected: [403, 404, 409, 429],
+  },
+  {
+    id: "publishJob",
+    method: "post",
+    path: "/v1/services/jobs/{id}/publish",
+    summary: "Publish a draft job",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The open job with its ETag; requires active Hire (and approved business lane plus representative membership for business-backed jobs); another account's job is not found; optional If-Match; rate limited",
+        schema: jobSchema,
+      },
+    ],
+    expected: [403, 404, 409, 429],
+  },
+  {
+    id: "pauseJob",
+    method: "post",
+    path: "/v1/services/jobs/{id}/pause",
+    summary: "Pause an open job",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The paused job with its ETag; only an open job can be paused; another account's job is not found; optional If-Match; rate limited",
+        schema: jobSchema,
+      },
+    ],
+    expected: [403, 404, 409, 429],
+  },
+  {
+    id: "resumeJob",
+    method: "post",
+    path: "/v1/services/jobs/{id}/resume",
+    summary: "Resume a paused job",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The reopened job with its ETag; only a paused job can be resumed; another account's job is not found; optional If-Match; rate limited",
+        schema: jobSchema,
+      },
+    ],
+    expected: [403, 404, 409, 429],
+  },
+  {
+    id: "closeJob",
+    method: "post",
+    path: "/v1/services/jobs/{id}/close",
+    summary: "Close an open or paused job",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The closed job with its ETag; another account's job is not found; optional If-Match; rate limited",
+        schema: jobSchema,
+      },
+    ],
+    expected: [403, 404, 409, 429],
+  },
+  {
+    id: "cancelJob",
+    method: "post",
+    path: "/v1/services/jobs/{id}/cancel",
+    summary: "Cancel a draft, open or paused job",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The cancelled job with its ETag; another account's job is not found; optional If-Match; rate limited",
+        schema: jobSchema,
+      },
+    ],
+    expected: [403, 404, 409, 429],
+  },
+  {
+    id: "createApplication",
+    method: "post",
+    path: "/v1/services/jobs/{id}/applications",
+    summary: "Create a draft application to an open job",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    request: {
+      schema: createApplicationRequest,
+      description:
+        "Cover note and optional NGN proposed amount with currency; drafting requires active Offer and is allowed before identity/trade approval",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "The draft application with its ETag; the professional account comes from the session; own job is refused as self-dealing; another account's draft or closed job is not found; rate limited",
+        schema: applicationSchema,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "listJobApplications",
+    method: "get",
+    path: "/v1/services/jobs/{id}/applications",
+    summary: "List the applications to a job for its owner",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Applications to the caller's own job in submission order; requires active Hire and the services.application.review capability; non-owners receive not-found",
+        schema: applicationListResponse,
+      },
+    ],
+    expected: [403, 404, 429],
+  },
+  {
+    id: "getJobApplication",
+    method: "get",
+    path: "/v1/services/jobs/{id}/applications/{applicationId}",
+    summary: "Read one application to a job for its owner",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id", "applicationId"],
+    success: [
+      {
+        status: 200,
+        description:
+          "One application to the caller's own job; non-owners and other jobs' applications receive not-found",
+        schema: applicationSchema,
+      },
+    ],
+    expected: [403, 404, 429],
+  },
+  {
+    id: "decideJobApplication",
+    method: "post",
+    path: "/v1/services/jobs/{id}/applications/{applicationId}/decision",
+    summary: "Shortlist, reject or accept an application",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id", "applicationId"],
+    request: {
+      schema: applicationReviewDecisionRequest,
+      description: "Decision (SHORTLIST, REJECT, ACCEPT) and optional reason",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The application in its new state with its ETag; requires active Hire and the services.application.review capability; accepting ends at ACCEPTED, hiring is EP-03-020; non-owners receive not-found; illegal transitions conflict; rate limited",
+        schema: applicationSchema,
+      },
+    ],
+    expected: [403, 404, 409, 429],
+  },
+  {
+    id: "listMyApplications",
+    method: "get",
+    path: "/v1/services/applications/mine",
+    summary: "List the caller's own job applications",
+    tag: "services",
+    audience: ["app"],
+    success: [
+      {
+        status: 200,
+        description: "The caller's applications, newest first",
+        schema: applicationListResponse,
+      },
+    ],
+    expected: [429],
+  },
+  {
+    id: "getOwnApplication",
+    method: "get",
+    path: "/v1/services/applications/{id}",
+    summary: "Read one of the caller's own job applications",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description: "The caller's own application; another account's application is not found",
+        schema: applicationSchema,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "updateApplication",
+    method: "patch",
+    path: "/v1/services/applications/{id}",
+    summary: "Edit a draft application owned by the caller",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    request: {
+      schema: updateApplicationRequest,
+      description:
+        "Cover note and/or proposed amount with currency; an optional If-Match header refuses a stale write with 409",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The updated draft with its ETag; requires active Offer; non-draft applications conflict; another account's application is not found; rate limited",
+        schema: applicationSchema,
+      },
+    ],
+    expected: [403, 404, 409, 429],
+  },
+  {
+    id: "submitApplication",
+    method: "post",
+    path: "/v1/services/applications/{id}/submit",
+    summary: "Submit a draft application",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The submitted application with its ETag; requires active Offer plus approved identity and trade lanes (services.job.apply); the job must still be open; optional If-Match; rate limited",
+        schema: applicationSchema,
+      },
+    ],
+    expected: [403, 404, 409, 429],
+  },
+  {
+    id: "withdrawApplication",
+    method: "post",
+    path: "/v1/services/applications/{id}/withdraw",
+    summary: "Withdraw a submitted or shortlisted application",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The withdrawn application with its ETag; only a submitted or shortlisted application can be withdrawn; optional If-Match; rate limited",
+        schema: applicationSchema,
+      },
+    ],
+    expected: [404, 409, 429],
+  },
+  {
+    id: "createEngagement",
+    method: "post",
+    path: "/v1/services/engagements",
+    summary: "Hire a professional from an accepted application",
+    tag: "services",
+    audience: ["app"],
+    requiredHeaders: ["Idempotency-Key"],
+    request: {
+      schema: createEngagementRequest,
+      description:
+        "Accepted application id, release arrangement and optional milestone schedule; the server derives parties, amount, currency and immutable terms snapshot",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "The engagement contract, immutable terms snapshot and initial milestone schedule with its ETag; only the job owner client can hire; self-engagement is refused; non-accepted applications conflict; replay with the same Idempotency-Key returns the original result; rate limited",
+        schema: engagementDetailResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "listMyEngagements",
+    method: "get",
+    path: "/v1/services/engagements",
+    summary: "List the caller's engagements",
+    tag: "services",
+    audience: ["app"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Engagements where the caller is the client or the professional, newest updated first",
+        schema: engagementListResponse,
+      },
+    ],
+    expected: [429],
+  },
+  {
+    id: "getEngagement",
+    method: "get",
+    path: "/v1/services/engagements/{id}",
+    summary: "Read one engagement contract and its milestone schedule",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The participant's engagement with immutable terms snapshot and milestones; a non-party receives not-found",
+        schema: engagementDetailResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "cancelEngagement",
+    method: "post",
+    path: "/v1/services/engagements/{id}/cancel",
+    summary: "Cancel an unfunded engagement",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The cancelled engagement with its ETag; only a PENDING_FUNDING engagement can be cancelled here; participant-only; optional If-Match; rate limited",
+        schema: engagementSchema,
+      },
+    ],
+    expected: [404, 409, 429],
+  },
+  {
+    id: "listMilestones",
+    method: "get",
+    path: "/v1/services/engagements/{id}/milestones",
+    summary: "List an engagement's milestones, deliverables and release eligibility",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Participant-only milestone workflow views with deliverables, private evidence metadata and server-derived BD-D03 release eligibility; non-participants receive not-found",
+        schema: milestoneListResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "getMilestone",
+    method: "get",
+    path: "/v1/services/engagements/{id}/milestones/{milestoneId}",
+    summary: "Read one milestone with deliverables, evidence metadata and release eligibility",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id", "milestoneId"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Participant-only milestone workflow view; no object keys or private evidence URLs are projected; non-participants receive not-found",
+        schema: milestoneWorkflowResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "submitDeliverable",
+    method: "post",
+    path: "/v1/services/engagements/{id}/milestones/{milestoneId}/deliverables",
+    summary: "Submit proof-of-work for a funded or revision-requested milestone",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id", "milestoneId"],
+    request: {
+      schema: submitDeliverableRequest,
+      description:
+        "Description and up to ten private clean evidence reference ids owned by the provider",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "The submitted deliverable with private evidence metadata; only the engagement professional can submit; requires active Offer plus approved identity and trade lanes; evidence must be scanned clean; non-participants receive not-found; audit and outbox emitted; rate limited",
+        schema: deliverableDetailResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "decideMilestone",
+    method: "post",
+    path: "/v1/services/engagements/{id}/milestones/{milestoneId}/decision",
+    summary: "Approve, reject or request revision on a submitted milestone",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id", "milestoneId"],
+    request: {
+      schema: clientMilestoneDecisionRequest,
+      description: "Client decision (approve, reject, request_revision) and optional reason",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The updated milestone workflow with server-derived BD-D03 release eligibility; only the engagement client can decide; release execution remains EP-03-030; non-participants receive not-found; audit and outbox emitted; rate limited",
+        schema: milestoneWorkflowResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "uploadServiceEvidence",
+    method: "post",
+    path: "/v1/services/engagements/{id}/evidence",
+    summary: "Record private delivery evidence metadata and issue a signed upload URL",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    request: {
+      schema: serviceEvidenceUploadRequest,
+      description:
+        "Declared content type, size in bytes and SHA-256; the bytes go to the signed URL",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "A pending private evidence reference and a short-lived pre-signed PUT; only the engagement professional can upload; refused when storage is unconfigured; rate limited",
+        schema: evidenceUploadResponse,
+      },
+    ],
+    expected: [400, 403, 404, 429, 503],
+  },
+  {
+    id: "readServiceEvidence",
+    method: "get",
+    path: "/v1/services/engagements/{id}/evidence/{evidenceId}/read",
+    summary: "Issue a short-lived signed read for one private delivery evidence file",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id", "evidenceId"],
+    success: [
+      {
+        status: 200,
+        description:
+          "A short-lived signed GET; issuing it writes an audit record; the professional may read their own reference and the client may read only clean evidence linked to a deliverable of the engagement; non-participants receive not-found; refused when storage is unconfigured; rate limited",
+        schema: evidenceReadResponse,
+      },
+    ],
+    expected: [404, 409, 429, 503],
+  },
+  {
+    id: "listEngagementAppointments",
+    method: "get",
+    path: "/v1/services/engagements/{id}/appointments",
+    summary: "List the participants' appointments for one engagement",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Participant-only appointment list for the engagement with UTC timestamps and IANA timezone; non-participants receive not-found; no map, geo or dispatch fields; rate limited",
+        schema: appointmentListResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "createAppointment",
+    method: "post",
+    path: "/v1/services/engagements/{id}/appointments",
+    summary: "Create a participant appointment within an engagement",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    request: {
+      schema: createAppointmentRequest,
+      description:
+        "UTC timestamps, required IANA timezone and optional note; parties, status and overlap authority are server-owned",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "The scheduled appointment; either engagement participant may create; start must precede end; timezone must be IANA; no overlapping active appointment for either participant; audit and one 24-hour appointment.reminder outbox event emitted in-transaction; non-participants receive not-found; rate limited",
+        schema: appointmentResponse,
+      },
+    ],
+    expected: [400, 404, 409, 429],
+  },
+  {
+    id: "getAppointment",
+    method: "get",
+    path: "/v1/services/appointments/{appointmentId}",
+    summary: "Read one participant appointment",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["appointmentId"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Participant-only appointment with UTC timestamps and IANA timezone; non-participants receive not-found; rate limited",
+        schema: appointmentResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "rescheduleAppointment",
+    method: "post",
+    path: "/v1/services/appointments/{appointmentId}/reschedule",
+    summary: "Reschedule an active participant appointment with a reason",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["appointmentId"],
+    request: {
+      schema: rescheduleAppointmentRequest,
+      description:
+        "New UTC start/end, required IANA timezone and required reason; no reschedule cap or fee is invented",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The rescheduled appointment; only SCHEDULED or RESCHEDULED appointments may change; either engagement participant may act; reason required; overlap checked for both participants; audit emitted and the pending reminder moved to 24 hours before the new start; non-participants receive not-found; rate limited",
+        schema: appointmentResponse,
+      },
+    ],
+    expected: [400, 404, 409, 429],
+  },
+  {
+    id: "cancelAppointment",
+    method: "post",
+    path: "/v1/services/appointments/{appointmentId}/cancel",
+    summary: "Cancel an active participant appointment with a reason",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["appointmentId"],
+    request: {
+      schema: cancelAppointmentRequest,
+      description: "Required cancellation reason; no cancellation fee is invented",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The cancelled appointment; only SCHEDULED or RESCHEDULED appointments may change; either engagement participant may act; reason required; audit emitted and the pending reminder superseded; non-participants receive not-found; rate limited",
+        schema: appointmentResponse,
+      },
+    ],
+    expected: [400, 404, 409, 429],
+  },
+  {
+    id: "listAvailability",
+    method: "get",
+    path: "/v1/services/availability",
+    summary: "List the caller's advisory professional availability windows",
+    tag: "services",
+    audience: ["app"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Caller-owned advisory IANA-local availability windows; owner-only RLS; never dispatches, matches or blocks scheduling; rate limited",
+        schema: availabilityWindowListResponse,
+      },
+    ],
+    expected: [429],
+  },
+  {
+    id: "createAvailabilityWindow",
+    method: "post",
+    path: "/v1/services/availability",
+    summary: "Create an advisory professional availability window",
+    tag: "services",
+    audience: ["app"],
+    request: {
+      schema: createAvailabilityWindowRequest,
+      description:
+        "ISO weekday 1–7, HH:mm local start/end with end after start, and required IANA timezone; owner is server-derived",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "The advisory availability window owned by the caller; audit emitted; never dispatches, matches or blocks scheduling; rate limited",
+        schema: availabilityWindowResponse,
+      },
+    ],
+    expected: [400, 429],
+  },
+  {
+    id: "updateAvailabilityWindow",
+    method: "patch",
+    path: "/v1/services/availability/{windowId}",
+    summary: "Update or deactivate one of the caller's availability windows",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["windowId"],
+    request: {
+      schema: updateAvailabilityWindowRequest,
+      description:
+        "Any subset of weekday, HH:mm times, IANA timezone and active flag; non-owners receive not-found; windows are never hard-deleted",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The updated advisory availability window; owner-only; validation and audit emitted in-transaction; non-owners receive not-found; rate limited",
+        schema: availabilityWindowResponse,
+      },
+    ],
+    expected: [400, 404, 429],
+  },
+  {
+    id: "listEngagementReviews",
+    method: "get",
+    path: "/v1/services/engagements/{id}/reviews",
+    summary: "Read a completed engagement's double-blind review state",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Participant-only review state with the caller's own review, the counterparty review only after reveal, the 14-day window and canSubmit; due reveals are computed server-side and audited; non-participants receive not-found; rate limited",
+        schema: engagementReviewsResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "submitReview",
+    method: "post",
+    path: "/v1/services/engagements/{id}/reviews",
+    summary: "Submit a review for a completed engagement within its 14-day window",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    request: {
+      schema: createReviewRequest,
+      description:
+        "Integer rating 1–5 and optional comment; text cannot carry private evidence references or storage links",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "The submitted review; one review per party per completed engagement; hidden from the counterparty until both submit or the window closes; immutable after submission; audit and outbox emitted; non-participants receive not-found; rate limited",
+        schema: reviewDetailResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "postReviewResponse",
+    method: "post",
+    path: "/v1/services/reviews/{reviewId}/response",
+    summary: "Post the single immutable response to a revealed review",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["reviewId"],
+    request: {
+      schema: createReviewResponseRequest,
+      description:
+        "Response body; the reviewed party may respond once after the review is revealed; text cannot carry private evidence references",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "The immutable response; only the reviewed party to a revealed review can respond; hidden or moderated reviews are not found; duplicate responses conflict; audit and outbox emitted; rate limited",
+        schema: reviewResponsePostedResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "getRatingSummary",
+    method: "get",
+    path: "/v1/services/ratings/{accountId}",
+    summary: "Read a server-computed aggregate rating for one account",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["accountId"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Revealed, non-moderated review count and two-decimal average for the account, computed server-side; zero count and null average when none exist; due reveals are evaluated before aggregation; rate limited",
+        schema: ratingSummaryResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "moderateReview",
+    method: "post",
+    path: "/v1/control/services/reviews/{reviewId}/moderation",
+    summary: "Hide a review through moderation with a reason and audit",
+    tag: "services",
+    audience: ["control"],
+    pathParams: ["reviewId"],
+    request: {
+      schema: moderateReviewRequest,
+      description: "Moderation reason recorded in the audit trail",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The moderated review; requires admin.dispute.resolve in the control portal; content stays immutable, moderation hides the review from aggregates and public/counterparty views; repeated moderation is a no-op; audit and outbox emitted; rate limited",
+        schema: reviewModerationResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "fundEngagement",
+    method: "post",
+    path: "/v1/services/engagements/{id}/fund",
+    summary: "Fund pending milestones from the client's wallet into escrow",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    requiredHeaders: ["Idempotency-Key"],
+    request: {
+      schema: fundEngagementRequest,
+      description:
+        "Optional milestoneId to fund one milestone; amount, currency and payer are server-owned",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "The ledger-derived escrow statement after funding; requires active Hire and KYC tier_1+ (services.engagement.fund), no financial hold and sufficient available balance; only the engagement client can fund; balanced escrow_hold postings and escrow.funded outbox emitted; replay with the same Idempotency-Key returns the original result; rate limited",
+        schema: escrowStatementResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "releaseMilestone",
+    method: "post",
+    path: "/v1/services/engagements/{id}/milestones/{milestoneId}/release",
+    summary: "Release one BD-D03-eligible milestone from escrow to the professional",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id", "milestoneId"],
+    requiredHeaders: ["Idempotency-Key"],
+    request: {
+      schema: releaseMilestoneRequest,
+      description:
+        "Empty body; release authority is server-computed from milestone state and BD-D03",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The ledger-derived escrow statement after release; only the engagement client can trigger a release; the milestone must be client-accepted or past the 7-day auto-release window with no open dispute and a held escrow; balanced escrow_release postings, escrow state released, milestone RELEASED, escrow.released outbox and engagement completion when all milestones are released; replay with the same Idempotency-Key returns the original result; rate limited",
+        schema: escrowStatementResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "getEscrowStatement",
+    method: "get",
+    path: "/v1/services/engagements/{id}/escrow",
+    summary: "Read the participant escrow and reconciliation statement",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Participant-only ledger-derived statement showing escrow in, held, released, refunded and platform fee per milestone and in total; non-participants receive not-found; rate limited",
+        schema: escrowStatementResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "getServicesEarnings",
+    method: "get",
+    path: "/v1/services/earnings",
+    summary: "Read the caller's server-computed services earnings",
+    tag: "services",
+    audience: ["app"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Caller-only ledger-backed earnings entries with a server-computed gross, fee and net summary; no client calculation; rate limited",
+        schema: servicesEarningsViewResponse,
+      },
+    ],
+    expected: [429],
+  },
+  {
+    id: "getServicesEngagementEarnings",
+    method: "get",
+    path: "/v1/services/engagements/{id}/earnings",
+    summary: "Read the professional's server-computed earnings for one engagement",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Professional-only per-engagement earnings showing the server-computed gross, fee and net summary and milestone entries derived from release ledger postings; clients, outsiders and unknown engagements receive not-found; rate limited",
+        schema: servicesEngagementEarningsViewResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "getServicesWithdrawalEligibility",
+    method: "get",
+    path: "/v1/services/earnings/withdrawal-eligibility",
+    summary: "Read the caller's server-side withdrawal eligibility projection",
+    tag: "services",
+    audience: ["app"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Caller-only withdrawal eligibility from KYC tier, verified bound payout destination and financial hold; amount-level limits and balance remain enforced by the shared EP-02 withdrawal path; rate limited",
+        schema: servicesWithdrawalEligibilityResponse,
+      },
+    ],
+    expected: [429],
+  },
+  {
+    id: "openServiceDispute",
+    method: "post",
+    path: "/v1/services/engagements/{id}/disputes",
+    summary: "Open a services dispute while the milestone escrow is held",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    request: {
+      schema: openServiceDisputeRequest,
+      description:
+        "Optional milestoneId on a multi-milestone engagement and the dispute reason; amounts, parties and escrow are server-owned",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "The opened services dispute linked to an admin case on the existing spine; only an engagement party can open; requires active engagement and full held escrow; milestone moves to DISPUTED and escrow held to disputed; audit and dispute.opened outbox emitted; rate limited",
+        schema: serviceDisputeResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "listServiceDisputes",
+    method: "get",
+    path: "/v1/services/engagements/{id}/disputes",
+    summary: "List the party's disputes for one engagement",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Party-only list of services disputes for the engagement; non-participants receive not-found; rate limited",
+        schema: serviceDisputeListResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "getServiceDispute",
+    method: "get",
+    path: "/v1/services/disputes/{id}",
+    summary: "Read one party-visible services dispute",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Party-only services dispute view with procedural status, BD-D03 outcome fields and linkage; non-parties receive not-found; rate limited",
+        schema: serviceDisputeResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "uploadServiceDisputeEvidence",
+    method: "post",
+    path: "/v1/services/disputes/{id}/evidence",
+    summary: "Record private dispute evidence metadata and issue a signed upload URL",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    request: {
+      schema: serviceEvidenceUploadRequest,
+      description: "Declared private evidence file; bytes go directly to the signed upload URL",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "A pending private evidence reference linked to the dispute and admin case; party-only; unresolved disputes only; refused when storage is unconfigured; audit emitted; rate limited",
+        schema: evidenceUploadResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429, 503],
+  },
+  {
+    id: "listServiceDisputeEvidence",
+    method: "get",
+    path: "/v1/services/disputes/{id}/evidence",
+    summary: "List metadata for a services dispute's private evidence",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Party-only evidence metadata without object keys or URLs; non-parties receive not-found; rate limited",
+        schema: serviceDisputeEvidenceListResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "readServiceDisputeEvidence",
+    method: "get",
+    path: "/v1/services/disputes/{id}/evidence/{evidenceId}/read",
+    summary: "Issue a short-lived signed read for clean dispute evidence",
+    tag: "services",
+    audience: ["app"],
+    pathParams: ["id", "evidenceId"],
+    success: [
+      {
+        status: 200,
+        description:
+          "A short-lived signed GET for a party to the dispute; evidence must be scanned CLEAN; issuing it writes an audit record; non-parties and unknown evidence receive not-found; rate limited",
+        schema: evidenceReadResponse,
+      },
+    ],
+    expected: [404, 409, 429, 503],
+  },
+  {
+    id: "getControlServiceDispute",
+    method: "get",
+    path: "/v1/control/services/disputes/{id}",
+    summary: "Read one services dispute in the control portal",
+    tag: "services",
+    audience: ["control"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The services dispute with its admin case state, procedural status and BD-D03 outcome; requires admin.case.read or admin.dispute.resolve; rate limited",
+        schema: serviceDisputeResponse,
+      },
+    ],
+    expected: [403, 404, 429],
+  },
+  {
+    id: "changeServiceDisputeStatus",
+    method: "post",
+    path: "/v1/control/services/disputes/{id}/status",
+    summary: "Move a services dispute through procedural statuses",
+    tag: "services",
+    audience: ["control"],
+    pathParams: ["id"],
+    request: {
+      schema: changeServiceDisputeStatusRequest,
+      description: "One of OPENED/UNDER_REVIEW/AWAITING_EVIDENCE and a reason",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The updated procedural services dispute; requires admin.dispute.resolve; no resolved status exists; repeated same status is a no-op; audit and dispute.updated outbox emitted when changed; rate limited",
+        schema: serviceDisputeResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "requestServiceDisputeOutcome",
+    method: "post",
+    path: "/v1/control/services/disputes/{id}/outcomes",
+    summary: "Request a BD-D03 dispute outcome for dual control",
+    tag: "services",
+    audience: ["control"],
+    pathParams: ["id"],
+    request: {
+      schema: resolveServiceDisputeRequest,
+      description:
+        "BD-D03 outcome (full release, full refund or partial split) and reason; amounts are validated against the disputed amount",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "A pending approval request on the existing approval spine; requires admin.dispute.resolve; the requester can never approve it; no money moves until a second operator approves; audit and dispute.updated outbox emitted; rate limited",
+        schema: approvalRequestViewResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "decideServiceDisputeOutcome",
+    method: "post",
+    path: "/v1/control/services/disputes/{id}/outcomes/{requestId}/decide",
+    summary: "Approve or reject a services dispute outcome request as a second operator",
+    tag: "services",
+    audience: ["control"],
+    pathParams: ["id", "requestId"],
+    request: {
+      schema: decideServiceDisputeOutcomeRequest,
+      description: "Approve or reject with a reason",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The decided outcome; requires admin.approval.decide and admin.case.approve; self-decision is refused; approval posts the approved release/refund ledger entries, moves escrow and milestone, records earnings for the released portion, completes or cancels the engagement when all milestones are terminal, audits and emits outbox; rejection moves no money; rate limited",
+        schema: serviceDisputeOutcomeDecisionResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
   },
 ]

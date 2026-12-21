@@ -27,6 +27,19 @@ import { PaymentsController } from "../server/src/api/payments.controller"
 import { PaystackWebhookController } from "../server/src/api/paystack-webhook.controller"
 import { ReconciliationController } from "../server/src/api/reconciliation.controller"
 import { FinanceTraceController } from "../server/src/api/finance-trace.controller"
+import { ServicesListingController } from "../server/src/api/services-listing.controller"
+import { ServicesPortfolioController } from "../server/src/api/services-portfolio.controller"
+import { MessagingController } from "../server/src/api/messaging.controller"
+import { NotificationsController } from "../server/src/api/notifications.controller"
+import { ServicesJobsController } from "../server/src/api/services-jobs.controller"
+import { ServicesApplicationsController } from "../server/src/api/services-applications.controller"
+import { ServicesEngagementsController } from "../server/src/api/services-engagements.controller"
+import { ServicesMilestonesController } from "../server/src/api/services-milestones.controller"
+import { ServicesReviewsController } from "../server/src/api/services-reviews.controller"
+import { ServicesAppointmentsController } from "../server/src/api/services-appointments.controller"
+import { ServicesEscrowController } from "../server/src/api/services-escrow.controller"
+import { ServicesEarningsController } from "../server/src/api/services-earnings.controller"
+import { ServicesDisputesController } from "../server/src/api/services-disputes.controller"
 import { buildDocument } from "../server/src/openapi/build"
 import { scanControllerRoutes } from "../server/src/openapi/scan"
 
@@ -64,6 +77,19 @@ describe("OpenAPI route coverage", () => {
       PaystackWebhookController,
       ReconciliationController,
       FinanceTraceController,
+      ServicesListingController,
+      ServicesPortfolioController,
+      MessagingController,
+      NotificationsController,
+      ServicesJobsController,
+      ServicesApplicationsController,
+      ServicesEngagementsController,
+      ServicesMilestonesController,
+      ServicesReviewsController,
+      ServicesAppointmentsController,
+      ServicesEscrowController,
+      ServicesEarningsController,
+      ServicesDisputesController,
     ]
       .flatMap((controller) => scanControllerRoutes(controller))
       .map((route) => `${route.method} ${route.path}`)

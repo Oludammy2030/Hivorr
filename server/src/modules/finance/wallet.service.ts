@@ -8,6 +8,7 @@ import {
 
 import { ApiError } from "../../common/errors"
 import { DatabaseService } from "../../db/database.service"
+import type { TransactionContext } from "../../db/transaction"
 
 /**
  * Wallet read model (EP-02-032).
@@ -161,6 +162,23 @@ export class WalletService {
         return row ? toBalance(row) : zeroBalance(code)
       },
     )
+  }
+
+  /** Reads one currency's derived balance on the caller's transaction. */
+  async balanceInTransaction(
+    transaction: TransactionContext,
+    accountId: string,
+    currency: string,
+  ): Promise<WalletBalanceView> {
+    const code = requireCurrency(currency)
+    const result = await transaction.query<BalanceRow>(
+      `select currency, available, pending, total, withdrawable
+         from finance.wallet_balances
+        where account_id = $1 and currency = $2`,
+      [accountId, code],
+    )
+    const row = result.rows[0]
+    return row ? toBalance(row) : zeroBalance(code)
   }
 
   /**

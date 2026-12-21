@@ -10,6 +10,7 @@ import { API_CONFIG, type ApiConfig } from "./config"
 import { DatabaseService } from "./db/database.service"
 import { EMAIL_ADAPTER } from "./integrations/email/email.adapter"
 import { createEmailAdapter } from "./integrations/email/zeptomail.adapter"
+import { SMS_ADAPTER, UnconfiguredSmsAdapter } from "./integrations/sms/sms.adapter"
 import {
   VFD_ACCOUNT_NAME,
   VFD_AUTH,
@@ -54,6 +55,19 @@ import { CasesController } from "./api/cases.controller"
 import { EvidenceController } from "./api/evidence.controller"
 import { VerificationController } from "./api/verification.controller"
 import { TaxonomyController } from "./api/taxonomy.controller"
+import { ServicesListingController } from "./api/services-listing.controller"
+import { ServicesPortfolioController } from "./api/services-portfolio.controller"
+import { MessagingController } from "./api/messaging.controller"
+import { NotificationsController } from "./api/notifications.controller"
+import { ServicesJobsController } from "./api/services-jobs.controller"
+import { ServicesApplicationsController } from "./api/services-applications.controller"
+import { ServicesEngagementsController } from "./api/services-engagements.controller"
+import { ServicesMilestonesController } from "./api/services-milestones.controller"
+import { ServicesReviewsController } from "./api/services-reviews.controller"
+import { ServicesAppointmentsController } from "./api/services-appointments.controller"
+import { ServicesEscrowController } from "./api/services-escrow.controller"
+import { ServicesEarningsController } from "./api/services-earnings.controller"
+import { ServicesDisputesController } from "./api/services-disputes.controller"
 import { StaffService } from "./modules/admin/staff.service"
 import { RolesService } from "./modules/admin/roles.service"
 import { DenialsService } from "./modules/admin/denials.service"
@@ -84,6 +98,19 @@ import { PaymentProviderRouter } from "./modules/finance/payment-provider-router
 import { ProviderReferenceService } from "./modules/finance/provider-reference.service"
 import { WalletService } from "./modules/finance/wallet.service"
 import { TaxonomyAdminService } from "./modules/platform/taxonomy.service"
+import { ServicesListingService } from "./modules/services"
+import { ServicesPortfolioService } from "./modules/services"
+import { MessagingService, NotificationsService } from "./modules/messaging"
+import { ServicesJobsService } from "./modules/services"
+import { ServicesApplicationsService } from "./modules/services"
+import { ServicesEngagementsService } from "./modules/services"
+import { ServicesMilestonesService } from "./modules/services"
+import { ServicesEvidenceService } from "./modules/services"
+import { ServicesReviewsService } from "./modules/services"
+import { ServicesAppointmentsService } from "./modules/services"
+import { ServicesEscrowService } from "./modules/services"
+import { ServicesFeesService } from "./modules/services"
+import { ServicesDisputesService } from "./modules/services"
 import { PaymentProviderSettingsService } from "./modules/platform/payment-provider-settings.service"
 
 @Module({})
@@ -111,6 +138,19 @@ export class AppModule {
         EvidenceController,
         VerificationController,
         TaxonomyController,
+        ServicesListingController,
+        ServicesPortfolioController,
+        MessagingController,
+        NotificationsController,
+        ServicesJobsController,
+        ServicesApplicationsController,
+        ServicesEngagementsController,
+        ServicesMilestonesController,
+        ServicesReviewsController,
+        ServicesAppointmentsController,
+        ServicesEscrowController,
+        ServicesEarningsController,
+        ServicesDisputesController,
         GrantsController,
         WalletController,
         VerificationLaneController,
@@ -154,6 +194,10 @@ export class AppModule {
           inject: [API_CONFIG],
         },
         {
+          provide: SMS_ADAPTER,
+          useFactory: () => new UnconfiguredSmsAdapter(),
+        },
+        {
           provide: OBJECT_STORAGE,
           useFactory: (apiConfig: ApiConfig): ObjectStorage => {
             const storage = apiConfig.storage
@@ -168,6 +212,8 @@ export class AppModule {
             return new R2ObjectStorage({
               endpoint: storage.endpoint,
               bucket: storage.bucket,
+              publicBucket: storage.publicBucket,
+              publicMediaBaseUrl: storage.publicMediaBaseUrl,
               accessKeyId: storage.accessKeyId,
               secretAccessKey: storage.secretAccessKey,
               requestTimeoutMs: apiConfig.vfd.requestTimeoutMs,
@@ -234,6 +280,20 @@ export class AppModule {
         VerificationService,
         DisputeService,
         TaxonomyAdminService,
+        ServicesListingService,
+        ServicesPortfolioService,
+        MessagingService,
+        NotificationsService,
+        ServicesJobsService,
+        ServicesApplicationsService,
+        ServicesEngagementsService,
+        ServicesMilestonesService,
+        ServicesEvidenceService,
+        ServicesReviewsService,
+        ServicesAppointmentsService,
+        ServicesEscrowService,
+        ServicesFeesService,
+        ServicesDisputesService,
         PaymentProviderSettingsService,
         LedgerService,
         WalletService,

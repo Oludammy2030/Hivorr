@@ -17,11 +17,13 @@ import type {
 export class UnconfiguredObjectStorage implements ObjectStorage {
   readonly provider = "none"
   readonly configured = false
+  readonly publicMediaConfigured = false
 
   presignUpload(_input: {
     readonly key: string
     readonly contentType: string
     readonly expiresIn: number
+    readonly bucket?: "private" | "public"
   }): PresignedUpload {
     throw new Error("Object storage is not configured.")
   }

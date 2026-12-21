@@ -252,17 +252,30 @@ describe("EP-02 shared finance contracts", () => {
     ).toBe(false)
   })
 
-  it("defines the escrow lifecycle with release and refund disabled", () => {
+  it("enables the approved BD-D03 release, refund, cancellation and dispute-outcome transitions", () => {
     expect(evaluateEscrowTransition("held", "disputed")).toMatchObject({
       status: "enabled",
     })
     expect(evaluateEscrowTransition("held", "released")).toMatchObject({
-      status: "disabled",
+      status: "enabled",
       rule: { policy: "BD-D03" },
     })
-    expect(evaluateEscrowTransition("held", "refunded").status).toBe("disabled")
-    expect(evaluateEscrowTransition("held", "cancelled").status).toBe("disabled")
-    expect(evaluateEscrowTransition("disputed", "released").status).toBe("disabled")
+    expect(evaluateEscrowTransition("held", "refunded")).toMatchObject({
+      status: "enabled",
+      rule: { policy: "BD-D03" },
+    })
+    expect(evaluateEscrowTransition("held", "cancelled")).toMatchObject({
+      status: "enabled",
+      rule: { policy: "BD-D03" },
+    })
+    expect(evaluateEscrowTransition("disputed", "released")).toMatchObject({
+      status: "enabled",
+      rule: { policy: "BD-D03" },
+    })
+    expect(evaluateEscrowTransition("disputed", "refunded")).toMatchObject({
+      status: "enabled",
+      rule: { policy: "BD-D03" },
+    })
     expect(evaluateEscrowTransition("held", "held").status).toBe("invalid")
     expect(evaluateEscrowTransition("released", "held").status).toBe("invalid")
     expect(ESCROW_TRANSITIONS.filter((rule) => rule.policy)).toHaveLength(5)

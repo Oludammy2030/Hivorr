@@ -77,6 +77,11 @@ export interface CapabilityRule {
   readonly audience: readonly PortalId[] | "any"
   readonly activity?: ActivityId
   readonly verification?: VerificationLane
+  /**
+   * Every lane here must be APPROVED. Used where the matrix requires more than
+   * one lane (for example Offer services: identity + trade).
+   */
+  readonly verifications?: readonly VerificationLane[]
   readonly kyc?: boolean
   readonly grant?: GrantId
   /** Governance permission required by the capability. */
@@ -120,6 +125,7 @@ export const CAPABILITY_RULES: Readonly<Record<CapabilityId, CapabilityRule>> = 
     audience: APP,
     activity: "services.hire",
     verification: "business",
+    requiresMember: true,
   },
   "services.application.review": {
     audience: APP,
@@ -128,27 +134,28 @@ export const CAPABILITY_RULES: Readonly<Record<CapabilityId, CapabilityRule>> = 
   "services.engagement.fund": {
     audience: APP,
     activity: "services.hire",
+    // Threshold gating is a finance-limit decision at funding time (matrix §9.3).
     kyc: true,
   },
   "services.job.apply": {
     audience: APP,
     activity: "services.offer",
-    verification: "identity",
+    verifications: ["identity", "trade"],
   },
   "services.service.publish": {
     audience: APP,
     activity: "services.offer",
-    verification: "trade",
+    verifications: ["identity", "trade"],
   },
   "services.engagement.deliver": {
     audience: APP,
     activity: "services.offer",
-    verification: "identity",
+    verifications: ["identity", "trade"],
   },
   "services.earnings.receive": {
     audience: APP,
     activity: "services.offer",
-    verification: "trade",
+    verifications: ["identity", "trade"],
     kyc: true,
   },
 
@@ -375,8 +382,14 @@ export function evaluateCapability(context: AccessContext, capability: string): 
   if (rule.activity && !(context.activities ?? []).includes(rule.activity)) {
     return deny("ACTIVITY_INACTIVE")
   }
-  if (rule.verification && context.verification?.[rule.verification] !== "APPROVED") {
-    return deny("VERIFICATION_REQUIRED")
+  const requiredLanes = [
+    ...(rule.verification ? [rule.verification] : []),
+    ...(rule.verifications ?? []),
+  ]
+  for (const lane of requiredLanes) {
+    if (context.verification?.[lane] !== "APPROVED") {
+      return deny("VERIFICATION_REQUIRED")
+    }
   }
   if (
     rule.kyc &&

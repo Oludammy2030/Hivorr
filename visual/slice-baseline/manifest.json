@@ -11,7 +11,36 @@
   "screens": [
     "wallet",
     "verification",
-    "denial"
+    "denial",
+    "client-dashboard",
+    "client-discover",
+    "client-post-job",
+    "client-jobs",
+    "client-applications",
+    "client-messages",
+    "client-payments",
+    "client-profile",
+    "client-contract-overview",
+    "client-contract-milestones",
+    "client-contract-escrow",
+    "client-contract-scheduling",
+    "client-contract-reviews",
+    "client-contract-disputes",
+    "client-contract-denial",
+    "pro-dashboard",
+    "pro-discover",
+    "pro-jobs",
+    "pro-messages",
+    "pro-earnings",
+    "pro-earnings-tier0",
+    "pro-analysis",
+    "pro-profile",
+    "pro-contract-overview",
+    "pro-contract-milestones",
+    "pro-contract-escrow",
+    "pro-contract-scheduling",
+    "pro-contract-reviews",
+    "pro-contract-disputes"
   ],
-  "capturedAt": "2026-12-14T03:55:57.316Z"
+  "capturedAt": "2026-12-20T22:19:40.641Z"
 }

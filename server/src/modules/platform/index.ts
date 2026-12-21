@@ -14,6 +14,8 @@ export {
 export type { AuditAuthority, Ep02AuditAction } from "./audit-actions"
 export { claimIdempotency, completeIdempotency } from "./idempotency"
 export type { IdempotencyClaim, IdempotencyClaimInput } from "./idempotency"
+export { appendOutbox, replacePendingOutbox, supersedePendingOutbox } from "./outbox"
+export type { AppendOutboxOptions, OutboxEntryInput, SupersedeOutboxInput } from "./outbox"
 export { PaymentProviderSettingsService } from "./payment-provider-settings.service"
 export type {
   PaymentProviderConfigured,

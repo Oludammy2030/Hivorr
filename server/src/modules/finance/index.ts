@@ -33,6 +33,7 @@ export { DEFAULT_STATEMENT_LIMIT, MAXIMUM_STATEMENT_LIMIT, WalletService } from 
 export type { WalletReadContext, WalletStatementQuery } from "./wallet.service"
 export { ESCROW_ACTIVITIES, EscrowService } from "./escrow.service"
 export type {
+  EscrowActivitySummary,
   EscrowTransitionInput,
   EscrowView,
   EscrowWriteContext,
@@ -89,7 +90,11 @@ export type {
   PayerNameMatchResult,
   PayerNameRejectReason,
 } from "./payer-name-match"
-export { PAYOUT_ACCOUNT_NAME_RESOLVER, PayoutAccountService } from "./payout-account.service"
+export {
+  PAYOUT_ACCOUNT_NAME_RESOLVER,
+  PayoutAccountService,
+  hasVerifiedPayoutDestinationInTransaction,
+} from "./payout-account.service"
 export { PayoutRequestService } from "./payout-request.service"
 export {
   MAXIMUM_TRACE_CORRELATION_LENGTH,

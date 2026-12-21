@@ -40,10 +40,210 @@ import path from "node:path"
 
 import { chromium } from "@playwright/test"
 
+import { EP03_IDS, createEp03Fixtures } from "./fixtures/ep03-visual-fixtures.mjs"
+
 const WIDTHS = [375, 768, 1280]
 const PORT = 4174
 const BASE = `http://127.0.0.1:${PORT}`
-const SCREENS = ["wallet", "verification", "denial"]
+
+const ep03 = createEp03Fixtures()
+let activeSession = null
+
+const EP03_CAPTURES = [
+  {
+    name: "client-dashboard",
+    role: "client",
+    path: "/explore/hire",
+    wait: "React build for a fintech dashboard",
+  },
+  {
+    name: "client-discover",
+    role: "client",
+    path: "/explore/hire/services",
+    wait: "Zulu Design System",
+  },
+  {
+    name: "client-post-job",
+    role: "client",
+    path: "/explore/hire/post-job",
+    wait: "Post a New Job",
+  },
+  {
+    name: "client-jobs",
+    role: "client",
+    path: "/explore/hire/jobs",
+    wait: "React build for a fintech dashboard",
+  },
+  {
+    name: "client-applications",
+    role: "client",
+    path: "/explore/hire/applications",
+    wait: "I have seven years of React experience.",
+  },
+  {
+    name: "client-messages",
+    role: "client",
+    path: "/messages",
+    wait: EP03_IDS.activeEngagement,
+    action: "open-thread",
+    waitAfter: "Can we review the first milestone this week?",
+  },
+  { name: "client-payments", role: "client", path: "/explore/hire/payments", wait: "HSBC-001" },
+  { name: "client-profile", role: "client", path: "/profile", wait: "GTBank" },
+  {
+    name: "client-contract-overview",
+    role: "client",
+    path: `/explore/hire/contracts?engagementId=${EP03_IDS.activeEngagement}`,
+    wait: "Contract terms",
+  },
+  {
+    name: "client-contract-milestones",
+    role: "client",
+    path: `/explore/hire/contracts?engagementId=${EP03_IDS.activeEngagement}`,
+    wait: "Contract terms",
+    tab: "Milestones",
+    waitAfter: "Release eligibility:",
+  },
+  {
+    name: "client-contract-escrow",
+    role: "client",
+    path: `/explore/hire/contracts?engagementId=${EP03_IDS.activeEngagement}`,
+    wait: "Contract terms",
+    tab: "Escrow",
+    waitAfter: "Client accepted the milestone",
+  },
+  {
+    name: "client-contract-scheduling",
+    role: "client",
+    path: `/explore/hire/contracts?engagementId=${EP03_IDS.activeEngagement}`,
+    wait: "Contract terms",
+    tab: "Scheduling",
+    waitAfter: "Kickoff review",
+  },
+  {
+    name: "client-contract-reviews",
+    role: "client",
+    path: `/explore/hire/contracts?engagementId=${EP03_IDS.completedEngagement}`,
+    wait: "Contract terms",
+    tab: "Reviews",
+    waitAfter: "Submit your review",
+  },
+  {
+    name: "client-contract-disputes",
+    role: "client",
+    path: `/explore/hire/contracts?engagementId=${EP03_IDS.activeEngagement}`,
+    wait: "Contract terms",
+    tab: "Disputes",
+    waitAfter: "No evidence attached to this dispute yet.",
+  },
+  {
+    name: "client-contract-denial",
+    role: "client",
+    path: `/explore/hire/contracts?engagementId=${EP03_IDS.activeEngagement}`,
+    wait: "Contract terms",
+    tab: "Escrow",
+    waitAfter: "Release milestone",
+    action: "release-denial",
+  },
+  {
+    name: "pro-dashboard",
+    role: "professional",
+    path: "/earn/services",
+    wait: "React build for a fintech dashboard",
+  },
+  {
+    name: "pro-discover",
+    role: "professional",
+    path: "/earn/services/find-work",
+    wait: "React build for a fintech dashboard",
+  },
+  {
+    name: "pro-jobs",
+    role: "professional",
+    path: "/earn/services/jobs",
+    wait: "Fintech dashboard engagement",
+  },
+  {
+    name: "pro-messages",
+    role: "professional",
+    path: "/earn/services/messages",
+    wait: EP03_IDS.activeEngagement,
+    action: "open-thread",
+    waitAfter: "Can we review the first milestone this week?",
+  },
+  {
+    name: "pro-earnings",
+    role: "professional",
+    path: "/earn/services/earnings",
+    wait: "NGN 4750.0000",
+  },
+  {
+    name: "pro-earnings-tier0",
+    role: "pro-tier0",
+    path: "/earn/services/earnings",
+    wait: "Withdrawals and payout accounts open at tier 1",
+  },
+  {
+    name: "pro-analysis",
+    role: "professional",
+    path: "/earn/services/analysis",
+    wait: "NGN 4750.0000",
+  },
+  { name: "pro-profile", role: "professional", path: "/earn/services/profile", wait: "GTBank" },
+  {
+    name: "pro-contract-overview",
+    role: "professional",
+    path: `/earn/services/contracts?engagementId=${EP03_IDS.activeEngagement}`,
+    wait: "Contract terms",
+  },
+  {
+    name: "pro-contract-milestones",
+    role: "professional",
+    path: `/earn/services/contracts?engagementId=${EP03_IDS.activeEngagement}`,
+    wait: "Contract terms",
+    tab: "Milestones",
+    waitAfter: "Submit deliverable",
+  },
+  {
+    name: "pro-contract-escrow",
+    role: "professional",
+    path: `/earn/services/contracts?engagementId=${EP03_IDS.activeEngagement}`,
+    wait: "Contract terms",
+    tab: "Escrow",
+    waitAfter: "Only the engagement client can fund or release milestones.",
+  },
+  {
+    name: "pro-contract-scheduling",
+    role: "professional",
+    path: `/earn/services/contracts?engagementId=${EP03_IDS.activeEngagement}`,
+    wait: "Contract terms",
+    tab: "Scheduling",
+    waitAfter: "Kickoff review",
+  },
+  {
+    name: "pro-contract-reviews",
+    role: "professional",
+    path: `/earn/services/contracts?engagementId=${EP03_IDS.completedEngagement}`,
+    wait: "Contract terms",
+    tab: "Reviews",
+    waitAfter: "Submit your review",
+  },
+  {
+    name: "pro-contract-disputes",
+    role: "professional",
+    path: `/earn/services/contracts?engagementId=${EP03_IDS.activeEngagement}`,
+    wait: "Contract terms",
+    tab: "Disputes",
+    waitAfter: "No evidence attached to this dispute yet.",
+  },
+]
+
+const SCREENS = [
+  "wallet",
+  "verification",
+  "denial",
+  ...EP03_CAPTURES.map((capture) => capture.name),
+]
 
 const args = process.argv.slice(2)
 const outIndex = args.indexOf("--out")
@@ -280,7 +480,11 @@ async function mockApi(page) {
     const json = (body, status = 200) =>
       route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) })
 
-    if (pathname === "/v1/session") return json(session())
+    if (pathname === "/v1/session") return json(activeSession ?? session())
+    if (activeSession) {
+      const result = ep03.handle({ pathname, method, url })
+      if (result) return json(result.body, result.status)
+    }
     if (pathname === "/v1/wallet/balance") return json(balances)
     if (pathname === "/v1/wallet/payout-accounts" && method === "GET") return json(payoutAccounts)
     if (pathname === "/v1/wallet/collection-account")
@@ -346,6 +550,15 @@ async function settle(page) {
     ]
     await Promise.all(faces.map((face) => document.fonts.load(face)))
     await document.fonts.ready
+    // A native select can compute its inner text baseline before the webfont
+    // loads and keep that 1px-shifted position even after document.fonts.ready.
+    // Force a relayout of each select now that the fonts are present.
+    for (const select of document.querySelectorAll("select")) {
+      const display = select.style.display
+      select.style.display = "none"
+      void select.offsetHeight
+      select.style.display = display
+    }
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
   })
   const loaded = await page.evaluate(
@@ -372,7 +585,10 @@ async function snap(page, name) {
 }
 
 try {
-  const browser = await chromium.launch()
+  // Partial raster can re-rasterize the rounded edges of pills and avatars with
+  // slightly different antialiasing depending on invalidation order. Full-tile
+  // rasterization is bit-stable across runs without changing the rendering.
+  const browser = await chromium.launch({ args: ["--disable-partial-raster"] })
   const browserVersion = browser.version()
 
   for (const width of WIDTHS) {
@@ -548,6 +764,42 @@ try {
     await settle(page)
     await snap(page, `denial-${width}`)
     submitRefusal = null
+
+    // EP-03 screens and states (EP-03-053). Each capture switches the synthetic
+    // session role and reloads the slice, so the role shells and their server
+    // fixtures are exercised independently. Everything is fixed data.
+    for (const capture of EP03_CAPTURES) {
+      activeSession = ep03.sessionFor(capture.role)
+      ep03.setMode(capture.role)
+      await open(page, capture.path)
+      await page.getByText(capture.wait, { exact: false }).first().waitFor({ timeout: 20_000 })
+      if (capture.tab) {
+        await page.getByRole("tab", { name: capture.tab }).click()
+      }
+      if (capture.action === "open-thread") {
+        await page
+          .getByRole("button", { name: new RegExp(EP03_IDS.activeEngagement) })
+          .first()
+          .click()
+      }
+      if (capture.waitAfter) {
+        await page
+          .getByText(capture.waitAfter, { exact: false })
+          .first()
+          .waitFor({ timeout: 20_000 })
+      }
+      if (capture.action === "release-denial") {
+        await page.getByRole("button", { name: "Release milestone" }).first().click()
+        const refusalDialog = page.getByRole("dialog")
+        await refusalDialog.waitFor({ timeout: 10_000 })
+        await refusalDialog.getByRole("button", { name: "Release milestone" }).click()
+        await refusalDialog.getByText("Release is not allowed yet").waitFor({ timeout: 10_000 })
+      }
+      await settle(page)
+      await snap(page, `${capture.name}-${width}`)
+    }
+    activeSession = null
+    ep03.setMode("client")
 
     await page.close()
   }

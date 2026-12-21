@@ -8,18 +8,51 @@ import {
   PORTAL_IDS,
   activityIdSchema,
   apiErrorBodySchema,
+  applicationSchema,
+  appointmentSchema,
+  availabilityWindowSchema,
   currencyCodeSchema,
+  deliverableDetailSchema,
+  engagementDetailSchema,
+  engagementReviewsSchema,
+  engagementSchema,
+  escrowStatementSchema,
+  milestoneWorkflowSchema,
+  ratingSummarySchema,
+  reviewDetailSchema,
+  reviewResponseSchema,
+  reviewSchema,
   evidenceDocKindSchema,
   evidenceScanStateSchema,
   kycTierSchema,
   laneStatusSchema,
   moneyAmountSchema,
+  messageAttachmentReadSchema,
+  messageAttachmentSchema,
+  messageAttachmentUploadSchema,
+  messageReadStateSchema,
+  messageSchema,
+  messageThreadSchema,
+  notificationPageSchema,
+  notificationSchema,
+  portfolioItemSchema,
+  portfolioMediaUploadSchema,
+  publicJobSchema,
+  publicPortfolioItemSchema,
+  publicServiceListingSchema,
+  serviceListingSchema,
+  jobSchema,
   taxonomyAttributeSchema,
   taxonomyAttributeTypeSchema,
   taxonomyKindSchema,
   taxonomyLevelSchema,
   taxonomyNodeSchema,
   taxonomyRegistrySchema,
+  servicesEngagementEarningsViewSchema,
+  servicesWithdrawalEligibilitySchema,
+  servicesEarningsViewSchema,
+  serviceDisputeSchema,
+  serviceEvidenceMetadataSchema,
   walletBalanceViewSchema,
   walletStatementEntrySchema,
 } from "@hivorr/shared"
@@ -1162,3 +1195,245 @@ export const readinessResponse = z.object({
     database: z.enum(["ok", "unavailable"]),
   }),
 })
+
+export const serviceListingListResponse = z.array(serviceListingSchema)
+
+export const serviceListingPageResponse = z.object({
+  data: z.array(publicServiceListingSchema),
+  page: z.object({
+    hasMore: z.boolean(),
+    nextCursor: z.string().nullable(),
+  }),
+})
+
+export const jobListResponse = z.array(jobSchema)
+
+export const jobDetailResponse = z.union([jobSchema, publicJobSchema])
+
+export const publicJobPageResponse = z.object({
+  data: z.array(publicJobSchema),
+  page: z.object({
+    hasMore: z.boolean(),
+    nextCursor: z.string().nullable(),
+  }),
+})
+
+export const applicationListResponse = z.array(applicationSchema)
+
+export const engagementListResponse = z.array(engagementSchema)
+
+export const engagementDetailResponse = engagementDetailSchema
+
+export const milestoneListResponse = z.array(milestoneWorkflowSchema)
+
+export const milestoneWorkflowResponse = milestoneWorkflowSchema
+
+export const deliverableDetailResponse = deliverableDetailSchema
+
+export const engagementReviewsResponse = engagementReviewsSchema
+
+export const reviewDetailResponse = reviewDetailSchema
+
+export const reviewResponsePostedResponse = reviewResponseSchema
+
+export const ratingSummaryResponse = ratingSummarySchema
+
+export const reviewModerationResponse = reviewSchema
+
+export const appointmentResponse = appointmentSchema
+
+export const appointmentListResponse = z.array(appointmentSchema)
+
+export const availabilityWindowResponse = availabilityWindowSchema
+
+export const availabilityWindowListResponse = z.array(availabilityWindowSchema)
+
+export const portfolioItemResponse = portfolioItemSchema
+
+export const portfolioItemListResponse = z.array(portfolioItemSchema)
+
+export const publicPortfolioItemResponse = publicPortfolioItemSchema
+
+export const publicPortfolioItemListResponse = z.array(publicPortfolioItemSchema)
+
+export const portfolioMediaUploadResponse = portfolioMediaUploadSchema
+
+export const messageThreadListResponse = z.array(messageThreadSchema)
+
+export const messageListResponse = z.array(messageSchema)
+
+export const messageReadStateResponse = messageReadStateSchema
+
+export const messageAttachmentListResponse = z.array(messageAttachmentSchema)
+
+export const messageAttachmentUploadResponse = messageAttachmentUploadSchema
+
+export const messageAttachmentReadResponse = messageAttachmentReadSchema
+
+export const messageThreadResponse = messageThreadSchema
+
+export const messageResponse = messageSchema
+
+export const notificationPageResponse = notificationPageSchema
+
+export const notificationResponse = notificationSchema
+
+export const escrowStatementResponse = escrowStatementSchema
+
+export const servicesEarningsViewResponse = servicesEarningsViewSchema
+
+export const servicesEngagementEarningsViewResponse = servicesEngagementEarningsViewSchema
+
+export const servicesWithdrawalEligibilityResponse = servicesWithdrawalEligibilitySchema
+
+export const serviceDisputeResponse = serviceDisputeSchema
+
+export const serviceDisputeListResponse = z.array(serviceDisputeSchema)
+
+export const serviceDisputeEvidenceListResponse = z.array(serviceEvidenceMetadataSchema)
+
+export const serviceDisputeOutcomeDecisionResponse = z.object({
+  requestId: z.string().uuid(),
+  requestReference: z.string(),
+  requestStatus: z.enum(["approved", "rejected"]),
+  decision: z.enum(["approve", "reject"]),
+  dispute: serviceDisputeSchema,
+})
+
+// --- EP-03 shared services, messaging and ranking contracts -----------------
+
+export {
+  APPOINTMENT_STATUSES,
+  APPLICATION_REVIEW_DECISIONS,
+  APPLICATION_STATUSES,
+  DELIVERABLE_STATUSES,
+  ENGAGEMENT_STATUSES,
+  JOB_STATUSES,
+  MILESTONE_CLIENT_DECISIONS,
+  MILESTONE_RELEASE_ELIGIBILITY_REASONS,
+  MILESTONE_STATUSES,
+  MESSAGE_THREAD_CONTEXTS,
+  MESSAGING_E2E_ENCRYPTION_CLAIMED,
+  MESSAGING_ENCRYPTION_SCOPE,
+  MESSAGE_ATTACHMENT_MAX_BYTES,
+  MESSAGE_BODY_MAX_LENGTH,
+  NOTIFICATION_CHANNELS,
+  NOTIFICATION_DELIVERY_STATUSES,
+  NOTIFICATION_EVENT_TYPES,
+  PORTFOLIO_ITEM_STATUSES,
+  RANKING_KINDS,
+  RELEASE_ARRANGEMENTS,
+  REVIEW_STATUSES,
+  SERVICE_DISPUTE_OUTCOMES,
+  SERVICE_LISTING_STATUSES,
+  appointmentSchema,
+  appointmentStatusSchema,
+  applicationReviewDecisionRequest,
+  applicationReviewDecisionSchema,
+  applicationSchema,
+  applicationStatusSchema,
+  availabilityWindowSchema,
+  cancelAppointmentRequest,
+  changeServiceDisputeStatusRequest,
+  clientMilestoneDecisionRequest,
+  createAppointmentRequest,
+  createAvailabilityWindowRequest,
+  createApplicationRequest,
+  createEngagementMilestoneRequest,
+  createEngagementRequest,
+  createJobRequest,
+  createMessageAttachmentRequest,
+  createMessageThreadRequest,
+  createMilestoneRequest,
+  createPortfolioItemRequest,
+  createReviewRequest,
+  createReviewResponseRequest,
+  createServiceListingRequest,
+  decideServiceDisputeOutcomeRequest,
+  deliverableDetailSchema,
+  deliverableSchema,
+  deliverableStatusSchema,
+  engagementDetailSchema,
+  engagementMilestoneTermSchema,
+  engagementReviewsSchema,
+  engagementSchema,
+  engagementStatusSchema,
+  engagementTermsSnapshotSchema,
+  escrowMilestoneViewSchema,
+  escrowStatementSchema,
+  fundEngagementRequest,
+  jobSchema,
+  jobSearchQuerySchema,
+  jobStatusSchema,
+  markThreadReadRequest,
+  messageAttachmentReadSchema,
+  messageAttachmentSchema,
+  messageAttachmentUploadSchema,
+  messageReadStateSchema,
+  messageSchema,
+  messageThreadContextSchema,
+  messageThreadSchema,
+  milestoneClientDecisionSchema,
+  milestoneReleaseEligibilityReasonSchema,
+  milestoneReleaseEligibilitySchema,
+  milestoneSchema,
+  milestoneStatusSchema,
+  milestoneWorkflowSchema,
+  moderateReviewRequest,
+  notificationChannelSchema,
+  notificationDeliveryAttemptSchema,
+  notificationDeliveryStatusSchema,
+  notificationEventTypeSchema,
+  notificationListQuerySchema,
+  notificationPageSchema,
+  notificationSchema,
+  notificationTemplateSchema,
+  openServiceDisputeRequest,
+  portfolioItemSchema,
+  portfolioItemStatusSchema,
+  portfolioMediaContentTypeSchema,
+  portfolioMediaUploadRequest,
+  portfolioMediaUploadSchema,
+  publicJobSchema,
+  publicPortfolioItemSchema,
+  publicServiceListingDetailSchema,
+  publicServiceListingSchema,
+  ratingSummarySchema,
+  serviceListingSearchQuerySchema,
+  servicesCurrencySchema,
+  SERVICES_LAUNCH_CURRENCY,
+  rankingExclusionReasonSchema,
+  rankingInputSchema,
+  rankingKindSchema,
+  rankingQuerySchema,
+  rankingResultSchema,
+  rankingEngineInputSchema,
+  releaseArrangementSchema,
+  releaseMilestoneRequest,
+  rescheduleAppointmentRequest,
+  resolveServiceDisputeRequest,
+  reviewDetailSchema,
+  reviewResponseSchema,
+  reviewSchema,
+  reviewStatusSchema,
+  sendMessageRequest,
+  serviceDisputeOutcomeSchema,
+  serviceDisputeSchema,
+  serviceEvidenceMetadataSchema,
+  serviceEvidenceUploadRequest,
+  serviceFeeConfigurationSchema,
+  serviceListingSchema,
+  serviceListingStatusSchema,
+  servicesEarningsEntrySchema,
+  servicesEarningsSummarySchema,
+  servicesEarningsViewSchema,
+  servicesEngagementEarningsViewSchema,
+  servicesWithdrawalEligibilitySchema,
+  submitDeliverableRequest,
+  threadParticipantSchema,
+  updateApplicationRequest,
+  updateAvailabilityWindowRequest,
+  updateJobRequest,
+  updatePortfolioItemRequest,
+  updateServiceListingRequest,
+} from "@hivorr/shared"

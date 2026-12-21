@@ -179,19 +179,40 @@ describe("escrow service", () => {
     expect(JSON.stringify(auditCall?.values)).toContain("disputed")
   })
 
-  it("refuses release and refund while BD-D03 is open", async () => {
-    const transaction = new FakeTransaction()
-    const service = serviceWith(transaction)
+  it("applies the approved BD-D03 release, refund, cancellation and disputed-outcome transitions", async () => {
+    const releasedTransaction = new FakeTransaction()
+    const releasedService = serviceWith(releasedTransaction)
+    const released = await releasedService.transition(
+      { escrowId: releasedTransaction.currentEscrow!.id, toState: "released" },
+      context(),
+    )
+    expect(released.state).toBe("released")
+    expect(
+      releasedTransaction.calls.some((call) =>
+        call.text.includes("insert into platform.audit_log"),
+      ),
+    ).toBe(true)
 
-    for (const toState of ["released", "refunded", "cancelled"]) {
-      await expect(
-        service.transition({ escrowId: transaction.currentEscrow!.id, toState }, context()),
-      ).rejects.toMatchObject({ code: "CONFLICT", statusCode: 409 })
+    for (const toState of ["refunded", "cancelled"]) {
+      const transaction = new FakeTransaction()
+      const service = serviceWith(transaction)
+      const result = await service.transition(
+        { escrowId: transaction.currentEscrow!.id, toState },
+        context(),
+      )
+      expect(result.state).toBe(toState)
     }
 
-    expect(
-      transaction.calls.some((call) => call.text.startsWith("update finance.escrow_accounts")),
-    ).toBe(false)
+    for (const toState of ["released", "refunded"]) {
+      const disputed = new FakeTransaction()
+      disputed.currentEscrow = escrowRow({ state: "disputed" })
+      const disputedService = serviceWith(disputed)
+      const result = await disputedService.transition(
+        { escrowId: disputed.currentEscrow.id, toState },
+        context(),
+      )
+      expect(result.state).toBe(toState)
+    }
   })
 
   it("rejects an undefined transition", async () => {

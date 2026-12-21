@@ -336,4 +336,43 @@ describe("R2 storage adapter", () => {
 
     await expect(adapter.remove("verification/a/b/c.pdf")).rejects.toThrow("refused a delete")
   })
+
+  it("signs public-media uploads in the public bucket and returns the CDN URL", () => {
+    const adapter = new R2ObjectStorage(
+      {
+        ...options,
+        publicBucket: "hivorr-staging-media",
+        publicMediaBaseUrl: "https://media.staging.hivorr.test",
+      },
+      { now: () => NOW },
+    )
+    expect(adapter.publicMediaConfigured).toBe(true)
+
+    const upload = adapter.presignUpload({
+      key: "portfolio/account/upload.jpg",
+      contentType: "image/jpeg",
+      expiresIn: 600,
+      bucket: "public",
+    })
+
+    expect(upload.url).toContain(
+      `${options.endpoint}/hivorr-staging-media/portfolio/account/upload.jpg?`,
+    )
+    expect(upload.url).toContain("X-Amz-Signature=")
+    expect(upload.headers).toEqual({ "content-type": "image/jpeg" })
+    expect(upload.publicUrl).toBe("https://media.staging.hivorr.test/portfolio/account/upload.jpg")
+  })
+
+  it("refuses public-media uploads when no public bucket is configured", () => {
+    const adapter = storage()
+    expect(adapter.publicMediaConfigured).toBe(false)
+    expect(() =>
+      adapter.presignUpload({
+        key: "portfolio/account/upload.jpg",
+        contentType: "image/jpeg",
+        expiresIn: 600,
+        bucket: "public",
+      }),
+    ).toThrow("Public media storage is not configured.")
+  })
 })
