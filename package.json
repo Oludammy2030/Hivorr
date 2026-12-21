@@ -77,7 +77,6 @@
   },
   "dependencies": {
     "@hivorr/api-client": "workspace:*",
-    "@hivorr/app-shell": "workspace:*",
     "@hivorr/design": "workspace:*",
     "@hivorr/shared": "workspace:*",
     "@popperjs/core": "2.11.8",

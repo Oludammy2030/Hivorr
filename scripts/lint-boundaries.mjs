@@ -77,6 +77,9 @@ const FRONTEND_MODULES = [
   "admin",
 ]
 
+/** Workspace packages named by ARCHITECTURE.md §14.1. */
+const WORKSPACE_PACKAGES = ["api-client", "design", "shared"]
+
 function walk(directory, output) {
   const entries = readdirSync(directory)
   for (const entry of entries) {
@@ -392,6 +395,16 @@ if (existsSync(srcRoot)) {
     if (!existsSync(path.join(srcRoot, "app", "routes.tsx"))) {
       violations.push("src/app/routes.tsx: missing route table (ARCHITECTURE.md §14.1)")
     }
+    if (!existsSync(path.join(srcRoot, "components"))) {
+      violations.push(
+        "src/components: missing app-level components directory (ARCHITECTURE.md §14.1)",
+      )
+    }
+    if (existsSync(path.join(srcRoot, "app", "components"))) {
+      violations.push(
+        "src/app/components: components must live in src/components, not under src/app (ARCHITECTURE.md §14.1)",
+      )
+    }
 
     for (const file of frontendFiles) {
       const module = frontendModuleOf(file)
@@ -416,6 +429,21 @@ if (existsSync(srcRoot)) {
           `${relativeFile}:${lineOf(contents, match.index ?? 0)} - feature "${module}" may not import another feature's internals ("${targetModule}"); move shared behaviour to a package (ARCHITECTURE.md §14.3, §14.4)\n    ${specifier}`,
         )
       }
+    }
+  }
+}
+
+const packagesRoot = path.join(root, "packages")
+if (existsSync(packagesRoot)) {
+  const present = readdirSync(packagesRoot, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort()
+  for (const entry of present) {
+    if (!WORKSPACE_PACKAGES.includes(entry)) {
+      violations.push(
+        `packages/${entry}: unknown workspace package; ARCHITECTURE.md §14.1 defines ${WORKSPACE_PACKAGES.join(", ")}`,
+      )
     }
   }
 }

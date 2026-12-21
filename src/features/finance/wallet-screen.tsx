@@ -14,13 +14,13 @@ import {
   shadowTokens,
 } from "@hivorr/design"
 
-import { useSession } from "@hivorr/app-shell"
+import { useSession } from "@/app/session-context"
 
 import { FinancialActionDialog } from "@hivorr/design"
-import { denialFrom } from "@hivorr/app-shell"
+import { denialFrom } from "@/app/client"
 import { type DenialCopy } from "@hivorr/shared"
 
-import { apiClient } from "@hivorr/app-shell"
+import { apiClient } from "@/app/client"
 
 interface Balance {
   readonly currency: string

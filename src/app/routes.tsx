@@ -1,6 +1,15 @@
-import { Navigate } from "react-router"
+import type { ReactNode } from "react"
+import { BrowserRouter, Navigate, Route, Routes } from "react-router"
 
-import { SliceBrowserRouter, type SliceScreens } from "@hivorr/app-shell"
+import { NotFound } from "./not-found"
+import {
+  CLIENT_ROUTES,
+  PROFESSIONAL_ROUTES,
+  SLICE_ROUTES,
+  type ClientRouteId,
+  type ProfessionalRouteId,
+  type SliceRouteId,
+} from "./route-manifest"
 
 import { WalletScreen } from "../features/finance"
 import {
@@ -32,13 +41,51 @@ import {
   ProfessionalContractsScreen,
 } from "../features/services"
 
+export type SliceScreens = Readonly<
+  Partial<Record<SliceRouteId | ClientRouteId | ProfessionalRouteId, ReactNode>>
+>
+
+/**
+ * The reachable route table: the EP-01 slice plus the Client (Hire) and
+ * Professional (Offer services) screens registered in EP-03-050/051. A route
+ * without a screen is deliberately not registered, so it resolves to the 404
+ * instead of rendering a blank page. Every other approved route family is
+ * absent and therefore unreachable until its own phase.
+ */
+export function SliceRoutes({ screens }: { readonly screens: SliceScreens }) {
+  return (
+    <Routes>
+      {SLICE_ROUTES.map((route) => {
+        const screen = screens[route.id as SliceRouteId]
+        return screen ? <Route key={route.id} path={route.path} element={screen} /> : null
+      })}
+      {CLIENT_ROUTES.map((route) => {
+        const screen = screens[route.id]
+        return screen ? <Route key={route.id} path={route.path} element={screen} /> : null
+      })}
+      {PROFESSIONAL_ROUTES.map((route) => {
+        const screen = screens[route.id]
+        return screen ? <Route key={route.id} path={route.path} element={screen} /> : null
+      })}
+      <Route path="*" element={<NotFound />} />
+    </Routes>
+  )
+}
+
+export function SliceBrowserRouter({ screens }: { readonly screens: SliceScreens }) {
+  return (
+    <BrowserRouter>
+      <SliceRoutes screens={screens} />
+    </BrowserRouter>
+  )
+}
+
 /**
  * The main application's route table (ARCHITECTURE.md §8.6, §14.1).
  *
- * `@hivorr/app-shell` owns the approved path vocabulary and route registration
- * mechanics; this module maps each reachable route id to the screen exported
- * by its owning feature module. A route without a screen resolves to the 404
- * instead of rendering a blank page.
+ * This module maps each reachable route id to the screen exported by its
+ * owning feature module. A route without a screen resolves to the 404 instead
+ * of rendering a blank page.
  */
 export const APP_SCREENS: SliceScreens = {
   home: <SessionBootstrap />,

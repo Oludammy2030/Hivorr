@@ -5,7 +5,7 @@ import { LogOut, ShieldCheck, Wallet } from "lucide-react"
 import { useQuery } from "@tanstack/react-query"
 
 import type { SessionResponse } from "@hivorr/api-client"
-import { useSession } from "@hivorr/app-shell"
+import { useSession } from "@/app/session-context"
 import { Button, Pill, colorTokens, fontTokens, radiusTokens, shadowTokens } from "@hivorr/design"
 import {
   ACTIVITIES,
@@ -14,10 +14,10 @@ import {
   type LaneStatus,
 } from "@hivorr/shared"
 
-import { denialFrom } from "@hivorr/app-shell"
+import { denialFrom } from "@/app/client"
 import type { DenialCopy } from "@hivorr/shared"
-import { apiClient } from "@hivorr/app-shell"
-import { expectResult } from "@hivorr/app-shell"
+import { apiClient } from "@/app/client"
+import { expectResult } from "@/app/client"
 import { ClientScreen } from "../../../app/shells/client-shell"
 import {
   Card,

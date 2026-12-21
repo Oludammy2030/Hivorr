@@ -8,7 +8,7 @@ import { StaticRouter } from "react-router"
 import { describe, expect, it } from "vitest"
 
 import type { SessionResponse } from "../packages/api-client/src/index"
-import { createQueryClient } from "../packages/app-shell/src/index"
+import { createQueryClient } from "../src/app/providers"
 import type {
   Appointment,
   Engagement,
