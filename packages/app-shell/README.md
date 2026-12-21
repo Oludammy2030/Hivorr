@@ -10,6 +10,8 @@ Shared client runtime for the four Hivorr applications (EP-01-052).
 | Reachable routes and the 404 | `routes.tsx`, `not-found.tsx` |
 | Server-state client | `providers.tsx` (TanStack Query) |
 | Session and capability presentation | `session-context.tsx`, `session-state.ts` |
+| Shared API client instance | `api-client.ts` |
+| Response guard, denial mapping | `expect-result.ts`, `denial-from.ts` |
 
 ## Route rule
 

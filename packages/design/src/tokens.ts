@@ -32,6 +32,7 @@ export const colorTokens = {
   border: "var(--hivorr-border)",
   disabled: "var(--hivorr-disabled)",
   overlay: "var(--hivorr-overlay)",
+  overlayDialog: "var(--hivorr-overlay-dialog)",
   onBrandStrong: "var(--hivorr-on-brand-strong)",
   onBrand: "var(--hivorr-on-brand)",
   onBrandSoft: "var(--hivorr-on-brand-soft)",

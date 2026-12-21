@@ -2,8 +2,8 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { StaticRouter } from "react-router"
 import { describe, expect, it } from "vitest"
 
-import { FinancialActionDialog } from "../src/features/finance/action-dialog"
-import { DENIALS } from "../src/features/finance/denials"
+import { FinancialActionDialog } from "../packages/design/src/index"
+import { DENIALS } from "../packages/shared/src/index"
 
 function render(props: Partial<Parameters<typeof FinancialActionDialog>[0]> = {}): string {
   return renderToStaticMarkup(

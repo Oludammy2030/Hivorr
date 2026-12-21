@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest"
 
 import type { SessionResponse } from "../packages/api-client/src/index"
 import { AppProviders, SESSION_QUERY_KEY, createQueryClient } from "../packages/app-shell/src/index"
-import { WalletScreen } from "../src/features/wallet/screens"
+import { WalletScreen } from "../src/features/finance/wallet-screen"
 
 /**
  * The `tier_0` wallet.

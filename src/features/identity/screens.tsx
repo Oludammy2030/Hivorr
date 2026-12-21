@@ -5,7 +5,7 @@ import { Zap } from "lucide-react"
 import { ApiClientError } from "@hivorr/api-client"
 import { Button, TextField, colorTokens, fontTokens, gradientTokens } from "@hivorr/design"
 
-import { apiClient } from "./client"
+import { apiClient } from "@hivorr/app-shell"
 import { useSession } from "@hivorr/app-shell"
 
 const onBrand = {

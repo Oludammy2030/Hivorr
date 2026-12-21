@@ -4,7 +4,7 @@
 // including the prototype, which is the visual authority and must not change.
 //
 // Explicit paths are honoured when supplied:
-//   pnpm format src/features/wallet/screens.tsx
+//   pnpm format src/features/finance/wallet-screen.tsx
 
 import { spawnSync } from "node:child_process"
 

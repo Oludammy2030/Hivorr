@@ -131,6 +131,8 @@
     #32b965 100%
   );
   --hivorr-overlay: rgba(15, 22, 38, 0.46);
+  /* Extracted from the financial-action dialog's existing backdrop (EP-02-062). */
+  --hivorr-overlay-dialog: rgba(15, 23, 42, 0.45);
   --hivorr-on-brand-strong: rgba(255, 255, 255, 0.88);
   --hivorr-on-brand: rgba(255, 255, 255, 0.76);
   --hivorr-on-brand-soft: rgba(255, 255, 255, 0.62);

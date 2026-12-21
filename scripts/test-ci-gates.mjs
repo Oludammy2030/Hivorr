@@ -625,6 +625,16 @@ function modulePath(directory, module, file = "index.ts") {
   return path.join(directory, "server", "src", "modules", module, file)
 }
 
+function frontendBoundaryFixture(name) {
+  const directory = boundaryFixture(name)
+  for (const module of BOUNDARY_MODULES.filter((item) => item !== "platform")) {
+    write(path.join(directory, "src", "features", module, "index.ts"), "export {}\n")
+  }
+  write(path.join(directory, "src", "app", "shells", "index.ts"), "export {}\n")
+  write(path.join(directory, "src", "app", "routes.tsx"), "export {}\n")
+  return directory
+}
+
 check("module boundary accepts the ten-module skeleton", () => {
   expectExit(
     nodeRun("scripts/lint-boundaries.mjs", ["--root", boundaryFixture("boundary-good")]),
@@ -692,6 +702,31 @@ check("module boundary blocks direct access to another module's table", () => {
     nodeRun("scripts/lint-boundaries.mjs", ["--root", directory]),
     1,
     "cross-module table access",
+  )
+})
+
+check("frontend boundary accepts the nine-feature architecture map", () => {
+  expectExit(
+    nodeRun("scripts/lint-boundaries.mjs", ["--root", frontendBoundaryFixture("frontend-good")]),
+    0,
+    "frontend feature boundaries",
+  )
+})
+
+check("frontend boundary blocks a cross-feature internal import", () => {
+  const directory = frontendBoundaryFixture("frontend-cross-feature")
+  write(
+    path.join(directory, "src", "features", "services", "internal.ts"),
+    "export const service = 1\n",
+  )
+  write(
+    path.join(directory, "src", "features", "identity", "screens.tsx"),
+    'import { service } from "../services/internal"\nexport const screen = service\n',
+  )
+  expectExit(
+    nodeRun("scripts/lint-boundaries.mjs", ["--root", directory]),
+    1,
+    "cross-feature internal import",
   )
 })
 

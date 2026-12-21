@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import { API_ERROR_CODES } from "../packages/shared/src/index"
-import { DENIALS, denialFor, isKnownDenial } from "../src/features/finance/denials"
+import { DENIALS, denialFor, isKnownDenial } from "../packages/shared/src/index"
 
 /**
  * Every refusal the API can return must have copy written for a person.

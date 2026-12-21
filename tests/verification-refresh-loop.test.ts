@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { createRefreshLoop } from "../src/features/verification/refresh-loop"
+import { createRefreshLoop } from "../src/features/profile/verification/refresh-loop"
 
 /**
  * A refresh that races itself loses writes.

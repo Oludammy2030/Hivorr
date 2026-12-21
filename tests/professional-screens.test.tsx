@@ -19,19 +19,19 @@ import type {
   WalletBalanceView,
 } from "@hivorr/shared"
 
-import { DENIALS } from "../src/features/finance/denials"
-import { ProAnalysisView } from "../src/features/pro/analysis-screen"
-import { ProDashboardView } from "../src/features/pro/dashboard-screen"
-import { ProDiscoverView } from "../src/features/pro/discover-screen"
-import { ProEarningsView } from "../src/features/pro/earnings-screen"
-import { ProJobsView } from "../src/features/pro/jobs-screen"
-import { ProListingsPanel } from "../src/features/pro/listings-panel"
-import { ProPortfolioPanel } from "../src/features/pro/portfolio-panel"
+import { DENIALS } from "../packages/shared/src/index"
+import { ProAnalysisView } from "../src/features/services/professional/analysis-screen"
+import { ProDashboardView } from "../src/features/services/professional/dashboard-screen"
+import { ProDiscoverView } from "../src/features/services/professional/discover-screen"
+import { ProEarningsView } from "../src/features/services/professional/earnings-screen"
+import { ProJobsView } from "../src/features/services/professional/jobs-screen"
+import { ProListingsPanel } from "../src/features/services/professional/listings-panel"
+import { ProPortfolioPanel } from "../src/features/services/professional/portfolio-panel"
 import {
   ProProfileOverview,
   type ProActivityEntry,
   type ProPayoutAccount,
-} from "../src/features/pro/profile-overview"
+} from "../src/features/services/professional/profile-overview"
 
 const ACCOUNT_ID = "11111111-1111-4111-8111-111111111111"
 const USER_ID = "22222222-2222-4222-8222-222222222222"
@@ -263,7 +263,7 @@ function noop() {
 }
 
 describe("Professional screen token discipline and no client calculation", () => {
-  const proRoot = path.resolve("src/features/pro")
+  const proRoot = path.resolve("src/features/services/professional")
   const theme = readFileSync(path.resolve("src/styles/theme.css"), "utf8")
   const declaredTokens = new Set(
     [...theme.matchAll(/^\s*(--[a-z0-9-]+)\s*:/gim)].map((match) => match[1] as string),
