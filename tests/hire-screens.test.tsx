@@ -23,19 +23,22 @@ import type {
 } from "@hivorr/shared"
 
 import { ApiClientError } from "../packages/api-client/src/index"
-import { DENIALS } from "../src/features/finance/denials"
-import { ClientApplicationsView } from "../src/features/hire/applications-screen"
+import { DENIALS } from "../packages/shared/src/index"
+import { ClientApplicationsView } from "../src/features/services/client/applications-screen"
 import {
   ClientDashboardView,
   type DashboardApplication,
-} from "../src/features/hire/dashboard-screen"
-import { ClientDiscoverView } from "../src/features/hire/discover-screen"
-import { ClientJobsView } from "../src/features/hire/jobs-screen"
-import { ClientMessagesView } from "../src/features/hire/messages-screen"
-import { ClientPaymentsView } from "../src/features/hire/payments-screen"
-import { ClientPostJobView } from "../src/features/hire/post-job-screen"
-import { expectResult } from "../src/features/hire/result"
-import { ClientProfileView, type ClientActivityEntry } from "../src/features/hire/profile-screen"
+} from "../src/features/services/client/dashboard-screen"
+import { ClientDiscoverView } from "../src/features/services/client/discover-screen"
+import { ClientJobsView } from "../src/features/services/client/jobs-screen"
+import { ClientMessagesView } from "../src/features/services/client/messages-screen"
+import { ClientPaymentsView } from "../src/features/services/client/payments-screen"
+import { ClientPostJobView } from "../src/features/services/client/post-job-screen"
+import { expectResult } from "../packages/app-shell/src/index"
+import {
+  ClientProfileView,
+  type ClientActivityEntry,
+} from "../src/features/services/client/profile-screen"
 
 const ACCOUNT_ID = "11111111-1111-4111-8111-111111111111"
 const USER_ID = "22222222-2222-4222-8222-222222222222"
@@ -322,7 +325,7 @@ describe("Client (Hire) route manifest", () => {
 })
 
 describe("Client screen token discipline and no client calculation", () => {
-  const hireRoot = path.resolve("src/features/hire")
+  const hireRoot = path.resolve("src/features/services/client")
   const theme = readFileSync(path.resolve("src/styles/theme.css"), "utf8")
   const declaredTokens = new Set(
     [...theme.matchAll(/^\s*(--[a-z0-9-]+)\s*:/gim)].map((match) => match[1] as string),

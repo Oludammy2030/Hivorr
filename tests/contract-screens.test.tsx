@@ -18,14 +18,14 @@ import type {
   ServiceDispute,
 } from "@hivorr/shared"
 
-import { FinancialActionDialog } from "../src/features/finance/action-dialog"
-import { DENIALS } from "../src/features/finance/denials"
-import { ContractOverviewPanel } from "../src/features/contracts/overview-panel"
-import { MilestonesPanel } from "../src/features/contracts/milestones-panel"
-import { EscrowPanel } from "../src/features/contracts/escrow-panel"
-import { SchedulingPanel } from "../src/features/contracts/scheduling-panel"
-import { ReviewsPanel } from "../src/features/contracts/reviews-panel"
-import { DisputesPanel } from "../src/features/contracts/disputes-panel"
+import { FinancialActionDialog } from "../packages/design/src/index"
+import { DENIALS } from "../packages/shared/src/index"
+import { ContractOverviewPanel } from "../src/features/services/contracts/overview-panel"
+import { MilestonesPanel } from "../src/features/services/contracts/milestones-panel"
+import { EscrowPanel } from "../src/features/services/contracts/escrow-panel"
+import { SchedulingPanel } from "../src/features/services/contracts/scheduling-panel"
+import { ReviewsPanel } from "../src/features/services/contracts/reviews-panel"
+import { DisputesPanel } from "../src/features/services/contracts/disputes-panel"
 
 const CLIENT_ACCOUNT_ID = "11111111-1111-4111-8111-111111111111"
 const PRO_ACCOUNT_ID = "33333333-3333-4333-8333-333333333333"
@@ -268,7 +268,7 @@ function noop() {
 }
 
 describe("Contract screen token discipline and no client calculation", () => {
-  const contractRoot = path.resolve("src/features/contracts")
+  const contractRoot = path.resolve("src/features/services/contracts")
   const theme = readFileSync(path.resolve("src/styles/theme.css"), "utf8")
   const declaredTokens = new Set(
     [...theme.matchAll(/^\s*(--[a-z0-9-]+)\s*:/gim)].map((match) => match[1] as string),
@@ -278,7 +278,7 @@ describe("Contract screen token discipline and no client calculation", () => {
     .map((entry) => ({ name: entry, source: readFileSync(path.join(contractRoot, entry), "utf8") }))
 
   it("uses only approved token references and no raw colour values", () => {
-    expect(files.length).toBeGreaterThanOrEqual(9)
+    expect(files.length).toBeGreaterThanOrEqual(8)
     for (const file of files) {
       const code = file.source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "")
       expect(code, file.name).not.toMatch(/#[0-9a-f]{3,8}\b/i)

@@ -2,8 +2,11 @@
 
 The single design-system boundary for the four application bundles.
 
-**Current state (EP-01-051):** tokens and the three primitives the EP-01 slice uses —
-`Button`, `TextField`, `Pill`. The prototype remains the visual authority:
+**Current state:** tokens plus the primitives the extracted screens use — the EP-01 slice
+(`Button`, `TextField`, `Pill`) and the shared presentation primitives (`Card`, `PageHeader`,
+`SectionHeader`, `LinkButton`, `StatusPill`, `StatusFor`, `DenialNotice`, `EmptyState`,
+`TextAreaField`, `SelectField`, `InfoNote`, `SearchField`, `FinancialActionDialog`, formatting
+helpers and `useBreakpoint`). The prototype remains the visual authority:
 `src/app/App.tsx` and `src/styles/theme.css`.
 
 ## Rules

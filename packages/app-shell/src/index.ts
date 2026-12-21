@@ -48,3 +48,6 @@ export {
   type SessionContextValue,
 } from "./session-context"
 export { AppProviders, createQueryClient, type AppProvidersProps } from "./providers"
+export { apiClient } from "./api-client"
+export { denialFrom } from "./denial-from"
+export { expectResult } from "./expect-result"

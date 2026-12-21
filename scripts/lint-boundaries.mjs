@@ -1,13 +1,16 @@
 #!/usr/bin/env node
 // Enforce the import and module-ownership boundaries from ARCHITECTURE.md §9.2,
-// §9.3 and §14.
+// §9.3, §8.3 and §14.
 //
-// Two classes of rule:
+// Three classes of rule:
 //   1. Workspace: a portal may not import another portal or the server; the
 //      shared package stays framework-free.
 //   2. Server modules: exactly ten modules, one public `index.ts` each, no
 //      cross-module repository or table access, no cycles, and activity
 //      modules carry no code until their owning phase.
+//   3. Frontend source: `src/features` has exactly the nine frontend module
+//      boundaries, each with an `index.ts`, and a feature never imports another
+//      feature's internals.
 //
 // Usage:
 //   node scripts/lint-boundaries.mjs
@@ -56,16 +59,34 @@ const CODE_MODULES = new Set([
 
 const modulesRoot = path.join(root, "server", "src", "modules")
 
-function walk(directory) {
+/**
+ * Frontend feature boundaries (ARCHITECTURE.md §8.3, §14.1). `platform` is a
+ * server-only module; the nine user-facing modules each own a folder under
+ * `src/features`. A feature imports shared packages and its own files, never
+ * another feature's internals.
+ */
+const FRONTEND_MODULES = [
+  "identity",
+  "profile",
+  "market",
+  "services",
+  "errands",
+  "logistics",
+  "finance",
+  "messaging",
+  "admin",
+]
+
+function walk(directory, output) {
   const entries = readdirSync(directory)
   for (const entry of entries) {
     if (entry === "node_modules" || entry === "dist" || entry.startsWith(".")) continue
     const full = path.join(directory, entry)
     const stat = statSync(full)
     if (stat.isDirectory()) {
-      walk(full)
+      walk(full, output)
     } else if (sourceExtensions.has(path.extname(full))) {
-      files.push(full)
+      output.push(full)
     }
   }
 }
@@ -74,10 +95,16 @@ const files = []
 for (const directory of ["apps", "packages", "server"]) {
   const full = path.join(root, directory)
   try {
-    if (statSync(full).isDirectory()) walk(full)
+    if (statSync(full).isDirectory()) walk(full, files)
   } catch {
     // A workspace folder may not exist yet; nothing to check.
   }
+}
+
+const frontendFiles = []
+const srcRoot = path.join(root, "src")
+if (existsSync(srcRoot)) {
+  walk(srcRoot, frontendFiles)
 }
 
 function areaOf(file) {
@@ -317,6 +344,82 @@ function findCycle(edges) {
   return cycle
 }
 
+// --- Frontend feature boundaries --------------------------------------------
+
+const featuresRoot = path.join(srcRoot, "features")
+
+function frontendModuleOf(absolute) {
+  const relative = path.relative(featuresRoot, absolute).split(path.sep).join("/")
+  if (relative.startsWith("..") || path.isAbsolute(relative)) return undefined
+  const [name] = relative.split("/")
+  return name || undefined
+}
+
+if (existsSync(srcRoot)) {
+  if (!existsSync(featuresRoot)) {
+    violations.push("src/features: missing; the frontend module boundaries are required")
+  } else {
+    const present = readdirSync(featuresRoot, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .sort()
+
+    for (const module of FRONTEND_MODULES) {
+      const directory = path.join(featuresRoot, module)
+      if (!present.includes(module)) {
+        violations.push(
+          `src/features/${module}: missing module folder (ARCHITECTURE.md §8.3, §14.1)`,
+        )
+        continue
+      }
+      if (!existsSync(path.join(directory, "index.ts"))) {
+        violations.push(`src/features/${module}: missing public index.ts`)
+      }
+    }
+
+    for (const entry of present) {
+      if (!FRONTEND_MODULES.includes(entry)) {
+        violations.push(
+          `src/features/${entry}: unknown feature folder; ARCHITECTURE.md §14.1 defines ${FRONTEND_MODULES.join(", ")}`,
+        )
+      }
+    }
+
+    const appShellsRoot = path.join(srcRoot, "app", "shells")
+    if (!existsSync(appShellsRoot)) {
+      violations.push("src/app/shells: missing extracted shells directory (ARCHITECTURE.md §14.1)")
+    }
+    if (!existsSync(path.join(srcRoot, "app", "routes.tsx"))) {
+      violations.push("src/app/routes.tsx: missing route table (ARCHITECTURE.md §14.1)")
+    }
+
+    for (const file of frontendFiles) {
+      const module = frontendModuleOf(file)
+      if (!module || !FRONTEND_MODULES.includes(module)) continue
+      const relativeFile = path.relative(root, file).split(path.sep).join("/")
+      const contents = readFileSync(file, "utf8")
+
+      for (const match of contents.matchAll(/from\s+["']([^"']+)["']/g)) {
+        const specifier = match[1]
+        let target
+        if (specifier.startsWith(".")) {
+          target = path.resolve(path.dirname(file), specifier)
+        } else if (specifier.startsWith("@/features/")) {
+          target = path.join(srcRoot, specifier.slice(2))
+        } else {
+          continue
+        }
+        const targetModule = frontendModuleOf(target)
+        if (!targetModule || targetModule === module) continue
+        if (!FRONTEND_MODULES.includes(targetModule)) continue
+        violations.push(
+          `${relativeFile}:${lineOf(contents, match.index ?? 0)} - feature "${module}" may not import another feature's internals ("${targetModule}"); move shared behaviour to a package (ARCHITECTURE.md §14.3, §14.4)\n    ${specifier}`,
+        )
+      }
+    }
+  }
+}
+
 if (violations.length > 0) {
   console.error("lint:boundaries: found boundary violations\n")
   for (const violation of violations) console.error(violation)
@@ -324,5 +427,5 @@ if (violations.length > 0) {
 }
 
 console.log(
-  `lint:boundaries: OK - ${files.length} workspace source file(s) and ${MODULES.length} module(s) checked`,
+  `lint:boundaries: OK - ${files.length} workspace source file(s), ${frontendFiles.length} frontend source file(s) and ${MODULES.length} server module(s) checked`,
 )

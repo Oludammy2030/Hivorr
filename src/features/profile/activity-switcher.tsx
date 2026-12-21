@@ -16,7 +16,7 @@ import { ApiClientError } from "@hivorr/api-client"
 import { Button, Pill, colorTokens, fontTokens } from "@hivorr/design"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 
-import { apiClient } from "../identity/client"
+import { apiClient } from "@hivorr/app-shell"
 
 const ACTIVITIES = [
   {

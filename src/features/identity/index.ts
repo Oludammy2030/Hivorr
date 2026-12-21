@@ -6,4 +6,3 @@ export {
   SignInScreen,
   VerifyEmailScreen,
 } from "./screens"
-export { apiClient } from "./client"
