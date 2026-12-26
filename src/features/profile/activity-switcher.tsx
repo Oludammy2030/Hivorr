@@ -52,11 +52,12 @@ export function timeOfDayGreeting(date: Date = new Date()): TimeGreeting {
   return "Good evening"
 }
 
-/** Uses the authenticated account name only; never invents one. */
+/** Uses the authenticated account's first name only; never invents one. */
 export function greetingFor(date: Date, displayName: string | null | undefined): string {
   const greeting = timeOfDayGreeting(date)
-  const name = (displayName ?? "").trim()
-  return name ? `${greeting}, ${name}! 👋` : `${greeting}! 👋`
+  const display = (displayName ?? "").trim()
+  const firstName = display ? (display.split(/\s+/)[0] ?? "") : ""
+  return firstName ? `${greeting}, ${firstName}! 👋` : `${greeting}! 👋`
 }
 
 /** Registered dashboard destination for each approved activity (ARCHITECTURE §4.2). */
