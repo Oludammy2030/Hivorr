@@ -6,8 +6,8 @@
 | **Programme** | Engineering Update Management - Phase 2 |
 | **Execution date** | 26 December 2026 |
 | **Executed by** | Main agent (Engineering Lead / Primary Developer) |
-| **Final revision** | Branch `feat/ep-upd-004-decision-workflow`; reviewed revisions `191114c`, `2e07626`, `9a3d1be`; final second-review remediation committed on top of `9a3d1be` (see Section 7) |
-| **Current / final status** | `REQUIRES_REVIEW` - second-review conditions remediated; final confirmation reviews, full verification gate and founder completion approval pending |
+| **Final revision** | Branch `feat/ep-upd-004-decision-workflow`; final verified code revision `cb63b1b` (preceded by `191114c`, `2e07626`, `9a3d1be`, `680abb7`); this execution-record update is the final documentation commit |
+| **Current / final status** | `REQUIRES_REVIEW` - implementation, all independent reviews/second reviews/final confirmation reviews and full verification gate complete; founder completion approval pending |
 | **Founder approval status** | Phase 2 direction authorised by founder "approve" 26 December 2026; completion approval pending |
 
 ## 1. Implementation summary
@@ -51,14 +51,14 @@ Adds typed approval actions, immutable decision/evidence records and audit event
 
 ## 5. Specialist selection and assignments
 
-| Specialist | Required | Rationale | First review (`191114c`) | Second review (`2e07626`) | Final-review state (`9a3d1be` + remediation) |
+| Specialist | Required | Rationale | First (`191114c`) | Second (`2e07626`) | Final confirmation (`9a3d1be` / `680abb7` / `cb63b1b`) |
 |---|---|---|---|---|---|
-| `code-reviewer` | Yes - mandatory | Implementation, contracts, UI and scope | FAIL | No written report returned (tool limit) | Final confirmation requested |
-| `architecture-reviewer` | Yes | Approval-engine extension, module/schema boundaries | PASS WITH CONDITIONS | PASS WITH CONDITIONS | PASS WITH CONDITIONS on `9a3d1be`; C-01 (update-decision advisory invariant) corrected in follow-up |
-| `security-auditor` | Yes | Maker-checker, capabilities, RLS/grants, evidence integrity | FAIL | PASS WITH CONDITIONS | Second review reached inspection limit before final verdict; all inspected findings closed; final confirmation requested |
-| `database-reviewer` | Yes | Migration, functions, constraints/RLS/indexes, baseline | FAIL | PASS (LOW observations) | Final review PASS WITH CONDITIONS on `9a3d1be`; LOW message/not-found/test refinements corrected in follow-up |
-| `test-reviewer` | Yes | DB/API/capability/UI/contract tests and evidence | PASS WITH CONDITIONS | PASS WITH CONDITIONS | Final review PASS WITH CONDITIONS on `9a3d1be`; LOW filter/evidence/cap/sync/constraint refinements corrected in follow-up |
-| `ui-ux-product-experience-specialist` | Yes | Decisions tab, forms, evidence and capability states | PASS WITH CONDITIONS | PASS WITH CONDITIONS | Final review PASS WITH CONDITIONS on `9a3d1be`; F1/F2/F3/F4/F5/F6 corrected in follow-up |
+| `code-reviewer` | Yes - mandatory | Implementation, contracts, UI and scope | FAIL | Tool limit before report | **PASS** on `680abb7`; no BLOCKING/CRITICAL/HIGH/MEDIUM |
+| `architecture-reviewer` | Yes | Approval-engine extension, module/schema boundaries | PASS WITH CONDITIONS | PASS WITH CONDITIONS | **PASS** on `680abb7`; no BLOCKING/CRITICAL/HIGH/MEDIUM |
+| `security-auditor` | Yes | Maker-checker, capabilities, RLS/grants, evidence integrity | FAIL | PASS WITH CONDITIONS | **PASS** on `680abb7`; no BLOCKING/CRITICAL/HIGH/MEDIUM |
+| `database-reviewer` | Yes | Migration, functions, constraints/RLS/indexes, baseline | FAIL | PASS (LOW observations) | **PASS** on `680abb7`; no BLOCKING/CRITICAL/HIGH/MEDIUM |
+| `test-reviewer` | Yes | DB/API/capability/UI/contract tests and evidence | PASS WITH CONDITIONS | PASS WITH CONDITIONS | **PASS** on `680abb7`; no BLOCKING/CRITICAL/HIGH/MEDIUM |
+| `ui-ux-product-experience-specialist` | Yes | Decisions tab, forms, evidence and capability states | PASS WITH CONDITIONS | PASS WITH CONDITIONS | **PASS** on `680abb7`, LOW focus-return condition fixed and confirmed **PASS** on `cb63b1b`; no BLOCKING/CRITICAL/HIGH/MEDIUM/LOW |
 
 ## 6. Tests and checks
 
@@ -71,11 +71,22 @@ Adds typed approval actions, immutable decision/evidence records and audit event
 | Typecheck | `pnpm typecheck` | Pass on final remediation |
 | Format | `pnpm format` | Pass on final remediation |
 
-Full suite, build, checks and gates still to be run after the final confirmation review.
+Full verification gate passed on the final verified code revision `cb63b1b` (with this execution record updated):
+
+| Final gate check | Command | Result |
+|---|---|---|
+| Full repository verification | `pnpm verify` | **PASS** - exit 0; toolchain, agents, docs, lint, boundaries, migration lint (128 migrations), topology, config, typecheck, full tests (235 files / 2026 passed, 41 files / 253 skipped), contracts, push-protection, release, main-approval, topology, gates (41/41), openapi:check, openapi:diff, visual:check, build:all, bundles:check, build:server, test:api, test:worker-smoke |
+| Migration / DB suite | `pnpm test:db` | **PASS** - 128 migrations applied and final expanded database assertions passed (exit 0) |
+| Format check | `pnpm format:check` | **PASS** - 600 changed files formatted |
+| Secret scan | `pnpm security:secrets` | **PASS** - clean, 1928 files scanned |
+| Dependency audit | `pnpm security:deps` | Exit 0 - 2 moderate vulnerabilities remain (pre-existing dependency findings; no high/critical); not introduced by this task |
+| Schema baseline | disposable DB apply + `db-schema-snapshot.mjs --out supabase/schema-baseline.txt` | Regenerated after final SQL changes; matches migration source |
+
+No BLOCKING, CRITICAL, HIGH or MEDIUM specialist finding remains. Accepted non-blocking limitations/residuals are recorded in Section 13.
 
 ## 7. Git status
 
-Branch `feat/ep-upd-004-decision-workflow`, based on `staging` at `1166ced`; revisions `191114c` (initial), `2e07626` (first-review remediation), `9a3d1be` (second-review remediation) and the follow-up final-review remediation commit. No push, PR or merge; the migration was never applied to a shared environment and was amended in place on this unmerged branch.
+Branch `feat/ep-upd-004-decision-workflow`, based on `staging` at `1166ced`; revisions `191114c` (initial), `2e07626` (first-review remediation), `9a3d1be` (second-review remediation), `680abb7` (final-review remediation) and `cb63b1b` (final verified code revision: cancel-focus trigger id and migration-lint approval comment). The working tree is clean after this execution-record update commit. No push, PR or merge; the migration was never applied to a shared environment and was amended in place on this unmerged branch.
 
 ## 8. Initial independent specialist reports on `191114c`
 
@@ -104,10 +115,10 @@ All six selected specialists reviewed the initial implementation independently a
 | MEDIUM-03 | Speculative `cancelled` decision status | Removed from SQL check, domain types, contracts, client and UI | Targeted tests and DB suite pass |
 | MEDIUM-04 | `decide_decision` depended on engineering read | Returns decided row directly without `get_decision`; still delegates to `admin.decide_approval` | DB test shows approver without engineering read can decide but cannot list; separate read gate test passes |
 | MEDIUM-05 | Weak service error mapping and absent audit tests | Mapped `42501`, `P0002`, `23505`, `23514`, `22023`, `22P02` to stable API errors by SQLSTATE and error token; added service audit/error tests | Service tests cover request/approve/reject audit payloads and mapped error cases |
-| MEDIUM-06 | Admin updated engineering rows without explicit architectural documentation | Updated `ARCHITECTURE.md` module row to document typed approval-engine ownership and engineering decision write coupling | Architecture documentation review pending |
+| MEDIUM-06 | Admin updated engineering rows without explicit architectural documentation | Updated `ARCHITECTURE.md` module row to document typed approval-engine ownership and engineering decision write coupling | Architecture final review PASS on `680abb7` |
 | MEDIUM-07 | DB tests lacked negative, invariants and RLS coverage | Expanded `scripts/test-db-migrations.mjs` with SQLSTATE-asserted negative cases, permission order, reject sync, update decisions, decider-without-read, helper denial, table/grant checks, decision RLS, immutability and definer policies | `pnpm test:db` passes |
 | MEDIUM-08 | UI decide used `window.prompt` and only engineering permission | Replaced with inline per-row confirmation/reason form; requires both approval and engineering decision capabilities; own pending request is non-actionable | UI tests cover capability combinations, own request and accessible per-row labels |
-| MEDIUM-09 | Advisory picker could offer withdrawn or irrelevant advisories; form lacked required/hints/errors/empty states | Picker filters to active advisories for the selected component/current version, shows empty guidance, disables submission with explanation, adds required/min/max/hints, empty-installation state and 200-decision cap disclosure | UI static render tests cover hints/explanation/disclosure; code review pending |
+| MEDIUM-09 | Advisory picker could offer withdrawn or irrelevant advisories; form lacked required/hints/errors/empty states | Picker filters to active `affected` advisories for the selected component/current version, shows empty guidance, disables submission with explanation, adds required/min/max/hints, empty-installation state and 200-decision cap disclosure | UI final confirmation PASS on `680abb7`; unknown-match exclusion tested |
 | MEDIUM-10 | Evidence/summary and accessibility were weak | Added structured evidence definition list, raw JSON disclosure, per-row aria labels and `aria-busy`, labelled forms | UI tests cover evidence and button labels |
 | LOW-01 | Existing case-decision text changed to `n/a` | Restored original em dash text in `admin.decide_approval` | Source inspection |
 | LOW-02 | Controller parsed body before authorising | Controller authorises before parsing for request and decide endpoints | API tests verify denied invalid payload returns `FORBIDDEN` |
@@ -128,7 +139,7 @@ Second independent reviews were performed on `2e07626`; subsequent final indepen
 | Advisory `unknown` match offered by UI while server refuses it | UI F1 MEDIUM, Test LOW | Helper filters to `matchStatus === "affected"`; unit test excludes unknown/withdrawn/wrong-version/other-component |
 | Truncate guard message named audit log | DB LOW | Engineering-specific `reject_decision_truncate()` raises a clear append-only message; DB test asserts it |
 | Pending `decider_name` and evidence size direct-DB gaps | DB LOW / Test LOW | Direct constraint tests added; evidence capacity/latest-release/environment coverage added |
-| UI focus after successful decision and confirm accessible names | UI F3/F4 MEDIUM, F5 LOW | Successful submit moves focus to decisions heading; cancel returns focus to trigger; confirm button accessible name uses visible "Confirm approval/rejection {reference}"; reason textarea accessible name includes "(required)"; pure label helper test added |
+| UI focus after successful decision and confirm accessible names | UI F3/F4 MEDIUM, F5 LOW, focus-return LOW | Successful submit moves focus to decisions heading; cancel resolves and focuses the re-rendered trigger by stable id (`decision-approve/reject-{decisionId}`) with heading fallback; confirm button accessible name uses visible "Confirm approval/rejection {reference}"; reason textarea accessible name includes "(required)"; pure label helper test added; UI re-confirmed PASS on `cb63b1b` |
 | UI permission explanation wording, environment display and cap wording | UI F2/F6, UX-R3/R4 | Neutral permission explanation, aggregated environment list on target option, and cap copy states older decisions are not listed |
 | Schema baseline and stable constraint names | Test LOW / DB | Named checks `decisions_status_shape_check` / `decisions_action_target_check`; baseline regenerated |
 | Service mapping fixture mismatch and data-integrity message | Test INFO / Security LOW | Mapped immutable/data-integrity failures and aligned tests |
@@ -147,37 +158,48 @@ Second reviews were requested on `2e07626` from all six selected specialists. Re
 
 Conditions were remediated in `9a3d1be` and the follow-up commit. Final confirmation reviews on `9a3d1be` plus the follow-up commit are recorded in Section 10A.
 
-### 10A. Final confirmation reviews on `9a3d1be` and follow-up remediation
+### 10A. Final confirmation reviews and remediation
 
-| Specialist | Verdict on `9a3d1be` | Remaining findings and disposition |
+Final confirmation reviews were requested on `680abb7` from all six specialists. Results:
+
+| Specialist | Final verdict (`680abb7`) | Remaining findings and disposition |
 |---|---|---|
-| `code-reviewer` | Final report requested on the follow-up commit | Pending recorded verdict |
-| `architecture-reviewer` | PASS WITH CONDITIONS | C-01 update-decision advisory MEDIUM and LOW picker/bookkeeping items corrected in follow-up |
-| `security-auditor` | Inspection limit reached before final verdict; inspected conditions closed | Final focused confirmation requested on follow-up commit |
-| `database-reviewer` | PASS WITH CONDITIONS (LOW only) | Truncate message, absent-request classification and direct-DB test gaps corrected in follow-up |
-| `test-reviewer` | PASS WITH CONDITIONS (LOW only) | Unknown-match filter, evidence bounds, 200 cap, reject step sync, stable constraint name and mapping fixture corrected in follow-up |
-| `ui-ux-product-experience-specialist` | PASS WITH CONDITIONS | F1 unknown-match, F2 wording, F3 confirm label, F4 success focus, F5/F6 low items corrected in follow-up |
+| `code-reviewer` | **PASS** | No BLOCKING/CRITICAL/HIGH/MEDIUM; LOW advisory-source assumption, `decisions_` error mapping prefix, static-only and unmerged-migration notes |
+| `architecture-reviewer` | **PASS** | C-01 closed across contract, SQL function and table constraint; LOW OpenAPI conditional-field documentation note only (runtime enforced by contract/SQL) |
+| `security-auditor` | **PASS** | All prior controls confirmed; no BLOCKING/CRITICAL/HIGH/MEDIUM; LOW error-filter/definer baseline limitations only |
+| `database-reviewer` | **PASS** | All prior LOW items closed; migration and baseline consistent; only informational notes |
+| `test-reviewer` | **PASS** | All requested test additions present; no BLOCKING/CRITICAL/HIGH/MEDIUM; LOW fixture-realism observations only |
+| `ui-ux-product-experience-specialist` | PASS WITH CONDITIONS (LOW only) | Cancel focus return to unmounted trigger fell back to heading; follow-up `cb63b1b` resolves the trigger by stable id and re-review returned **PASS** with no BLOCKING/CRITICAL/HIGH/MEDIUM/LOW findings |
 
-Final confirmation reviews were then requested on the follow-up commit; their verdicts and the full verification gate are recorded in the completion update to this record.
+All final-review conditions are closed. The only remaining observations are non-blocking LOW/INFORMATIONAL notes and the recorded static-review limitation that no interactive browser/DOM/screen-reader runtime was added.
 
 ## 11. Final verification gate
 
-Second-review conditions and final-review conditions have been remediated in code, SQL and tests. Final confirmation reviews and the full repository verification gate remain pending before founder approval.
+Final verification on the verified code revision `cb63b1b` passed:
+
+- `pnpm verify`: exit 0 — toolchain, agents, docs, lint, boundaries, migration lint (128 migrations), topology, config, typecheck, full tests (235 files / 2026 passed, 41 files / 253 skipped), contracts, push-protection, release, main-approval, topology, gates (41/41), openapi:check, openapi:diff, visual:check, build:all, bundles:check, build:server, test:api and test:worker-smoke all passed.
+- `pnpm test:db`: exit 0 — 128 migrations and expanded database assertions passed.
+- `pnpm format:check`: PASS (600 files).
+- `pnpm security:secrets`: clean (1928 files).
+- `pnpm security:deps`: exit 0; 2 moderate pre-existing dependency findings, no high/critical introduced by this task.
+- Schema baseline regenerated after final SQL changes and consistent with migration.
 
 ## 12. DoD verification
 
 | # | Condition | Result |
 |---|---|---|
-| DoD-01 | R-01-R07 implemented within scope | Met in reviewed branch |
-| DoD-02 | Targeted/full checks and DB migrations pass | Focused checks and `test:db` pass after final remediation; full gate pending |
-| DoD-03 | Independent specialist reviews recorded with findings resolved | Initial and second reviews recorded; final confirmation reviews pending |
-| DoD-04 | Founder completion approval | Pending |
+| DoD-01 | R-01-R07 implemented within scope | Met in final verified revision `cb63b1b` |
+| DoD-02 | Targeted/full checks and DB migrations pass | Met - `pnpm verify` and `pnpm test:db` pass on final remediation |
+| DoD-03 | Independent specialist reviews recorded with findings resolved | Met - all six final confirmation reviews PASS; no unresolved BLOCKING/CRITICAL/HIGH/MEDIUM condition |
+| DoD-04 | Founder completion approval | Pending explicit founder approval |
 
 ## 13. Outstanding issues
 
-- Final confirmation reviews and full final verification pending.
-- Interactive browser/screen-reader walkthrough of the inline decide form is a recorded static-review limitation (no DOM test runtime added; pure helper/label tests and code inspection cover the logic).
-- An approver with both decision permissions but without `admin.engineering.read` is refused the Control Portal engineering page; seeded founder/governance_admin roles hold read. Recorded as an accepted UI access limitation.
+- Founder completion approval is pending; task remains `REQUIRES_REVIEW` until explicit founder approval is recorded.
+- Interactive browser/DOM/screen-reader walkthrough of the inline decide form was not performed (no DOM test runtime added); static markup, pure-helper tests and code inspection cover the logic. Non-blocking recorded limitation.
+- An approver with both decision permissions but without `admin.engineering.read` is refused the Control Portal engineering page; seeded founder/governance_admin roles hold read. Non-blocking recorded UI access limitation.
+- OpenAPI cannot express the action-specific contract refinement; runtime contract and SQL enforce it. Non-blocking documentation limitation.
+- Dependency audit retains 2 moderate pre-existing vulnerabilities; no high/critical and none introduced by this task.
 - Decision records do not implement automated scoring/priority policy (not approved), deployment/GitHub promotion (Phase 4) or Telegram (Phase 3).
 - Retention periods remain `[OPEN]`; no automatic deletion.
 
@@ -188,4 +210,4 @@ Second-review conditions and final-review conditions have been remediated in cod
 | Founder approval status | `PENDING` completion approval (Phase 2 direction authorised 26 December 2026: "approve") |
 | Approval scope | Phase 2 engineering decision and risk-acceptance workflow |
 | Task status | `REQUIRES_REVIEW` |
-| Next authorised action | Final confirmation specialist reviews, full verification gate and founder completion decision |
+| Next authorised action | Founder completion decision; after explicit approval record `COMPLETED`, update tracker and proceed with commit/push/PR/merge |
