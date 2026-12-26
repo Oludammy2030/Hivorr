@@ -87,14 +87,11 @@ try {
     await emailField.fill(email)
     await passwordField.fill(password)
     await page.getByRole("button", { name: "Sign In" }).click()
-    await page.getByText("How do you want to use Hivorr today?").waitFor({ timeout: 20_000 })
+    await page.getByText("What would you like to do today?").waitFor({ timeout: 20_000 })
     check(true, "authenticated session reaches the activity switcher")
     await page.getByRole("button", { name: /I Want to Hire/ }).click()
-    await page
-      .getByText(/is now active|already active|permission|session expired/i)
-      .first()
-      .waitFor({ timeout: 20_000 })
-    check(true, "activity activation answers")
+    await page.waitForURL("**/explore/hire", { timeout: 20_000 })
+    check(true, "activity activation opens its dashboard")
   } else {
     console.log("NOTE  E2E_EMAIL/E2E_PASSWORD are not set; authenticated checks skipped")
   }

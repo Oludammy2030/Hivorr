@@ -1,126 +1,205 @@
-import { useEffect, useState } from "react"
-import { Link } from "react-router"
+import { useId, useState, type FormEvent } from "react"
+import { Link, useNavigate } from "react-router"
 import {
   Award,
+  ChevronRight,
+  Mic,
   Navigation,
+  Send,
   ShieldCheck,
   ShoppingBag,
+  Sparkles,
   Store,
   Truck,
   Users,
   Wallet,
   Zap,
+  type LucideIcon,
 } from "lucide-react"
 
 import { ApiClientError } from "@hivorr/api-client"
-import { Button, Pill, colorTokens, fontTokens } from "@hivorr/design"
+import {
+  Button,
+  Pill,
+  TextField,
+  colorTokens,
+  fontTokens,
+  shadowTokens,
+  statusLabel,
+  useBreakpoint,
+  type PillTone,
+} from "@hivorr/design"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { apiClient } from "@/app/client"
+import { useSession } from "@/app/session-context"
 
-const ACTIVITIES = [
+/**
+ * Configurable display name for the AI Concierge. No permanent product name
+ * has been approved, so this stays a descriptive placeholder until one is.
+ */
+export const AI_CONCIERGE_NAME = "AI Concierge"
+
+const AI_COMING_SOON_MESSAGE =
+  "AI Concierge is not available yet. Use the activity cards above to open a Hivorr service."
+
+export type TimeGreeting = "Good morning" | "Good afternoon" | "Good evening"
+
+/** Time-based greeting from the viewer's local clock. Pure and testable. */
+export function timeOfDayGreeting(date: Date = new Date()): TimeGreeting {
+  const hour = date.getHours()
+  if (hour < 12) return "Good morning"
+  if (hour < 17) return "Good afternoon"
+  return "Good evening"
+}
+
+/** Uses the authenticated account name only; never invents one. */
+export function greetingFor(date: Date, displayName: string | null | undefined): string {
+  const greeting = timeOfDayGreeting(date)
+  const name = (displayName ?? "").trim()
+  return name ? `${greeting}, ${name}` : greeting
+}
+
+/** Registered dashboard destination for each approved activity (ARCHITECTURE §4.2). */
+export const ACTIVITY_DESTINATIONS = {
+  "market.buy": "/explore/market",
+  "services.hire": "/explore/hire",
+  "errands.request": "/explore/errands",
+  "market.sell": "/earn/sell",
+  "services.offer": "/earn/services",
+  "logistics.provide": "/earn/logistics",
+} as const
+
+const ACTIVITY_SECTIONS = ["Explore with Hivorr", "Earn with Hivorr"] as const
+type ActivitySection = (typeof ACTIVITY_SECTIONS)[number]
+
+type ActivityId = keyof typeof ACTIVITY_DESTINATIONS
+
+interface ActivityCard {
+  readonly id: ActivityId
+  readonly title: string
+  readonly icon: LucideIcon
+  readonly color: string
+  readonly bg: string
+  readonly section: ActivitySection
+  readonly to: string
+}
+
+/**
+ * The six approved activities, their prototype chooser accents (VISUAL-IDENTITY
+ * §4.3) and their registered dashboard destinations (ARCHITECTURE §4.2).
+ */
+const ACTIVITIES: readonly ActivityCard[] = [
   {
     id: "market.buy",
     title: "I Want to Buy",
-    sub: "Discover products and shop for what you need.",
-    action: "Start Shopping",
     icon: ShoppingBag,
     color: colorTokens.brand,
     bg: colorTokens.brandTint,
     section: "Explore with Hivorr",
+    to: ACTIVITY_DESTINATIONS["market.buy"],
   },
   {
     id: "services.hire",
     title: "I Want to Hire",
-    sub: "Find trusted professionals, post jobs, review applications, and manage your hires.",
-    action: "Open Client Dashboard",
     icon: Users,
     color: colorTokens.seller,
     bg: colorTokens.sellerTint,
     section: "Explore with Hivorr",
+    to: ACTIVITY_DESTINATIONS["services.hire"],
   },
   {
     id: "errands.request",
     title: "Send an Errand",
-    sub: "Request an errand and connect with an eligible logistics provider.",
-    action: "Create an Errand",
     icon: Navigation,
     color: colorTokens.attention,
     bg: colorTokens.attentionTint,
     section: "Explore with Hivorr",
+    to: ACTIVITY_DESTINATIONS["errands.request"],
   },
   {
     id: "market.sell",
     title: "I Want to Sell",
-    sub: "List your products, manage your shop, and grow your sales.",
-    action: "Open Seller Dashboard",
     icon: Store,
     color: colorTokens.seller,
     bg: colorTokens.sellerTint,
     section: "Earn with Hivorr",
+    to: ACTIVITY_DESTINATIONS["market.sell"],
   },
   {
     id: "services.offer",
     title: "I Want to Offer My Services",
-    sub: "Showcase your expertise, find jobs, submit applications, and manage your professional work.",
-    action: "Open Professional Dashboard",
     icon: Award,
     color: colorTokens.success,
     bg: colorTokens.successTint,
     section: "Earn with Hivorr",
+    to: ACTIVITY_DESTINATIONS["services.offer"],
   },
   {
     id: "logistics.provide",
     title: "I Want to Provide Logistics",
-    sub: "Find available delivery and errand requests, fulfil assignments, and earn from completed deliveries.",
-    action: "Open Logistics Dashboard",
     icon: Truck,
     color: colorTokens.attention,
     bg: colorTokens.attentionTint,
     section: "Earn with Hivorr",
+    to: ACTIVITY_DESTINATIONS["logistics.provide"],
   },
 ] as const
 
-type Activity = (typeof ACTIVITIES)[number]
+const SECTION_DESCRIPTIONS: Readonly<Record<ActivitySection, string>> = {
+  "Explore with Hivorr": "Shop, hire trusted professionals, or request help with a local errand.",
+  "Earn with Hivorr": "Earn through product sales, professional services, or logistics fulfilment.",
+}
 
-function useViewport() {
-  const [width, setWidth] = useState(() =>
-    typeof window === "undefined" ? 1280 : window.innerWidth,
-  )
-  useEffect(() => {
-    const onResize = () => setWidth(window.innerWidth)
-    window.addEventListener("resize", onResize)
-    return () => window.removeEventListener("resize", onResize)
-  }, [])
-  return { isMobile: width < 768, isDesktop: width >= 1024 }
+function stateTone(state: string): PillTone {
+  if (state === "ACTIVE") return "success"
+  if (state === "RESTRICTED") return "attention"
+  if (state === "SUSPENDED") return "danger"
+  return "neutral"
+}
+
+/** ACTIVE activities open directly; every other state goes through activation. */
+export function activityActionForState(state: string | undefined): "navigate" | "activate" {
+  return state === "ACTIVE" ? "navigate" : "activate"
 }
 
 export function ActivitySwitcher() {
-  const { isMobile, isDesktop } = useViewport()
+  const { isMobile } = useBreakpoint()
+  const navigate = useNavigate()
+  const session = useSession()
   const queryClient = useQueryClient()
+  const aiInputId = useId()
   const activities = useQuery({
     queryKey: ["activities"],
     queryFn: () => apiClient.listActivities(),
     retry: false,
   })
-  const [notice, setNotice] = useState<string | null>(null)
   const [denial, setDenial] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
+  const [aiPrompt, setAiPrompt] = useState("")
+  const [aiNotice, setAiNotice] = useState<string | null>(null)
 
   const stateFor = (id: string) => activities.data?.find((entry) => entry.id === id)?.state
+  const displayName =
+    session.status === "authenticated" ? session.session?.account.displayName : null
+  const greeting = greetingFor(new Date(), displayName)
 
-  async function open(activity: Activity) {
-    setNotice(null)
+  async function open(activity: ActivityCard) {
+    if (busy !== null || activities.isPending) return
     setDenial(null)
-    if (stateFor(activity.id) === "ACTIVE") {
-      setNotice(`${activity.title} is already active.`)
+    if (activities.isError) {
+      setDenial("Your activities could not be loaded. Refresh to try again.")
+      return
+    }
+    if (activityActionForState(stateFor(activity.id)) === "navigate") {
+      navigate(activity.to)
       return
     }
     setBusy(activity.id)
     try {
       await apiClient.activateActivity({ id: activity.id })
       await queryClient.invalidateQueries({ queryKey: ["activities"] })
-      setNotice(`${activity.title} is now active.`)
+      navigate(activity.to)
     } catch (error) {
       if (error instanceof ApiClientError && error.status === 403) {
         setDenial(
@@ -136,13 +215,17 @@ export function ActivitySwitcher() {
     }
   }
 
-  const sections = ["Explore with Hivorr", "Earn with Hivorr"]
+  function submitAi(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!aiPrompt.trim()) return
+    setAiNotice(AI_COMING_SOON_MESSAGE)
+  }
 
   return (
     <div
       style={{
         minHeight: "100vh",
-        background: colorTokens.surface,
+        background: "var(--background)",
         display: "flex",
         flexDirection: "column",
       }}
@@ -155,10 +238,11 @@ export function ActivitySwitcher() {
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
-          padding: isMobile ? "0 20px" : "0 48px",
+          padding: isMobile ? "0 16px" : "0 48px",
           position: "sticky",
           top: 0,
           zIndex: 10,
+          gap: 12,
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -171,6 +255,7 @@ export function ActivitySwitcher() {
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
+              flexShrink: 0,
             }}
           >
             <Zap size={19} color={colorTokens.surface} fill={colorTokens.surface} />
@@ -186,14 +271,15 @@ export function ActivitySwitcher() {
             Hivorr
           </span>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <Link
             to="/verification"
+            aria-label="Verification"
             style={{
               display: "flex",
               alignItems: "center",
               gap: 6,
-              padding: "8px 12px",
+              padding: isMobile ? 9 : "8px 12px",
               borderRadius: 10,
               border: `1px solid ${colorTokens.border}`,
               color: colorTokens.ink,
@@ -203,15 +289,16 @@ export function ActivitySwitcher() {
             }}
           >
             <ShieldCheck size={15} color={colorTokens.brand} />
-            Verification
+            {isMobile ? null : "Verification"}
           </Link>
           <Link
             to="/wallet"
+            aria-label="Wallet"
             style={{
               display: "flex",
               alignItems: "center",
               gap: 6,
-              padding: "8px 12px",
+              padding: isMobile ? 9 : "8px 12px",
               borderRadius: 10,
               border: `1px solid ${colorTokens.border}`,
               color: colorTokens.ink,
@@ -221,9 +308,9 @@ export function ActivitySwitcher() {
             }}
           >
             <Wallet size={15} color={colorTokens.brand} />
-            Wallet
+            {isMobile ? null : "Wallet"}
           </Link>
-          {!isMobile && <Pill tone="brand">One account · Many activities</Pill>}
+          {!isMobile ? <Pill tone="brand">One account · Many activities</Pill> : null}
         </div>
       </div>
 
@@ -232,195 +319,393 @@ export function ActivitySwitcher() {
           width: "100%",
           maxWidth: 1080,
           margin: "0 auto",
-          padding: isMobile ? "32px 18px 48px" : "48px 32px 64px",
+          padding: isMobile ? "24px 16px 48px" : "40px 32px 64px",
+          boxSizing: "border-box",
         }}
       >
-        <div style={{ maxWidth: 680, marginBottom: 34 }}>
-          <p
+        <section
+          aria-labelledby="concierge-greeting"
+          style={{
+            background: colorTokens.brandTint,
+            border: `1px solid ${colorTokens.border}`,
+            borderRadius: 22,
+            padding: isMobile ? 20 : 28,
+            marginBottom: isMobile ? 24 : 30,
+          }}
+        >
+          <Pill
+            tone="brand"
             style={{
-              color: colorTokens.brand,
-              fontSize: 12,
-              fontWeight: 800,
-              letterSpacing: 1.5,
-              marginBottom: 8,
+              background: colorTokens.surface,
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 5,
+              marginBottom: 12,
             }}
           >
-            WELCOME TO YOUR HIVORR
-          </p>
+            <Sparkles size={12} aria-hidden="true" />
+            Hivorr AI Concierge
+          </Pill>
           <h1
+            id="concierge-greeting"
             style={{
               fontFamily: fontTokens.display,
               fontWeight: 800,
-              fontSize: isMobile ? 30 : 40,
+              fontSize: isMobile ? 26 : 34,
               color: colorTokens.ink,
               lineHeight: 1.15,
-              letterSpacing: -1.2,
+              letterSpacing: -0.8,
             }}
           >
-            How do you want to use Hivorr today?
+            {greeting}
           </h1>
           <p
             style={{
-              fontSize: 15,
-              lineHeight: 1.7,
-              color: colorTokens.gray,
-              marginTop: 12,
+              fontFamily: fontTokens.display,
+              fontWeight: 700,
+              fontSize: isMobile ? 18 : 22,
+              color: colorTokens.ink,
+              lineHeight: 1.3,
+              marginTop: 8,
             }}
           >
-            One account gives you access to multiple distinct Hivorr activities. Choose a workspace
-            to continue.
+            What would you like to do today?
           </p>
-        </div>
+          <p
+            style={{
+              fontFamily: fontTokens.body,
+              fontSize: 14,
+              lineHeight: 1.6,
+              color: colorTokens.gray,
+              marginTop: 8,
+            }}
+          >
+            One account. Many activities. Choose where you want to start.
+          </p>
+        </section>
 
-        {activities.isPending ? (
-          <p role="status" style={{ color: colorTokens.gray }}>
-            Loading your activities…
-          </p>
-        ) : activities.isError ? (
-          <p role="alert" style={{ color: colorTokens.danger }}>
-            Your activities could not be loaded. Refresh to try again.
-          </p>
-        ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: 26 }}>
-            {sections.map((section) => (
-              <section key={section}>
-                <h2
-                  style={{
-                    fontFamily: fontTokens.display,
-                    fontSize: 21,
-                    color: colorTokens.ink,
-                    fontWeight: 800,
-                  }}
-                >
-                  {section}
-                </h2>
-                <p
-                  style={{
-                    color: colorTokens.gray,
-                    fontSize: 13,
-                    lineHeight: 1.5,
-                    marginTop: 4,
-                    marginBottom: 14,
-                  }}
-                >
-                  {section === "Explore with Hivorr"
-                    ? "Shop, hire trusted professionals, or request help with a local errand."
-                    : "Earn through product sales, professional services, or logistics fulfilment."}
-                </p>
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: isDesktop ? "repeat(3,1fr)" : "1fr",
-                    gap: 14,
-                  }}
-                >
-                  {ACTIVITIES.filter((item) => item.section === section).map((activity) => {
-                    const state = stateFor(activity.id)
-                    return (
-                      <button
-                        key={activity.id}
-                        type="button"
-                        onClick={() => void open(activity)}
-                        disabled={busy === activity.id}
+        <div style={{ display: "flex", flexDirection: "column", gap: isMobile ? 20 : 26 }}>
+          {ACTIVITY_SECTIONS.map((section) => (
+            <section key={section}>
+              <h2
+                style={{
+                  fontFamily: fontTokens.display,
+                  fontSize: isMobile ? 17 : 19,
+                  color: colorTokens.ink,
+                  fontWeight: 800,
+                }}
+              >
+                {section}
+              </h2>
+              <p
+                style={{
+                  color: colorTokens.gray,
+                  fontSize: 13,
+                  lineHeight: 1.5,
+                  marginTop: 3,
+                  marginBottom: 10,
+                }}
+              >
+                {SECTION_DESCRIPTIONS[section]}
+              </p>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: isMobile
+                    ? "repeat(2, minmax(0, 1fr))"
+                    : "repeat(3, minmax(0, 1fr))",
+                  gap: isMobile ? 10 : 14,
+                }}
+              >
+                {ACTIVITIES.filter((item) => item.section === section).map((activity) => {
+                  const state = stateFor(activity.id)
+                  const isBusy = busy === activity.id
+                  return (
+                    <button
+                      key={activity.id}
+                      type="button"
+                      onClick={() => void open(activity)}
+                      disabled={busy !== null || activities.isPending}
+                      aria-busy={isBusy}
+                      aria-label={
+                        state
+                          ? `${activity.title} — ${statusLabel(state).toLowerCase()}`
+                          : activity.title
+                      }
+                      style={{
+                        background: colorTokens.surface,
+                        border: `1px solid ${colorTokens.border}`,
+                        borderRadius: 16,
+                        padding: isMobile ? 12 : "14px 16px",
+                        textAlign: "left",
+                        boxShadow: shadowTokens.rest,
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 10,
+                        minHeight: 76,
+                        width: "100%",
+                        minWidth: 0,
+                        cursor: isBusy ? "default" : "pointer",
+                        opacity: isBusy ? 0.7 : 1,
+                        transition: "box-shadow 0.15s, opacity 0.15s",
+                      }}
+                      onMouseEnter={(event) => {
+                        if (!isBusy) event.currentTarget.style.boxShadow = shadowTokens.hover
+                      }}
+                      onMouseLeave={(event) => {
+                        event.currentTarget.style.boxShadow = shadowTokens.rest
+                      }}
+                    >
+                      <span
                         style={{
-                          background: colorTokens.surface,
-                          border: `1px solid ${colorTokens.border}`,
-                          borderRadius: 20,
-                          padding: isMobile ? 18 : 22,
-                          textAlign: "left",
-                          boxShadow: "0 3px 14px rgba(15,22,38,0.06)",
+                          width: 40,
+                          height: 40,
+                          borderRadius: 12,
+                          background: activity.bg,
                           display: "flex",
-                          flexDirection: "column",
-                          alignItems: "flex-start",
-                          minHeight: 210,
-                          cursor: "pointer",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          flexShrink: 0,
                         }}
                       >
-                        <div
-                          style={{
-                            width: 52,
-                            height: 52,
-                            borderRadius: 16,
-                            background: activity.bg,
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                          }}
-                        >
-                          <activity.icon size={24} color={activity.color} />
-                        </div>
-                        <h3
+                        <activity.icon size={20} color={activity.color} aria-hidden="true" />
+                      </span>
+                      <span
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: 4,
+                        }}
+                      >
+                        <span
                           style={{
                             fontFamily: fontTokens.display,
-                            fontSize: 18,
+                            fontSize: isMobile ? 13 : 15,
                             fontWeight: 800,
                             color: colorTokens.ink,
-                            marginTop: 16,
+                            lineHeight: 1.25,
                           }}
                         >
                           {activity.title}
-                        </h3>
-                        <p
-                          style={{
-                            fontSize: 13,
-                            lineHeight: 1.6,
-                            color: colorTokens.gray,
-                            marginTop: 7,
-                            flex: 1,
-                          }}
-                        >
-                          {activity.sub}
-                        </p>
-                        <span
-                          style={{
-                            color: activity.color,
-                            fontSize: 13,
-                            fontWeight: 800,
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 5,
-                            marginTop: 16,
-                          }}
-                        >
-                          {busy === activity.id ? "Activating…" : activity.action}{" "}
-                          <span aria-hidden="true">›</span>
                         </span>
-                        {state ? (
-                          <span
-                            style={{
-                              fontSize: 11,
-                              color: state === "ACTIVE" ? colorTokens.success : colorTokens.gray,
-                              fontWeight: 700,
-                              marginTop: 8,
-                            }}
+                        {isBusy || state ? (
+                          <Pill
+                            tone={isBusy ? "brand" : stateTone(state ?? "")}
+                            style={{ alignSelf: "flex-start", fontSize: 10 }}
                           >
-                            {state}
-                          </span>
+                            {isBusy ? "Opening…" : statusLabel(state ?? "")}
+                          </Pill>
                         ) : null}
-                      </button>
-                    )
-                  })}
-                </div>
-              </section>
-            ))}
-          </div>
-        )}
-
-        <div aria-live="polite" style={{ marginTop: 24 }}>
-          {notice ? (
-            <p role="status" style={{ color: colorTokens.success, fontWeight: 700 }}>
-              {notice}
-            </p>
-          ) : null}
-          {denial ? (
-            <p role="alert" style={{ color: colorTokens.danger, fontWeight: 700 }}>
-              {denial}
-            </p>
-          ) : null}
+                      </span>
+                      <ChevronRight
+                        size={18}
+                        color={colorTokens.mutedText}
+                        aria-hidden="true"
+                        style={{ flexShrink: 0 }}
+                      />
+                    </button>
+                  )
+                })}
+              </div>
+            </section>
+          ))}
         </div>
 
-        <div style={{ marginTop: 24 }}>
-          <Button variant="ghost" size="sm" onClick={() => void activities.refetch()}>
+        {activities.isPending ? (
+          <p role="status" style={{ color: colorTokens.gray, fontSize: 13, marginTop: 16 }}>
+            Loading your activities…
+          </p>
+        ) : activities.isError ? (
+          <p role="alert" style={{ color: colorTokens.danger, fontSize: 13, marginTop: 16 }}>
+            Your activities could not be loaded. Refresh to try again.
+          </p>
+        ) : null}
+
+        {denial ? (
+          <p
+            role="alert"
+            style={{ color: colorTokens.danger, fontWeight: 700, fontSize: 13, marginTop: 16 }}
+          >
+            {denial}
+          </p>
+        ) : null}
+
+        <section
+          aria-labelledby="ai-concierge-title"
+          style={{
+            marginTop: isMobile ? 24 : 30,
+            background: colorTokens.brandTint,
+            border: `1px solid ${colorTokens.border}`,
+            borderRadius: 22,
+            padding: isMobile ? 20 : 28,
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "flex-start", gap: 14 }}>
+            <span
+              style={{
+                width: 48,
+                height: 48,
+                borderRadius: 16,
+                background: colorTokens.surface,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                flexShrink: 0,
+              }}
+            >
+              <Sparkles size={24} color={colorTokens.brand} aria-hidden="true" />
+            </span>
+            <div style={{ minWidth: 0 }}>
+              <p
+                style={{
+                  fontFamily: fontTokens.display,
+                  fontSize: 13,
+                  fontWeight: 800,
+                  color: colorTokens.brand,
+                }}
+              >
+                Not sure what to do?
+              </p>
+              <h2
+                id="ai-concierge-title"
+                style={{
+                  fontFamily: fontTokens.display,
+                  fontSize: isMobile ? 20 : 24,
+                  fontWeight: 800,
+                  color: colorTokens.ink,
+                  lineHeight: 1.25,
+                  marginTop: 2,
+                }}
+              >
+                Talk to {AI_CONCIERGE_NAME}
+              </h2>
+              <p
+                style={{
+                  fontFamily: fontTokens.body,
+                  fontSize: 14,
+                  lineHeight: 1.6,
+                  color: colorTokens.gray,
+                  marginTop: 6,
+                }}
+              >
+                Tell your AI assistant what you need. It will help you find the right Hivorr
+                service.
+              </p>
+            </div>
+          </div>
+
+          <form
+            onSubmit={submitAi}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              marginTop: 16,
+              background: colorTokens.surface,
+              border: `1px solid ${colorTokens.border}`,
+              borderRadius: 16,
+              padding: 6,
+            }}
+          >
+            <label
+              htmlFor={aiInputId}
+              style={{
+                position: "absolute",
+                width: 1,
+                height: 1,
+                margin: -1,
+                padding: 0,
+                border: 0,
+                overflow: "hidden",
+                clipPath: "inset(50%)",
+                whiteSpace: "nowrap",
+              }}
+            >
+              Describe what you need
+            </label>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <TextField
+                id={aiInputId}
+                value={aiPrompt}
+                onChange={(event) => {
+                  setAiPrompt(event.target.value)
+                  if (aiNotice) setAiNotice(null)
+                }}
+                placeholder="Describe what you need…"
+                autoComplete="off"
+                style={{
+                  background: colorTokens.surface,
+                  border: "1.5px solid transparent",
+                  borderRadius: 12,
+                  padding: "11px 12px",
+                  minWidth: 0,
+                }}
+              />
+            </div>
+            <Button
+              variant="ghost"
+              aria-label={`Voice input with ${AI_CONCIERGE_NAME} — coming soon`}
+              title="Voice input will be available when AI Concierge launches"
+              disabled
+              style={{ width: 40, height: 40, padding: 0, borderRadius: 999, flexShrink: 0 }}
+            >
+              <Mic size={18} aria-hidden="true" />
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              aria-label={`Send message to ${AI_CONCIERGE_NAME}`}
+              disabled={!aiPrompt.trim()}
+              style={{ width: 40, height: 40, padding: 0, borderRadius: 999, flexShrink: 0 }}
+            >
+              <Send size={18} aria-hidden="true" />
+            </Button>
+          </form>
+
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 10,
+              flexWrap: "wrap",
+              marginTop: 10,
+            }}
+          >
+            {aiNotice ? (
+              <p
+                role="status"
+                style={{ color: colorTokens.bodySoft, fontSize: 12, lineHeight: 1.5 }}
+              >
+                {aiNotice}
+              </p>
+            ) : (
+              <span />
+            )}
+            <Pill
+              tone="brand"
+              style={{
+                background: colorTokens.surface,
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 5,
+              }}
+            >
+              <Sparkles size={12} aria-hidden="true" />
+              {AI_CONCIERGE_NAME} — Coming soon
+            </Pill>
+          </div>
+        </section>
+
+        <div style={{ marginTop: 18, display: "flex", justifyContent: "flex-end" }}>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => void activities.refetch()}
+            style={{ fontFamily: fontTokens.body }}
+          >
             Refresh activities
           </Button>
         </div>
