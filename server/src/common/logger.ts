@@ -58,6 +58,20 @@ const SENSITIVE_KEYS = new Set([
   "useragent",
   "displayname",
   "legalname",
+  "address",
+  "addressline1",
+  "addressline2",
+  "formattedaddress",
+  "recipientname",
+  "postalcode",
+  "latitude",
+  "longitude",
+  "coordinate",
+  "coordinates",
+  "center",
+  "markers",
+  "origin",
+  "destination",
 ])
 
 const REDACTED = "[redacted]"
@@ -67,6 +81,7 @@ const URL_PATTERN = /\bhttps?:\/\/[^\s"'<>]+/gi
 const PHONE_PATTERN = /(?:\+?\d[\d\s().-]{7,}\d)/g
 const LONG_TOKEN_PATTERN = /\b[A-Za-z0-9]{32,}\b/g
 const API_KEY_PATTERN = /\bsk_[A-Za-z0-9_]{16,}\b/g
+const MAPBOX_TOKEN_PATTERN = /\b(?:pk|sk)\.[A-Za-z0-9_-]{12,}(?:\.[A-Za-z0-9_-]{12,})?\b/g
 
 /**
  * Free-text fields can carry PII the key-based redaction cannot see: a provider
@@ -79,6 +94,7 @@ export function scrubText(value: string): string {
     .replace(EMAIL_PATTERN, "[redacted-email]")
     .replace(URL_PATTERN, "[redacted-url]")
     .replace(API_KEY_PATTERN, "[redacted-key]")
+    .replace(MAPBOX_TOKEN_PATTERN, "[redacted-token]")
     .replace(PHONE_PATTERN, "[redacted-phone]")
     .replace(LONG_TOKEN_PATTERN, "[redacted-token]")
 }

@@ -1,0 +1,105 @@
+EP-04-070 final-tree developer checks (raw/summarized command evidence)
+Timestamp: 2026-12-25T23:47:45+01:00
+Branch: staging
+HEAD: ce2536ee54a98e13193eb41543d365869729650e
+Task: EP-04-070 — Agent Governance Layer layout and draft baseline
+Draft AGL snapshot hashes (after initial-review remediation):
+AGENT_GOVERNANCE_LAYER.md — 23352 bytes, SHA-256 76E935FB6906609A8023E1A51C8BDB63954A8D91816DB6A12EA81B27D9DBCE7B
+EVIDENCE_AND_APPROVAL_MODEL.md — 10829 bytes, SHA-256 3A350B2A50DB44D1A7CB988B42A874CA8DBBA13735693C0420E8AFD0628CEC59
+README.md — 5314 bytes, SHA-256 9A2C73BB4EB54A1CD6BFAC6A312E888DA01B82D230D769A7EB8509A32423C997
+SPECIALIST_REGISTRY.md — 16558 bytes, SHA-256 ADABA87BB72CD6A59289890524935158423D92BC62CF31A6D2411391D1AB6624
+SPECIALIST_ROUTING_AND_OVERLAP.md — 14473 bytes, SHA-256 9A295729893A2DF694090334C66A800AD86D2298D451E805842D623BE089C5A8
+
+### pnpm docs:check
+> @figma/my-make-file@0.0.1 docs:check C:\Project\Hivorr
+> node scripts/check-work-packages.mjs
+
+work-package governance: PASS (5 phase plans, 158 allocated identifiers)
+EXIT: 0
+(Scope: work-package identifier allocation only; does not validate agent frontmatter, registry/AGL content, evidence fields or tracker/overview consistency.)
+
+### pnpm typecheck
+> @figma/my-make-file@0.0.1 typecheck C:\Project\Hivorr
+> tsc --noEmit
+EXIT: 0 (no output)
+
+### pnpm lint
+> @figma/my-make-file@0.0.1 lint C:\Project\Hivorr
+> node scripts/lint.mjs
+
+lint: OK — 20 known baseline violation(s), 0 new; 0 stale
+EXIT: 0
+
+### git diff --check -- "documents/Engineering-Execution/Engineering-Phase-Plan/EP-04*"
+Result: no output; EXIT: 0
+(Scope: EP-04 plan path only; untracked AGL/task/record documents were checked through static content/format review and hash verification, not full-tree whitespace inspection.)
+
+### git status --short --untracked-files=all (task/protected-scope)
+ M documents/Context/AGENTS.md
+ M "documents/Engineering-Execution/Engineering-Phase-Plan/EP-04 \342\200\224 Three-Party Commerce Orchestration Engine.md"
+ M src/app/route-manifest.ts
+ M src/app/routes.tsx
+?? .opencode/agents/ai-systems-reviewer.md
+?? .opencode/agents/architecture-reviewer.md
+?? .opencode/agents/business-domain-reviewer.md
+?? .opencode/agents/code-reviewer.md
+?? .opencode/agents/database-reviewer.md
+?? .opencode/agents/devops-platform-engineer.md
+?? .opencode/agents/financial-systems-reviewer.md
+?? .opencode/agents/product-ux-reviewer.md
+?? .opencode/agents/security-auditor.md
+?? .opencode/agents/test-reviewer.md
+?? documents/Engineering-Execution/Agent-Governance-Layer/AGENT_GOVERNANCE_LAYER.md
+?? documents/Engineering-Execution/Agent-Governance-Layer/EVIDENCE_AND_APPROVAL_MODEL.md
+?? documents/Engineering-Execution/Agent-Governance-Layer/README.md
+?? documents/Engineering-Execution/Agent-Governance-Layer/SPECIALIST_REGISTRY.md
+?? documents/Engineering-Execution/Agent-Governance-Layer/SPECIALIST_ROUTING_AND_OVERLAP.md
+?? documents/Engineering-Execution/Engineering-Execution-Structure/SEQUENTIAL_PHASE_EXECUTION_PROTOCOL.md
+?? documents/Task-Implementation/EP-04/PHASE_EXECUTION_TRACKER.md
+?? documents/Task-Implementation/EP-04/PHASE_OVERVIEW.md
+?? documents/Task-Implementation/EP-04/execution-records/EP-04-070.md
+?? "documents/Task-Implementation/EP-04/tasks/EP-04-070 \342\200\224 Agent Governance Layer layout.md"
+?? documents/Task-Implementation/EXECUTION_RECORD_TEMPLATE.md
+?? documents/Task-Implementation/TASK_TEMPLATE.md
+?? scripts/fixtures/ep04-visual-fixtures.mjs
+
+Note: `documents/Context/AGENTS.md`, `src/app/route-manifest.ts`, `src/app/routes.tsx`, external fixture and concurrent `EP-04-054` state are pre-existing/concurrent modifications not made by EP-04-070 and preserved. `EP-04-070-final-checks.txt` itself was created immediately after this status snapshot. All ten `.opencode/agents/*.md` files are untracked in Git at baseline and unchanged by this task (hashes below).
+
+### File SHA-256 hashes and metadata
+Draft AGL set:
+76E935FB6906609A8023E1A51C8BDB63954A8D91816DB6A12EA81B27D9DBCE7B  documents/Engineering-Execution/Agent-Governance-Layer/AGENT_GOVERNANCE_LAYER.md (23352 bytes)
+3A350B2A50DB44D1A7CB988B42A874CA8DBBA13735693C0420E8AFD0628CEC59  documents/Engineering-Execution/Agent-Governance-Layer/EVIDENCE_AND_APPROVAL_MODEL.md (10829 bytes)
+9A2C73BB4EB54A1CD6BFAC6A312E888DA01B82D230D769A7EB8509A32423C997  documents/Engineering-Execution/Agent-Governance-Layer/README.md (5314 bytes)
+ADABA87BB72CD6A59289890524935158423D92BC62CF31A6D2411391D1AB6624  documents/Engineering-Execution/Agent-Governance-Layer/SPECIALIST_REGISTRY.md (16558 bytes)
+9A295729893A2DF694090334C66A800AD86D2298D451E805842D623BE089C5A8  documents/Engineering-Execution/Agent-Governance-Layer/SPECIALIST_ROUTING_AND_OVERLAP.md (14473 bytes)
+
+Existing specialist agents (unchanged):
+5BDDFDFA828F1374F899B7171EE77CFAB371F4D85089C98C921EB9FEEB98B991  .opencode/agents/ai-systems-reviewer.md | 33023 bytes | 2026-12-25 18:20:29
+C76A69811478A095D4FC039720220C61DE1081BE45F37C4930FDF3250D6D9F5A  .opencode/agents/architecture-reviewer.md | 6936 bytes | 2026-12-25 13:17:05
+B89F5F7A23DBA46DE0344F8426DF521756415C0A72E9847D4FB43166BFEE8654  .opencode/agents/business-domain-reviewer.md | 47726 bytes | 2026-12-25 21:25:12
+0C22D8100BD9D3078202F4BA4638446DB90AE74778D1632D13F0FCCC39078994  .opencode/agents/code-reviewer.md | 6287 bytes | 2026-12-25 12:59:30
+21CF5D85BE9DA0AD712DFA33C7C262803D031CD2A6EAA0472ADF5A3835B0D848  .opencode/agents/database-reviewer.md | 16879 bytes | 2026-12-25 15:31:45
+779F420B09BAF6DDFF314AFF3CEEC6F13C260BCB93420C63D8E16B7C8038E160  .opencode/agents/devops-platform-engineer.md | 17428 bytes | 2026-12-25 17:06:09
+E658EFF826884CE615B89768927099A80DC0E40C24A9AE4BF1FE7474CBE01252  .opencode/agents/financial-systems-reviewer.md | 16571 bytes | 2026-12-25 14:41:32
+CEC86D40F1E77071520D4E78E0BDB03A611C0AB59033BA2568443FB5B7F51113  .opencode/agents/product-ux-reviewer.md | 44389 bytes | 2026-12-25 19:27:45
+E021C06F214FD115CCCB66CF2751495803C91CA66D626171F44270B45B96723A  .opencode/agents/security-auditor.md | 17954 bytes | 2026-12-25 13:51:23
+4D17F99910BCC609E71670A5288BF4E1EE5B48D98165D8F11C3C847E65068920  .opencode/agents/test-reviewer.md | 6182 bytes | 2026-12-25 13:25:35
+
+Other protected/reference files recorded unchanged by task: documents/Engineering-Execution/Engineering-Execution-Structure/SEQUENTIAL_PHASE_EXECUTION_PROTOCOL.md; documents/Context/AGENTS.md (pre-existing/concurrent modification, not EP-04-070); src/app/route-manifest.ts and routes.tsx (pre-existing/concurrent modifications, not EP-04-070); external scripts/fixtures/ep04-visual-fixtures.mjs (untracked concurrent external file, not EP-04-070).
+
+### opencode debug agents — effective permission extract for all ten specialists
+ai-systems-reviewer | mode=subagent | steps=30 | hidden=False | edit:*=deny; shell:*=ask; browser:*=deny; skill:browser=deny; browser:*=deny; skill:browser=deny
+architecture-reviewer | mode=subagent | steps=30 | hidden=False | edit:*=deny; shell:*=ask; browser:*=deny; skill:browser=deny
+business-domain-reviewer | mode=subagent | steps=30 | hidden=False | edit:*=deny; shell:*=ask; browser:*=deny; skill:browser=deny; browser:*=deny; skill:browser=deny
+code-reviewer | mode=subagent | steps=30 | hidden=False | edit:*=deny; shell:*=ask; browser:*=deny; skill:browser=deny
+database-reviewer | mode=subagent | steps=30 | hidden=False | edit:*=deny; shell:*=ask; browser:*=deny; skill:browser=deny; browser:*=deny; skill:browser=deny
+devops-platform-engineer | mode=subagent | steps=30 | hidden=False | edit:*=deny; shell:*=ask; browser:*=deny; skill:browser=deny; browser:*=deny; skill:browser=deny
+financial-systems-reviewer | mode=subagent | steps=30 | hidden=False | edit:*=deny; shell:*=ask; browser:*=deny; skill:browser=deny
+product-ux-reviewer | mode=subagent | steps=30 | hidden=False | edit:*=deny; shell:*=ask; browser:*=deny; skill:browser=deny; browser:*=deny; skill:browser=deny
+security-auditor | mode=subagent | steps=30 | hidden=False | edit:*=deny; shell:*=ask; browser:*=deny; skill:browser=deny
+test-reviewer | mode=subagent | steps=30 | hidden=False | edit:*=deny; shell:*=ask; browser:*=deny; skill:browser=deny
+
+Note: duplicate browser/skill lines appear where agent frontmatter explicitly declares deny entries in addition to inherited defaults; all ten effective outcomes are edit deny, shell ask, browser deny, browser-skill deny. No permission widening.
+
+### Point-in-time note
+Checks ran 2026-12-25T23:47:45+01:00 after initial-review remediation corrections to the draft AGL documents/overview/records. No existing agent file, Protocol v1.1, AGENTS.md, standards, templates, application source/design or production/infrastructure configuration changed; ten existing agent hashes unchanged. Subsequent record-only edits to record initial/second specialist reviews, final focused verification and founder approval synchronization are administrative; any future change to draft AGL content, agent files or evidence requires re-running affected checks and updating the preserved evidence. External concurrent EP-04-054 content (including pre-existing overview orphan fragments at PHASE_OVERVIEW.md:690-691) remains preserved and is not attributed to EP-04-070.

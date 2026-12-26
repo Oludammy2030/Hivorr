@@ -121,7 +121,46 @@ import {
   withdrawRequest,
   reconciliationReportResponse,
   reconciliationRunListResponse,
+  splitSettlementListResponse,
+  splitSettlementResponse,
+  splitRefundRequestViewResponse,
+  splitRefundDecisionViewResponse,
+  requestSplitRefundRequest,
+  decideSplitRefundRequest,
+  commerceDisputeResponse,
+  commerceDisputeListResponse,
+  commerceDisputeEvidenceUploadResponse,
+  commerceDisputeEvidenceListResponse,
+  commerceDisputeEvidenceReadResponse,
+  commerceDisputeOutcomeRequestResponse,
+  commerceDisputeOutcomeDecisionResponse,
+  openCommerceDisputeRequest,
+  commerceDisputeEvidenceUploadRequest,
+  changeCommerceDisputeStatusRequest,
+  requestCommerceDisputeOutcomeRequest,
+  decideCommerceDisputeOutcomeRequest,
+  commerceRatingResponse,
+  commerceRatingDetailResponse,
+  commerceRatingResponseCreatedResponse,
+  commerceRatingsViewResponse,
+  marketRatingSummaryResponse,
+  errandRatingSummaryResponse,
+  createCommerceRatingRequest,
+  createCommerceRatingResponseRequest,
+  moderateCommerceRatingRequest,
+  deliveryFeeConfigurationRecordResponse,
+  sellerCommissionConfigurationRecordResponse,
+  feeConfigurationRegistryResponse,
+  createDeliveryFeeConfigurationRequest,
+  createSellerCommissionConfigurationRequest,
+  sellerEarningsEntryResponse,
+  sellerEarningsViewResponse,
+  riderEarningsEntryResponse,
+  riderEarningsViewResponse,
+  earningsWithdrawalEligibilityResponse,
   financialTraceResponse,
+  merchantSalesSummaryResponse,
+  riderPerformanceSummaryResponse,
   createServiceListingRequest,
   publicServiceListingDetailSchema,
   serviceListingListResponse,
@@ -202,6 +241,70 @@ import {
   updateAvailabilityWindowRequest,
   updateJobRequest,
   updatePortfolioItemRequest,
+  updateProviderAvailabilityRequest,
+  upsertProviderProfileRequest,
+  addCartItemRequest,
+  addProductMediaRequest,
+  adjustInventoryRequest,
+  cancelErrandRequest,
+  confirmErrandCompletionRequest,
+  createErrandRequest,
+  fundErrandRequest,
+  errandEventListResponse,
+  errandLifecycleResponse,
+  errandPageResponse,
+  errandResponse,
+  errandReviewResponse,
+  submitErrandRequest,
+  updateErrandDraftRequest,
+  cancelOrderRequest,
+  confirmOrderRequest,
+  fundOrderRequest,
+  cartOrNullResponse,
+  cartResponse,
+  checkoutRequest,
+  checkoutSummaryResponse,
+  createProductRequest,
+  createStoreRequest,
+  inventoryResponse,
+  myProviderProfileResponse,
+  myStoreResponse,
+  orderDetailResponse,
+  orderEventListResponse,
+  orderInvoiceResponse,
+  orderPageResponse,
+  placeOrderRequest,
+  sellerOrderActionRequest,
+  sellerOrderDetailResponse,
+  productListResponse,
+  providerProfileResponse,
+  requestPoolResponse,
+  dispatchBroadcastResponse,
+  assignmentResponse,
+  assignmentListResponse,
+  createDispatchRequest,
+  acceptAssignmentRequest,
+  deliveryResponse,
+  trackingEventListResponse,
+  trackingStreamResponse,
+  proofOfDeliveryViewResponse,
+  deliveryConfirmationCodeResponse,
+  progressDeliveryRequest,
+  completeDeliveryStopRequest,
+  completeDeliveryRequest,
+  proofOfDeliveryUploadRequest,
+  productMediaResponse,
+  productMediaUploadRequest,
+  productMediaUploadResponse,
+  productResponse,
+  publicProductPageResponse,
+  publicProductResponse,
+  publicStorePageResponse,
+  publicStoreResponse,
+  storeResponse,
+  updateCartItemRequest,
+  updateProductRequest,
+  updateStoreRequest,
 } from "../contracts/schemas"
 
 export type ApiAudience = PortalId | "public"
@@ -211,6 +314,7 @@ export interface ApiSuccessResponse {
   readonly status: number
   readonly description: string
   readonly schema?: z.ZodType
+  readonly contentType?: "application/json" | "text/event-stream"
 }
 
 export interface ApiOperation {
@@ -235,8 +339,13 @@ export interface ApiOperation {
     | "payments"
     | "finance"
     | "services"
+    | "market"
+    | "errands"
+    | "logistics"
     | "messaging"
     | "notifications"
+    | "disputes"
+    | "ratings"
   readonly audience: readonly ApiAudience[]
   readonly request?: {
     readonly schema: z.ZodType
@@ -257,6 +366,8 @@ export interface ApiOperation {
    * until it was declared.
    */
   readonly requiredHeaders?: readonly string[]
+  /** Optional request headers, declared in the published contract. */
+  readonly optionalHeaders?: readonly string[]
   /**
    * Optional query parameters, declared in the published contract. The client
    * sends one only when the caller provides a value; the server treats a
@@ -2091,6 +2202,156 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
     ],
   },
   {
+    id: "listSellerEarnings",
+    method: "get",
+    path: "/v1/market/earnings",
+    summary: "Read the caller's seller earnings statement",
+    tag: "market",
+    audience: ["app"],
+    optionalQueryParams: ["from", "to", "before", "beforeId", "limit"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Caller-scoped seller earnings per released order split, newest first: item subtotal (gross), seller commission (fee) and seller payout (net) derived from the release wallet posting and immutable split allocation, with a summary and strict from/to period and before/beforeId keyset cursor validation; non-owner earnings are never returned; rate limited",
+        schema: sellerEarningsViewResponse,
+      },
+    ],
+    expected: [400, 429],
+  },
+  {
+    id: "getSellerWithdrawalEligibility",
+    method: "get",
+    path: "/v1/market/earnings/withdrawal-eligibility",
+    summary: "Project whether the caller's seller earnings can be withdrawn",
+    tag: "market",
+    audience: ["app"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Server-derived withdrawal eligibility projection from the caller's active seller lane/identity verification/KYC tier_1+/verified payout destination, financial hold, withdrawable NGN balance and configured withdrawal limit; reasons list safe codes only; rate limited",
+        schema: earningsWithdrawalEligibilityResponse,
+      },
+    ],
+    expected: [400, 429],
+  },
+  {
+    id: "withdrawSellerEarnings",
+    method: "post",
+    path: "/v1/market/earnings/withdrawals",
+    summary: "Withdraw the caller's seller earnings through the EP-02 payout path",
+    tag: "market",
+    audience: ["app"],
+    requiredHeaders: ["Idempotency-Key"],
+    request: {
+      schema: withdrawRequest,
+      description: "Verified payout destination id, NGN amount and currency only",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "The existing EP-02 payout request and current execution state after seller-lane, identity, KYC, payout destination, hold, limit, balance and idempotency checks; replay of the same key does not withdraw twice; rate limited",
+        schema: payoutRequestViewResponse,
+      },
+    ],
+    expected: [400, 403, 409, 429],
+  },
+  {
+    id: "getSellerOrderEarnings",
+    method: "get",
+    path: "/v1/market/earnings/{orderId}",
+    summary: "Read one order's seller earnings",
+    tag: "market",
+    audience: ["app"],
+    pathParams: ["orderId"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Caller-owned released order's seller earnings derived from the release posting/split allocation; missing or foreign orders return not-found; rate limited",
+        schema: sellerEarningsEntryResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "listRiderEarnings",
+    method: "get",
+    path: "/v1/logistics/earnings",
+    summary: "Read the caller's rider earnings statement",
+    tag: "logistics",
+    audience: ["app"],
+    optionalQueryParams: ["from", "to", "before", "beforeId", "limit"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Caller-scoped rider earnings per released order/errand split, newest first: delivery/errand fee (gross), platform delivery margin (fee) and rider payout (net) derived from the release wallet posting and immutable split allocation, with a summary and strict from/to period and before/beforeId keyset cursor validation; non-owner earnings are never returned; rate limited",
+        schema: riderEarningsViewResponse,
+      },
+    ],
+    expected: [400, 429],
+  },
+  {
+    id: "getRiderWithdrawalEligibility",
+    method: "get",
+    path: "/v1/logistics/earnings/withdrawal-eligibility",
+    summary: "Project whether the caller's rider earnings can be withdrawn",
+    tag: "logistics",
+    audience: ["app"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Server-derived withdrawal eligibility projection from the caller's active logistics lane/identity and logistics verification/KYC tier_1+/verified payout destination, financial hold, withdrawable NGN balance and configured withdrawal limit; reasons list safe codes only; rate limited",
+        schema: earningsWithdrawalEligibilityResponse,
+      },
+    ],
+    expected: [400, 429],
+  },
+  {
+    id: "withdrawRiderEarnings",
+    method: "post",
+    path: "/v1/logistics/earnings/withdrawals",
+    summary: "Withdraw the caller's rider earnings through the EP-02 payout path",
+    tag: "logistics",
+    audience: ["app"],
+    requiredHeaders: ["Idempotency-Key"],
+    request: {
+      schema: withdrawRequest,
+      description: "Verified payout destination id, NGN amount and currency only",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "The existing EP-02 payout request and current execution state after logistics-lane, identity, KYC, payout destination, hold, limit, balance and idempotency checks; replay of the same key does not withdraw twice; rate limited",
+        schema: payoutRequestViewResponse,
+      },
+    ],
+    expected: [400, 403, 409, 429],
+  },
+  {
+    id: "getRiderActivityEarnings",
+    method: "get",
+    path: "/v1/logistics/earnings/{activityRef}",
+    summary: "Read one order or errand's rider earnings",
+    tag: "logistics",
+    audience: ["app"],
+    pathParams: ["activityRef"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Caller-owned released order/errand rider earnings derived from the release posting/split allocation; missing or foreign activities return not-found; rate limited",
+        schema: riderEarningsEntryResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
     id: "listReconciliationRuns",
     method: "get",
     path: "/v1/control/finance/reconciliation",
@@ -2124,6 +2385,131 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
       },
     ],
     expected: [404],
+  },
+  {
+    id: "listSplitSettlementReconciliation",
+    method: "get",
+    path: "/v1/control/finance/reconciliation/split-settlements",
+    summary: "Read split settlement reconciliation from linked ledger postings",
+    tag: "finance",
+    audience: ["control"],
+    optionalQueryParams: ["activityId", "activityRef", "limit"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Bounded split settlement reconciliation rows for a caller holding admin.report.read; each row shows escrow in, held, released, refunded, seller payout, rider payout and platform fee derived from the linked funding/release ledger postings; optional activityId/activityRef filters; the read is audited",
+        schema: splitSettlementListResponse,
+      },
+    ],
+    expected: [400, 403],
+  },
+  {
+    id: "requestSplitRefund",
+    method: "post",
+    path: "/v1/control/finance/split-settlements/{id}/refunds",
+    summary: "Request a dual-control split refund or released-split reversal",
+    tag: "finance",
+    audience: ["control"],
+    pathParams: ["id"],
+    request: {
+      schema: requestSplitRefundRequest,
+      description:
+        "Refund/reversal outcome and reason. Full refund and full reversal amounts are server-derived; a partial refund supplies the four conserved NGN amounts. Requires admin.dispute.resolve; a second operator must decide.",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "Pending dual-control refund/reversal request recorded on the existing approval spine with the server-validated outcome amounts; no money has moved",
+        schema: splitRefundRequestViewResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "decideSplitRefund",
+    method: "post",
+    path: "/v1/control/finance/split-refunds/{id}/decide",
+    summary: "Approve or reject a dual-control split refund or reversal",
+    tag: "finance",
+    audience: ["control"],
+    pathParams: ["id"],
+    request: {
+      schema: decideSplitRefundRequest,
+      description:
+        "Second-operator decision with reason. Approval executes the atomic ledger/escrow outcome in the same transaction; rejection moves no money; self-decision is refused.",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "Decision recorded; on approval the held refund/released reversal is executed atomically with linked ledger entries and the settlement/escrow state update, and the refund record is returned; rejection returns a null refund",
+        schema: splitRefundDecisionViewResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "listFeeConfigurations",
+    method: "get",
+    path: "/v1/control/finance/fee-configurations",
+    summary: "List effective-dated NGN fee and seller-commission configuration history",
+    tag: "finance",
+    audience: ["control"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Delivery/errand fee and seller-commission configuration rows (NGN only) with their effective windows, reason and creator for a caller holding admin.configuration.read; unseeded and fail-closed, with no default rate or effective date returned when none is configured",
+        schema: feeConfigurationRegistryResponse,
+      },
+    ],
+    expected: [403],
+  },
+  {
+    id: "createDeliveryFeeConfiguration",
+    method: "post",
+    path: "/v1/control/finance/fee-configurations/delivery-fee",
+    summary: "Append an effective-dated NGN delivery/errand fee configuration row",
+    tag: "finance",
+    audience: ["control"],
+    request: {
+      schema: createDeliveryFeeConfigurationRequest,
+      description:
+        "NGN delivery/errand fee parameters (baseFee, includedKm, perKmFee, includedKg, perKgFee), riderShareBps, effective window and reason only; currency, actor, split and fee totals are server-derived and rejected",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "The appended delivery/errand fee configuration row with its audit metadata; requires admin.configuration.write, a reason and a non-overlapping half-open effective window; audit is committed with the row; no rate is defaulted or seeded",
+        schema: deliveryFeeConfigurationRecordResponse,
+      },
+    ],
+    expected: [400, 403, 409],
+  },
+  {
+    id: "createSellerCommissionConfiguration",
+    method: "post",
+    path: "/v1/control/finance/fee-configurations/seller-commission",
+    summary: "Append an effective-dated NGN seller commission schedule row",
+    tag: "finance",
+    audience: ["control"],
+    request: {
+      schema: createSellerCommissionConfigurationRequest,
+      description:
+        "sellerCommissionBps (0..10000), effective window and reason only; currency, actor and split amounts are server-derived and rejected",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "The appended seller commission schedule row with its audit metadata; requires admin.configuration.write, a reason and a non-overlapping half-open effective window; 0 bps launch and later 500 bps periods are explicit rows, never code defaults; audit is committed with the row",
+        schema: sellerCommissionConfigurationRecordResponse,
+      },
+    ],
+    expected: [400, 403, 409],
   },
   {
     id: "getFinancialTrace",
@@ -2498,7 +2884,7 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
       {
         status: 200,
         description:
-          "One inbox across activities: only threads where the caller is a participant, newest activity first; non-participants never see a thread; rate limited",
+          "One inbox across activities: only threads where the caller is a current participant, newest activity first; commerce thread participants are re-derived from order/errand/delivery records so assignment changes refresh access; non-participants never see a thread; rate limited",
         schema: messageThreadListResponse,
       },
     ],
@@ -2508,19 +2894,20 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
     id: "createMessagingThread",
     method: "post",
     path: "/v1/messaging/threads",
-    summary: "Open or return the context-scoped thread for a job, engagement, milestone or dispute",
+    summary:
+      "Open or return the context-scoped thread for a job, engagement, milestone, dispute, order, errand or delivery",
     tag: "messaging",
     audience: ["app"],
     request: {
       schema: createMessageThreadRequest,
       description:
-        "Context type and context id only; participants are derived server-side and never accepted from the client",
+        "Context type and context id only; participants are derived server-side from owning records and never accepted from the client",
     },
     success: [
       {
         status: 201,
         description:
-          "The context thread with exactly two derived participants; existing thread is returned for the same context; non-parties receive not-found; audit emitted; rate limited",
+          "The context thread with server-derived participants (two for existing contexts; two or three for order/errand/delivery from buyer/requester, seller and assigned rider); existing thread is returned and stale participants are refreshed in-transaction; non-parties receive not-found; audit emitted including participant sync; rate limited",
         schema: messageThreadResponse,
       },
     ],
@@ -2579,7 +2966,7 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
       {
         status: 201,
         description:
-          "The sent message; participant-only; replay with the same Idempotency-Key and body returns the original message; same key with a different body conflicts; audit and message.received outbox emitted; rate limited",
+          "The sent message; participant-only with commerce participants re-derived at send time; replay with the same Idempotency-Key and body returns the original message; same key with a different body conflicts; message body is not audited or outboxed; one message.received outbox event per other participant; audit emitted; rate limited",
         schema: messageResponse,
       },
     ],
@@ -3868,5 +4255,1990 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
       },
     ],
     expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "openOrderDispute",
+    method: "post",
+    path: "/v1/market/orders/{id}/disputes",
+    summary: "Open a party dispute on an order while escrow is held",
+    tag: "disputes",
+    audience: ["app"],
+    pathParams: ["id"],
+    request: {
+      schema: openCommerceDisputeRequest,
+      description: "Dispute reason only; parties, amounts and escrow are server-derived",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "The opened commerce dispute linked to an admin case; only the buyer, seller or assigned rider can open; requires a funded held escrow, moves order to DISPUTED and escrow held -> disputed; duplicate opens conflict; audit and dispute.opened outbox emitted; rate limited",
+        schema: commerceDisputeResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "listOrderDisputes",
+    method: "get",
+    path: "/v1/market/orders/{id}/disputes",
+    summary: "List party-visible disputes for one order",
+    tag: "disputes",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Party-only list of disputes for the order; non-parties and unknown orders receive not-found; rate limited",
+        schema: commerceDisputeListResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "openErrandDispute",
+    method: "post",
+    path: "/v1/errands/{id}/disputes",
+    summary: "Open a party dispute on an errand while escrow is held",
+    tag: "disputes",
+    audience: ["app"],
+    pathParams: ["id"],
+    request: {
+      schema: openCommerceDisputeRequest,
+      description: "Dispute reason only; parties, amounts and escrow are server-derived",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "The opened errand dispute linked to an admin case; only the requester or assigned rider can open; requires a funded held escrow, moves errand to DISPUTED and escrow held -> disputed; duplicate opens conflict; audit and dispute.opened outbox emitted; rate limited",
+        schema: commerceDisputeResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "listErrandDisputes",
+    method: "get",
+    path: "/v1/errands/{id}/disputes",
+    summary: "List party-visible disputes for one errand",
+    tag: "disputes",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Party-only list of disputes for the errand; non-parties and unknown errands receive not-found; rate limited",
+        schema: commerceDisputeListResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "getCommerceDispute",
+    method: "get",
+    path: "/v1/disputes/{id}",
+    summary: "Read one party-visible commerce or errand dispute",
+    tag: "disputes",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Party-only dispute with procedural status, D-04-06 outcome fields and case/delivery linkage; non-parties receive not-found; rate limited",
+        schema: commerceDisputeResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "uploadCommerceDisputeEvidence",
+    method: "post",
+    path: "/v1/disputes/{id}/evidence",
+    summary: "Record private dispute evidence metadata and issue a signed upload URL",
+    tag: "disputes",
+    audience: ["app"],
+    pathParams: ["id"],
+    request: {
+      schema: commerceDisputeEvidenceUploadRequest,
+      description:
+        "Declared private evidence file (PDF/JPEG/PNG, bounded bytes, SHA-256); bytes go directly to the signed upload URL",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "A pending private-documents evidence reference linked to the dispute and admin case under retain-and-hold; party-only and unresolved disputes only; audit and dispute.updated outbox emitted; refused when storage is unconfigured; rate limited",
+        schema: commerceDisputeEvidenceUploadResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429, 503],
+  },
+  {
+    id: "listCommerceDisputeEvidence",
+    method: "get",
+    path: "/v1/disputes/{id}/evidence",
+    summary: "List metadata for a commerce or errand dispute's private evidence",
+    tag: "disputes",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Party-only evidence metadata with scan state; never object keys or URLs; non-parties receive not-found; rate limited",
+        schema: commerceDisputeEvidenceListResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "readCommerceDisputeEvidence",
+    method: "get",
+    path: "/v1/disputes/{id}/evidence/{evidenceId}/read",
+    summary: "Issue a short-lived signed read for clean commerce/errand dispute evidence",
+    tag: "disputes",
+    audience: ["app"],
+    pathParams: ["id", "evidenceId"],
+    success: [
+      {
+        status: 200,
+        description:
+          "A short-lived signed GET for a party to the dispute; evidence must be scanned CLEAN; issuing it writes an audit record; non-parties and unknown evidence receive not-found; rate limited",
+        schema: commerceDisputeEvidenceReadResponse,
+      },
+    ],
+    expected: [404, 409, 429, 503],
+  },
+  {
+    id: "listControlCommerceDisputes",
+    method: "get",
+    path: "/v1/control/disputes",
+    summary: "List commerce and errand disputes in the control portal",
+    tag: "disputes",
+    audience: ["control"],
+    optionalQueryParams: ["activityId", "activityRef", "status", "limit"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Scoped commerce/errand disputes with admin case state, procedural status and outcome fields; requires admin.case.read or admin.dispute.resolve; optional activityId/activityRef/status filters; rate limited",
+        schema: commerceDisputeListResponse,
+      },
+    ],
+    expected: [400, 403, 429],
+  },
+  {
+    id: "getControlCommerceDispute",
+    method: "get",
+    path: "/v1/control/disputes/{id}",
+    summary: "Read one commerce or errand dispute in the control portal",
+    tag: "disputes",
+    audience: ["control"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The commerce/errand dispute with its admin case state, procedural status, delivery linkage and approved outcome; requires admin.case.read or admin.dispute.resolve; rate limited",
+        schema: commerceDisputeResponse,
+      },
+    ],
+    expected: [403, 404, 429],
+  },
+  {
+    id: "changeCommerceDisputeStatus",
+    method: "post",
+    path: "/v1/control/disputes/{id}/status",
+    summary: "Move a commerce/errand dispute through procedural statuses",
+    tag: "disputes",
+    audience: ["control"],
+    pathParams: ["id"],
+    request: {
+      schema: changeCommerceDisputeStatusRequest,
+      description: "One of OPENED/UNDER_REVIEW/AWAITING_EVIDENCE and a reason",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The updated procedural commerce/errand dispute; requires admin.dispute.resolve; no resolved status exists; repeated same status is a no-op; audit and dispute.updated outbox emitted when changed; rate limited",
+        schema: commerceDisputeResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "requestCommerceDisputeOutcome",
+    method: "post",
+    path: "/v1/control/disputes/{id}/outcomes",
+    summary: "Request a D-04-06 commerce/errand outcome for dual control",
+    tag: "disputes",
+    audience: ["control"],
+    pathParams: ["id"],
+    request: {
+      schema: requestCommerceDisputeOutcomeRequest,
+      description:
+        "Outcome (FULL_RELEASE, FULL_REFUND or PARTIAL_REFUND), reason and, for a partial refund only, the four conserved payout/refund legs; full-outcome amounts are server-derived",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "A pending approval request on the existing approval spine; requires admin.dispute.resolve; the requester can never approve it; no money moves until a second operator approves; audit and dispute.updated outbox emitted; rate limited",
+        schema: commerceDisputeOutcomeRequestResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "decideCommerceDisputeOutcome",
+    method: "post",
+    path: "/v1/control/disputes/{id}/outcomes/{requestId}/decide",
+    summary: "Approve or reject a commerce/errand dispute outcome as a second operator",
+    tag: "disputes",
+    audience: ["control"],
+    pathParams: ["id", "requestId"],
+    request: {
+      schema: decideCommerceDisputeOutcomeRequest,
+      description: "Approve or reject with a reason",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The decided outcome; requires admin.approval.decide and admin.case.approve; self-decision is refused; approval executes the atomic full release, full refund or partial split across ledger/escrow/settlement/order or errand and audit/outbox; rejection moves no money; rate limited",
+        schema: commerceDisputeOutcomeDecisionResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "listOrderRatings",
+    method: "get",
+    path: "/v1/market/orders/{id}/ratings",
+    summary: "Read party-visible double-blind rating state for an order",
+    tag: "ratings",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Order party's own ratings, revealed received ratings, 14-day window state and remaining target roles; non-parties receive not-found; rate limited",
+        schema: commerceRatingsViewResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "submitOrderRating",
+    method: "post",
+    path: "/v1/market/orders/{id}/ratings",
+    summary: "Submit a party rating for a completed order",
+    tag: "ratings",
+    audience: ["app"],
+    pathParams: ["id"],
+    request: {
+      schema: createCommerceRatingRequest,
+      description:
+        "Target role (buyer↔seller, buyer↔rider allowed), integer rating 1–5 and optional public-safe comment; private references/PII, amounts and account ids are rejected",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "The immutable submitted rating detail; completed order within the 14-day window and one rating per rater per target role; pair reveal executes when both sides submit; audit and commerce.rating outbox emitted; rate limited",
+        schema: commerceRatingDetailResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "respondToOrderRating",
+    method: "post",
+    path: "/v1/market/ratings/{ratingId}/response",
+    summary: "Post one immutable response to a revealed order rating",
+    tag: "ratings",
+    audience: ["app"],
+    pathParams: ["ratingId"],
+    request: {
+      schema: createCommerceRatingResponseRequest,
+      description: "Public-safe response body; private references/PII rejected",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "The immutable response from the reviewed party to a revealed rating; one per rating; audit and outbox emitted; rate limited",
+        schema: commerceRatingResponseCreatedResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "getMarketRatingSummary",
+    method: "get",
+    path: "/v1/market/ratings/{accountId}",
+    summary: "Read server-computed order rating aggregates for an account",
+    tag: "ratings",
+    audience: ["app"],
+    pathParams: ["accountId"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Server-computed seller/rider/buyer aggregates over revealed, non-moderated order ratings only; no individual rating rows, private data or ranking input; rate limited",
+        schema: marketRatingSummaryResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "moderateOrderRating",
+    method: "post",
+    path: "/v1/control/market/ratings/{ratingId}/moderation",
+    summary: "Moderate an order rating with a reason",
+    tag: "ratings",
+    audience: ["control"],
+    pathParams: ["ratingId"],
+    request: {
+      schema: moderateCommerceRatingRequest,
+      description: "Moderation reason recorded in audit; required admin.dispute.resolve",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The moderated rating (hidden from aggregates and counterparty projections); content remains immutable; repeated moderation is a no-op; audit and outbox emitted when changed; rate limited",
+        schema: commerceRatingResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "listErrandRatings",
+    method: "get",
+    path: "/v1/errands/{id}/ratings",
+    summary: "Read party-visible double-blind rating state for an errand",
+    tag: "ratings",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Requester or assigned rider's own ratings, revealed received ratings, 14-day window state and remaining target roles; non-parties receive not-found; rate limited",
+        schema: commerceRatingsViewResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "submitErrandRating",
+    method: "post",
+    path: "/v1/errands/{id}/ratings",
+    summary: "Submit a party rating for a completed errand",
+    tag: "ratings",
+    audience: ["app"],
+    pathParams: ["id"],
+    request: {
+      schema: createCommerceRatingRequest,
+      description:
+        "Target role (requester↔rider), integer rating 1–5 and optional public-safe comment; private references/PII, amounts and account ids are rejected",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "The immutable submitted rating detail; completed errand within the 14-day window and one rating per rater per target role; pair reveal executes when both sides submit; audit and commerce.rating outbox emitted; rate limited",
+        schema: commerceRatingDetailResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "respondToErrandRating",
+    method: "post",
+    path: "/v1/errands/ratings/{ratingId}/response",
+    summary: "Post one immutable response to a revealed errand rating",
+    tag: "ratings",
+    audience: ["app"],
+    pathParams: ["ratingId"],
+    request: {
+      schema: createCommerceRatingResponseRequest,
+      description: "Public-safe response body; private references/PII rejected",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "The immutable response from the reviewed party to a revealed rating; one per rating; audit and outbox emitted; rate limited",
+        schema: commerceRatingResponseCreatedResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "getErrandRatingSummary",
+    method: "get",
+    path: "/v1/errands/ratings/{accountId}",
+    summary: "Read server-computed errand rating aggregates for an account",
+    tag: "ratings",
+    audience: ["app"],
+    pathParams: ["accountId"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Server-computed requester/rider aggregates over revealed, non-moderated errand ratings only; no individual rating rows, private data or ranking input; rate limited",
+        schema: errandRatingSummaryResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "moderateErrandRating",
+    method: "post",
+    path: "/v1/control/errands/ratings/{ratingId}/moderation",
+    summary: "Moderate an errand rating with a reason",
+    tag: "ratings",
+    audience: ["control"],
+    pathParams: ["ratingId"],
+    request: {
+      schema: moderateCommerceRatingRequest,
+      description: "Moderation reason recorded in audit; required admin.dispute.resolve",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The moderated errand rating (hidden from aggregates and counterparty projections); content remains immutable; repeated moderation is a no-op; audit and outbox emitted when changed; rate limited",
+        schema: commerceRatingResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "getMyStore",
+    method: "get",
+    path: "/v1/market/stores/mine",
+    summary: "Read the caller's seller store, or null when none exists",
+    tag: "market",
+    audience: ["app"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The caller's owned store with its ETag, or null before store creation; drafts and store changes require ownership; rate limited",
+        schema: myStoreResponse,
+      },
+    ],
+    expected: [429],
+  },
+  {
+    id: "createStore",
+    method: "post",
+    path: "/v1/market/stores",
+    summary: "Create the caller's seller storefront profile",
+    tag: "market",
+    audience: ["app"],
+    request: {
+      schema: createStoreRequest,
+      description:
+        "Store name, optional public description/category and optional business profile id; the owner comes from the session; drafts are allowed before seller-lane approval",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "The created ACTIVE store with its ETag; requires active market.sell; a business-backed store requires approved business verification, an authorised representative membership and the caller's own business profile; legal name is never projected publicly; audit emitted; rate limited",
+        schema: storeResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "getStore",
+    method: "get",
+    path: "/v1/market/stores/{id}",
+    summary: "Read one store owned by the caller",
+    tag: "market",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The owner's full store view with its ETag; non-owners receive not-found; rate limited",
+        schema: storeResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "updateStore",
+    method: "patch",
+    path: "/v1/market/stores/{id}",
+    summary: "Update an owned storefront profile",
+    tag: "market",
+    audience: ["app"],
+    pathParams: ["id"],
+    request: {
+      schema: updateStoreRequest,
+      description:
+        "Store name, public description or category only; owner, status and business linkage are not client-writable",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The updated store with its new ETag; requires active market.sell and ownership; optional If-Match; audit emitted; rate limited",
+        schema: storeResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "listMyProducts",
+    method: "get",
+    path: "/v1/market/products/mine",
+    summary: "List the caller's products, including drafts and archived records",
+    tag: "market",
+    audience: ["app"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The caller's up to 100 products newest updated first with their media; drafts remain private to the owner; rate limited",
+        schema: productListResponse,
+      },
+    ],
+    expected: [429],
+  },
+  {
+    id: "createProduct",
+    method: "post",
+    path: "/v1/market/products",
+    summary: "Create a private product draft with validated taxonomy binding",
+    tag: "market",
+    audience: ["app"],
+    request: {
+      schema: createProductRequest,
+      description:
+        "Title, description, NGN price, weight, optional SKU and taxonomy binding (category, optional subcategory/product type, attributes); seller, store, status and timestamps come from the session and server",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "The created DRAFT with its ETag and empty inventory row; requires active market.sell, an owned store and a valid active product taxonomy binding; drafts are allowed before seller-lane approval; audit emitted; rate limited",
+        schema: productResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "beginProductMediaUpload",
+    method: "post",
+    path: "/v1/market/products/media-upload",
+    summary: "Validate a public product image and issue a pre-signed public-media PUT",
+    tag: "market",
+    audience: ["app"],
+    request: {
+      schema: productMediaUploadRequest,
+      description:
+        "Allowlisted image content type and declared size only; the bucket, key and URL are server-owned",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "A pre-signed PUT under the caller's owned public-media/products prefix with mediaKey, expiry and optional CDN URL; requires active market.sell; the upload is registered as owned by the account; unsupported type/size returns 400 and unconfigured storage 503; audit emitted; rate limited",
+        schema: productMediaUploadResponse,
+      },
+    ],
+    expected: [400, 403, 429, 503],
+  },
+  {
+    id: "getMyProduct",
+    method: "get",
+    path: "/v1/market/products/{id}",
+    summary: "Read one product owned by the caller, including drafts",
+    tag: "market",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The owner's full product view with media and ETag; drafts are private and non-owners receive not-found; rate limited",
+        schema: productResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "updateProduct",
+    method: "patch",
+    path: "/v1/market/products/{id}",
+    summary: "Edit an owned product draft or published product record",
+    tag: "market",
+    audience: ["app"],
+    pathParams: ["id"],
+    request: {
+      schema: updateProductRequest,
+      description:
+        "Partial public product fields and optional taxonomy binding; seller, store, status, stock and timestamps are not client-writable",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The updated product with its new ETag; requires active market.sell and ownership; editing a non-draft product also requires the approved seller-lane capability; optional If-Match; archived products conflict; taxonomy binding is revalidated; audit emitted; rate limited",
+        schema: productResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "publishProduct",
+    method: "post",
+    path: "/v1/market/products/{id}/publish",
+    summary: "Publish an owned draft or paused product after seller-lane approval",
+    tag: "market",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The PUBLISHED product with server-stamped publishedAt and ETag; requires active market.sell and an APPROVED seller verification lane, an ACTIVE store and a valid taxonomy binding; optional If-Match; archived products conflict; audit emitted with capability; rate limited",
+        schema: productResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "pauseProduct",
+    method: "post",
+    path: "/v1/market/products/{id}/pause",
+    summary: "Pause a published product so it leaves public discovery",
+    tag: "market",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The PAUSED product with its ETag; requires active market.sell and an APPROVED seller verification lane; optional If-Match; only a published product can be paused; audit emitted; rate limited",
+        schema: productResponse,
+      },
+    ],
+    expected: [403, 404, 409, 429],
+  },
+  {
+    id: "unpublishProduct",
+    method: "post",
+    path: "/v1/market/products/{id}/unpublish",
+    summary: "Unpublish a published or paused product back to draft",
+    tag: "market",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The DRAFT product with its ETag; requires active market.sell and an APPROVED seller verification lane; optional If-Match; archived products conflict; audit emitted; rate limited",
+        schema: productResponse,
+      },
+    ],
+    expected: [403, 404, 409, 429],
+  },
+  {
+    id: "archiveProduct",
+    method: "post",
+    path: "/v1/market/products/{id}/archive",
+    summary: "Archive an owned product; ARCHIVED is terminal",
+    tag: "market",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The ARCHIVED product with its ETag, no longer publicly discoverable; requires active market.sell and ownership; optional If-Match; audit emitted; rate limited",
+        schema: productResponse,
+      },
+    ],
+    expected: [403, 404, 409, 429],
+  },
+  {
+    id: "addProductMedia",
+    method: "post",
+    path: "/v1/market/products/{id}/media",
+    summary: "Attach an owned registered public-media upload key to a product",
+    tag: "market",
+    audience: ["app"],
+    pathParams: ["id"],
+    request: {
+      schema: addProductMediaRequest,
+      description:
+        "Owned public-media/products key from the upload registry and optional free position 0-20; block, bucket and URL references are rejected",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "The attached product media row with the bumped product ETag; requires active market.sell and product ownership, or the seller-lane capability when the product is not a draft; maximum 10 media per product; private-documents keys and keys owned by another account are refused; audit emitted; rate limited",
+        schema: productMediaResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "getProductInventory",
+    method: "get",
+    path: "/v1/market/products/{id}/inventory",
+    summary: "Read the owner-visible inventory record for an owned product",
+    tag: "market",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Available and reserved non-negative quantities for the owned product with ETag; non-owners receive not-found; rate limited",
+        schema: inventoryResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "adjustProductInventory",
+    method: "post",
+    path: "/v1/market/products/{id}/inventory/adjust",
+    summary: "Adjust available stock for an owned product after seller-lane approval",
+    tag: "market",
+    audience: ["app"],
+    pathParams: ["id"],
+    request: {
+      schema: adjustInventoryRequest,
+      description:
+        "Signed quantity delta and an approved adjustment reason only; reserved stock, prices and totals are server-owned",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The updated inventory with ETag; requires active market.sell and an APPROVED seller verification lane and ownership; stock may never go below zero; archived products conflict; audit records before/after quantities and reason; rate limited",
+        schema: inventoryResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "browseCatalogueProducts",
+    method: "get",
+    path: "/v1/market/catalogue/products",
+    summary: "Browse published products with deterministic cursor pagination",
+    tag: "market",
+    audience: ["app"],
+    optionalQueryParams: [
+      "q",
+      "storeId",
+      "categoryId",
+      "subcategoryId",
+      "productTypeId",
+      "cursor",
+      "limit",
+    ],
+    success: [
+      {
+        status: 200,
+        description:
+          "A page of explicit public product projections from ACTIVE stores ordered by publish time descending then id ascending; excludes drafts/paused/archived products and inactive stores; exposes only allowlisted fields and safe public-media keys; plain server-side substring search with opaque cursor; unknown ranking/placement fields are rejected; rate limited",
+        schema: publicProductPageResponse,
+      },
+    ],
+    expected: [400, 429],
+  },
+  {
+    id: "getPublicProduct",
+    method: "get",
+    path: "/v1/market/catalogue/products/{id}",
+    summary: "Read one published product public projection",
+    tag: "market",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The explicit public allowlist for a PUBLISHED product in an ACTIVE store; drafts, paused/archived products and inactive stores are not found; no owner, legal, private or internal stock fields are returned; rate limited",
+        schema: publicProductResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "browseCatalogueStores",
+    method: "get",
+    path: "/v1/market/catalogue/stores",
+    summary: "Browse active storefronts with deterministic cursor pagination",
+    tag: "market",
+    audience: ["app"],
+    optionalQueryParams: ["q", "categoryId", "cursor", "limit"],
+    success: [
+      {
+        status: 200,
+        description:
+          "A page of public storefront projections from ACTIVE stores ordered by id descending; no owner account, business profile, legal name or private contact field is returned; plain server-side substring search with opaque cursor; unknown ranking fields are rejected; rate limited",
+        schema: publicStorePageResponse,
+      },
+    ],
+    expected: [400, 429],
+  },
+  {
+    id: "getPublicStore",
+    method: "get",
+    path: "/v1/market/catalogue/stores/{id}",
+    summary: "Read one active storefront public projection",
+    tag: "market",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The explicit public storefront allowlist for an ACTIVE store; inactive, closed and unknown stores are not found; no owner, business or legal name is returned; rate limited",
+        schema: publicStoreResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "getMyCart",
+    method: "get",
+    path: "/v1/market/cart",
+    summary: "Read the caller's active cart with server-derived totals",
+    tag: "market",
+    audience: ["app"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The buyer's active cart with current public product prices, safe media key, quantities and server-computed item subtotal, or null when no active cart exists; owner-only by account and RLS; rate limited",
+        schema: cartOrNullResponse,
+      },
+    ],
+    expected: [429],
+  },
+  {
+    id: "addCartItem",
+    method: "post",
+    path: "/v1/market/cart/items",
+    summary: "Add a published product to the caller's active cart",
+    tag: "market",
+    audience: ["app"],
+    request: {
+      schema: addCartItemRequest,
+      description:
+        "Published product id and quantity only; price, store, totals and currency are server-derived",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "The updated cart; requires active market.buy; creates the active cart lazily; a cart carries one store, at most 50 lines and quantity 1-99; own-store products are refused (SELF_DEALING_FORBIDDEN); prices are current product prices; audit emitted; rate limited",
+        schema: cartResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "updateCartItem",
+    method: "patch",
+    path: "/v1/market/cart/items/{itemId}",
+    summary: "Change the quantity of an item in the caller's active cart",
+    tag: "market",
+    audience: ["app"],
+    pathParams: ["itemId"],
+    request: {
+      schema: updateCartItemRequest,
+      description: "Quantity 1-99 only; price and totals stay server-derived",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The updated cart; requires active market.buy and ownership of the active cart; non-owners and unknown items receive not-found; current product price is re-derived; audit emitted; rate limited",
+        schema: cartResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "removeCartItem",
+    method: "delete",
+    path: "/v1/market/cart/items/{itemId}",
+    summary: "Remove an item from the caller's active cart",
+    tag: "market",
+    audience: ["app"],
+    pathParams: ["itemId"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The updated cart; removing the last item clears the cart store binding; requires active market.buy and cart ownership; unknown/foreign items receive not-found; audit emitted; rate limited",
+        schema: cartResponse,
+      },
+    ],
+    expected: [403, 404, 429],
+  },
+  {
+    id: "checkoutSummary",
+    method: "post",
+    path: "/v1/market/cart/checkout",
+    summary: "Compute the server-side checkout summary for the caller's cart and delivery address",
+    tag: "market",
+    audience: ["app"],
+    request: {
+      schema: checkoutRequest,
+      description:
+        "Delivery address only; no price, fee, distance, weight, subtotal or total fields are accepted",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The server-computed checkout summary (items, itemSubtotal, deliveryFee, buyerPayment, NGN) using current published prices/stock and effective-dated fee/commission configuration via the ep04-v1 pure engine; requires active market.buy and KYC tier_1+ (market.order.place); missing/ambiguous configuration denies with CONFIGURATION_MISSING; unavailable server distance fails closed (GEO_PROVIDER_UNAVAILABLE); no money moves; rate limited",
+        schema: checkoutSummaryResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429, 503],
+  },
+  {
+    id: "placeOrder",
+    method: "post",
+    path: "/v1/market/orders",
+    summary: "Place an idempotent order from the caller's active cart",
+    tag: "market",
+    audience: ["app"],
+    requiredHeaders: ["Idempotency-Key"],
+    request: {
+      schema: placeOrderRequest,
+      description:
+        "Delivery address only; totals, fees, seller, status and item snapshots are server-derived",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "The created buyer-only order detail with immutable order-item snapshots, initial PENDING_PAYMENT status and an append-only order event; cart is marked CHECKED_OUT atomically; no ledger/escrow movement; replay of the same Idempotency-Key and body returns the original order without a second side effect; same key with different body conflicts; self-purchase (SELF_DEALING_FORBIDDEN), unavailable cart lines, insufficient stock and missing configuration are refused; audit emitted; rate limited",
+        schema: orderDetailResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429, 503],
+  },
+  {
+    id: "listMyOrders",
+    method: "get",
+    path: "/v1/market/orders",
+    summary: "List the caller's own orders with deterministic cursor pagination",
+    tag: "market",
+    audience: ["app"],
+    optionalQueryParams: ["status", "cursor", "limit"],
+    success: [
+      {
+        status: 200,
+        description:
+          "A page of the buyer's own order summaries newest placed first with opaque cursor; excludes delivery address and items; non-buyers never see another account's orders; rate limited",
+        schema: orderPageResponse,
+      },
+    ],
+    expected: [400, 429],
+  },
+  {
+    id: "getMyOrder",
+    method: "get",
+    path: "/v1/market/orders/{id}",
+    summary: "Read one buyer-owned order detail with items and delivery address",
+    tag: "market",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The buyer's own order detail including participant-scoped delivery address and order-item snapshots with ETag; sellers, riders and other accounts receive not-found in this buyer flow; rate limited",
+        schema: orderDetailResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "listMyOrderEvents",
+    method: "get",
+    path: "/v1/market/orders/{id}/events",
+    summary: "List append-only status history for a buyer-owned order",
+    tag: "market",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The buyer-owned order's append-only order events oldest first; non-buyers receive not-found; rate limited",
+        schema: orderEventListResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "cancelMyOrder",
+    method: "post",
+    path: "/v1/market/orders/{id}/cancel",
+    summary: "Cancel a buyer-owned order before dispatch",
+    tag: "market",
+    audience: ["app"],
+    pathParams: ["id"],
+    request: {
+      schema: cancelOrderRequest,
+      description: "Cancellation reason only; refunds are never client-calculated",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The CANCELLED order detail with ETag and an append-only cancellation event; requires active market.buy and ownership; D-04-06 pre-dispatch cancellation path; exact G0-10 boundary refinement remains with later cancellation/refund tasks; no refund ledger posting is executed here (EP-04-030/033); post-dispatch orders return CANCELLATION_NOT_PERMITTED; audit emitted; rate limited",
+        schema: orderDetailResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "fundOrder",
+    method: "post",
+    path: "/v1/market/orders/{id}/fund",
+    summary: "Fund a buyer-owned order into EP-02 escrow",
+    tag: "market",
+    audience: ["app"],
+    pathParams: ["id"],
+    requiredHeaders: ["Idempotency-Key"],
+    request: {
+      schema: fundOrderRequest,
+      description:
+        "Empty body; payer, amount, currency, split and payee are server-derived from the order snapshot",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "The ledger-derived split settlement statement after funding; requires active market.buy and KYC tier_1+ (market.order.place) with open-obligation continuation, no financial hold and sufficient available balance; only the buyer can fund a PENDING_PAYMENT order; balanced escrow_hold postings, escrow held and escrow.split_funded outbox emitted; replay with the same Idempotency-Key returns the original statement; missing/ambiguous configuration or an ineligible known payee denies with no posting; rate limited",
+        schema: splitSettlementResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "confirmOrder",
+    method: "post",
+    path: "/v1/market/orders/{id}/confirm",
+    summary: "Confirm a delivered buyer-owned order and release its split",
+    tag: "market",
+    audience: ["app"],
+    pathParams: ["id"],
+    optionalHeaders: ["If-Match"],
+    request: {
+      schema: confirmOrderRequest,
+      description: "Empty body; release authority, split, payees and amounts are server-owned",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The COMPLETED order detail with ETag; only the buyer can confirm a DELIVERED order; balanced escrow_release postings split seller payout, rider payout and platform fee atomically, escrow released, escrow.split_released outbox and market.order_completed emitted; an open dispute, ineligible payee, missing/ambiguous configuration or unfunded order denies with no posting; replay on COMPLETED is idempotent; rate limited",
+        schema: orderDetailResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "getOrderSettlement",
+    method: "get",
+    path: "/v1/market/orders/{id}/settlement",
+    summary: "Read the participant ledger-derived order settlement statement",
+    tag: "market",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Participant-only (buyer, seller or assigned rider) ledger-derived statement showing escrow in, held, released, refunded, seller payout, rider payout and platform fee from linked postings; non-participants and unfunded orders receive not-found; rate limited",
+        schema: splitSettlementResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "listSellerOrders",
+    method: "get",
+    path: "/v1/market/seller/orders",
+    summary: "List incoming orders for the seller's own store",
+    tag: "market",
+    audience: ["app"],
+    optionalQueryParams: ["status", "cursor", "limit"],
+    success: [
+      {
+        status: 200,
+        description:
+          "A page of the seller's own incoming order summaries newest placed first with opaque cursor; excludes delivery address and items; requires active market.sell + approved seller lane (market.order.fulfil) with open-obligation continuation while the activity is inactive; non-owner data never appears; rate limited",
+        schema: orderPageResponse,
+      },
+    ],
+    expected: [400, 403, 429],
+  },
+  {
+    id: "getSellerOrder",
+    method: "get",
+    path: "/v1/market/seller/orders/{id}",
+    summary: "Read one seller-owned order with items, fulfilment and invoice",
+    tag: "market",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The seller-participant order detail with immutable item snapshots, fulfilment status/timestamps, issued invoice (or null), participant-scoped delivery address and ETag; requires selling-store ownership and seller-lane capability; non-owners and other accounts receive not-found; rate limited",
+        schema: sellerOrderDetailResponse,
+      },
+    ],
+    expected: [403, 404, 429],
+  },
+  {
+    id: "listSellerOrderEvents",
+    method: "get",
+    path: "/v1/market/seller/orders/{id}/events",
+    summary: "List append-only status history for a seller-owned order",
+    tag: "market",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The seller-owned order's append-only order events oldest first; non-owners receive not-found; rate limited",
+        schema: orderEventListResponse,
+      },
+    ],
+    expected: [403, 404, 429],
+  },
+  {
+    id: "acceptSellerOrder",
+    method: "post",
+    path: "/v1/market/seller/orders/{id}/accept",
+    summary: "Accept a paid seller-owned order and reserve stock atomically",
+    tag: "market",
+    audience: ["app"],
+    pathParams: ["id"],
+    optionalHeaders: ["If-Match"],
+    request: {
+      schema: sellerOrderActionRequest,
+      description: "Empty body; order status, totals and stock changes are server-owned",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The accepted order detail with fulfilment ACCEPTED and ETag; requires active market.sell + approved seller lane and an ACTIVE own store; only a PAID order can be accepted; stock is conditionally reserved (available -> reserved) with stable CONFLICT on insufficient stock; replay on an already ACCEPTED order is idempotent; unknown fields/status/stock authority rejected; audit/outbox emitted; no money moves; rate limited",
+        schema: sellerOrderDetailResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "markSellerOrderReady",
+    method: "post",
+    path: "/v1/market/seller/orders/{id}/ready",
+    summary: "Mark an accepted seller-owned order ready for rider dispatch",
+    tag: "market",
+    audience: ["app"],
+    pathParams: ["id"],
+    optionalHeaders: ["If-Match"],
+    request: {
+      schema: sellerOrderActionRequest,
+      description: "Empty body; dispatch assignment remains owned by logistics rider acceptance",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The READY_FOR_DISPATCH order detail with fulfilment READY_FOR_DISPATCH, committed stock and ETag; only an ACCEPTED order with an accepted fulfilment can be marked ready; open obligations remain actionable after Sell activity deactivation (approved seller lane required); emits the dispatch-ready outbox signal for the existing EP-04-020 broadcast path; the seller cannot create or fabricate a rider assignment; audit/outbox emitted; rate limited",
+        schema: sellerOrderDetailResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "cancelSellerOrder",
+    method: "post",
+    path: "/v1/market/seller/orders/{id}/cancel",
+    summary: "Cancel a seller-owned order before dispatch with full-refund route and stock release",
+    tag: "market",
+    audience: ["app"],
+    pathParams: ["id"],
+    optionalHeaders: ["If-Match"],
+    request: {
+      schema: cancelOrderRequest,
+      description: "Cancellation reason only; refund route and stock release are server-owned",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The CANCELLED order detail with ETag, CANCELLED fulfilment (when present), released stock and an append-only cancellation event; only pre-dispatch PAID/ACCEPTED/READY_FOR_DISPATCH orders can be cancelled; records the D-04-06 FULL_REFUND obligation without posting money (EP-04-030/033) and releases reserved/committed stock idempotently; post-dispatch orders return CANCELLATION_NOT_PERMITTED and route to dispute; audit/outbox emitted; rate limited",
+        schema: sellerOrderDetailResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "getSellerOrderInvoice",
+    method: "get",
+    path: "/v1/market/seller/orders/{id}/invoice",
+    summary: "Read the immutable server-generated invoice for a seller-owned order",
+    tag: "market",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The immutable server-generated order invoice with reference, NGN item subtotal, delivery fee and buyer payment matching the order snapshot and ETag; requires active market.sell + approved seller lane (market.invoice.issue) and own-store order; non-owners/no invoice receive not-found; rate limited",
+        schema: orderInvoiceResponse,
+      },
+    ],
+    expected: [403, 404, 429],
+  },
+  {
+    id: "issueSellerOrderInvoice",
+    method: "post",
+    path: "/v1/market/seller/orders/{id}/invoice",
+    summary: "Issue an idempotent immutable invoice/reference for a seller-owned order",
+    tag: "market",
+    audience: ["app"],
+    pathParams: ["id"],
+    optionalHeaders: ["If-Match"],
+    request: {
+      schema: sellerOrderActionRequest,
+      description: "Empty body; reference and totals are server-generated from the order snapshot",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The issued immutable order invoice and order invoiceReference with ETag; requires active market.sell + approved seller lane (market.invoice.issue) and own-store paid order; reference is deterministic server-generated (INV-<order UUID hex>), totals come only from the server order snapshot (NGN); repeated issue returns the original invoice without a second audit/outbox event; append-only invoice and immutable invoiceReference enforced in the database; no ledger posting; audit/outbox emitted; rate limited",
+        schema: orderInvoiceResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "createErrand",
+    method: "post",
+    path: "/v1/errands",
+    summary: "Create an errand draft for the caller",
+    tag: "errands",
+    audience: ["app"],
+    request: {
+      schema: createErrandRequest,
+      description:
+        "Title, description, pickup/drop-off addresses and weight only; status, owner, fee, distance and assignment are server-derived",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "The owner-scoped errand draft in DRAFT status with safe pickup/drop-off areas derived server-side; requires active errands.request (errands.request.create); no fee/distance quoted until review/submit; audit and outbox emitted; rate limited",
+        schema: errandResponse,
+      },
+    ],
+    expected: [400, 403, 429],
+  },
+  {
+    id: "listMyErrands",
+    method: "get",
+    path: "/v1/errands",
+    summary: "List the caller's own errands with deterministic cursor pagination",
+    tag: "errands",
+    audience: ["app"],
+    optionalQueryParams: ["status", "cursor", "limit"],
+    success: [
+      {
+        status: 200,
+        description:
+          "A page of the requester's own errand summaries newest first with opaque cursor; summaries omit exact addresses, contact details and descriptions; non-owners never see another account's errands; rate limited",
+        schema: errandPageResponse,
+      },
+    ],
+    expected: [400, 429],
+  },
+  {
+    id: "getMyErrand",
+    method: "get",
+    path: "/v1/errands/{id}",
+    summary: "Read one requester-owned errand detail",
+    tag: "errands",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The requester-owned errand detail with participant-scoped addresses, server quote fields and ETag; another account receives not-found; rate limited",
+        schema: errandResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "reviewMyErrand",
+    method: "get",
+    path: "/v1/errands/{id}/review",
+    summary: "Compute the server-side review and fee quote for an errand draft",
+    tag: "errands",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Server-computed review summary with geodesic distance, delivery fee and rider payout from the platform GeoProvider and effective-dated configuration via the ep04-v1 pure engine; owner-only draft only; unknown fields/client authority rejected; missing configuration denies CONFIGURATION_MISSING; geo failure fails closed GEO_PROVIDER_UNAVAILABLE; no mutation; rate limited",
+        schema: errandReviewResponse,
+      },
+    ],
+    expected: [404, 409, 429, 503],
+  },
+  {
+    id: "updateErrandDraft",
+    method: "patch",
+    path: "/v1/errands/{id}",
+    summary: "Edit a requester-owned errand draft",
+    tag: "errands",
+    audience: ["app"],
+    pathParams: ["id"],
+    request: {
+      schema: updateErrandDraftRequest,
+      description:
+        "Only optional title, description, pickup/drop-off addresses and weight; status, owner, fee, distance and assignment are server-owned",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The updated DRAFT errand detail with ETag; owner-only with optional If-Match; non-drafts and assigned/completed requests refuse editing; requires active errands.request; audit and outbox emitted; rate limited",
+        schema: errandResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "submitErrand",
+    method: "post",
+    path: "/v1/errands/{id}/submit",
+    summary: "Submit a reviewed errand draft into the shared request pool",
+    tag: "errands",
+    audience: ["app"],
+    pathParams: ["id"],
+    request: {
+      schema: submitErrandRequest,
+      description: "Empty body; status, quote and pool visibility are server-owned",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The SUBMITTED errand detail with server-computed distance, delivery fee, rider payout and ETag; requires active errands.request and ownership; replay on an already SUBMITTED errand returns it idempotently; missing configuration denies CONFIGURATION_MISSING and geo failure fails closed; audit/event/outbox emitted; rate limited",
+        schema: errandResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429, 503],
+  },
+  {
+    id: "cancelErrand",
+    method: "post",
+    path: "/v1/errands/{id}/cancel",
+    summary: "Cancel a requester-owned errand before provider assignment",
+    tag: "errands",
+    audience: ["app"],
+    pathParams: ["id"],
+    request: {
+      schema: cancelErrandRequest,
+      description:
+        "Cancellation reason only; refund route is server-recorded and no client refund/status field is accepted",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The CANCELLED errand detail with ETag, reason and append-only event; DRAFT records NOT_REQUIRED and SUBMITTED records FULL_REFUND route under D-04-06 (no money moves; EP-04-033 executes); assigned/in-progress/delivered/completed requests return CANCELLATION_NOT_PERMITTED; owner-only; audit/outbox emitted; rate limited",
+        schema: errandResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "confirmErrandCompletion",
+    method: "post",
+    path: "/v1/errands/{id}/confirm",
+    summary: "Confirm completion of a delivered requester-owned errand",
+    tag: "errands",
+    audience: ["app"],
+    pathParams: ["id"],
+    request: {
+      schema: confirmErrandCompletionRequest,
+      description: "Empty body; completion confirmation is server-recorded",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The COMPLETED errand detail with ETag and immediate release route recorded under D-04-06; owner-only; only DELIVERED can be confirmed; no ledger/payout posting is executed here (EP-04-030/033); audit/event/outbox emitted; rate limited",
+        schema: errandResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "fundErrand",
+    method: "post",
+    path: "/v1/errands/{id}/fund",
+    summary: "Fund a requester-owned errand quote into EP-02 escrow",
+    tag: "errands",
+    audience: ["app"],
+    pathParams: ["id"],
+    requiredHeaders: ["Idempotency-Key"],
+    request: {
+      schema: fundErrandRequest,
+      description:
+        "Empty body; payer, quoted fee, currency, split and payee are server-derived from the errand snapshot",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "The ledger-derived split settlement statement after funding; requires active errands.request with open-obligation continuation, no financial hold and sufficient available balance; only the requester can fund a SUBMITTED/ASSIGNED/IN_PROGRESS/DELIVERED errand; balanced escrow_hold postings, escrow held and escrow.split_funded outbox emitted; replay with the same Idempotency-Key returns the original statement; missing/ambiguous configuration or an ineligible known rider denies with no posting; rate limited",
+        schema: splitSettlementResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "getErrandSettlement",
+    method: "get",
+    path: "/v1/errands/{id}/settlement",
+    summary: "Read the participant ledger-derived errand settlement statement",
+    tag: "errands",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Participant-only (requester or assigned rider) ledger-derived statement showing escrow in, held, released, refunded, rider payout and platform fee from linked postings; non-participants and unfunded errands receive not-found; rate limited",
+        schema: splitSettlementResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "listMyErrandEvents",
+    method: "get",
+    path: "/v1/errands/{id}/events",
+    summary: "List append-only status history for a requester-owned errand",
+    tag: "errands",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The requester-owned errand's append-only events oldest first; no exact address/contact details; non-owners receive not-found; rate limited",
+        schema: errandEventListResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "getErrandLifecycle",
+    method: "get",
+    path: "/v1/errands/{id}/lifecycle",
+    summary: "Read an errand participant's lifecycle, status history and release eligibility",
+    tag: "errands",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Participant-only minimal errand lifecycle for the requester or assigned rider/provider: status, safe areas/weight/quote, timestamps, D-04-06 release eligibility (AWAITING_COMPLETION/AWAITING_WINDOW with 48-hour autoReleaseAt/AUTO_RELEASE_DUE after delivery completion, or CONFIRMED immediate on requester confirmation; dispute blocks it) and append-only status history; never exact addresses, contacts, description or cancellation reason; non-participants and unknown ids receive not-found; no money moves (release execution belongs to EP-04-030/033); rate limited",
+        schema: errandLifecycleResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "getMyProviderProfile",
+    method: "get",
+    path: "/v1/logistics/provider/profile",
+    summary: "Read the caller's own logistics provider profile",
+    tag: "logistics",
+    audience: ["app"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The caller's own provider profile with ETag, or null when no profile has been created; requires an active logistics.provide activity; account identity is session-derived and non-owner data is never addressable; rate limited",
+        schema: myProviderProfileResponse,
+      },
+    ],
+    expected: [403, 429],
+  },
+  {
+    id: "createProviderProfile",
+    method: "post",
+    path: "/v1/logistics/provider/profile",
+    summary: "Create the caller's logistics provider profile",
+    tag: "logistics",
+    audience: ["app"],
+    request: {
+      schema: upsertProviderProfileRequest,
+      description:
+        "Display name, service area label, transport type and availability only; account, active status, lanes, KYC, eligibility, score and payout fields are server-owned",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "The created owner-scoped provider profile with server-owned active status, ETag and an append-only initial availability event; requires active logistics.provide; one profile per account; audit emitted in-transaction; rate limited",
+        schema: providerProfileResponse,
+      },
+    ],
+    expected: [400, 403, 409, 429],
+  },
+  {
+    id: "updateProviderProfile",
+    method: "patch",
+    path: "/v1/logistics/provider/profile",
+    summary: "Update the caller's logistics provider profile",
+    tag: "logistics",
+    audience: ["app"],
+    optionalHeaders: ["If-Match"],
+    request: {
+      schema: upsertProviderProfileRequest,
+      description:
+        "Full profile fields only; account, active status, lanes, KYC, eligibility and payout fields are rejected",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The updated provider profile with ETag and optional If-Match; owner-only null profile returns not-found; availability changes append a status event; requires active logistics.provide; audit emitted in-transaction; rate limited",
+        schema: providerProfileResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "updateProviderAvailability",
+    method: "patch",
+    path: "/v1/logistics/provider/profile/availability",
+    summary: "Update the caller's provider availability state",
+    tag: "logistics",
+    audience: ["app"],
+    optionalHeaders: ["If-Match"],
+    request: {
+      schema: updateProviderAvailabilityRequest,
+      description:
+        "Availability only; status, account, lane, KYC, eligibility and payout fields are server-owned",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The provider profile with updated availability, ETag and append-only availability event; idempotent on the same state; owner-only; requires active logistics.provide; audit emitted in-transaction; rate limited",
+        schema: providerProfileResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "browseRequestPool",
+    method: "get",
+    path: "/v1/logistics/request-pool",
+    summary: "Browse the shared logistics request pool as an eligible provider",
+    tag: "logistics",
+    audience: ["app"],
+    optionalQueryParams: ["kind", "cursor", "limit"],
+    success: [
+      {
+        status: 200,
+        description:
+          "A deterministic cursor page of pool-safe delivery and errand requests ordered by createdAt ascending then id; requires active logistics.provide (matrix logistics.pool.browse) plus approved identity and logistics lanes and KYC tier_1+; excludes the viewer's own requests and assigned/cancelled/completed requests; exposes only allowlisted fields with no contact details, exact addresses, account identifiers or coordinates; missing eligibility returns a denial without dispatch data; rate limited",
+        schema: requestPoolResponse,
+      },
+    ],
+    expected: [400, 403, 429],
+  },
+  {
+    id: "broadcastDispatch",
+    method: "post",
+    path: "/v1/logistics/dispatch",
+    summary: "Broadcast a ready order or submitted errand to eligible providers",
+    tag: "logistics",
+    audience: ["app"],
+    request: {
+      schema: createDispatchRequest,
+      description:
+        "Request context type and id only; radius, candidate/provider identity, eligibility, distance, fee, priority and ranking fields are server-owned or rejected",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The owner-safe deterministic ep04-v1 broadcast summary (ranked/excluded/offered counts and offer expiry) without ranked provider identifiers or exact addresses; requires the caller to own a dispatch-eligible order/errand; unapproved or unavailable providers are excluded; geo outage fails closed (GEO_PROVIDER_UNAVAILABLE) and no eligible provider returns DISPATCH_UNAVAILABLE; offers/audit/outbox are recorded in-transaction; rate limited",
+        schema: dispatchBroadcastResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429, 503],
+  },
+  {
+    id: "listMyAssignments",
+    method: "get",
+    path: "/v1/logistics/assignments",
+    summary: "List dispatch offers and assignments addressed to the caller",
+    tag: "logistics",
+    audience: ["app"],
+    optionalQueryParams: ["status", "limit", "cursor"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Assignments offered or assigned to the authenticated provider only, newest offer first; cursor is the last returned assignment id for stable pagination; requires active logistics.provide plus approved identity/logistics lanes and KYC tier_1+ for offers/pool visibility, while G0-09 continuation returns only the caller's own non-offered assignments with approved lanes after activity deactivation; non-participants see nothing; rate limited",
+        schema: assignmentListResponse,
+      },
+    ],
+    expected: [400, 403, 429],
+  },
+  {
+    id: "getMyAssignment",
+    method: "get",
+    path: "/v1/logistics/assignments/{id}",
+    summary: "Read one dispatch offer or assignment addressed to the caller",
+    tag: "logistics",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The authenticated provider's own assignment with server timestamps; assignments addressed to another account return not-found; requires provider pool visibility; rate limited",
+        schema: assignmentResponse,
+      },
+    ],
+    expected: [403, 404, 429],
+  },
+  {
+    id: "acceptAssignment",
+    method: "post",
+    path: "/v1/logistics/assignments/{id}/accept",
+    summary: "Accept a dispatch offer as the addressed eligible provider",
+    tag: "logistics",
+    audience: ["app"],
+    pathParams: ["id"],
+    requiredHeaders: ["Idempotency-Key"],
+    request: {
+      schema: acceptAssignmentRequest,
+      description:
+        "Empty body; provider identity, eligibility, payout destination, request state and timestamps are server-owned and rejected if supplied",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The accepted assignment after revalidating logistics.assignment.accept eligibility, radius/service-area/transport and request state in one transaction; requires Idempotency-Key and replays the original response for the same key and body while same key with a different body conflicts; concurrent acceptance yields exactly one winner and the other receives ASSIGNMENT_ALREADY_ACCEPTED; replay by the same provider is idempotent; competing offers are cancelled; self-accept and non-participants are denied; audit/outbox emitted in-transaction; geo outage fails closed; rate limited",
+        schema: assignmentResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429, 503],
+  },
+  {
+    id: "getDeliveryByAssignment",
+    method: "get",
+    path: "/v1/logistics/deliveries/assignment/{assignmentId}",
+    summary: "Read the delivery for one assigned order or errand as a participant",
+    tag: "logistics",
+    audience: ["app"],
+    pathParams: ["assignmentId"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The one delivery for the accepted assignment with staged status, ordered safe-label stops, legs and timestamps; only the buyer/requester and assigned rider may read; non-participants receive not-found; no exact addresses, contacts or coordinates; rate limited",
+        schema: deliveryResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "getDelivery",
+    method: "get",
+    path: "/v1/logistics/deliveries/{id}",
+    summary: "Read one delivery as the buyer/requester or assigned rider",
+    tag: "logistics",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The participant-scoped delivery with ordered stops, legs and server timestamps; non-participants receive not-found; no exact address/contact data; rate limited",
+        schema: deliveryResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "getDeliveryConfirmationCode",
+    method: "get",
+    path: "/v1/logistics/deliveries/{id}/confirmation-code",
+    summary: "Read the recipient-only proof-of-delivery confirmation code",
+    tag: "logistics",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The D-04-11 6-digit confirmation code for the buyer/requester while the delivery is active and unused; terminal deliveries return null; the assigned rider and all other accounts receive not-found; Cache-Control no-store; the code is never returned in delivery/event/proof projections, audit, outbox or notifications; issuing the view is audited without the code; requires configured confirmation key; rate limited",
+        schema: deliveryConfirmationCodeResponse,
+      },
+    ],
+    expected: [404, 429, 503],
+  },
+  {
+    id: "progressDelivery",
+    method: "post",
+    path: "/v1/logistics/deliveries/{id}/progress",
+    summary: "Progress a delivery through staged rider-only actions",
+    tag: "logistics",
+    audience: ["app"],
+    pathParams: ["id"],
+    requiredHeaders: ["Idempotency-Key"],
+    request: {
+      schema: progressDeliveryRequest,
+      description:
+        "One approved progress action (PICK_UP, START_TRANSIT, ARRIVE) and optional stop selector only; status, timestamps, rider, stops, proof and money fields are server-owned or rejected",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The updated delivery after the assigned rider's legal staged transition; requires Idempotency-Key and replays the original delivery for the same key and body while same key with a different body conflicts; arrival marks the next ordered stop ARRIVED and out-of-order stops are refused with DELIVERY_STOP_OUT_OF_ORDER; active logistics.provide (G0-09 open-obligation continuation allowed) plus approved identity/logistics lanes required; audit and outbox emitted in-transaction; non-rider participant is forbidden and non-participants receive not-found; rate limited",
+        schema: deliveryResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "completeDeliveryStop",
+    method: "post",
+    path: "/v1/logistics/deliveries/{id}/stops/complete",
+    summary: "Complete the next ordered delivery stop as the assigned rider",
+    tag: "logistics",
+    audience: ["app"],
+    pathParams: ["id"],
+    requiredHeaders: ["Idempotency-Key"],
+    request: {
+      schema: completeDeliveryStopRequest,
+      description:
+        "The delivery stop id to complete only; status, timestamps, stop ordering and actor are server-controlled",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The updated delivery with the current ordered stop marked COMPLETED after it was ARRIVED; requires Idempotency-Key and replays the original delivery for the same key and body; completing a later stop first fails with DELIVERY_STOP_OUT_OF_ORDER; rider-only; audit and outbox emitted in-transaction; non-participants receive not-found; rate limited",
+        schema: deliveryResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "completeDelivery",
+    method: "post",
+    path: "/v1/logistics/deliveries/{id}/complete",
+    summary: "Complete an arrived delivery with private proof and recipient confirmation code",
+    tag: "logistics",
+    audience: ["app"],
+    pathParams: ["id"],
+    requiredHeaders: ["Idempotency-Key"],
+    request: {
+      schema: completeDeliveryRequest,
+      description:
+        "Recipient-supplied 6-digit confirmationCode, optional proof note and optional unique CLEAN proof photo ids (1-5 JPEG/PNG) only; completion timestamp, rider, status, timing, release authority, code hash and scan state are server-owned and rejected",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The delivery marked DELIVERED with completion timestamp feeding later 48-hour release eligibility; requires Idempotency-Key and replays the original response for the same key and body while same key with a different body conflicts; requires ARRIVED status, every ordered stop COMPLETED, at least one CLEAN JPEG/PNG private proof photo (1-5, selected ids must all be CLEAN) and the recipient-supplied confirmation code verified against the stored keyed hash; wrong, locked or malformed codes return a generic VALIDATION_FAILED refusal with no attempt/secret disclosure; five failed attempts commit a 15-minute lock; pending/infected/failed evidence and legacy PDF evidence are refused; the code is consumed and invalidated on completion/failure/cancellation; audit and outbox emit no code or hash; no ledger/payout posting; rider-only; rate limited",
+        schema: deliveryResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429, 503],
+  },
+  {
+    id: "listDeliveryEvents",
+    method: "get",
+    path: "/v1/logistics/deliveries/{id}/events",
+    summary: "List append-only delivery tracking events as a participant",
+    tag: "logistics",
+    audience: ["app"],
+    pathParams: ["id"],
+    optionalQueryParams: ["cursor", "limit"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Participant-only append-only tracking events in increasing sequence order (minimised status/stop-sequence payload, no exact address/contact/coordinates); cursor is the last returned event id; non-participants receive not-found; rate limited",
+        schema: trackingEventListResponse,
+      },
+    ],
+    expected: [400, 404, 429],
+  },
+  {
+    id: "uploadProofOfDelivery",
+    method: "post",
+    path: "/v1/logistics/deliveries/{id}/proof-of-delivery",
+    summary: "Record private proof-of-delivery metadata and issue a signed upload URL",
+    tag: "logistics",
+    audience: ["app"],
+    pathParams: ["id"],
+    request: {
+      schema: proofOfDeliveryUploadRequest,
+      description:
+        "Declared private photo contentType (image/jpeg or image/png), sizeBytes and sha256 only; bucket, object key, URL, scan state, uploader and bytes are server-owned or rejected",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "A PENDING private-documents photo reference and a short-lived pre-signed PUT plus declared metadata; JPEG/PNG only, 1-5 active/clean photos per delivery with a hard 15-attempt lifetime upload cap per delivery (D-04-11; failed/infected rows are retained without consuming a slot); assigned rider only (active complete capability with G0-09 continuation and approved identity/logistics lanes); refused when storage is unconfigured; object key/bucket/URL never stored in the response payload or audit; rate limited",
+        schema: evidenceUploadResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429, 503],
+  },
+  {
+    id: "getProofOfDelivery",
+    method: "get",
+    path: "/v1/logistics/deliveries/{id}/proof-of-delivery",
+    summary: "Read proof-of-delivery metadata as a participant",
+    tag: "logistics",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Participant-only proof-of-delivery metadata (optional note, up to fifteen retained JPEG/PNG upload-attempt metadata entries with scan states and recorded timestamp; at most five active/clean photo slots; failed/infected retained rows do not consume slots); never object keys, bucket URLs, plaintext codes, hashes or file bytes; non-participants receive not-found; rate limited",
+        schema: proofOfDeliveryViewResponse,
+      },
+    ],
+    expected: [404, 429],
+  },
+  {
+    id: "readProofOfDelivery",
+    method: "get",
+    path: "/v1/logistics/deliveries/{id}/proof-of-delivery/{evidenceId}/read",
+    summary: "Issue a short-lived signed read for clean private proof-of-delivery evidence",
+    tag: "logistics",
+    audience: ["app"],
+    pathParams: ["id", "evidenceId"],
+    success: [
+      {
+        status: 200,
+        description:
+          "A short-lived signed private-documents GET for a participant (buyer/requester or assigned rider) bound to the stored content type and attachment disposition; issuing it writes an audit row without URL or key; evidence that is not scanned CLEAN conflicts and non-participants or foreign evidence receive not-found; refused when storage is unconfigured; rate limited",
+        schema: evidenceReadResponse,
+      },
+    ],
+    expected: [403, 404, 409, 429, 503],
+  },
+  {
+    id: "openTrackingStream",
+    method: "get",
+    path: "/v1/logistics/tracking/stream/{contextType}/{contextId}",
+    summary: "Open a participant-authorised SSE tracking stream for an order, errand or delivery",
+    tag: "logistics",
+    audience: ["app"],
+    pathParams: ["contextType", "contextId"],
+    optionalQueryParams: ["cursor"],
+    optionalHeaders: ["Last-Event-ID"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Server-Sent Events stream (text/event-stream): initial `: connected` comment, optional `: heartbeat` comments and `event: tracking` frames whose `id` is the tracking event UUID and whose JSON `data` is the strict allowlisted TrackingEvent (id, contextType, contextId, deliveryId, sequence, eventType, deliveryStatus, stopSequence, occurredAt only; no labels/addresses/contacts/coordinates or PII). Cursor (`cursor` query or standard Last-Event-ID header, agreeing when both are present) is validated inside the requested context and replayed from the append-only delivery event store with no gaps/duplicates; in-memory wake hints never replace the database replay. Participant authorisation derives buyer/requester and assigned rider/provider from the order/errand/delivery records; non-participants receive not-found before the stream opens. Bounded heartbeat/poll/timeout, event-count/frame-size and per-account/IP connection and open-rate limits apply; stream open is audited as logistics.tracking_stream_opened; no separate realtime stack or vendor is used; rate limited",
+        schema: trackingStreamResponse,
+        contentType: "text/event-stream",
+      },
+    ],
+    expected: [400, 404, 429],
+  },
+  {
+    id: "getMerchantSalesAnalytics",
+    method: "get",
+    path: "/v1/market/analytics",
+    summary: "Read seller-only merchant sales analytics for the caller's store",
+    tag: "market",
+    audience: ["app"],
+    queryParams: ["from", "to"],
+    optionalQueryParams: ["cursor", "limit"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Caller-owned store sales summary for the bounded UTC period: per-status order counts and total orders from own-store orders placed in the period; gross sales (item subtotal), seller fees and net payout reconciled to released seller split allocations and wallet ledger postings; deterministic best-seller page (units sold, gross sales, snapshot title) from released orders' order items with an opaque keyset cursor; strict period/cursor/limit validation; no other-account data, address/contact PII, client calculation, ranking or AI; rate limited",
+        schema: merchantSalesSummaryResponse,
+      },
+    ],
+    expected: [400, 404, 429],
+  },
+  {
+    id: "getRiderPerformance",
+    method: "get",
+    path: "/v1/logistics/performance",
+    summary: "Read caller-only rider performance and completed-delivery metrics",
+    tag: "logistics",
+    audience: ["app"],
+    queryParams: ["from", "to"],
+    optionalQueryParams: ["cursor", "limit"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Caller-owned rider performance for the bounded UTC period: completed delivered deliveries and on-time deliveries/rate from recorded assignment-acceptance and delivery-completion timestamps using the documented 24-hour delivery SLA rule (no ETA/AI); current lifetime rating count and average combined exactly from D-04-09 revealed non-moderated order/errand rider ratings; period total earnings reconciled to released rider split allocations and wallet ledger postings; deterministic completed-delivery breakdown with an opaque keyset cursor (no addresses/contacts/proof metadata/other-account data); strict period/cursor/limit validation; caller with no provider profile receives not-found; rate limited",
+        schema: riderPerformanceSummaryResponse,
+      },
+    ],
+    expected: [400, 404, 429],
   },
 ]

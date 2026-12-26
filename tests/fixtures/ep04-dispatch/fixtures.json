@@ -1,0 +1,633 @@
+{
+  "version": "ep04-v1",
+  "specification": "documents/Engineering-Execution/EP-04-DISPATCH-PRICING-SPLIT-SPECIFICATION.md",
+  "synthetic": true,
+  "orderKeys": ["distanceMetres", "providerAccountId"],
+  "exclusionReasons": [
+    "REQUEST_NOT_ELIGIBLE",
+    "SELF_REQUEST",
+    "ALREADY_ASSIGNED",
+    "ACCOUNT_INACTIVE",
+    "ACTIVITY_INACTIVE",
+    "IDENTITY_NOT_APPROVED",
+    "LOGISTICS_NOT_APPROVED",
+    "KYC_REQUIRED",
+    "PAYOUT_DESTINATION_REQUIRED",
+    "PROVIDER_INACTIVE",
+    "PROVIDER_UNAVAILABLE",
+    "SERVICE_AREA_MISMATCH",
+    "TRANSPORT_MISMATCH",
+    "OUT_OF_RADIUS"
+  ],
+  "fixtures": [
+    {
+      "name": "orders eligible providers by distance then uuidv7 ascending tie-breaker",
+      "candidates": [
+        {
+          "providerAccountId": "01900000-0000-7000-8000-000000000003",
+          "distanceMetres": 1200,
+          "withinRadius": true,
+          "serviceAreaMatch": true,
+          "transportMatch": true,
+          "providerProfileActive": true,
+          "providerAvailable": true,
+          "accountActive": true,
+          "activityActive": true,
+          "identityApproved": true,
+          "logisticsApproved": true,
+          "kycEligible": true,
+          "payoutDestinationVerified": true,
+          "hasActiveAssignment": false,
+          "isRequesterAccount": false,
+          "requestEligible": true
+        },
+        {
+          "providerAccountId": "01900000-0000-7000-8000-000000000001",
+          "distanceMetres": 1200,
+          "withinRadius": true,
+          "serviceAreaMatch": true,
+          "transportMatch": true,
+          "providerProfileActive": true,
+          "providerAvailable": true,
+          "accountActive": true,
+          "activityActive": true,
+          "identityApproved": true,
+          "logisticsApproved": true,
+          "kycEligible": true,
+          "payoutDestinationVerified": true,
+          "hasActiveAssignment": false,
+          "isRequesterAccount": false,
+          "requestEligible": true
+        },
+        {
+          "providerAccountId": "01900000-0000-7000-8000-000000000002",
+          "distanceMetres": 900,
+          "withinRadius": true,
+          "serviceAreaMatch": true,
+          "transportMatch": true,
+          "providerProfileActive": true,
+          "providerAvailable": true,
+          "accountActive": true,
+          "activityActive": true,
+          "identityApproved": true,
+          "logisticsApproved": true,
+          "kycEligible": true,
+          "payoutDestinationVerified": true,
+          "hasActiveAssignment": false,
+          "isRequesterAccount": false,
+          "requestEligible": true
+        }
+      ],
+      "expected": {
+        "ranked": [
+          {
+            "providerAccountId": "01900000-0000-7000-8000-000000000002",
+            "rank": 1,
+            "distanceMetres": 900
+          },
+          {
+            "providerAccountId": "01900000-0000-7000-8000-000000000001",
+            "rank": 2,
+            "distanceMetres": 1200
+          },
+          {
+            "providerAccountId": "01900000-0000-7000-8000-000000000003",
+            "rank": 3,
+            "distanceMetres": 1200
+          }
+        ],
+        "excluded": []
+      }
+    },
+    {
+      "name": "radius edge includes boundary and excludes outside",
+      "candidates": [
+        {
+          "providerAccountId": "01900000-0000-7000-8000-000000000004",
+          "distanceMetres": 5000,
+          "withinRadius": true,
+          "serviceAreaMatch": true,
+          "transportMatch": true,
+          "providerProfileActive": true,
+          "providerAvailable": true,
+          "accountActive": true,
+          "activityActive": true,
+          "identityApproved": true,
+          "logisticsApproved": true,
+          "kycEligible": true,
+          "payoutDestinationVerified": true,
+          "hasActiveAssignment": false,
+          "isRequesterAccount": false,
+          "requestEligible": true
+        },
+        {
+          "providerAccountId": "01900000-0000-7000-8000-000000000005",
+          "distanceMetres": 5001,
+          "withinRadius": false,
+          "serviceAreaMatch": true,
+          "transportMatch": true,
+          "providerProfileActive": true,
+          "providerAvailable": true,
+          "accountActive": true,
+          "activityActive": true,
+          "identityApproved": true,
+          "logisticsApproved": true,
+          "kycEligible": true,
+          "payoutDestinationVerified": true,
+          "hasActiveAssignment": false,
+          "isRequesterAccount": false,
+          "requestEligible": true
+        }
+      ],
+      "expected": {
+        "ranked": [
+          {
+            "providerAccountId": "01900000-0000-7000-8000-000000000004",
+            "rank": 1,
+            "distanceMetres": 5000
+          }
+        ],
+        "excluded": [
+          {
+            "providerAccountId": "01900000-0000-7000-8000-000000000005",
+            "eligible": false,
+            "exclusionReasons": ["OUT_OF_RADIUS"]
+          }
+        ]
+      }
+    },
+    {
+      "name": "excludes request-ineligible, self-request and already-assigned providers",
+      "candidates": [
+        {
+          "providerAccountId": "01900000-0000-7000-8000-000000000006",
+          "distanceMetres": 800,
+          "withinRadius": true,
+          "serviceAreaMatch": true,
+          "transportMatch": true,
+          "providerProfileActive": true,
+          "providerAvailable": true,
+          "accountActive": true,
+          "activityActive": true,
+          "identityApproved": true,
+          "logisticsApproved": true,
+          "kycEligible": true,
+          "payoutDestinationVerified": true,
+          "hasActiveAssignment": false,
+          "isRequesterAccount": false,
+          "requestEligible": false
+        },
+        {
+          "providerAccountId": "01900000-0000-7000-8000-000000000007",
+          "distanceMetres": 800,
+          "withinRadius": true,
+          "serviceAreaMatch": true,
+          "transportMatch": true,
+          "providerProfileActive": true,
+          "providerAvailable": true,
+          "accountActive": true,
+          "activityActive": true,
+          "identityApproved": true,
+          "logisticsApproved": true,
+          "kycEligible": true,
+          "payoutDestinationVerified": true,
+          "hasActiveAssignment": false,
+          "isRequesterAccount": true,
+          "requestEligible": true
+        },
+        {
+          "providerAccountId": "01900000-0000-7000-8000-000000000008",
+          "distanceMetres": 800,
+          "withinRadius": true,
+          "serviceAreaMatch": true,
+          "transportMatch": true,
+          "providerProfileActive": true,
+          "providerAvailable": true,
+          "accountActive": true,
+          "activityActive": true,
+          "identityApproved": true,
+          "logisticsApproved": true,
+          "kycEligible": true,
+          "payoutDestinationVerified": true,
+          "hasActiveAssignment": true,
+          "isRequesterAccount": false,
+          "requestEligible": true
+        },
+        {
+          "providerAccountId": "01900000-0000-7000-8000-000000000009",
+          "distanceMetres": 2000,
+          "withinRadius": true,
+          "serviceAreaMatch": true,
+          "transportMatch": true,
+          "providerProfileActive": true,
+          "providerAvailable": true,
+          "accountActive": true,
+          "activityActive": true,
+          "identityApproved": true,
+          "logisticsApproved": true,
+          "kycEligible": true,
+          "payoutDestinationVerified": true,
+          "hasActiveAssignment": false,
+          "isRequesterAccount": false,
+          "requestEligible": true
+        }
+      ],
+      "expected": {
+        "ranked": [
+          {
+            "providerAccountId": "01900000-0000-7000-8000-000000000009",
+            "rank": 1,
+            "distanceMetres": 2000
+          }
+        ],
+        "excluded": [
+          {
+            "providerAccountId": "01900000-0000-7000-8000-000000000006",
+            "eligible": false,
+            "exclusionReasons": ["REQUEST_NOT_ELIGIBLE"]
+          },
+          {
+            "providerAccountId": "01900000-0000-7000-8000-000000000007",
+            "eligible": false,
+            "exclusionReasons": ["SELF_REQUEST"]
+          },
+          {
+            "providerAccountId": "01900000-0000-7000-8000-000000000008",
+            "eligible": false,
+            "exclusionReasons": ["ALREADY_ASSIGNED"]
+          }
+        ]
+      }
+    },
+    {
+      "name": "excludes account, activity, verification, KYC and payout ineligibility",
+      "candidates": [
+        {
+          "providerAccountId": "01900000-0000-7000-8000-000000000010",
+          "distanceMetres": 1000,
+          "withinRadius": true,
+          "serviceAreaMatch": true,
+          "transportMatch": true,
+          "providerProfileActive": true,
+          "providerAvailable": true,
+          "accountActive": false,
+          "activityActive": true,
+          "identityApproved": true,
+          "logisticsApproved": true,
+          "kycEligible": true,
+          "payoutDestinationVerified": true,
+          "hasActiveAssignment": false,
+          "isRequesterAccount": false,
+          "requestEligible": true
+        },
+        {
+          "providerAccountId": "01900000-0000-7000-8000-000000000011",
+          "distanceMetres": 1000,
+          "withinRadius": true,
+          "serviceAreaMatch": true,
+          "transportMatch": true,
+          "providerProfileActive": true,
+          "providerAvailable": true,
+          "accountActive": true,
+          "activityActive": false,
+          "identityApproved": true,
+          "logisticsApproved": true,
+          "kycEligible": true,
+          "payoutDestinationVerified": true,
+          "hasActiveAssignment": false,
+          "isRequesterAccount": false,
+          "requestEligible": true
+        },
+        {
+          "providerAccountId": "01900000-0000-7000-8000-000000000012",
+          "distanceMetres": 1000,
+          "withinRadius": true,
+          "serviceAreaMatch": true,
+          "transportMatch": true,
+          "providerProfileActive": true,
+          "providerAvailable": true,
+          "accountActive": true,
+          "activityActive": true,
+          "identityApproved": false,
+          "logisticsApproved": true,
+          "kycEligible": true,
+          "payoutDestinationVerified": true,
+          "hasActiveAssignment": false,
+          "isRequesterAccount": false,
+          "requestEligible": true
+        },
+        {
+          "providerAccountId": "01900000-0000-7000-8000-000000000013",
+          "distanceMetres": 1000,
+          "withinRadius": true,
+          "serviceAreaMatch": true,
+          "transportMatch": true,
+          "providerProfileActive": true,
+          "providerAvailable": true,
+          "accountActive": true,
+          "activityActive": true,
+          "identityApproved": true,
+          "logisticsApproved": false,
+          "kycEligible": true,
+          "payoutDestinationVerified": true,
+          "hasActiveAssignment": false,
+          "isRequesterAccount": false,
+          "requestEligible": true
+        },
+        {
+          "providerAccountId": "01900000-0000-7000-8000-000000000014",
+          "distanceMetres": 1000,
+          "withinRadius": true,
+          "serviceAreaMatch": true,
+          "transportMatch": true,
+          "providerProfileActive": true,
+          "providerAvailable": true,
+          "accountActive": true,
+          "activityActive": true,
+          "identityApproved": true,
+          "logisticsApproved": true,
+          "kycEligible": false,
+          "payoutDestinationVerified": true,
+          "hasActiveAssignment": false,
+          "isRequesterAccount": false,
+          "requestEligible": true
+        },
+        {
+          "providerAccountId": "01900000-0000-7000-8000-000000000015",
+          "distanceMetres": 1000,
+          "withinRadius": true,
+          "serviceAreaMatch": true,
+          "transportMatch": true,
+          "providerProfileActive": true,
+          "providerAvailable": true,
+          "accountActive": true,
+          "activityActive": true,
+          "identityApproved": true,
+          "logisticsApproved": true,
+          "kycEligible": true,
+          "payoutDestinationVerified": false,
+          "hasActiveAssignment": false,
+          "isRequesterAccount": false,
+          "requestEligible": true
+        },
+        {
+          "providerAccountId": "01900000-0000-7000-8000-000000000016",
+          "distanceMetres": 1800,
+          "withinRadius": true,
+          "serviceAreaMatch": true,
+          "transportMatch": true,
+          "providerProfileActive": true,
+          "providerAvailable": true,
+          "accountActive": true,
+          "activityActive": true,
+          "identityApproved": true,
+          "logisticsApproved": true,
+          "kycEligible": true,
+          "payoutDestinationVerified": true,
+          "hasActiveAssignment": false,
+          "isRequesterAccount": false,
+          "requestEligible": true
+        }
+      ],
+      "expected": {
+        "ranked": [
+          {
+            "providerAccountId": "01900000-0000-7000-8000-000000000016",
+            "rank": 1,
+            "distanceMetres": 1800
+          }
+        ],
+        "excluded": [
+          {
+            "providerAccountId": "01900000-0000-7000-8000-000000000010",
+            "eligible": false,
+            "exclusionReasons": ["ACCOUNT_INACTIVE"]
+          },
+          {
+            "providerAccountId": "01900000-0000-7000-8000-000000000011",
+            "eligible": false,
+            "exclusionReasons": ["ACTIVITY_INACTIVE"]
+          },
+          {
+            "providerAccountId": "01900000-0000-7000-8000-000000000012",
+            "eligible": false,
+            "exclusionReasons": ["IDENTITY_NOT_APPROVED"]
+          },
+          {
+            "providerAccountId": "01900000-0000-7000-8000-000000000013",
+            "eligible": false,
+            "exclusionReasons": ["LOGISTICS_NOT_APPROVED"]
+          },
+          {
+            "providerAccountId": "01900000-0000-7000-8000-000000000014",
+            "eligible": false,
+            "exclusionReasons": ["KYC_REQUIRED"]
+          },
+          {
+            "providerAccountId": "01900000-0000-7000-8000-000000000015",
+            "eligible": false,
+            "exclusionReasons": ["PAYOUT_DESTINATION_REQUIRED"]
+          }
+        ]
+      }
+    },
+    {
+      "name": "excludes provider profile, availability, service-area and transport mismatches",
+      "candidates": [
+        {
+          "providerAccountId": "01900000-0000-7000-8000-000000000017",
+          "distanceMetres": 700,
+          "withinRadius": true,
+          "serviceAreaMatch": true,
+          "transportMatch": true,
+          "providerProfileActive": false,
+          "providerAvailable": true,
+          "accountActive": true,
+          "activityActive": true,
+          "identityApproved": true,
+          "logisticsApproved": true,
+          "kycEligible": true,
+          "payoutDestinationVerified": true,
+          "hasActiveAssignment": false,
+          "isRequesterAccount": false,
+          "requestEligible": true
+        },
+        {
+          "providerAccountId": "01900000-0000-7000-8000-000000000018",
+          "distanceMetres": 700,
+          "withinRadius": true,
+          "serviceAreaMatch": true,
+          "transportMatch": true,
+          "providerProfileActive": true,
+          "providerAvailable": false,
+          "accountActive": true,
+          "activityActive": true,
+          "identityApproved": true,
+          "logisticsApproved": true,
+          "kycEligible": true,
+          "payoutDestinationVerified": true,
+          "hasActiveAssignment": false,
+          "isRequesterAccount": false,
+          "requestEligible": true
+        },
+        {
+          "providerAccountId": "01900000-0000-7000-8000-000000000019",
+          "distanceMetres": 700,
+          "withinRadius": true,
+          "serviceAreaMatch": false,
+          "transportMatch": true,
+          "providerProfileActive": true,
+          "providerAvailable": true,
+          "accountActive": true,
+          "activityActive": true,
+          "identityApproved": true,
+          "logisticsApproved": true,
+          "kycEligible": true,
+          "payoutDestinationVerified": true,
+          "hasActiveAssignment": false,
+          "isRequesterAccount": false,
+          "requestEligible": true
+        },
+        {
+          "providerAccountId": "01900000-0000-7000-8000-000000000020",
+          "distanceMetres": 700,
+          "withinRadius": true,
+          "serviceAreaMatch": true,
+          "transportMatch": false,
+          "providerProfileActive": true,
+          "providerAvailable": true,
+          "accountActive": true,
+          "activityActive": true,
+          "identityApproved": true,
+          "logisticsApproved": true,
+          "kycEligible": true,
+          "payoutDestinationVerified": true,
+          "hasActiveAssignment": false,
+          "isRequesterAccount": false,
+          "requestEligible": true
+        },
+        {
+          "providerAccountId": "01900000-0000-7000-8000-000000000021",
+          "distanceMetres": 1500,
+          "withinRadius": true,
+          "serviceAreaMatch": true,
+          "transportMatch": true,
+          "providerProfileActive": true,
+          "providerAvailable": true,
+          "accountActive": true,
+          "activityActive": true,
+          "identityApproved": true,
+          "logisticsApproved": true,
+          "kycEligible": true,
+          "payoutDestinationVerified": true,
+          "hasActiveAssignment": false,
+          "isRequesterAccount": false,
+          "requestEligible": true
+        }
+      ],
+      "expected": {
+        "ranked": [
+          {
+            "providerAccountId": "01900000-0000-7000-8000-000000000021",
+            "rank": 1,
+            "distanceMetres": 1500
+          }
+        ],
+        "excluded": [
+          {
+            "providerAccountId": "01900000-0000-7000-8000-000000000017",
+            "eligible": false,
+            "exclusionReasons": ["PROVIDER_INACTIVE"]
+          },
+          {
+            "providerAccountId": "01900000-0000-7000-8000-000000000018",
+            "eligible": false,
+            "exclusionReasons": ["PROVIDER_UNAVAILABLE"]
+          },
+          {
+            "providerAccountId": "01900000-0000-7000-8000-000000000019",
+            "eligible": false,
+            "exclusionReasons": ["SERVICE_AREA_MISMATCH"]
+          },
+          {
+            "providerAccountId": "01900000-0000-7000-8000-000000000020",
+            "eligible": false,
+            "exclusionReasons": ["TRANSPORT_MISMATCH"]
+          }
+        ]
+      }
+    },
+    {
+      "name": "records all matching exclusion reasons in documented precedence order",
+      "candidates": [
+        {
+          "providerAccountId": "01900000-0000-7000-8000-000000000022",
+          "distanceMetres": 500,
+          "withinRadius": false,
+          "serviceAreaMatch": false,
+          "transportMatch": false,
+          "providerProfileActive": false,
+          "providerAvailable": false,
+          "accountActive": false,
+          "activityActive": false,
+          "identityApproved": false,
+          "logisticsApproved": false,
+          "kycEligible": false,
+          "payoutDestinationVerified": false,
+          "hasActiveAssignment": true,
+          "isRequesterAccount": true,
+          "requestEligible": false
+        },
+        {
+          "providerAccountId": "01900000-0000-7000-8000-000000000023",
+          "distanceMetres": 1900,
+          "withinRadius": true,
+          "serviceAreaMatch": true,
+          "transportMatch": true,
+          "providerProfileActive": true,
+          "providerAvailable": true,
+          "accountActive": true,
+          "activityActive": true,
+          "identityApproved": true,
+          "logisticsApproved": true,
+          "kycEligible": true,
+          "payoutDestinationVerified": true,
+          "hasActiveAssignment": false,
+          "isRequesterAccount": false,
+          "requestEligible": true
+        }
+      ],
+      "expected": {
+        "ranked": [
+          {
+            "providerAccountId": "01900000-0000-7000-8000-000000000023",
+            "rank": 1,
+            "distanceMetres": 1900
+          }
+        ],
+        "excluded": [
+          {
+            "providerAccountId": "01900000-0000-7000-8000-000000000022",
+            "eligible": false,
+            "exclusionReasons": [
+              "REQUEST_NOT_ELIGIBLE",
+              "SELF_REQUEST",
+              "ALREADY_ASSIGNED",
+              "ACCOUNT_INACTIVE",
+              "ACTIVITY_INACTIVE",
+              "IDENTITY_NOT_APPROVED",
+              "LOGISTICS_NOT_APPROVED",
+              "KYC_REQUIRED",
+              "PAYOUT_DESTINATION_REQUIRED",
+              "PROVIDER_INACTIVE",
+              "PROVIDER_UNAVAILABLE",
+              "SERVICE_AREA_MISMATCH",
+              "TRANSPORT_MISMATCH",
+              "OUT_OF_RADIUS"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

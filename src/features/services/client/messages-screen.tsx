@@ -30,6 +30,9 @@ const CONTEXT_LABELS: Readonly<Record<MessageThreadContext, string>> = {
   engagement: "Engagement",
   milestone: "Milestone",
   dispute: "Dispute",
+  order: "Order",
+  errand: "Errand",
+  delivery: "Delivery",
 }
 
 export interface ClientMessagesViewProps {

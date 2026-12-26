@@ -201,8 +201,43 @@ const EP02_AUDIT_ACTIONS: readonly Ep02AuditAction[] = [
     beforeSummary: "required",
   },
   {
+    action: "finance.split_refund_requested",
+    targetType: "split_settlement",
+    authority: { kind: "capability", capability: "admin.dispute.resolve" },
+    reason: "required",
+    beforeSummary: "required",
+  },
+  {
+    action: "finance.split_refund_rejected",
+    targetType: "split_settlement",
+    authority: { kind: "capability", capability: "admin.case.approve" },
+    reason: "required",
+    beforeSummary: "required",
+  },
+  {
+    action: "finance.split_refunded",
+    targetType: "split_settlement",
+    authority: { kind: "capability", capability: "admin.case.approve" },
+    reason: "required",
+    beforeSummary: "required",
+  },
+  {
     action: "finance.limit_created",
     targetType: "finance_limit",
+    authority: { kind: "capability", capability: "admin.configuration.write" },
+    reason: "required",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "finance.delivery_fee_configuration_created",
+    targetType: "delivery_fee_configuration",
+    authority: { kind: "capability", capability: "admin.configuration.write" },
+    reason: "required",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "finance.seller_commission_configuration_created",
+    targetType: "seller_commission_configuration",
     authority: { kind: "capability", capability: "admin.configuration.write" },
     reason: "required",
     beforeSummary: "not_applicable",
@@ -711,6 +746,16 @@ const EP02_AUDIT_ACTIONS: readonly Ep02AuditAction[] = [
     beforeSummary: "not_applicable",
   },
   {
+    action: "messaging.thread_participants_synced",
+    targetType: "message_thread",
+    authority: {
+      kind: "self_service",
+      note: "a current context participant refreshing a commerce thread's participant list from authoritative order, errand or delivery records; access is bounded by context participation, so capability is null by design",
+    },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
     action: "messaging.message_sent",
     targetType: "message",
     authority: {
@@ -760,6 +805,90 @@ const EP02_AUDIT_ACTIONS: readonly Ep02AuditAction[] = [
       note: "a recipient marking their own notification read; ownership is bounded by the notification recipient account",
     },
     reason: "not_applicable",
+    beforeSummary: "required",
+  },
+
+  // --- Commerce and errand disputes (EP-04-034) -----------------------------
+  {
+    action: "commerce.dispute_opened",
+    targetType: "commerce_dispute",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "required",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "commerce.dispute_status_changed",
+    targetType: "commerce_dispute",
+    authority: { kind: "capability", capability: "admin.dispute.resolve" },
+    reason: "required",
+    beforeSummary: "required",
+  },
+  {
+    action: "commerce.dispute_evidence_upload_granted",
+    targetType: "commerce_dispute_evidence",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "commerce.dispute_evidence_read_granted",
+    targetType: "commerce_dispute_evidence",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "commerce.dispute_outcome_requested",
+    targetType: "commerce_dispute",
+    authority: { kind: "capability", capability: "admin.dispute.resolve" },
+    reason: "required",
+    beforeSummary: "required",
+  },
+  {
+    action: "commerce.dispute_outcome_rejected",
+    targetType: "commerce_dispute",
+    authority: { kind: "capability", capability: "admin.case.approve" },
+    reason: "required",
+    beforeSummary: "required",
+  },
+  {
+    action: "commerce.dispute_resolved",
+    targetType: "commerce_dispute",
+    authority: { kind: "capability", capability: "admin.case.approve" },
+    reason: "required",
+    beforeSummary: "required",
+  },
+
+  // --- Commerce and errand ratings (EP-04-040, D-04-09) --------------------
+  {
+    action: "commerce.rating_submitted",
+    targetType: "commerce_rating",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "commerce.rating_revealed",
+    targetType: "commerce_rating",
+    authority: {
+      kind: "system",
+      note: "automatic pair-specific double-blind reveal when both counterparties submit or the 14-day window closes",
+    },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "commerce.rating_response_posted",
+    targetType: "commerce_rating_response",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "commerce.rating_moderated",
+    targetType: "commerce_rating",
+    authority: { kind: "capability", capability: "admin.dispute.resolve" },
+    reason: "required",
     beforeSummary: "required",
   },
 ]

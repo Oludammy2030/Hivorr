@@ -16,7 +16,13 @@ export function createRefreshLoop(load: () => Promise<void>): () => Promise<void
   let followUp: Promise<void> | null = null
 
   function start(): Promise<void> {
-    const run = load().finally(() => {
+    let loading: Promise<void>
+    try {
+      loading = Promise.resolve(load())
+    } catch (error) {
+      loading = Promise.reject(error)
+    }
+    const run = loading.finally(() => {
       // Only the run that still owns the slot may clear it.
       if (inFlight === run) inFlight = null
     })
@@ -25,6 +31,7 @@ export function createRefreshLoop(load: () => Promise<void>): () => Promise<void
   }
 
   return function refresh(): Promise<void> {
+    if (followUp !== null) return followUp
     if (!inFlight) return start()
     followUp ??= inFlight
       .catch(() => undefined)

@@ -198,6 +198,26 @@ export class LedgerService {
     }
   }
 
+  /**
+   * Posts a reversal when the caller has already loaded and authorised the
+   * exact original postings through a narrow, participant-checked lookup.
+   * The entry is still validated against the supplied target and persisted
+   * through the same idempotent write path.
+   */
+  async postReversalInTransaction(
+    transaction: TransactionContext,
+    input: LedgerEntryInput,
+    reversalTarget: LedgerReversalTarget,
+    context: LedgerPostingContext,
+  ): Promise<PostedJournalEntry> {
+    const prepared = this.prepare(input, context)
+    try {
+      return await this.postWithin(transaction, input, context, prepared, reversalTarget)
+    } catch (error) {
+      this.mapPostError(error)
+    }
+  }
+
   private prepare(input: LedgerEntryInput, context: LedgerPostingContext): PreparedLedgerEntry {
     const clientKey = input.idempotencyKey?.trim()
     if (!clientKey) {
@@ -223,6 +243,7 @@ export class LedgerService {
     input: LedgerEntryInput,
     context: LedgerPostingContext,
     prepared: PreparedLedgerEntry,
+    resolvedReversalTarget?: LedgerReversalTarget,
   ): Promise<PostedJournalEntry> {
     const claim = await claimIdempotency(transaction.client, {
       key: prepared.idempotencyKey,
@@ -243,7 +264,8 @@ export class LedgerService {
     }
 
     const reversalTarget = input.reversesEntryId
-      ? await this.loadReversalTarget(transaction, input.reversesEntryId)
+      ? (resolvedReversalTarget ??
+        (await this.loadReversalTarget(transaction, input.reversesEntryId)))
       : undefined
 
     const entry = validateJournalEntry(input, { reversalTarget })

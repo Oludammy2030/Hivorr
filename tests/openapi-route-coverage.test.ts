@@ -27,6 +27,8 @@ import { PaymentsController } from "../server/src/api/payments.controller"
 import { PaystackWebhookController } from "../server/src/api/paystack-webhook.controller"
 import { ReconciliationController } from "../server/src/api/reconciliation.controller"
 import { FinanceTraceController } from "../server/src/api/finance-trace.controller"
+import { FinanceFeeConfigurationController } from "../server/src/api/finance-fee-configuration.controller"
+import { FinanceSplitRefundsController } from "../server/src/api/finance-split-refunds.controller"
 import { ServicesListingController } from "../server/src/api/services-listing.controller"
 import { ServicesPortfolioController } from "../server/src/api/services-portfolio.controller"
 import { MessagingController } from "../server/src/api/messaging.controller"
@@ -40,6 +42,27 @@ import { ServicesAppointmentsController } from "../server/src/api/services-appoi
 import { ServicesEscrowController } from "../server/src/api/services-escrow.controller"
 import { ServicesEarningsController } from "../server/src/api/services-earnings.controller"
 import { ServicesDisputesController } from "../server/src/api/services-disputes.controller"
+import { CommerceDisputesController } from "../server/src/api/commerce-disputes.controller"
+import { CommerceRatingsController } from "../server/src/api/commerce-ratings.controller"
+import { MarketAnalyticsController } from "../server/src/api/market-analytics.controller"
+import { LogisticsPerformanceController } from "../server/src/api/logistics-performance.controller"
+import { MarketStoresController } from "../server/src/api/market-stores.controller"
+import { MarketProductsController } from "../server/src/api/market-products.controller"
+import { MarketCatalogueController } from "../server/src/api/market-catalogue.controller"
+import { MarketCartController } from "../server/src/api/market-cart.controller"
+import { MarketOrdersController } from "../server/src/api/market-orders.controller"
+import { MarketSellerOrdersController } from "../server/src/api/market-seller-orders.controller"
+import { MarketInvoicesController } from "../server/src/api/market-invoices.controller"
+import { MarketEarningsController } from "../server/src/api/market-earnings.controller"
+import { LogisticsEarningsController } from "../server/src/api/logistics-earnings.controller"
+import { ErrandsController } from "../server/src/api/errands.controller"
+import { ErrandsLifecycleController } from "../server/src/api/errands-lifecycle.controller"
+import { LogisticsProviderController } from "../server/src/api/logistics-provider.controller"
+import { LogisticsPoolController } from "../server/src/api/logistics-pool.controller"
+import { LogisticsDispatchController } from "../server/src/api/logistics-dispatch.controller"
+import { LogisticsAssignmentsController } from "../server/src/api/logistics-assignments.controller"
+import { LogisticsDeliveryController } from "../server/src/api/logistics-delivery.controller"
+import { LogisticsTrackingStreamController } from "../server/src/api/logistics-tracking-stream.controller"
 import { buildDocument } from "../server/src/openapi/build"
 import { scanControllerRoutes } from "../server/src/openapi/scan"
 
@@ -77,6 +100,8 @@ describe("OpenAPI route coverage", () => {
       PaystackWebhookController,
       ReconciliationController,
       FinanceTraceController,
+      FinanceFeeConfigurationController,
+      FinanceSplitRefundsController,
       ServicesListingController,
       ServicesPortfolioController,
       MessagingController,
@@ -90,6 +115,27 @@ describe("OpenAPI route coverage", () => {
       ServicesEscrowController,
       ServicesEarningsController,
       ServicesDisputesController,
+      CommerceDisputesController,
+      CommerceRatingsController,
+      MarketAnalyticsController,
+      LogisticsPerformanceController,
+      MarketStoresController,
+      MarketProductsController,
+      MarketCatalogueController,
+      MarketCartController,
+      MarketOrdersController,
+      MarketSellerOrdersController,
+      MarketInvoicesController,
+      MarketEarningsController,
+      ErrandsController,
+      ErrandsLifecycleController,
+      LogisticsProviderController,
+      LogisticsPoolController,
+      LogisticsDispatchController,
+      LogisticsAssignmentsController,
+      LogisticsDeliveryController,
+      LogisticsTrackingStreamController,
+      LogisticsEarningsController,
     ]
       .flatMap((controller) => scanControllerRoutes(controller))
       .map((route) => `${route.method} ${route.path}`)

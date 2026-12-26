@@ -13,7 +13,7 @@ import type { EvidenceScanState } from "@hivorr/shared"
  * can decide a file wrongly but cannot rewrite a decided one.
  */
 
-export type EvidenceScanSource = "profile" | "services" | "messaging"
+export type EvidenceScanSource = "profile" | "services" | "messaging" | "logistics" | "admin"
 
 export interface ClaimedEvidence {
   readonly id: string
@@ -54,6 +54,29 @@ interface ServicesClaimRow {
 interface MessagingClaimRow {
   id: string
   owner_account_id: string
+  object_key: string
+  content_type: string
+  size_bytes: string | number
+  sha256: string
+  attempts: number
+  uploaded_at: string | Date
+}
+
+interface LogisticsClaimRow {
+  id: string
+  delivery_id: string
+  uploader_account_id: string
+  object_key: string
+  content_type: string
+  size_bytes: string | number
+  sha256: string
+  attempts: number
+  uploaded_at: string | Date
+}
+
+interface AdminClaimRow {
+  id: string
+  account_id: string
   object_key: string
   content_type: string
   size_bytes: string | number
@@ -109,6 +132,34 @@ function toMessagingClaimed(row: MessagingClaimRow): ClaimedEvidence {
   }
 }
 
+function toLogisticsClaimed(row: LogisticsClaimRow): ClaimedEvidence {
+  return {
+    id: row.id,
+    accountId: row.uploader_account_id,
+    objectKey: row.object_key,
+    contentType: row.content_type,
+    sizeBytes: Number(row.size_bytes),
+    sha256: row.sha256,
+    attempts: row.attempts,
+    uploadedAt: uploadedIso(row.uploaded_at),
+    source: "logistics",
+  }
+}
+
+function toAdminClaimed(row: AdminClaimRow): ClaimedEvidence {
+  return {
+    id: row.id,
+    accountId: row.account_id,
+    objectKey: row.object_key,
+    contentType: row.content_type,
+    sizeBytes: Number(row.size_bytes),
+    sha256: row.sha256,
+    attempts: row.attempts,
+    uploadedAt: uploadedIso(row.uploaded_at),
+    source: "admin",
+  }
+}
+
 export class EvidenceScanRepository {
   constructor(
     private readonly pool: Pool,
@@ -136,6 +187,20 @@ export class EvidenceScanRepository {
       )
       claimed.push(...messaging.rows.map(toMessagingClaimed))
     }
+    if (claimed.length < limit) {
+      const logistics = await this.pool.query<LogisticsClaimRow>(
+        "select * from logistics.claim_evidence_for_scan($1, $2, $3)",
+        [this.workerId, limit - claimed.length, this.leaseMs],
+      )
+      claimed.push(...logistics.rows.map(toLogisticsClaimed))
+    }
+    if (claimed.length < limit) {
+      const disputeEvidence = await this.pool.query<AdminClaimRow>(
+        "select * from admin.claim_dispute_evidence_for_scan($1, $2, $3)",
+        [this.workerId, limit - claimed.length, this.leaseMs],
+      )
+      claimed.push(...disputeEvidence.rows.map(toAdminClaimed))
+    }
     return claimed.sort((left, right) => left.uploadedAt.localeCompare(right.uploadedAt))
   }
 
@@ -150,7 +215,11 @@ export class EvidenceScanRepository {
         ? "services.record_evidence_scan"
         : source === "messaging"
           ? "messaging.record_attachment_scan"
-          : "profile.record_evidence_scan"
+          : source === "logistics"
+            ? "logistics.record_evidence_scan"
+            : source === "admin"
+              ? "admin.record_dispute_evidence_scan"
+              : "profile.record_evidence_scan"
     await this.pool.query(`select ${fn}($1, $2, $3, $4)`, [id, this.workerId, state, detail])
   }
 
@@ -161,7 +230,11 @@ export class EvidenceScanRepository {
         ? "services.release_evidence_scan"
         : source === "messaging"
           ? "messaging.release_attachment_scan"
-          : "profile.release_evidence_scan"
+          : source === "logistics"
+            ? "logistics.release_evidence_scan"
+            : source === "admin"
+              ? "admin.release_dispute_evidence_scan"
+              : "profile.release_evidence_scan"
     await this.pool.query(`select ${fn}($1, $2, $3)`, [id, this.workerId, detail])
   }
 }

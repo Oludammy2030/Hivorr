@@ -1,6 +1,9 @@
 import {
+  COMMERCE_MESSAGE_THREAD_CONTEXTS,
   MESSAGE_ATTACHMENT_MAX_BYTES,
   MESSAGE_BODY_MAX_LENGTH,
+  MESSAGE_THREAD_CONTEXTS,
+  type CommerceMessageThreadContext,
   type MessageThreadContext,
 } from "@hivorr/shared"
 
@@ -25,7 +28,11 @@ export class MessagingValidationError extends Error {
 }
 
 export function isMessageContext(value: string): value is MessageThreadContext {
-  return ["job", "engagement", "milestone", "dispute"].includes(value)
+  return (MESSAGE_THREAD_CONTEXTS as readonly string[]).includes(value)
+}
+
+export function isCommerceMessageContext(value: string): value is CommerceMessageThreadContext {
+  return (COMMERCE_MESSAGE_THREAD_CONTEXTS as readonly string[]).includes(value)
 }
 
 function hasControlCharacters(value: string, allowWhitespace: boolean): boolean {

@@ -140,4 +140,100 @@ describe("createRefreshLoop", () => {
     await expect(b).resolves.toBeUndefined()
     expect(loads).toBe(2)
   })
+
+  it("does not start a duplicate load when a reaction refreshes before the follow-up is queued", async () => {
+    const first = deferred()
+    const second = deferred()
+    let loads = 0
+    let active = 0
+    let maxActive = 0
+    const refresh = createRefreshLoop(async () => {
+      loads += 1
+      active += 1
+      maxActive = Math.max(maxActive, active)
+      try {
+        if (loads === 1) await first.promise
+        if (loads === 2) await second.promise
+      } finally {
+        active -= 1
+      }
+    })
+
+    const initial = refresh()
+    const raced = initial.then(() => refresh())
+    const followUp = refresh()
+    await flush()
+    expect(loads).toBe(1)
+
+    first.resolve()
+    await flush()
+    expect(loads).toBe(2)
+    expect(maxActive).toBe(1)
+
+    second.resolve()
+    await Promise.all([initial, raced, followUp])
+    expect(loads).toBe(2)
+    expect(maxActive).toBe(1)
+  })
+
+  it("does not start a duplicate load when a reaction refreshes after the follow-up is queued", async () => {
+    const first = deferred()
+    const second = deferred()
+    let loads = 0
+    let active = 0
+    let maxActive = 0
+    const refresh = createRefreshLoop(async () => {
+      loads += 1
+      active += 1
+      maxActive = Math.max(maxActive, active)
+      try {
+        if (loads === 1) await first.promise
+        if (loads === 2) await second.promise
+      } finally {
+        active -= 1
+      }
+    })
+
+    const initial = refresh()
+    const followUp = refresh()
+    const raced = initial.then(() => refresh())
+    await flush()
+    expect(loads).toBe(1)
+
+    first.resolve()
+    await flush()
+    expect(loads).toBe(2)
+    expect(maxActive).toBe(1)
+
+    second.resolve()
+    await Promise.all([initial, raced, followUp])
+    expect(loads).toBe(2)
+    expect(maxActive).toBe(1)
+  })
+
+  it("turns a synchronous loader throw into a rejected promise and recovers", async () => {
+    let loads = 0
+    const refresh = createRefreshLoop((): Promise<void> => {
+      loads += 1
+      if (loads === 1) throw new Error("sync lane read failed")
+      return Promise.resolve()
+    })
+
+    await expect(refresh()).rejects.toThrow("sync lane read failed")
+    await expect(refresh()).resolves.toBeUndefined()
+    expect(loads).toBe(2)
+  })
+
+  it("invokes a synchronous-throwing loader eagerly before returning a rejected promise", async () => {
+    let loads = 0
+    const refresh = createRefreshLoop((): Promise<void> => {
+      loads += 1
+      throw new Error("sync lane read failed")
+    })
+
+    const pending = refresh()
+    expect(loads).toBe(1)
+    expect(pending).toBeInstanceOf(Promise)
+    await expect(pending).rejects.toThrow("sync lane read failed")
+  })
 })

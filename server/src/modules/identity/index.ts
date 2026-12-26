@@ -32,7 +32,7 @@ export type {
   SignInResult,
 } from "./identity.service"
 export { accessToken, requestContext } from "./request-context"
-export { listActiveAccountIds } from "./account-status"
+export { listActiveAccountIds, listAccountKycTiers } from "./account-status"
 export { resolveAudience, resolveRequestAudience } from "./portal"
 export { buildAccessContext, loadAccessContext } from "./access"
 export type { AccessContextInputs, LoadAccessContextInput } from "./access"

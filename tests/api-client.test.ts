@@ -130,6 +130,94 @@ describe("generated API client", () => {
     expect(calls[0]?.init?.body).toBeUndefined()
   })
 
+  it("opens and parses an SSE tracking stream with cursor and Last-Event-ID", async () => {
+    const contextId = "01900000-0000-7000-8000-00000000d401"
+    const firstEvent = {
+      id: "01900000-0000-7000-8000-00000000f401",
+      contextType: "order",
+      contextId,
+      deliveryId: "01900000-0000-7000-8000-00000000e401",
+      sequence: 1,
+      eventType: "DELIVERY_STATUS_CHANGED",
+      deliveryStatus: "ASSIGNED",
+      stopSequence: null,
+      occurredAt: "2026-12-23T00:00:00.000Z",
+    }
+    const secondEvent = {
+      ...firstEvent,
+      id: "01900000-0000-7000-8000-00000000f402",
+      sequence: 2,
+      eventType: "DELIVERY_PROGRESS",
+      deliveryStatus: "PICKED_UP",
+      stopSequence: 1,
+    }
+    const encoder = new TextEncoder()
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode(
+            ": connected\n\n" +
+              `id: ${firstEvent.id}\nevent: tracking\ndata: ${JSON.stringify(firstEvent)}\n\n` +
+              ": heartbeat\n\n" +
+              `id: ${secondEvent.id}\nevent: tracking\ndata: ${JSON.stringify(secondEvent)}\n\n`,
+          ),
+        )
+        controller.close()
+      },
+    })
+    const calls: CapturedCall[] = []
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ url: String(input), init })
+      return new Response(body, {
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+      })
+    }) as typeof fetch
+    const client = createHivorrClient({ baseUrl: "https://api.test/", fetch: fetchImpl })
+
+    const received: unknown[] = []
+    for await (const event of client.openTrackingStream(
+      { contextType: "order", contextId },
+      { cursor: firstEvent.id },
+      { "Last-Event-ID": firstEvent.id },
+    )) {
+      received.push(event)
+    }
+
+    expect(calls[0]?.url).toBe(
+      `https://api.test/v1/logistics/tracking/stream/order/${contextId}?cursor=${firstEvent.id}`,
+    )
+    expect(calls[0]?.init?.method).toBe("GET")
+    expect(calls[0]?.init?.credentials).toBe("include")
+    expect(calls[0]?.init?.headers).toEqual({ "Last-Event-ID": firstEvent.id })
+    expect(received).toEqual([firstEvent, secondEvent])
+  })
+
+  it("throws ApiClientError when an SSE tracking stream is refused before opening", async () => {
+    const { client } = harness(
+      jsonResponse(
+        {
+          error: {
+            code: "NOT_FOUND",
+            message: "The tracking stream was not found.",
+            correlationId: "c-1",
+          },
+        },
+        404,
+      ),
+    )
+    const stream = client.openTrackingStream({
+      contextType: "order",
+      contextId: "01900000-0000-7000-8000-00000000d401",
+    })
+    const iterator = stream[Symbol.asyncIterator]()
+    await expect(iterator.next()).rejects.toMatchObject({
+      status: 404,
+      code: "NOT_FOUND",
+      correlationId: "c-1",
+    })
+  })
+
   it("merges the Idempotency-Key header with the JSON content type on a withdrawal", async () => {
     const { client, calls } = harness(jsonResponse({ id: "payout-1" }, 201))
     await client.requestWithdrawal(

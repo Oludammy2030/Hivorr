@@ -58,8 +58,12 @@ export const shadowTokens = {
 
 export const gradientTokens = {
   auth: "var(--hivorr-gradient-auth)",
+  buy: "var(--hivorr-gradient-buy)",
+  errand: "var(--hivorr-gradient-errand)",
   hire: "var(--hivorr-gradient-hire)",
   offer: "var(--hivorr-gradient-offer)",
+  seller: "var(--hivorr-gradient-seller)",
+  logistics: "var(--hivorr-gradient-logistics)",
 } as const
 
 /** Every token reference the primitives may use. */

@@ -29,12 +29,15 @@ export {
   MESSAGE_BODY_MIN_LENGTH,
   MessagingValidationError,
   attachmentContentDisposition,
+  isCommerceMessageContext,
   isMessageContext,
   normaliseAttachmentFileName,
   normaliseMessageBody,
   validateAttachmentFile,
 } from "./domain"
 export type { AttachmentFileInput, NormalisedAttachmentFile } from "./domain"
+export { resolveCommerceMessagingContextInTransaction } from "./commerce-context"
+export type { CommerceMessagingContext } from "./commerce-context"
 export { mapMessagingError } from "./errors"
 export { NOTIFICATION_AUDIT_ACTIONS, NotificationsService } from "./notifications.service"
 export type {
@@ -44,6 +47,13 @@ export type {
   NotificationsContext,
 } from "./notifications.service"
 export {
+  COMMERCE_NOTIFICATION_RECIPIENT_ARRAY_FIELDS,
+  COMMERCE_NOTIFICATION_RECIPIENT_FIELDS,
+  INTERNAL_LOGISTICS_OUTBOX_EVENT_TYPES,
+  MAXIMUM_NOTIFICATION_ARRAY_RECIPIENTS,
+} from "./commerce-notifications"
+export {
+  NOTIFICATION_RECIPIENT_ARRAY_FIELDS,
   NOTIFICATION_RECIPIENT_FIELDS,
   NOTIFICATION_TEMPLATE_VARIABLES,
   NotificationDomainError,
@@ -51,4 +61,8 @@ export {
   resolveNotificationRecipients,
   templateVariablesFromPayload,
 } from "./notifications"
-export type { NotificationTemplateVariable } from "./notifications"
+export type {
+  CommerceNotificationEventType,
+  Ep03NotificationEventType,
+  NotificationTemplateVariable,
+} from "./notifications"

@@ -5,6 +5,7 @@ import { currencyCodeSchema, minorUnitsToMoney, moneyToMinorUnits } from "@hivor
 import { ApiError } from "../../common/errors"
 
 import { DatabaseService } from "../../db/database.service"
+import type { TransactionContext } from "../../db/transaction"
 
 import { IdentityService, type RequestContext } from "../identity"
 
@@ -43,6 +44,13 @@ export interface RequestPayoutInput {
   readonly idempotencyKey: string
 
   readonly context: RequestContext
+
+  /**
+   * Optional role/eligibility gate evaluated inside the same request
+   * transaction before replay or insertion (used by seller/rider earnings
+   * withdrawal wrappers). Existing wallet withdrawals leave it unset.
+   */
+  readonly authorizeInTransaction?: (transaction: TransactionContext) => Promise<void>
 }
 
 export interface PayoutRequestView {
@@ -339,6 +347,8 @@ export class PayoutRequestService {
               403,
             )
           }
+
+          await input.authorizeInTransaction?.(transaction)
 
           const existing = await transaction.query<PayoutRequestRow>(
             `select pr.id, pr.reference, pr.payout_account_id,

@@ -55,4 +55,12 @@ describe("financial action dialog", () => {
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Cancel<\/button>/)
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Working\.<\/button>/)
   })
+
+  it("exposes modal dialog semantics and takes initial focus on a focusable panel", () => {
+    const html = render()
+    expect(html).toContain('role="dialog"')
+    expect(html).toContain('aria-modal="true"')
+    expect(html).toContain('aria-label="Submit identity for review?"')
+    expect(html).toMatch(/<section[^>]*tabIndex="-1"|<section[^>]*tabindex="-1"/)
+  })
 })

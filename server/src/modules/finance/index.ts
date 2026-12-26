@@ -31,6 +31,98 @@ export { LedgerService } from "./ledger.service"
 export type { LedgerPostingContext, PostedJournalEntry } from "./ledger.service"
 export { DEFAULT_STATEMENT_LIMIT, MAXIMUM_STATEMENT_LIMIT, WalletService } from "./wallet.service"
 export type { WalletReadContext, WalletStatementQuery } from "./wallet.service"
+export {
+  EP04_BPS_DENOMINATOR,
+  EP04_NGN_CURRENCY,
+  EP04_ROUNDING_POLICY,
+  EP04_SPLIT_SPEC_VERSION,
+  Ep04PricingError,
+  SplitReleaseValidationError,
+  computeDeliveryFee,
+  computeErrandSplitAllocation,
+  computeOrderSplitAllocation,
+  computeReleasedReversal,
+  computeRiderPayout,
+  computeSplit,
+  computeUnreleasedFullRefund,
+  evaluatePayeeEligibility,
+  evaluateReleaseTiming,
+  parseSplitMoney,
+  quoteDeliveryOrder,
+  requireEffectiveDeliveryFeeConfiguration,
+  requireEffectiveSellerCommissionConfiguration,
+  roundHalfUpDiv,
+  selectEffectiveDeliveryFeeConfiguration,
+  selectEffectiveSellerCommissionConfiguration,
+  selectSplitRates,
+  validateOutcomeAllocation,
+} from "./split-arithmetic"
+export type {
+  ConfigurationSelection,
+  DeliveryFeeComputation,
+  DeliveryFeeConfiguration,
+  Ep04OrderQuote,
+  Ep04PayeeEligibilityReason,
+  Ep04PayeeRole,
+  Ep04RefundLegs,
+  Ep04SplitComputation,
+  OutcomeAllocation,
+  PayeeEligibilityDecision,
+  QuoteDeliveryOrderInput,
+  ReleaseTimingEvaluation,
+  ReleaseTimingReason,
+  SellerCommissionConfiguration,
+  SplitAllocation,
+  SplitBreakdown,
+  SplitRateInput,
+  SplitRates,
+} from "./split-arithmetic"
+export {
+  buildFundingPostings,
+  buildHeldOutcomeReleasePostings,
+  buildHeldRefundPostings,
+  buildReleasedReversalPostings,
+  buildSplitReleasePostings,
+  normaliseSplitFundingSnapshot,
+  splitAggregateType,
+  splitFundingReference,
+  splitOutcomeReleaseReference,
+  splitRefundReference,
+  splitReleaseReference,
+  splitReversalReference,
+  toSplitSettlementView,
+} from "./split-release"
+export type {
+  SplitFundingSnapshot,
+  SplitFundingSnapshotInput,
+  SplitPosting,
+  SplitReversalSourcePosting,
+  SplitSettlementSummaryRow,
+} from "./split-release"
+export { SplitSettlementDenialError, SplitSettlementService } from "./split-settlement.service"
+export type {
+  ApprovedFullReleaseInput,
+  SplitActor,
+  SplitDenialPhase,
+  SplitFundingInput,
+  SplitReleaseInput,
+  SplitSettlementDenial,
+} from "./split-settlement.service"
+export { CancellationRefundService } from "./cancellation-refund.service"
+export type {
+  ApprovedSplitRefundOutcomeInput,
+  PreDispatchRefundInput,
+  PreDispatchRefundResult,
+  SplitRefundDecisionInput,
+  SplitRefundRequestInput,
+} from "./cancellation-refund.service"
+export {
+  AUTO_RELEASE_SKIP_REASON_CODES,
+  autoReleaseCompletionReason,
+  classifyAutoReleaseResult,
+  normaliseAutoReleaseReasonCode,
+} from "./auto-release.service"
+export type { AutoReleaseOutcomeKind, AutoReleaseSkipReasonCode } from "./auto-release.service"
 export { ESCROW_ACTIVITIES, EscrowService } from "./escrow.service"
 export type {
   EscrowActivitySummary,
@@ -68,9 +160,23 @@ export type {
 export { FinanceLimitService } from "./limit.service"
 export type {
   FinanceLimitCheckInput,
+  FinanceLimitRuleLookupInput,
   FinanceLimitView,
   SetFinanceLimitInput,
 } from "./limit.service"
+export {
+  DEFAULT_EARNINGS_LIMIT,
+  FinanceEarningsService,
+  MAXIMUM_EARNINGS_LIMIT,
+} from "./earnings.service"
+export type {
+  EarningsActivityReadInput,
+  EarningsListInput,
+  EarningsReadInput,
+  RiderPerformanceLedgerSummary,
+  SellerSalesLedgerSummary,
+  WithdrawEarningsInput,
+} from "./earnings.service"
 export { DepositEligibilityService } from "./deposit-eligibility.service"
 export type {
   DepositBlockReason,
@@ -94,6 +200,7 @@ export {
   PAYOUT_ACCOUNT_NAME_RESOLVER,
   PayoutAccountService,
   hasVerifiedPayoutDestinationInTransaction,
+  listVerifiedPayoutAccountIds,
 } from "./payout-account.service"
 export { PayoutRequestService } from "./payout-request.service"
 export {
@@ -169,6 +276,7 @@ export {
   RECONCILIATION_RUN_PAGE_SIZE,
   listReconciliationItems,
   listReconciliationRuns,
+  listSplitSettlementReconciliation,
 } from "./reconciliation-report"
 export type {
   ReconciliationItemPage,
@@ -176,4 +284,6 @@ export type {
   ReconciliationRunPage,
   ReconciliationRunQuery,
   ReconciliationRunView,
+  SplitSettlementReconciliationQuery,
+  SplitSettlementReconciliationReport,
 } from "./reconciliation-report"

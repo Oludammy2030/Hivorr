@@ -4,6 +4,18 @@
  * Other modules import from this file only. Direct access to `platform.*`
  * tables is enforced against by `scripts/lint-boundaries.mjs`.
  */
+export { GEO_PROVIDER, GeoProviderError, isGeoProviderError } from "./geo"
+export {
+  GEO_EARTH_RADIUS_METRES,
+  GEO_PROVIDER_FAILURE_REASONS,
+  GEO_RADIUS_ORDER,
+  computeGeoDistance,
+  computeGeoRadius,
+  eligibleGeoRadiusCandidates,
+  geoDistanceMetres,
+} from "./geo"
+export type { GeoProvider, GeoProviderFailureReason } from "./geo"
+export { GeoService } from "./geo.service"
 export { appendAudit, listAuditEntries, requiresReason } from "./audit"
 export type { AuditEntry, AuditEntryView, AuditPage, AuditQuery } from "./audit"
 export {
@@ -22,6 +34,8 @@ export type {
   PaymentProviderSettingView,
   SetPaymentProviderInput,
 } from "./payment-provider-settings.service"
+export { loadActiveTaxonomy } from "./taxonomy-read"
+export type { TaxonomyReadAttribute, TaxonomyReadNode, TaxonomyReadRegistry } from "./taxonomy-read"
 export {
   TAXONOMY_ATTRIBUTE_TYPES,
   TAXONOMY_KINDS,

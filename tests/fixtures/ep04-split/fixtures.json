@@ -1,0 +1,511 @@
+{
+  "version": "ep04-v1",
+  "specification": "documents/Engineering-Execution/EP-04-DISPATCH-PRICING-SPLIT-SPECIFICATION.md",
+  "synthetic": true,
+  "roundingPolicy": "half_up_minor_unit",
+  "currency": "NGN",
+  "feeConfigurations": [
+    {
+      "id": "01900000-0000-7000-8000-000000000101",
+      "currency": "NGN",
+      "baseFee": "500.0000",
+      "includedKm": "3.000",
+      "perKmFee": "100.0000",
+      "includedKg": "5.000",
+      "perKgFee": "50.0000",
+      "riderShareBps": 8000,
+      "effectiveFrom": "2026-01-01T00:00:00.000Z",
+      "effectiveTo": "2026-04-01T00:00:00.000Z",
+      "createdAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000102",
+      "currency": "NGN",
+      "baseFee": "500.0000",
+      "includedKm": "3.000",
+      "perKmFee": "100.0000",
+      "includedKg": "5.000",
+      "perKgFee": "50.0000",
+      "riderShareBps": 8000,
+      "effectiveFrom": "2026-04-01T00:00:00.000Z",
+      "effectiveTo": null,
+      "createdAt": "2026-04-01T00:00:00.000Z"
+    }
+  ],
+  "commissionConfigurations": [
+    {
+      "id": "01900000-0000-7000-8000-000000000111",
+      "sellerCommissionBps": 0,
+      "currency": "NGN",
+      "effectiveFrom": "2026-01-01T00:00:00.000Z",
+      "effectiveTo": "2026-04-01T00:00:00.000Z",
+      "createdAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000112",
+      "sellerCommissionBps": 500,
+      "currency": "NGN",
+      "effectiveFrom": "2026-04-01T00:00:00.000Z",
+      "effectiveTo": null,
+      "createdAt": "2026-04-01T00:00:00.000Z"
+    }
+  ],
+  "cases": [
+    {
+      "name": "launch period 0 bps commission with included distance and weight",
+      "at": "2026-02-15T00:00:00.000Z",
+      "itemSubtotal": "10000.0000",
+      "distanceKm": "3.000",
+      "weightKg": "5.000",
+      "expected": {
+        "deliveryFee": "500.0000",
+        "extraKmUnits": 0,
+        "extraWeightUnits": 0,
+        "sellerCommissionBps": 0,
+        "sellerCommission": "0.0000",
+        "sellerPayout": "10000.0000",
+        "riderShareBps": 8000,
+        "riderPayout": "400.0000",
+        "platformDeliveryMargin": "100.0000",
+        "platformFee": "100.0000",
+        "buyerPayment": "10500.0000",
+        "currency": "NGN"
+      }
+    },
+    {
+      "name": "post-launch 500 bps commission with excess distance and weight ceiling",
+      "at": "2026-05-01T00:00:00.000Z",
+      "itemSubtotal": "10000.0000",
+      "distanceKm": "3.001",
+      "weightKg": "5.001",
+      "expected": {
+        "deliveryFee": "650.0000",
+        "extraKmUnits": 1,
+        "extraWeightUnits": 1,
+        "sellerCommissionBps": 500,
+        "sellerCommission": "500.0000",
+        "sellerPayout": "9500.0000",
+        "riderShareBps": 8000,
+        "riderPayout": "520.0000",
+        "platformDeliveryMargin": "130.0000",
+        "platformFee": "630.0000",
+        "buyerPayment": "10650.0000",
+        "currency": "NGN"
+      }
+    },
+    {
+      "name": "effective boundary switches to 500 bps and zero excess still charges base fee",
+      "at": "2026-04-01T00:00:00.000Z",
+      "itemSubtotal": "10000.0000",
+      "distanceKm": "0.000",
+      "weightKg": "0.000",
+      "expected": {
+        "deliveryFee": "500.0000",
+        "extraKmUnits": 0,
+        "extraWeightUnits": 0,
+        "sellerCommissionBps": 500,
+        "sellerCommission": "500.0000",
+        "sellerPayout": "9500.0000",
+        "riderShareBps": 8000,
+        "riderPayout": "400.0000",
+        "platformDeliveryMargin": "100.0000",
+        "platformFee": "600.0000",
+        "buyerPayment": "10500.0000",
+        "currency": "NGN"
+      }
+    },
+    {
+      "name": "half-up rounding per component at fractional minor boundaries",
+      "at": "2026-05-01T00:00:00.000Z",
+      "itemSubtotal": "0.0010",
+      "distanceKm": "0.000",
+      "weightKg": "0.000",
+      "feeConfigurations": [
+        {
+          "id": "01900000-0000-7000-8000-000000000120",
+          "currency": "NGN",
+          "baseFee": "0.0001",
+          "includedKm": "0.000",
+          "perKmFee": "0.0000",
+          "includedKg": "0.000",
+          "perKgFee": "0.0000",
+          "riderShareBps": 5000,
+          "effectiveFrom": "2026-01-01T00:00:00.000Z",
+          "effectiveTo": null,
+          "createdAt": "2026-01-01T00:00:00.000Z"
+        }
+      ],
+      "commissionConfigurations": [
+        {
+          "id": "01900000-0000-7000-8000-000000000121",
+          "sellerCommissionBps": 500,
+          "currency": "NGN",
+          "effectiveFrom": "2026-01-01T00:00:00.000Z",
+          "effectiveTo": null,
+          "createdAt": "2026-01-01T00:00:00.000Z"
+        }
+      ],
+      "expected": {
+        "deliveryFee": "0.0001",
+        "extraKmUnits": 0,
+        "extraWeightUnits": 0,
+        "sellerCommissionBps": 500,
+        "sellerCommission": "0.0001",
+        "sellerPayout": "0.0009",
+        "riderShareBps": 5000,
+        "riderPayout": "0.0001",
+        "platformDeliveryMargin": "0.0000",
+        "platformFee": "0.0001",
+        "buyerPayment": "0.0011",
+        "currency": "NGN"
+      }
+    },
+    {
+      "name": "excess below one whole unit still rounds up to one chargeable kilometre and kilogram",
+      "at": "2026-05-01T00:00:00.000Z",
+      "itemSubtotal": "25000.0000",
+      "distanceKm": "4.500",
+      "weightKg": "6.200",
+      "expected": {
+        "deliveryFee": "800.0000",
+        "extraKmUnits": 2,
+        "extraWeightUnits": 2,
+        "sellerCommissionBps": 500,
+        "sellerCommission": "1250.0000",
+        "sellerPayout": "23750.0000",
+        "riderShareBps": 8000,
+        "riderPayout": "640.0000",
+        "platformDeliveryMargin": "160.0000",
+        "platformFee": "1410.0000",
+        "buyerPayment": "25800.0000",
+        "currency": "NGN"
+      }
+    }
+  ],
+  "denials": [
+    {
+      "name": "missing delivery fee configuration denies",
+      "mode": "missingFee",
+      "at": "2026-05-01T00:00:00.000Z",
+      "itemSubtotal": "10000.0000",
+      "distanceKm": "3.000",
+      "weightKg": "5.000",
+      "expectedCode": "CONFIGURATION_MISSING"
+    },
+    {
+      "name": "missing seller commission configuration denies",
+      "mode": "missingCommission",
+      "at": "2026-05-01T00:00:00.000Z",
+      "itemSubtotal": "10000.0000",
+      "distanceKm": "3.000",
+      "weightKg": "5.000",
+      "expectedCode": "CONFIGURATION_MISSING"
+    },
+    {
+      "name": "overlapping delivery fee windows are ambiguous and deny",
+      "mode": "overlapFee",
+      "at": "2026-05-01T00:00:00.000Z",
+      "itemSubtotal": "10000.0000",
+      "distanceKm": "3.000",
+      "weightKg": "5.000",
+      "expectedCode": "CONFIGURATION_MISSING"
+    },
+    {
+      "name": "overlapping commission windows are ambiguous and deny",
+      "mode": "overlapCommission",
+      "at": "2026-05-01T00:00:00.000Z",
+      "itemSubtotal": "10000.0000",
+      "distanceKm": "3.000",
+      "weightKg": "5.000",
+      "expectedCode": "CONFIGURATION_MISSING"
+    },
+    {
+      "name": "wrong-currency configuration is invalid and denies",
+      "mode": "wrongCurrency",
+      "at": "2026-05-01T00:00:00.000Z",
+      "itemSubtotal": "10000.0000",
+      "distanceKm": "3.000",
+      "weightKg": "5.000",
+      "expectedCode": "CONFIGURATION_MISSING"
+    },
+    {
+      "name": "configuration gap before effective start denies",
+      "mode": "gap",
+      "at": "2025-12-31T23:59:59.999Z",
+      "itemSubtotal": "10000.0000",
+      "distanceKm": "3.000",
+      "weightKg": "5.000",
+      "expectedCode": "CONFIGURATION_MISSING"
+    },
+    {
+      "name": "invalid evaluation time denies",
+      "mode": "invalidAt",
+      "at": "not-a-date",
+      "itemSubtotal": "10000.0000",
+      "distanceKm": "3.000",
+      "weightKg": "5.000",
+      "expectedCode": "CONFIGURATION_MISSING"
+    },
+    {
+      "name": "zero item subtotal fails validation",
+      "mode": "none",
+      "at": "2026-05-01T00:00:00.000Z",
+      "itemSubtotal": "0.0000",
+      "distanceKm": "3.000",
+      "weightKg": "5.000",
+      "expectedCode": "VALIDATION_FAILED"
+    },
+    {
+      "name": "invalid distance precision fails validation",
+      "mode": "none",
+      "at": "2026-05-01T00:00:00.000Z",
+      "itemSubtotal": "10000.0000",
+      "distanceKm": "3.1234",
+      "weightKg": "5.000",
+      "expectedCode": "VALIDATION_FAILED"
+    },
+    {
+      "name": "negative weight fails validation",
+      "mode": "none",
+      "at": "2026-05-01T00:00:00.000Z",
+      "itemSubtotal": "10000.0000",
+      "distanceKm": "3.000",
+      "weightKg": "-1.000",
+      "expectedCode": "VALIDATION_FAILED"
+    }
+  ],
+  "reversals": [
+    {
+      "name": "released split reversal mirrors seller, rider and platform legs",
+      "kind": "released_reversal",
+      "breakdown": {
+        "itemSubtotal": "10000.0000",
+        "sellerCommissionBps": 500,
+        "sellerCommission": "500.0000",
+        "sellerPayout": "9500.0000",
+        "deliveryFee": "650.0000",
+        "riderShareBps": 8000,
+        "riderPayout": "520.0000",
+        "platformDeliveryMargin": "130.0000",
+        "platformFee": "630.0000",
+        "buyerPayment": "10650.0000",
+        "currency": "NGN"
+      },
+      "expected": {
+        "buyerRefund": "10650.0000",
+        "sellerPayoutReversal": "9500.0000",
+        "riderPayoutReversal": "520.0000",
+        "platformFeeReversal": "630.0000"
+      }
+    },
+    {
+      "name": "unreleased full refund before dispatch refunds only the buyer",
+      "kind": "unreleased_full_refund",
+      "breakdown": {
+        "itemSubtotal": "10000.0000",
+        "sellerCommissionBps": 500,
+        "sellerCommission": "500.0000",
+        "sellerPayout": "9500.0000",
+        "deliveryFee": "650.0000",
+        "riderShareBps": 8000,
+        "riderPayout": "520.0000",
+        "platformDeliveryMargin": "130.0000",
+        "platformFee": "630.0000",
+        "buyerPayment": "10650.0000",
+        "currency": "NGN"
+      },
+      "expected": {
+        "buyerRefund": "10650.0000",
+        "sellerPayoutReversal": "0.0000",
+        "riderPayoutReversal": "0.0000",
+        "platformFeeReversal": "0.0000"
+      }
+    }
+  ],
+  "outcomes": [
+    {
+      "name": "full refund before dispatch conserves the buyer payment",
+      "currency": "NGN",
+      "buyerPayment": "10650.0000",
+      "buyerRefund": "10650.0000",
+      "sellerPayout": "0.0000",
+      "riderPayout": "0.0000",
+      "platformFee": "0.0000",
+      "valid": true
+    },
+    {
+      "name": "full release conserves the buyer payment",
+      "currency": "NGN",
+      "buyerPayment": "10650.0000",
+      "buyerRefund": "0.0000",
+      "sellerPayout": "9500.0000",
+      "riderPayout": "520.0000",
+      "platformFee": "630.0000",
+      "valid": true
+    },
+    {
+      "name": "approved partial split conserves the buyer payment",
+      "currency": "NGN",
+      "buyerPayment": "10650.0000",
+      "buyerRefund": "2000.0000",
+      "sellerPayout": "7000.0000",
+      "riderPayout": "400.0000",
+      "platformFee": "1250.0000",
+      "valid": true
+    },
+    {
+      "name": "unbalanced outcome allocation is denied",
+      "currency": "NGN",
+      "buyerPayment": "10650.0000",
+      "buyerRefund": "2000.0000",
+      "sellerPayout": "7000.0000",
+      "riderPayout": "400.0000",
+      "platformFee": "1200.0000",
+      "valid": false
+    }
+  ],
+  "releaseTiming": [
+    {
+      "name": "buyer confirmation releases immediately",
+      "deliveredAt": "2026-05-01T00:00:00.000Z",
+      "confirmedAt": "2026-05-01T01:00:00.000Z",
+      "disputeOpen": false,
+      "now": "2026-05-01T02:00:00.000Z",
+      "expected": { "eligible": true, "reason": "CONFIRMED", "autoReleaseAt": null }
+    },
+    {
+      "name": "open dispute blocks release even after confirmation",
+      "deliveredAt": "2026-05-01T00:00:00.000Z",
+      "confirmedAt": "2026-05-01T01:00:00.000Z",
+      "disputeOpen": true,
+      "now": "2026-05-01T02:00:00.000Z",
+      "expected": { "eligible": false, "reason": "DISPUTE_OPEN", "autoReleaseAt": null }
+    },
+    {
+      "name": "undelivered transaction is awaiting completion",
+      "deliveredAt": null,
+      "confirmedAt": null,
+      "disputeOpen": false,
+      "now": "2026-05-01T02:00:00.000Z",
+      "expected": { "eligible": false, "reason": "AWAITING_COMPLETION", "autoReleaseAt": null }
+    },
+    {
+      "name": "47 hours 59 minutes 59.999 seconds after completion is not yet due",
+      "deliveredAt": "2026-05-01T00:00:00.000Z",
+      "confirmedAt": null,
+      "disputeOpen": false,
+      "now": "2026-05-02T23:59:59.999Z",
+      "expected": {
+        "eligible": false,
+        "reason": "AWAITING_WINDOW",
+        "autoReleaseAt": "2026-05-03T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "exactly 48 hours after completion is due",
+      "deliveredAt": "2026-05-01T00:00:00.000Z",
+      "confirmedAt": null,
+      "disputeOpen": false,
+      "now": "2026-05-03T00:00:00.000Z",
+      "expected": {
+        "eligible": true,
+        "reason": "AUTO_RELEASE_DUE",
+        "autoReleaseAt": "2026-05-03T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "open dispute blocks auto-release after 48 hours",
+      "deliveredAt": "2026-05-01T00:00:00.000Z",
+      "confirmedAt": null,
+      "disputeOpen": true,
+      "now": "2026-05-04T00:00:00.000Z",
+      "expected": { "eligible": false, "reason": "DISPUTE_OPEN", "autoReleaseAt": null }
+    },
+    {
+      "name": "invalid delivered timestamp fails closed",
+      "deliveredAt": "not-a-date",
+      "confirmedAt": null,
+      "disputeOpen": false,
+      "now": "2026-05-04T00:00:00.000Z",
+      "expected": { "eligible": false, "reason": "INVALID_TIMESTAMP", "autoReleaseAt": null }
+    }
+  ],
+  "payeeEligibility": [
+    {
+      "name": "approved seller with tier_1 and verified destination is eligible",
+      "role": "seller",
+      "accountActive": true,
+      "activityActive": true,
+      "identityApproved": true,
+      "laneApproved": true,
+      "kycTier": "tier_1",
+      "payoutDestinationVerified": true,
+      "expected": { "eligible": true, "reasons": [] }
+    },
+    {
+      "name": "approved rider with tier_1 and verified destination is eligible",
+      "role": "rider",
+      "accountActive": true,
+      "activityActive": true,
+      "identityApproved": true,
+      "laneApproved": true,
+      "kycTier": "tier_1",
+      "payoutDestinationVerified": true,
+      "expected": { "eligible": true, "reasons": [] }
+    },
+    {
+      "name": "tier_0 receives nothing",
+      "role": "seller",
+      "accountActive": true,
+      "activityActive": true,
+      "identityApproved": true,
+      "laneApproved": true,
+      "kycTier": "tier_0",
+      "payoutDestinationVerified": true,
+      "expected": { "eligible": false, "reasons": ["KYC_REQUIRED"] }
+    },
+    {
+      "name": "unapproved seller lane is denied",
+      "role": "seller",
+      "accountActive": true,
+      "activityActive": true,
+      "identityApproved": true,
+      "laneApproved": false,
+      "kycTier": "tier_1",
+      "payoutDestinationVerified": true,
+      "expected": { "eligible": false, "reasons": ["LANE_NOT_APPROVED"] }
+    },
+    {
+      "name": "missing verified payout destination is denied",
+      "role": "rider",
+      "accountActive": true,
+      "activityActive": true,
+      "identityApproved": true,
+      "laneApproved": true,
+      "kycTier": "tier_1",
+      "payoutDestinationVerified": false,
+      "expected": { "eligible": false, "reasons": ["PAYOUT_DESTINATION_REQUIRED"] }
+    },
+    {
+      "name": "multiple payee failures are reported in documented order",
+      "role": "rider",
+      "accountActive": false,
+      "activityActive": false,
+      "identityApproved": false,
+      "laneApproved": false,
+      "kycTier": "tier_0",
+      "payoutDestinationVerified": false,
+      "expected": {
+        "eligible": false,
+        "reasons": [
+          "ACCOUNT_INACTIVE",
+          "ACTIVITY_INACTIVE",
+          "IDENTITY_NOT_APPROVED",
+          "LANE_NOT_APPROVED",
+          "KYC_REQUIRED",
+          "PAYOUT_DESTINATION_REQUIRED"
+        ]
+      }
+    }
+  ]
+}

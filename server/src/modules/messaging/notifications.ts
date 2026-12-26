@@ -1,13 +1,24 @@
-import type { NotificationEventType } from "@hivorr/shared"
+import {
+  EP03_NOTIFICATION_EVENT_TYPES,
+  type CommerceNotificationEventType,
+  type Ep03NotificationEventType,
+  type NotificationEventType,
+} from "@hivorr/shared"
+
+import {
+  COMMERCE_NOTIFICATION_RECIPIENT_ARRAY_FIELDS,
+  COMMERCE_NOTIFICATION_RECIPIENT_FIELDS,
+  MAXIMUM_NOTIFICATION_ARRAY_RECIPIENTS,
+} from "./commerce-notifications"
 
 /**
- * Notification domain rules (EP-03-041).
+ * Notification domain rules (EP-03-041, extended by EP-04-043).
  *
- * Recipient accounts come from the outbox event payload only; a client never
- * supplies a recipient. Templates are static PII-free server-rendered copy and
- * may interpolate only a small allowlist of non-PII variables. No notification
- * body, email address, phone number or provider error is logged or written to
- * analytics payloads.
+ * Recipient accounts come from the server-written outbox event payload only; a
+ * client never supplies a recipient. Templates are static PII-free server-
+ * rendered copy and may interpolate only a small allowlist of non-PII
+ * variables. No notification body, email address, phone number or provider
+ * error is logged or written to analytics payloads.
  */
 export const NOTIFICATION_TEMPLATE_VARIABLES = [
   "decision",
@@ -41,8 +52,8 @@ const VARIABLE_MAX_LENGTH = 120
  * `dispute.updated` address both parties; `clientAccountId` and
  * `professionalAccountId` are accepted as fallbacks for older payload shapes.
  */
-export const NOTIFICATION_RECIPIENT_FIELDS: Readonly<
-  Record<NotificationEventType, readonly string[]>
+const EP03_NOTIFICATION_RECIPIENT_FIELDS: Readonly<
+  Record<Ep03NotificationEventType, readonly string[]>
 > = {
   "job.application_submitted": ["clientAccountId"],
   "application.decided": ["professionalAccountId"],
@@ -61,16 +72,38 @@ export const NOTIFICATION_RECIPIENT_FIELDS: Readonly<
     "respondentAccountId",
     "clientAccountId",
     "professionalAccountId",
+    "buyerAccountId",
+    "requesterAccountId",
+    "sellerAccountId",
+    "riderAccountId",
   ],
   "dispute.updated": [
     "openedByAccountId",
     "respondentAccountId",
     "clientAccountId",
     "professionalAccountId",
+    "buyerAccountId",
+    "requesterAccountId",
+    "sellerAccountId",
+    "riderAccountId",
   ],
   "message.received": ["recipientAccountId"],
   "appointment.reminder": ["clientAccountId", "professionalAccountId"],
 }
+
+/** Every notification event type mapped to its authoritative recipient fields. */
+export const NOTIFICATION_RECIPIENT_FIELDS: Readonly<
+  Record<NotificationEventType, readonly string[]>
+> = {
+  ...EP03_NOTIFICATION_RECIPIENT_FIELDS,
+  ...COMMERCE_NOTIFICATION_RECIPIENT_FIELDS,
+}
+
+export const NOTIFICATION_RECIPIENT_ARRAY_FIELDS: Readonly<
+  Partial<Record<NotificationEventType, readonly string[]>>
+> = COMMERCE_NOTIFICATION_RECIPIENT_ARRAY_FIELDS
+
+export type { CommerceNotificationEventType, Ep03NotificationEventType }
 
 function payloadRecord(payload: unknown): Record<string, unknown> | null {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null
@@ -92,12 +125,34 @@ export function resolveNotificationRecipients(
     throw new NotificationDomainError("The notification event payload is invalid.")
   }
 
-  const fields = ["recipientAccountId", ...(NOTIFICATION_RECIPIENT_FIELDS[eventType] ?? [])]
+  const explicitRecipientAllowed = (EP03_NOTIFICATION_EVENT_TYPES as readonly string[]).includes(
+    eventType,
+  )
+  const fields = [
+    ...(explicitRecipientAllowed ? ["recipientAccountId"] : []),
+    ...(NOTIFICATION_RECIPIENT_FIELDS[eventType] ?? []),
+  ]
   const recipients: string[] = []
   for (const field of fields) {
     const accountId = normaliseAccountId(record[field])
     if (accountId && !recipients.includes(accountId)) recipients.push(accountId)
   }
+
+  for (const field of NOTIFICATION_RECIPIENT_ARRAY_FIELDS[eventType] ?? []) {
+    if (!(field in record) || record[field] === undefined) continue
+    const value = record[field]
+    if (!Array.isArray(value) || value.length > MAXIMUM_NOTIFICATION_ARRAY_RECIPIENTS) {
+      throw new NotificationDomainError("The notification recipient list is invalid.")
+    }
+    for (const entry of value) {
+      const accountId = normaliseAccountId(entry)
+      if (!accountId) {
+        throw new NotificationDomainError("The notification event has an invalid recipient.")
+      }
+      if (!recipients.includes(accountId)) recipients.push(accountId)
+    }
+  }
+
   if (recipients.length === 0) {
     throw new NotificationDomainError("The notification event has no valid recipient.")
   }

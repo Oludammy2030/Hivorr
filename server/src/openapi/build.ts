@@ -41,8 +41,8 @@ function jsonSchema(schema: z.ZodType): Record<string, unknown> {
   return converted
 }
 
-function content(schema: z.ZodType) {
-  return { "application/json": { schema: jsonSchema(schema) } }
+function content(schema: z.ZodType, mediaType = "application/json") {
+  return { [mediaType]: { schema: jsonSchema(schema) } }
 }
 
 function operationObject(operation: ApiOperation): OpenApiOperation {
@@ -57,7 +57,9 @@ function operationObject(operation: ApiOperation): OpenApiOperation {
   for (const success of operation.success) {
     responses[String(success.status)] = {
       description: success.description,
-      ...(success.schema ? { content: content(success.schema) } : {}),
+      ...(success.schema
+        ? { content: content(success.schema, success.contentType ?? "application/json") }
+        : {}),
     }
   }
 
@@ -75,7 +77,8 @@ function operationObject(operation: ApiOperation): OpenApiOperation {
     ...(operation.pathParams ||
     operation.queryParams ||
     operation.optionalQueryParams ||
-    operation.requiredHeaders
+    operation.requiredHeaders ||
+    operation.optionalHeaders
       ? {
           parameters: [
             ...(operation.pathParams ?? []).map((name) => ({
@@ -101,6 +104,13 @@ function operationObject(operation: ApiOperation): OpenApiOperation {
               in: "header" as const,
               required: true,
               description: "Request header the endpoint refuses to run without.",
+              schema: { type: "string" as const },
+            })),
+            ...(operation.optionalHeaders ?? []).map((name) => ({
+              name,
+              in: "header" as const,
+              required: false,
+              description: "Optional request header declared in the contract.",
               schema: { type: "string" as const },
             })),
           ],

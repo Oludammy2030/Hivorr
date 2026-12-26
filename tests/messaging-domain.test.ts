@@ -20,10 +20,18 @@ describe("messaging domain — G0-05 encryption scope and validation", () => {
   })
 
   it("recognises only approved thread contexts", () => {
-    for (const context of ["job", "engagement", "milestone", "dispute"]) {
+    for (const context of [
+      "job",
+      "engagement",
+      "milestone",
+      "dispute",
+      "order",
+      "errand",
+      "delivery",
+    ]) {
       expect(isMessageContext(context), context).toBe(true)
     }
-    for (const context of ["order", "errand", "delivery", ""]) {
+    for (const context of ["unknown", "market.buy", ""]) {
       expect(isMessageContext(context), context).toBe(false)
     }
   })

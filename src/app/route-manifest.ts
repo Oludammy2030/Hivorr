@@ -128,6 +128,255 @@ export function isProfessionalRouteId(value: string): value is ProfessionalRoute
   return (PROFESSIONAL_ROUTE_IDS as readonly string[]).includes(value)
 }
 
+/**
+ * Local Market (Buy) screens (EP-04-050). They live under the approved
+ * `/explore/market` route family; the shared route vocabulary is unchanged.
+ */
+export const MARKET_ROUTE_IDS = [
+  "market-home",
+  "market-browse",
+  "market-saved",
+  "market-product",
+  "market-cart",
+  "market-checkout",
+  "market-order-confirmation",
+  "market-orders",
+  "market-order-detail",
+  "market-payments",
+  "market-profile",
+] as const
+
+export type MarketRouteId = (typeof MARKET_ROUTE_IDS)[number]
+
+export interface MarketRouteDefinition {
+  readonly id: MarketRouteId
+  readonly path: string
+  readonly title: string
+}
+
+export const MARKET_ROUTES: readonly MarketRouteDefinition[] = [
+  { id: "market-home", path: "/explore/market", title: "Local Market" },
+  { id: "market-browse", path: "/explore/market/browse", title: "Browse Products" },
+  { id: "market-saved", path: "/explore/market/saved", title: "Saved Products" },
+  {
+    id: "market-product",
+    path: "/explore/market/products/:productId",
+    title: "Product Details",
+  },
+  { id: "market-cart", path: "/explore/market/cart", title: "Cart" },
+  { id: "market-checkout", path: "/explore/market/checkout", title: "Checkout" },
+  {
+    id: "market-order-confirmation",
+    path: "/explore/market/orders/:orderId/confirmation",
+    title: "Order Confirmation",
+  },
+  { id: "market-orders", path: "/explore/market/orders", title: "Orders" },
+  {
+    id: "market-order-detail",
+    path: "/explore/market/orders/:orderId",
+    title: "Order Details",
+  },
+  { id: "market-payments", path: "/explore/market/payments", title: "Payments" },
+  { id: "market-profile", path: "/explore/market/profile", title: "Profile" },
+]
+
+/**
+ * Errand requester screens (EP-04-052). They live under the approved
+ * `/explore/errands` route family; the shared route vocabulary is unchanged.
+ */
+export const ERRAND_ROUTE_IDS = [
+  "errand-home",
+  "errand-create",
+  "errand-review",
+  "errand-history",
+  "errand-tracking",
+  "errand-tracking-detail",
+  "errand-payments",
+  "errand-profile",
+] as const
+
+export type ErrandRouteId = (typeof ERRAND_ROUTE_IDS)[number]
+
+export interface ErrandRouteDefinition {
+  readonly id: ErrandRouteId
+  readonly path: string
+  readonly title: string
+}
+
+export const ERRAND_ROUTES: readonly ErrandRouteDefinition[] = [
+  { id: "errand-home", path: "/explore/errands", title: "Errand Dashboard" },
+  { id: "errand-create", path: "/explore/errands/new", title: "Send an Errand" },
+  {
+    id: "errand-review",
+    path: "/explore/errands/:errandId/review",
+    title: "Review Errand",
+  },
+  { id: "errand-history", path: "/explore/errands/history", title: "My Errands" },
+  { id: "errand-tracking", path: "/explore/errands/tracking", title: "Active Tracking" },
+  {
+    id: "errand-tracking-detail",
+    path: "/explore/errands/:errandId/tracking",
+    title: "Track Errand",
+  },
+  { id: "errand-payments", path: "/explore/errands/payments", title: "Payments" },
+  { id: "errand-profile", path: "/explore/errands/profile", title: "Profile" },
+]
+
+/**
+ * Seller (Sell) screens (EP-04-051). They live under the approved `/earn/sell`
+ * route family; the shared route vocabulary is unchanged.
+ */
+export const SELLER_ROUTE_IDS = [
+  "seller-home",
+  "seller-products",
+  "seller-listing",
+  "seller-orders",
+  "seller-inventory",
+  "seller-invoices",
+  "seller-analytics",
+  "seller-earnings",
+  "seller-profile",
+] as const
+
+export type SellerRouteId = (typeof SELLER_ROUTE_IDS)[number]
+
+export interface SellerRouteDefinition {
+  readonly id: SellerRouteId
+  readonly path: string
+  readonly title: string
+}
+
+export const SELLER_ROUTES: readonly SellerRouteDefinition[] = [
+  { id: "seller-home", path: "/earn/sell", title: "Seller Workspace" },
+  { id: "seller-products", path: "/earn/sell/products", title: "Products" },
+  { id: "seller-listing", path: "/earn/sell/products/new", title: "Create Listing" },
+  { id: "seller-orders", path: "/earn/sell/orders", title: "Seller Orders" },
+  { id: "seller-inventory", path: "/earn/sell/inventory", title: "Inventory" },
+  { id: "seller-invoices", path: "/earn/sell/invoices", title: "Invoices" },
+  { id: "seller-analytics", path: "/earn/sell/analysis", title: "Sales Analysis" },
+  { id: "seller-earnings", path: "/earn/sell/earnings", title: "Earnings" },
+  { id: "seller-profile", path: "/earn/sell/profile", title: "Profile" },
+]
+
+/**
+ * Logistics provider screens (EP-04-053) and the EP-04-054 rider
+ * delivery-detail route. They live under the approved `/earn/logistics` route
+ * family; the shared route vocabulary is unchanged.
+ */
+export const LOGISTICS_ROUTE_IDS = [
+  "logistics-home",
+  "logistics-requests",
+  "logistics-active",
+  "logistics-history",
+  "logistics-earnings",
+  "logistics-analysis",
+  "logistics-profile",
+  "logistics-provider",
+  "logistics-delivery-detail",
+] as const
+
+export type LogisticsRouteId = (typeof LOGISTICS_ROUTE_IDS)[number]
+
+export interface LogisticsRouteDefinition {
+  readonly id: LogisticsRouteId
+  readonly path: string
+  readonly title: string
+}
+
+export const LOGISTICS_ROUTES: readonly LogisticsRouteDefinition[] = [
+  { id: "logistics-home", path: "/earn/logistics", title: "Logistics Provider" },
+  { id: "logistics-requests", path: "/earn/logistics/requests", title: "Available Requests" },
+  { id: "logistics-active", path: "/earn/logistics/active", title: "Active Assignments" },
+  { id: "logistics-history", path: "/earn/logistics/history", title: "Delivery History" },
+  { id: "logistics-earnings", path: "/earn/logistics/earnings", title: "Earnings" },
+  { id: "logistics-analysis", path: "/earn/logistics/analysis", title: "Analysis" },
+  { id: "logistics-profile", path: "/earn/logistics/profile", title: "Profile" },
+  { id: "logistics-provider", path: "/earn/logistics/provider", title: "Provider Details" },
+  {
+    id: "logistics-delivery-detail",
+    path: "/earn/logistics/history/:assignmentId",
+    title: "Delivery Details",
+  },
+]
+
+function pathSegments(value: string): string[] {
+  return normalizePath(value).split("/").filter(Boolean)
+}
+
+function routeMatches(route: { readonly path: string }, pathname: string): boolean {
+  const pattern = pathSegments(route.path)
+  const candidate = pathSegments(pathname)
+  if (pattern.length !== candidate.length) return false
+  return pattern.every((segment, index) =>
+    segment.startsWith(":") ? Boolean(candidate[index]) : segment === candidate[index],
+  )
+}
+
+/** Resolve a pathname to a registered Local Market (Buy) route. */
+export function matchMarketPath(pathname: string): MarketRouteDefinition | undefined {
+  return MARKET_ROUTES.find((route) => routeMatches(route, pathname))
+}
+
+/** Extract the path parameter for a matched market route (for example `productId`). */
+export function marketRouteParam(
+  route: MarketRouteDefinition,
+  pathname: string,
+  name: string,
+): string | undefined {
+  return routeParamFor(route.path, pathname, name)
+}
+
+/** Resolve a pathname to a registered Errand requester route. */
+export function matchErrandPath(pathname: string): ErrandRouteDefinition | undefined {
+  return ERRAND_ROUTES.find((route) => routeMatches(route, pathname))
+}
+
+/** Extract the path parameter for a matched errand route (for example `errandId`). */
+export function errandRouteParam(
+  route: ErrandRouteDefinition,
+  pathname: string,
+  name: string,
+): string | undefined {
+  return routeParamFor(route.path, pathname, name)
+}
+
+/** Resolve a pathname to a registered Seller (Sell) route. */
+export function matchSellerPath(pathname: string): SellerRouteDefinition | undefined {
+  return SELLER_ROUTES.find((route) => routeMatches(route, pathname))
+}
+
+/** Extract the path parameter for a matched seller route (currently none). */
+export function sellerRouteParam(
+  route: SellerRouteDefinition,
+  pathname: string,
+  name: string,
+): string | undefined {
+  return routeParamFor(route.path, pathname, name)
+}
+
+/** Resolve a pathname to a registered Logistics provider route. */
+export function matchLogisticsPath(pathname: string): LogisticsRouteDefinition | undefined {
+  return LOGISTICS_ROUTES.find((route) => routeMatches(route, pathname))
+}
+
+/** Extract the path parameter (for example `:assignmentId`) for a matched logistics route. */
+export function logisticsRouteParam(
+  route: LogisticsRouteDefinition,
+  pathname: string,
+  name: string,
+): string | undefined {
+  return routeParamFor(route.path, pathname, name)
+}
+
+function routeParamFor(patternPath: string, pathname: string, name: string): string | undefined {
+  const pattern = pathSegments(patternPath)
+  const candidate = pathSegments(pathname)
+  if (pattern.length !== candidate.length) return undefined
+  const index = pattern.indexOf(`:${name}`)
+  if (index < 0) return undefined
+  return candidate[index]
+}
+
 function normalizePath(pathname: string): string {
   return pathname === "/" ? "/" : pathname.replace(/\/+$/, "") || "/"
 }
@@ -157,7 +406,11 @@ export function isApprovedButUnreachable(pathname: string): boolean {
   if (
     SLICE_BY_PATH.has(normalized) ||
     CLIENT_BY_PATH.has(normalized) ||
-    PROFESSIONAL_BY_PATH.has(normalized)
+    PROFESSIONAL_BY_PATH.has(normalized) ||
+    matchMarketPath(normalized) ||
+    matchErrandPath(normalized) ||
+    matchSellerPath(normalized) ||
+    matchLogisticsPath(normalized)
   ) {
     return false
   }

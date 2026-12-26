@@ -6,8 +6,16 @@
  */
 export { getBusinessForAccount } from "./businesses"
 export type { BusinessProfileView } from "./businesses"
-export { listAccountServiceEligibility } from "./eligibility"
-export type { AccountServiceEligibility } from "./eligibility"
+export {
+  listAccountLogisticsEligibility,
+  listAccountSellerEligibility,
+  listAccountServiceEligibility,
+} from "./eligibility"
+export type {
+  AccountLogisticsEligibility,
+  AccountSellerEligibility,
+  AccountServiceEligibility,
+} from "./eligibility"
 export { listActiveActivities } from "./activities"
 export type { ActivationView } from "./activities"
 export { listVerificationLaneStates } from "./lane-states"
