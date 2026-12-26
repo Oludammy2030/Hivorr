@@ -12,6 +12,7 @@ import {
   loadAccessContext,
   requestContext,
 } from "../modules/identity"
+import { loadAdminAuthority, withPlatformAuthority } from "../modules/admin"
 import { EngineeringService } from "../modules/engineering"
 import { appendAudit } from "../modules/platform"
 
@@ -44,7 +45,11 @@ export class EngineeringController {
         audience: context.audience,
         environment: context.environment,
       })
-      requireCapability(computeCapabilities(access), "admin.engineering.read")
+      const authority = await loadAdminAuthority(transaction.client, session.userId)
+      requireCapability(
+        computeCapabilities(withPlatformAuthority(access, authority)),
+        "admin.engineering.read",
+      )
       await appendAudit(transaction.client, {
         actorType: "admin",
         actorId: session.userId,

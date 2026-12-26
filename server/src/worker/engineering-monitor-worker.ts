@@ -2,13 +2,16 @@ import {
   EngineeringSourceError,
   fetchNpmLatestReleases,
   fetchOsvMatches,
+  targetKeyOf,
   type NpmWatchTarget,
+  type OsvMatchRecord,
   type OsvWatchTarget,
 } from "../integrations/engineering"
 import type {
   EngineeringJobKey,
   EngineeringMonitorRepository,
   EngineeringSourceKey,
+  EngineeringWatchTarget,
 } from "./engineering-monitor-repository"
 
 export interface EngineeringMonitorLogger {
@@ -23,6 +26,7 @@ export interface EngineeringMonitorOptions {
   readonly releaseIntervalMs?: number
   readonly retryDelayMs?: number
   readonly runDeadlineMs?: number
+  readonly targetBatchSize?: number
   readonly logger: EngineeringMonitorLogger
 }
 
@@ -30,6 +34,7 @@ const DEFAULT_ADVISORY_INTERVAL_MS = 4 * 60 * 60 * 1000
 const DEFAULT_RELEASE_INTERVAL_MS = 24 * 60 * 60 * 1000
 const DEFAULT_RETRY_DELAY_MS = 15 * 60 * 1000
 const DEFAULT_RUN_DEADLINE_MS = 20 * 60 * 1000
+const DEFAULT_TARGET_BATCH_SIZE = 200
 
 function errorCode(error: unknown): string {
   if (error instanceof EngineeringSourceError) return error.code
@@ -50,6 +55,7 @@ export class EngineeringMonitorWorker {
   private readonly releaseIntervalMs: number
   private readonly retryDelayMs: number
   private readonly runDeadlineMs: number
+  private readonly targetBatchSize: number
   private inFlight: Promise<void> | undefined
   private stopped = true
 
@@ -61,6 +67,7 @@ export class EngineeringMonitorWorker {
     this.releaseIntervalMs = options.releaseIntervalMs ?? DEFAULT_RELEASE_INTERVAL_MS
     this.retryDelayMs = options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS
     this.runDeadlineMs = options.runDeadlineMs ?? DEFAULT_RUN_DEADLINE_MS
+    this.targetBatchSize = Math.max(1, options.targetBatchSize ?? DEFAULT_TARGET_BATCH_SIZE)
   }
 
   start(): void {
@@ -104,26 +111,76 @@ export class EngineeringMonitorWorker {
       })
   }
 
+  private async nextTargets(
+    source: EngineeringSourceKey,
+  ): Promise<readonly EngineeringWatchTarget[]> {
+    const cursor = await this.repository.getSourceCursor(source)
+    let targets = await this.repository.listTargets("npm", cursor, this.targetBatchSize)
+    if (cursor !== null && targets.length === 0) {
+      await this.repository.setSourceCursor(source, null)
+      targets = await this.repository.listTargets("npm", null, this.targetBatchSize)
+    }
+    return targets
+  }
+
+  private nextCursor(
+    targets: readonly EngineeringWatchTarget[],
+    attempted: ReadonlySet<string>,
+  ): string | null | undefined {
+    const attemptedTargets = targets.filter((target) => attempted.has(target.targetKey))
+    if (attemptedTargets.length === 0) return undefined
+    if (attemptedTargets.length === targets.length && targets.length < this.targetBatchSize) {
+      return null
+    }
+    return attemptedTargets[attemptedTargets.length - 1].targetKey
+  }
+
   async runOnce(): Promise<void> {
     if (await this.repository.claimJob("osv_advisories")) {
       await this.runSource("osv_advisories", "osv", this.advisoryIntervalMs, async (deadlineAt) => {
-        const targets = await this.repository.listTargets("npm")
+        const targets = await this.nextTargets("osv")
+        if (targets.length === 0) return 0
         const osvTargets: readonly OsvWatchTarget[] = targets.map((target) => ({
           componentId: target.componentId,
           name: target.name,
           version: target.version,
         }))
-        const matches = await fetchOsvMatches(osvTargets, fetch, { deadlineAt })
-        const byTarget = new Map<string, typeof matches>()
-        for (const match of matches) {
-          const key = `${match.target.componentId}:${match.target.version}`
-          const current = byTarget.get(key) ?? []
-          byTarget.set(key, [...current, match])
+        const result = await fetchOsvMatches(osvTargets, fetch, { deadlineAt })
+        const matchesByKey = new Map<string, OsvMatchRecord[]>()
+        for (const match of result.matches) {
+          const key = targetKeyOf(match.target)
+          const current = matchesByKey.get(key) ?? []
+          current.push(match)
+          matchesByKey.set(key, current)
         }
+        const completed = new Set(result.completedTargetKeys)
         let records = 0
         for (const target of targets) {
-          const targetMatches = byTarget.get(`${target.componentId}:${target.version}`) ?? []
-          records += await this.repository.replaceMatches(target, targetMatches)
+          if (!completed.has(target.targetKey)) continue
+          records += await this.repository.replaceMatches(
+            target,
+            matchesByKey.get(target.targetKey) ?? [],
+          )
+        }
+        const cursor = this.nextCursor(targets, new Set(result.attemptedTargetKeys))
+        if (cursor !== undefined) await this.repository.setSourceCursor("osv", cursor)
+        if (result.failures.length > 0) {
+          const code = result.failures.some(
+            (failure) => failure.code === "source_deadline_exceeded",
+          )
+            ? "source_deadline_exceeded"
+            : "osv_partial"
+          this.options.logger.warn({
+            message: "engineering.osv_partial",
+            failures: result.failures.length,
+            recorded: records,
+            sample: result.failures.slice(0, 3).map((failure) => ({
+              code: failure.code,
+              advisoryId: failure.advisoryId,
+              targets: failure.targetKeys.length,
+            })),
+          })
+          throw new EngineeringSourceError(code, "Some OSV targets failed.", records)
         }
         return records
       })
@@ -135,7 +192,8 @@ export class EngineeringMonitorWorker {
         "npm_registry",
         this.releaseIntervalMs,
         async (deadlineAt) => {
-          const targets = await this.repository.listTargets("npm")
+          const targets = await this.nextTargets("npm_registry")
+          if (targets.length === 0) return 0
           const npmTargets: readonly NpmWatchTarget[] = targets.map((target) => ({
             componentId: target.componentId,
             name: target.name,
@@ -144,14 +202,31 @@ export class EngineeringMonitorWorker {
           for (const release of result.releases) {
             await this.repository.recordLatestRelease(release)
           }
+          const attemptedNames = new Set(result.attemptedNames)
+          const attemptedKeys = new Set(
+            targets
+              .filter((target) => attemptedNames.has(target.name))
+              .map((target) => target.targetKey),
+          )
+          const next = this.nextCursor(targets, attemptedKeys)
+          if (next !== undefined) await this.repository.setSourceCursor("npm_registry", next)
           if (result.failures.length > 0) {
+            const code = result.failures.some(
+              (failure) => failure.code === "source_deadline_exceeded",
+            )
+              ? "source_deadline_exceeded"
+              : "npm_registry_partial"
             this.options.logger.warn({
               message: "engineering.npm_registry_partial",
               failures: result.failures.length,
               recorded: result.releases.length,
+              sample: result.failures.slice(0, 10).map((failure) => ({
+                name: failure.name,
+                code: failure.code,
+              })),
             })
             throw new EngineeringSourceError(
-              "npm_registry_partial",
+              code,
               "Some npm registry targets failed.",
               result.releases.length,
             )

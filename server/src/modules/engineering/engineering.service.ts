@@ -2,6 +2,7 @@ import { Inject, Injectable } from "@nestjs/common"
 
 import { DatabaseService } from "../../db/database.service"
 import {
+  isEngineeringCategory,
   isUpdateAvailable,
   normalizeSeverity,
   type EngineeringAdvisoryView,
@@ -106,21 +107,7 @@ function strings(value: unknown): readonly string[] {
 }
 
 function asCategory(value: string): EngineeringCategory {
-  return [
-    "runtime",
-    "framework",
-    "library",
-    "database",
-    "storage",
-    "infrastructure",
-    "security_tool",
-    "observability",
-    "testing",
-    "external_service",
-    "unknown",
-  ].includes(value)
-    ? (value as EngineeringCategory)
-    : "unknown"
+  return isEngineeringCategory(value) ? value : "unknown"
 }
 
 @Injectable()
@@ -201,13 +188,13 @@ export class EngineeringService {
 
         const summaryResult = await transaction.query<AdvisorySummaryRow>(
           `select
-             (select count(*)::int
+             (select count(distinct ca.id)::int
                 from engineering.component_advisories ca
                 join engineering.installations i
                   on i.component_id = ca.component_id
                  and i.version = ca.installed_version
                  and i.is_current) as advisory_total,
-             (select count(*)::int
+             (select count(distinct ca.id)::int
                 from engineering.component_advisories ca
                 join engineering.advisories a on a.id = ca.advisory_id
                 join engineering.installations i

@@ -73,6 +73,19 @@ describe("engineering OSV gate", () => {
     ])
     expect(malformedGroup.status).toBe(1)
     expect(malformedGroup.stdout).toContain("invalid=1")
+
+    for (const results of [
+      [{}],
+      [{ packages: {} }],
+      [{ packages: ["bad"] }],
+      [{ packages: [{}] }],
+      [{ packages: [{ groups: "bad" }] }],
+    ]) {
+      const malformedResult = runGate([writeReport({ results })])
+      expect(malformedResult.status).toBe(1)
+      expect(malformedResult.stdout).toContain("result=FAIL")
+      expect(malformedResult.stdout).toMatch(/invalid=[1-9]/)
+    }
   })
 
   it("fails when scanner output is missing, empty or malformed", () => {

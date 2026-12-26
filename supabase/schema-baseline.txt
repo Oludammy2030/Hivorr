@@ -162,7 +162,7 @@ services | review_responses
 services | reviews
 services | service_listings
 
-## columns (1483)
+## columns (1484)
 admin | access_denials | id | uuid | uuid | NO | platform.uuidv7()
 admin | access_denials | user_id | uuid | uuid | NO | -
 admin | access_denials | permission_key | text | text | NO | -
@@ -588,6 +588,7 @@ engineering | source_states | last_attempt_at | timestamp with time zone | times
 engineering | source_states | last_success_at | timestamp with time zone | timestamptz | YES | -
 engineering | source_states | last_error_code | text | text | YES | -
 engineering | source_states | consecutive_failures | integer | int4 | NO | 0
+engineering | source_states | target_cursor | text | text | YES | -
 engineering | source_states | updated_at | timestamp with time zone | timestamptz | NO | now()
 engineering | source_sync_runs | id | uuid | uuid | NO | platform.uuidv7()
 engineering | source_sync_runs | source | text | text | NO | -
@@ -1647,7 +1648,7 @@ services | service_listings | published_at | timestamp with time zone | timestam
 services | service_listings | created_at | timestamp with time zone | timestamptz | NO | now()
 services | service_listings | updated_at | timestamp with time zone | timestamptz | NO | now()
 
-## constraints (1096)
+## constraints (1097)
 admin | access_denials | access_denials_created_by_fkey | f | FOREIGN KEY (created_by) REFERENCES identity.users(id) ON DELETE SET NULL
 admin | access_denials | access_denials_expiry_after_creation | c | CHECK (expires_at IS NULL OR expires_at > created_at)
 admin | access_denials | access_denials_permission_key_fkey | f | FOREIGN KEY (permission_key) REFERENCES admin.permissions(key) ON DELETE CASCADE
@@ -1922,6 +1923,7 @@ engineering | source_states | source_states_consecutive_failures_check | c | CHE
 engineering | source_states | source_states_pkey | p | PRIMARY KEY (source)
 engineering | source_states | source_states_source_check | c | CHECK (source = ANY (ARRAY['osv'::text, 'npm_registry'::text]))
 engineering | source_states | source_states_status_check | c | CHECK (status = ANY (ARRAY['never_synced'::text, 'healthy'::text, 'degraded'::text, 'failed'::text]))
+engineering | source_states | source_states_target_cursor_check | c | CHECK (target_cursor IS NULL OR length(target_cursor) >= 1 AND length(target_cursor) <= 500)
 engineering | source_sync_runs | source_sync_runs_check | c | CHECK (status = 'running'::text AND finished_at IS NULL OR (status = ANY (ARRAY['succeeded'::text, 'failed'::text])) AND finished_at IS NOT NULL)
 engineering | source_sync_runs | source_sync_runs_pkey | p | PRIMARY KEY (id)
 engineering | source_sync_runs | source_sync_runs_records_observed_check | c | CHECK (records_observed >= 0)
@@ -3425,7 +3427,7 @@ engineering | source_states | source_states_worker_update | PERMISSIVE | {hivorr
 engineering | source_sync_runs | source_sync_runs_select_api | PERMISSIVE | {hivorr_api} | SELECT | admin.actor_holds_platform_permission(platform.current_user_id(), 'admin.engineering.read'::text) | -
 engineering | source_sync_runs | source_sync_runs_worker_insert | PERMISSIVE | {hivorr_worker} | INSERT | - | true
 engineering | source_sync_runs | source_sync_runs_worker_select | PERMISSIVE | {hivorr_worker} | SELECT | true | -
-engineering | source_sync_runs | source_sync_runs_worker_update | PERMISSIVE | {hivorr_worker} | UPDATE | true | true
+engineering | source_sync_runs | source_sync_runs_worker_update | PERMISSIVE | {hivorr_worker} | UPDATE | (status = 'running'::text) | (status = ANY (ARRAY['succeeded'::text, 'failed'::text]))
 errands | errand_events | errand_events_definer_insert | PERMISSIVE | {hivorr_migrator,postgres} | INSERT | - | true
 errands | errand_events | errand_events_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
 errands | errand_events | errand_events_insert | PERMISSIVE | {public} | INSERT | - | (EXISTS ( SELECT 1 FROM errands.errand_requests r WHERE ((r.id = errand_events.errand_id) AND (r.requester_account_id = platform.current_account_id()))))

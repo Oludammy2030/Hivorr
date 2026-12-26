@@ -34,14 +34,18 @@ let highCritical = 0
 let invalid = 0
 const blockers = []
 for (const result of report.results) {
-  if (!result || typeof result !== "object") {
+  if (!result || typeof result !== "object" || !Array.isArray(result.packages)) {
     invalid += 1
+    blockers.push("malformed result")
     continue
   }
-  const packages = Array.isArray(result.packages) ? result.packages : []
-  for (const pkg of packages) {
-    const groups = Array.isArray(pkg?.groups) ? pkg.groups : []
-    for (const group of groups) {
+  for (const pkg of result.packages) {
+    if (!pkg || typeof pkg !== "object" || !Array.isArray(pkg.groups)) {
+      invalid += 1
+      blockers.push("malformed package")
+      continue
+    }
+    for (const group of pkg.groups) {
       if (!group || typeof group !== "object") {
         invalid += 1
         blockers.push("malformed group")

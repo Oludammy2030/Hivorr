@@ -14321,7 +14321,7 @@ try {
     )
     const repeatImport = await testClient.query(
       `select import_id, component_count
-         from engineering.import_sbom('staging', $1, 'test:sbom', 'cyclonedx-json', '1.6', $2, 'test-worker', $3::jsonb)`,
+         from engineering.import_sbom('staging', $1, 'test:sbom', 'cyclonedx-json', '1.6', $2, 'test-worker-renamed', $3::jsonb)`,
       [releaseOne, sbomDigest, firstComponents],
     )
     await testClient.query("reset role")
@@ -14338,13 +14338,16 @@ try {
       `select
          (select count(*)::int from engineering.components) as components,
          (select count(*)::int from engineering.installations where is_current) as current_rows,
-         (select count(*)::int from engineering.sbom_imports) as imports`,
+         (select count(*)::int from engineering.sbom_imports) as imports,
+         (select imported_by from engineering.sbom_imports where release_sha = $1) as imported_by`,
+      [releaseOne],
     )
     assert(
       afterRepeat.rows[0].components === 2 &&
         afterRepeat.rows[0].current_rows === 3 &&
-        afterRepeat.rows[0].imports === 1,
-      "idempotent import keeps two components, three current versions and one import row",
+        afterRepeat.rows[0].imports === 1 &&
+        afterRepeat.rows[0].imported_by === "test-worker",
+      "idempotent import keeps two components, three current versions, one import row and original importer provenance",
     )
     const oldSeen = await testClient.query(
       `select i.last_seen_at
@@ -14389,10 +14392,25 @@ try {
     assert(
       afterSecond.rows[0].current_rows === 1 &&
         afterSecond.rows[0].imports === 2 &&
-        afterSecond.rows[0].stale_advisories === 0 &&
+        afterSecond.rows[0].stale_advisories === 1 &&
         afterSecond.rows[0].first_count === 3 &&
         afterSecond.rows[0].category === "framework",
-      "new release creates distinct provenance, deactivates old versions and clears stale advisory matches",
+      "new release creates distinct provenance, deactivates old versions and retains historical advisory observations",
+    )
+    const retainedCurrentView = await testClient.query(
+      `select count(*)::int as count
+         from engineering.component_advisories ca
+         join engineering.installations i
+           on i.component_id = ca.component_id
+          and i.version = ca.installed_version
+          and i.is_current
+        where ca.component_id = $1
+          and ca.installed_version = '1.0.0'`,
+      [exampleId.rows[0].id],
+    )
+    assert(
+      retainedCurrentView.rows[0].count === 0,
+      "retained historical advisory matches are excluded from current-installation views",
     )
     const oldSeenAfter = await testClient.query(
       `select i.last_seen_at, i.is_current
@@ -14405,6 +14423,60 @@ try {
         new Date(oldSeenAfter.rows[0].last_seen_at).getTime() ===
           new Date(oldSeen.rows[0].last_seen_at).getTime(),
       "deactivation preserves the previous last_seen_at observation time",
+    )
+
+    await testClient.query("set local role hivorr_worker")
+    const productionImport = await testClient.query(
+      `select import_id, component_count
+         from engineering.import_sbom('production', $1, 'test:sbom', 'cyclonedx-json', '1.7', $2, 'test-worker-prod', $3::jsonb)`,
+      [releaseTwo, sbomDigest, secondComponents],
+    )
+    assert(
+      productionImport.rows[0]?.component_count === 1,
+      "production import records the same version",
+    )
+    const currentAdvisory = await testClient.query(
+      `insert into engineering.advisories (source, advisory_id, summary, severity)
+       values ('osv', 'GHSA-test-current', 'Current-version advisory', 'high')
+       returning id`,
+    )
+    await testClient.query(
+      `insert into engineering.component_advisories (component_id, advisory_id, installed_version)
+       values ($1, $2, '2.0.0')`,
+      [exampleId.rows[0].id, currentAdvisory.rows[0].id],
+    )
+    await testClient.query("reset role")
+    const multiEnvironmentSummary = await testClient.query(
+      `select
+         (select count(distinct ca.id)::int
+            from engineering.component_advisories ca
+            join engineering.installations i
+              on i.component_id = ca.component_id
+             and i.version = ca.installed_version
+             and i.is_current) as advisory_total,
+         (select count(distinct ca.id)::int
+            from engineering.component_advisories ca
+            join engineering.advisories a on a.id = ca.advisory_id
+            join engineering.installations i
+              on i.component_id = ca.component_id
+             and i.version = ca.installed_version
+             and i.is_current
+           where a.withdrawn_at is null
+             and a.severity in ('critical', 'high')) as critical_or_high,
+         (select count(distinct ca.component_id)::int
+            from engineering.component_advisories ca
+            join engineering.advisories a on a.id = ca.advisory_id
+            join engineering.installations i
+              on i.component_id = ca.component_id
+             and i.version = ca.installed_version
+             and i.is_current
+           where a.withdrawn_at is null) as components_with_advisories`,
+    )
+    assert(
+      multiEnvironmentSummary.rows[0].advisory_total === 1 &&
+        multiEnvironmentSummary.rows[0].critical_or_high === 1 &&
+        multiEnvironmentSummary.rows[0].components_with_advisories === 1,
+      "overview advisory summary counts each match once when the same version is current in two environments",
     )
 
     await testClient.query("set local role hivorr_api")

@@ -151,11 +151,12 @@ create table engineering.source_states (
   last_success_at timestamptz,
   last_error_code text,
   consecutive_failures integer not null default 0 check (consecutive_failures >= 0),
+  target_cursor text check (target_cursor is null or length(target_cursor) between 1 and 500),
   updated_at timestamptz not null default now()
 );
 
 comment on table engineering.source_states is
-  'Latest health of each official external source. A failed sync must never read as no updates.';
+  'Latest health and bounded-inventory continuation cursor of each official external source. A failed sync must never read as no updates.';
 
 create table engineering.source_sync_runs (
   id uuid primary key default platform.uuidv7(),
@@ -287,7 +288,9 @@ create policy source_sync_runs_worker_select on engineering.source_sync_runs
 create policy source_sync_runs_worker_insert on engineering.source_sync_runs
   for insert to hivorr_worker with check (true);
 create policy source_sync_runs_worker_update on engineering.source_sync_runs
-  for update to hivorr_worker using (true) with check (true);
+  for update to hivorr_worker
+  using (status = 'running')
+  with check (status in ('succeeded', 'failed'));
 
 create policy job_leases_worker_select on engineering.job_leases
   for select to hivorr_worker using (true);
@@ -380,7 +383,6 @@ begin
   on conflict (environment, release_sha, source_ref, sbom_digest) do update
     set imported_at = now(),
         spec_version = excluded.spec_version,
-        imported_by = excluded.imported_by,
         component_count = excluded.component_count
   returning id into v_import_id;
 
@@ -440,21 +442,12 @@ begin
     v_count := v_count + 1;
   end loop;
 
-  delete from engineering.component_advisories ca
-   where not exists (
-     select 1
-       from engineering.installations i
-      where i.component_id = ca.component_id
-        and i.version = ca.installed_version
-        and i.is_current
-   );
-
   return query select v_import_id, v_count;
 end;
 $$;
 
 comment on function engineering.import_sbom(text, text, text, text, text, text, text, jsonb) is
-'Accepts one normalised SBOM snapshot, upserts components and replaces current installations for the environment. Security definer; no deployment or approval authority.';
+'Accepts one normalised SBOM snapshot, upserts components and replaces current installations for the environment. Retains historical advisory observations. Security definer; no deployment or approval authority.';
 
 revoke all on function engineering.import_sbom(text, text, text, text, text, text, text, jsonb) from public;
 grant execute on function engineering.import_sbom(text, text, text, text, text, text, text, jsonb)

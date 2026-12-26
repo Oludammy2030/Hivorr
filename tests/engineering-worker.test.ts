@@ -16,6 +16,8 @@ function repository(overrides: Partial<Record<keyof EngineeringMonitorRepository
     finishRun: vi.fn(async () => undefined),
     recordSourceSuccess: vi.fn(async () => undefined),
     recordSourceFailure: vi.fn(async () => undefined),
+    getSourceCursor: vi.fn(async () => null),
+    setSourceCursor: vi.fn(async () => undefined),
     listTargets: vi.fn(async () => []),
     replaceMatches: vi.fn(async () => 0),
     recordLatestRelease: vi.fn(async () => undefined),
@@ -34,7 +36,8 @@ describe("EngineeringMonitorWorker", () => {
     const worker = new EngineeringMonitorWorker(repo, { pollIntervalMs: 60_000, logger: log })
     await worker.runOnce()
 
-    expect(repo.listTargets).toHaveBeenCalledWith("npm")
+    expect(repo.getSourceCursor).toHaveBeenCalledWith("osv")
+    expect(repo.listTargets).toHaveBeenCalledWith("npm", null, 200)
     expect(repo.finishRun).toHaveBeenCalledWith("run-1", "succeeded", 0, null)
     expect(repo.recordSourceSuccess).toHaveBeenCalledWith("osv")
     expect(repo.completeJob).toHaveBeenCalledWith(
@@ -90,8 +93,18 @@ describe("EngineeringMonitorWorker", () => {
     const repo = repository({
       claimJob: vi.fn(async (jobKey: string) => jobKey === "npm_registry_releases"),
       listTargets: vi.fn(async () => [
-        { componentId: "c1", name: "good-package", version: "1.0.0" },
-        { componentId: "c2", name: "missing-package", version: "1.0.0" },
+        {
+          componentId: "c1",
+          name: "good-package",
+          version: "1.0.0",
+          targetKey: "good-package|1.0.0|c1",
+        },
+        {
+          componentId: "c2",
+          name: "missing-package",
+          version: "1.0.0",
+          targetKey: "missing-package|1.0.0|c2",
+        },
       ]),
     })
     vi.stubGlobal(
@@ -116,6 +129,7 @@ describe("EngineeringMonitorWorker", () => {
         version: "2.0.0",
       }),
     )
+    expect(repo.setSourceCursor).toHaveBeenCalledWith("npm_registry", null)
     expect(repo.finishRun).toHaveBeenCalledWith("run-1", "failed", 1, "npm_registry_partial")
     expect(repo.recordSourceFailure).toHaveBeenCalledWith("npm_registry", "npm_registry_partial")
     expect(repo.completeJob).toHaveBeenCalledWith(
@@ -123,6 +137,84 @@ describe("EngineeringMonitorWorker", () => {
       "failed",
       expect.any(Date),
       "npm_registry_partial",
+    )
+    expect(log.warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: "engineering.npm_registry_partial",
+        sample: [{ name: "missing-package", code: "npm_registry_failed" }],
+      }),
+    )
+  })
+
+  it("advances the OSV cursor after a bounded batch completes", async () => {
+    const targets = [
+      {
+        componentId: "c1",
+        name: "alpha",
+        version: "1.0.0",
+        targetKey: "alpha|1.0.0|c1",
+      },
+      {
+        componentId: "c2",
+        name: "beta",
+        version: "1.0.0",
+        targetKey: "beta|1.0.0|c2",
+      },
+    ]
+    const repo = repository({
+      getSourceCursor: vi.fn(async () => "previous-cursor"),
+      listTargets: vi.fn(async () => targets),
+      replaceMatches: vi.fn(async () => 0),
+    })
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ results: [{}, {}] }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }),
+      ),
+    )
+    const log = logger()
+    const worker = new EngineeringMonitorWorker(repo, {
+      pollIntervalMs: 60_000,
+      targetBatchSize: 2,
+      logger: log,
+    })
+    await worker.runOnce()
+
+    expect(repo.listTargets).toHaveBeenCalledWith("npm", "previous-cursor", 2)
+    expect(repo.replaceMatches).toHaveBeenCalledTimes(2)
+    expect(repo.setSourceCursor).toHaveBeenCalledWith("osv", "beta|1.0.0|c2")
+    expect(repo.finishRun).toHaveBeenCalledWith("run-1", "succeeded", 0, null)
+  })
+
+  it("resets the cursor when the batch continues to the end and records a deadline failure", async () => {
+    const repo = repository({
+      listTargets: vi.fn(async () => [
+        {
+          componentId: "c1",
+          name: "alpha",
+          version: "1.0.0",
+          targetKey: "alpha|1.0.0|c1",
+        },
+      ]),
+    })
+    const log = logger()
+    const worker = new EngineeringMonitorWorker(repo, {
+      pollIntervalMs: 60_000,
+      runDeadlineMs: 0,
+      logger: log,
+    })
+    await worker.runOnce()
+
+    expect(repo.replaceMatches).not.toHaveBeenCalled()
+    expect(repo.setSourceCursor).not.toHaveBeenCalled()
+    expect(repo.finishRun).toHaveBeenCalledWith("run-1", "failed", 0, "source_deadline_exceeded")
+    expect(repo.recordSourceFailure).toHaveBeenCalledWith("osv", "source_deadline_exceeded")
+    expect(log.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "engineering.osv_partial" }),
     )
   })
 

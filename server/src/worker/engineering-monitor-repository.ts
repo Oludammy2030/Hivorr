@@ -6,6 +6,7 @@ export interface EngineeringWatchTarget {
   readonly componentId: string
   readonly name: string
   readonly version: string
+  readonly targetKey: string
 }
 
 export type EngineeringSourceKey = "osv" | "npm_registry"
@@ -15,6 +16,11 @@ interface TargetRow {
   component_id: string
   name: string
   version: string
+  target_key: string
+}
+
+interface CursorRow {
+  target_cursor: string | null
 }
 
 export class EngineeringMonitorRepository {
@@ -144,21 +150,52 @@ export class EngineeringMonitorRepository {
     )
   }
 
-  async listTargets(ecosystem: string): Promise<readonly EngineeringWatchTarget[]> {
+  async getSourceCursor(source: EngineeringSourceKey): Promise<string | null> {
+    const result = await this.pool.query<CursorRow>(
+      `select target_cursor from engineering.source_states where source = $1`,
+      [source],
+    )
+    return result.rows[0]?.target_cursor ?? null
+  }
+
+  async setSourceCursor(source: EngineeringSourceKey, cursor: string | null): Promise<void> {
+    await this.pool.query(
+      `update engineering.source_states
+          set target_cursor = $2,
+              updated_at = now()
+        where source = $1`,
+      [source, cursor],
+    )
+  }
+
+  async listTargets(
+    ecosystem: string,
+    afterKey: string | null = null,
+    limit = 200,
+  ): Promise<readonly EngineeringWatchTarget[]> {
+    const bounded = Math.max(1, Math.min(1_000, Math.trunc(limit)))
     const result = await this.pool.query<TargetRow>(
-      `select distinct i.component_id, c.name, i.version
-         from engineering.installations i
-         join engineering.components c on c.id = i.component_id
-        where i.is_current
-          and i.environment in ('staging', 'production')
-          and i.ecosystem = $1
-        order by c.name, i.version, i.component_id`,
-      [ecosystem],
+      `with targets as (
+         select distinct i.component_id, c.name, i.version,
+                c.name || '|' || i.version || '|' || i.component_id::text as target_key
+           from engineering.installations i
+           join engineering.components c on c.id = i.component_id
+          where i.is_current
+            and i.environment in ('staging', 'production')
+            and i.ecosystem = $1
+       )
+       select component_id, name, version, target_key
+         from targets
+        where ($2::text is null or target_key > $2)
+        order by target_key
+        limit $3`,
+      [ecosystem, afterKey, bounded],
     )
     return result.rows.map((row) => ({
       componentId: row.component_id,
       name: row.name,
       version: row.version,
+      targetKey: row.target_key,
     }))
   }
 
@@ -205,7 +242,6 @@ export class EngineeringMonitorRepository {
               publishedAt: match.advisory.publishedAt,
               modifiedAt: match.advisory.modifiedAt,
               withdrawnAt: match.advisory.withdrawnAt,
-              references: match.advisory.references,
             }),
           ],
         )

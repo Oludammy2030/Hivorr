@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from "vitest"
 
 import {
-  EngineeringSourceError,
   fetchNpmLatestReleases,
   fetchOsvMatches,
+  MAX_OSV_BATCH_TARGETS,
+  MAX_SOURCE_RESPONSE_BYTES,
+  targetKeyOf,
 } from "../server/src/integrations/engineering"
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -57,13 +59,14 @@ describe("official engineering sources", () => {
       throw new Error(`unexpected url ${url}`)
     })
 
-    const matches = await fetchOsvMatches(
+    const result = await fetchOsvMatches(
       [{ componentId: "c1", name: "example", version: "1.2.0" }],
       fetchMock as unknown as typeof fetch,
     )
     expect(fetchMock).toHaveBeenCalledTimes(3)
-    expect(matches).toHaveLength(2)
-    expect(matches[0]).toMatchObject({
+    expect(result.failures).toEqual([])
+    expect(result.matches).toHaveLength(2)
+    expect(result.matches[0]).toMatchObject({
       matchStatus: "withdrawn",
       fixedVersion: "2.0.0",
       advisory: {
@@ -72,11 +75,14 @@ describe("official engineering sources", () => {
         references: ["https://example.test/advisory"],
       },
     })
-    expect(matches[1]).toMatchObject({
+    expect(result.matches[1]).toMatchObject({
       matchStatus: "affected",
       fixedVersion: null,
       advisory: { advisoryId: "GHSA-test-2", severity: "medium" },
     })
+    expect(result.completedTargetKeys).toEqual([
+      targetKeyOf({ componentId: "c1", name: "example", version: "1.2.0" }),
+    ])
     const init = (fetchMock.mock.calls[0] as unknown[])[1] as RequestInit
     expect(init.redirect).toBe("error")
     expect(init.method).toBe("POST")
@@ -84,27 +90,142 @@ describe("official engineering sources", () => {
 
   it("does not call OSV when there are no watched targets", async () => {
     const fetchMock = vi.fn()
-    await expect(fetchOsvMatches([], fetchMock as unknown as typeof fetch)).resolves.toEqual([])
+    const result = await fetchOsvMatches([], fetchMock as unknown as typeof fetch)
+    expect(result).toEqual({
+      matches: [],
+      failures: [],
+      attemptedTargetKeys: [],
+      failedTargetKeys: [],
+      completedTargetKeys: [],
+    })
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it("maps upstream failures to stable source codes without response details", async () => {
+  it("records a stable failure code without leaking upstream details", async () => {
     const fetchMock = vi.fn(async () => new Response("secret-like upstream body", { status: 500 }))
-    await expect(
-      fetchOsvMatches(
-        [{ componentId: "c1", name: "example", version: "1.0.0" }],
-        fetchMock as unknown as typeof fetch,
-      ),
-    ).rejects.toMatchObject({ code: "osv_query_failed" })
-    try {
-      await fetchOsvMatches(
-        [{ componentId: "c1", name: "example", version: "1.0.0" }],
-        fetchMock as unknown as typeof fetch,
+    const result = await fetchOsvMatches(
+      [{ componentId: "c1", name: "example", version: "1.0.0" }],
+      fetchMock as unknown as typeof fetch,
+    )
+    expect(result.matches).toEqual([])
+    expect(result.failures).toEqual([
+      {
+        code: "osv_query_failed",
+        targetKeys: ["example|1.0.0|c1"],
+        advisoryId: null,
+      },
+    ])
+    expect(result.failedTargetKeys).toEqual(["example|1.0.0|c1"])
+    expect(JSON.stringify(result.failures)).not.toContain("secret-like")
+  })
+
+  it("isolates a failing advisory detail to its target and keeps other matches", async () => {
+    const fetchMock = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input)
+      if (url === "https://api.osv.dev/v1/querybatch") {
+        return jsonResponse({
+          results: [{ vulns: [{ id: "GHSA-ok" }] }, { vulns: [{ id: "GHSA-bad" }] }],
+        })
+      }
+      if (url.endsWith("/GHSA-ok")) {
+        return jsonResponse({
+          id: "GHSA-ok",
+          summary: "Working detail",
+          database_specific: { severity: "HIGH" },
+        })
+      }
+      return new Response("upstream secret", { status: 500 })
+    })
+    const result = await fetchOsvMatches(
+      [
+        { componentId: "c1", name: "good", version: "1.0.0" },
+        { componentId: "c2", name: "bad", version: "1.0.0" },
+      ],
+      fetchMock as unknown as typeof fetch,
+    )
+    expect(result.matches).toHaveLength(1)
+    expect(result.matches[0].advisory.advisoryId).toBe("GHSA-ok")
+    expect(result.completedTargetKeys).toEqual(["good|1.0.0|c1"])
+    expect(result.failedTargetKeys).toEqual(["bad|1.0.0|c2"])
+    expect(result.failures).toEqual([
+      { code: "osv_detail_failed", targetKeys: ["bad|1.0.0|c2"], advisoryId: "GHSA-bad" },
+    ])
+  })
+
+  it("chunks OSV querybatch requests to a bounded batch size", async () => {
+    const total = MAX_OSV_BATCH_TARGETS + 25
+    const calls: number[] = []
+    const fetchMock = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as { queries: unknown[] }
+      calls.push(body.queries.length)
+      return jsonResponse({ results: body.queries.map(() => ({})) })
+    })
+    const targets = Array.from({ length: total }, (_, index) => ({
+      componentId: `c${index}`,
+      name: `package-${index}`,
+      version: "1.0.0",
+    }))
+    const result = await fetchOsvMatches(targets, fetchMock as unknown as typeof fetch)
+    expect(calls).toEqual([MAX_OSV_BATCH_TARGETS, 25])
+    expect(result.failures).toEqual([])
+    expect(result.completedTargetKeys).toHaveLength(total)
+  })
+
+  it("fails a truncated or malformed OSV batch without clearing other results", async () => {
+    const shortBatch = vi.fn(async () => jsonResponse({ results: [] }))
+    const shortResult = await fetchOsvMatches(
+      [{ componentId: "c1", name: "example", version: "1.0.0" }],
+      shortBatch as unknown as typeof fetch,
+    )
+    expect(shortResult.matches).toEqual([])
+    expect(shortResult.failures[0]).toMatchObject({ code: "osv_query_failed" })
+    expect(shortResult.failedTargetKeys).toEqual(["example|1.0.0|c1"])
+
+    const malformedResult = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input)
+      if (url.endsWith("/querybatch")) {
+        return jsonResponse({ results: [{ vulns: "not-an-array" }] })
+      }
+      return jsonResponse({})
+    })
+    const malformed = await fetchOsvMatches(
+      [{ componentId: "c1", name: "example", version: "1.0.0" }],
+      malformedResult as unknown as typeof fetch,
+    )
+    expect(malformed.matches).toEqual([])
+    expect(malformed.failures[0]).toMatchObject({ code: "osv_query_failed" })
+  })
+
+  it("stops reading an oversized streamed OSV response as soon as the cap is crossed", async () => {
+    let canceled = false
+    let pulled = 0
+    const oversized = vi.fn(async () => {
+      const chunk = new Uint8Array(1_200_000)
+      const body = new ReadableStream<Uint8Array>(
+        {
+          pull(controller) {
+            pulled += 1
+            controller.enqueue(chunk)
+          },
+          cancel() {
+            canceled = true
+          },
+        },
+        { highWaterMark: 0 },
       )
-    } catch (error) {
-      expect(error).toBeInstanceOf(EngineeringSourceError)
-      expect((error as Error).message).not.toContain("secret-like")
-    }
+      return new Response(body, {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })
+    })
+    const result = await fetchOsvMatches(
+      [{ componentId: "c1", name: "example", version: "1.0.0" }],
+      oversized as unknown as typeof fetch,
+    )
+    expect(MAX_SOURCE_RESPONSE_BYTES).toBe(2_000_000)
+    expect(result.failures[0]).toMatchObject({ code: "osv_query_failed" })
+    expect(canceled).toBe(true)
+    expect(pulled).toBeLessThanOrEqual(2)
   })
 
   it("reads latest npm releases, isolates per-package failures and encodes scoped names", async () => {
@@ -127,6 +248,7 @@ describe("official engineering sources", () => {
     expect(calledUrl).toBe("https://registry.npmjs.org/%40scope%2Fpkg/latest")
     expect(fetchMock).toHaveBeenCalledTimes(3)
     expect(result.failures).toEqual([{ name: "missing-package", code: "npm_registry_failed" }])
+    expect(result.attemptedNames).toEqual(["@scope/pkg", "missing-package", "beta"])
     expect(result.releases).toEqual([
       {
         target: { componentId: "c1", name: "@scope/pkg" },
@@ -152,43 +274,43 @@ describe("official engineering sources", () => {
     ])
   })
 
-  it("fails OSV sync closed when the batch is truncated or the result shape is malformed", async () => {
-    const shortBatch = vi.fn(async () => jsonResponse({ results: [] }))
-    await expect(
-      fetchOsvMatches(
-        [{ componentId: "c1", name: "example", version: "1.0.0" }],
-        shortBatch as unknown as typeof fetch,
-      ),
-    ).rejects.toMatchObject({ code: "osv_query_failed" })
+  it("reports invalid npm versions and stops before a deadline without calling upstream", async () => {
+    const invalid = await fetchNpmLatestReleases(
+      [{ componentId: "c1", name: "bad-version" }],
+      vi.fn(async () => jsonResponse({ version: "" })) as unknown as typeof fetch,
+    )
+    expect(invalid.failures).toEqual([{ name: "bad-version", code: "npm_registry_invalid" }])
+    expect(invalid.attemptedNames).toEqual(["bad-version"])
 
-    const malformedResult = vi.fn(async (input: string | URL | Request) => {
-      const url = String(input)
-      if (url.endsWith("/querybatch")) {
-        return jsonResponse({ results: [{ vulns: "not-an-array" }] })
-      }
-      return jsonResponse({})
-    })
-    await expect(
-      fetchOsvMatches(
-        [{ componentId: "c1", name: "example", version: "1.0.0" }],
-        malformedResult as unknown as typeof fetch,
-      ),
-    ).rejects.toMatchObject({ code: "osv_query_failed" })
+    const fetchMock = vi.fn()
+    const expired = await fetchNpmLatestReleases(
+      [{ componentId: "c1", name: "example" }],
+      fetchMock as unknown as typeof fetch,
+      { deadlineAt: Date.now() - 1 },
+    )
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(expired.failures).toEqual([{ name: "example", code: "source_deadline_exceeded" }])
+    expect(expired.attemptedNames).toEqual([])
   })
 
-  it("rejects an oversized OSV response before parsing", async () => {
-    const oversized = vi.fn(
-      async () =>
-        new Response("x".repeat(2_000_001), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        }),
+  it("retries a rate-limited npm request once within the deadline", async () => {
+    let calls = 0
+    const fetchMock = vi.fn(async () => {
+      calls += 1
+      if (calls === 1) {
+        return new Response("slow down", {
+          status: 429,
+          headers: { "retry-after": "0" },
+        })
+      }
+      return jsonResponse({ version: "3.0.0" })
+    })
+    const result = await fetchNpmLatestReleases(
+      [{ componentId: "c1", name: "example" }],
+      fetchMock as unknown as typeof fetch,
     )
-    await expect(
-      fetchOsvMatches(
-        [{ componentId: "c1", name: "example", version: "1.0.0" }],
-        oversized as unknown as typeof fetch,
-      ),
-    ).rejects.toMatchObject({ code: "osv_query_failed" })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(result.failures).toEqual([])
+    expect(result.releases[0]?.version).toBe("3.0.0")
   })
 })
