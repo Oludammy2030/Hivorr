@@ -2368,6 +2368,10 @@ try {
     "five application roles and two constrained login roles exist",
   )
   const loginRoles = new Set(["hivorr_api_login", "hivorr_worker_login"])
+  const expectedLoginMembership = new Map([
+    ["hivorr_api_login", "hivorr_api"],
+    ["hivorr_worker_login", "hivorr_worker"],
+  ])
   for (const role of roleAttributes.rows) {
     assert(
       role.rolcanlogin === loginRoles.has(role.rolname),
@@ -2380,6 +2384,23 @@ try {
     if (loginRoles.has(role.rolname)) {
       assert(role.rolinherit === true, `${role.rolname} inherits its group role grants`)
     }
+  }
+  for (const loginRole of loginRoles) {
+    const memberships = await testClient.query(
+      `select r.rolname as role
+         from pg_auth_members am
+         join pg_roles r on r.oid = am.roleid
+         join pg_roles m on m.oid = am.member
+        where m.rolname = $1
+          and r.rolname like 'hivorr_%'
+        order by r.rolname`,
+      [loginRole],
+    )
+    assert(
+      memberships.rowCount === 1 &&
+        memberships.rows[0].role === expectedLoginMembership.get(loginRole),
+      `${loginRole} inherits only ${expectedLoginMembership.get(loginRole)}`,
+    )
   }
 
   const loginMemberships = await testClient.query(
