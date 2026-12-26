@@ -53,7 +53,7 @@ describe("configuration contract", () => {
       contract,
       envExample,
       environments,
-      clientSource: readFileSync(new URL("../src/app/App.tsx", import.meta.url), "utf8"),
+      clientSource: readFileSync(new URL("../src/app/api-client.ts", import.meta.url), "utf8"),
     })
     expect(result.issues).toEqual([])
     expect(result.ok).toBe(true)

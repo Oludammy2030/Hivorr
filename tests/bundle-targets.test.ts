@@ -70,8 +70,9 @@ describe("four application bundles", () => {
     }
   })
 
-  it("keeps the Figma Make preview entry", () => {
-    expect(read("src/main.tsx")).toContain('import App from "./app/App"')
+  it("serves the real application from the root and legacy slice entries", () => {
+    expect(read("index.html")).toContain('src="/src/app/slice-entry.tsx"')
+    expect(read("slice.html")).toContain('src="/src/app/slice-entry.tsx"')
     expect(read("package.json")).toContain("vite build --config vite.figma.config.ts")
     expect(read("vite.figma.config.ts")).toContain("import userConfig from './vite.config'")
   })
