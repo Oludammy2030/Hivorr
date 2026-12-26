@@ -52,8 +52,9 @@ jobs:
             node scripts/e2e-ep04-seed.mjs --base https://staging.hivorr.com \
             --accounts artifacts/e2e/final-accounts.json \
             --out artifacts/e2e/final-accounts-seeded.json --confirm-staging
+          node -e "const fs=require('fs');const a=JSON.parse(fs.readFileSync('artifacts/e2e/final-accounts.json','utf8'));const s=JSON.parse(fs.readFileSync('artifacts/e2e/final-accounts-seeded.json','utf8'));a.seed=s.seed;fs.writeFileSync('artifacts/e2e/final-accounts.json',JSON.stringify(a,null,2)+'\n');"
           node scripts/e2e-ep04.mjs --base https://staging.hivorr.com \
-            --accounts artifacts/e2e/final-accounts-seeded.json \
+            --accounts artifacts/e2e/final-accounts.json \
             --expect-release-sha "$EXPECTED_SHA" \
             --out artifacts/e2e/g4-001-final-e2e.json | tee artifacts/e2e/g4-001-final-e2e.log
           AFTER="$(curl -fsS https://staging.hivorr.com/api/v1/health/ready)"
