@@ -37,22 +37,19 @@ for (const result of results) {
   }
 }
 
-const keyOf = (entry) =>
-  `${entry.file}|${entry.rule}|${entry.line}|${entry.message}`
+const keyOf = (entry) => `${entry.file}|${entry.rule}|${entry.line}|${entry.message}`
 
 if (writeBaseline) {
   const payload = {
     expires: "2026-12-31",
     removalCondition:
-      "Remove an entry when its file is extracted or refactored in EP-01; the whole baseline is removed when App.tsx is decomposed.",
+      "Remove an entry when its file is extracted or refactored; keep the baseline empty where no approved violations remain.",
     entries: violations
       .map(({ file, rule, line, message }) => ({ file, rule, line, message }))
       .sort((a, b) => keyOf(a).localeCompare(keyOf(b))),
   }
   writeFileSync(baselinePath, `${JSON.stringify(payload, null, 2)}\n`, "utf8")
-  console.log(
-    `lint: baseline written with ${payload.entries.length} entry(ies)`,
-  )
+  console.log(`lint: baseline written with ${payload.entries.length} entry(ies)`)
   process.exit(0)
 }
 
@@ -78,23 +75,15 @@ if (Date.now() > expiry.getTime()) {
 
 const known = new Set((baseline.entries || []).map(keyOf))
 const current = new Set(violations.map(keyOf))
-const unexpected = violations.filter(
-  (violation) => !known.has(keyOf(violation)),
-)
-const stale = (baseline.entries || []).filter(
-  (entry) => !current.has(keyOf(entry)),
-)
+const unexpected = violations.filter((violation) => !known.has(keyOf(violation)))
+const stale = (baseline.entries || []).filter((entry) => !current.has(keyOf(entry)))
 
 if (unexpected.length) {
   console.error(`lint: FAILED — ${unexpected.length} new violation(s)`)
   for (const violation of unexpected) {
-    console.error(
-      `  ${violation.file}:${violation.line}  ${violation.rule}  ${violation.message}`,
-    )
+    console.error(`  ${violation.file}:${violation.line}  ${violation.rule}  ${violation.message}`)
   }
-  console.error(
-    "Fix the violation. Do not add it to the baseline without review.",
-  )
+  console.error("Fix the violation. Do not add it to the baseline without review.")
   process.exit(1)
 }
 
