@@ -6,9 +6,9 @@
 | **Programme** | Engineering Update Management - Phase 1 |
 | **Execution date** | 26 December 2026 |
 | **Executed by** | Main agent (Engineering Lead / Primary Developer) |
-| **Final revision** | Branch `feat/ep-upd-002-engineering-monitoring-foundation`; code commits `c3eb0cc` (initial), `596c91e`, `884cb66`, `8e57447`, `43398ca`, `b2751e2` (final code), based on `48944d5`; baseline `ee416f3`; records commit follows |
-| **Current / final status** | `REQUIRES_REVIEW` — implementation, verification and specialist reviews complete to PASS/PASS WITH CONDITIONS; explicit founder completion approval and listed acceptance decisions pending |
-| **Founder approval status** | Implementation scope approved 26 December 2026 ("approve both"); completion approval `PENDING` |
+| **Final revision** | Branch `feat/ep-upd-002-engineering-monitoring-foundation`; code commits `c3eb0cc` (initial), `596c91e`, `884cb66`, `8e57447`, `43398ca`, `b2751e2` (final code), records `412fe32`; merged to `staging` via PR #376 at `50fa5f1`; CI permission follow-up `08e38be` merged via PR #378 at `d6d0a92`; baseline `ee416f3` |
+| **Current / final status** | `COMPLETED` — independent reviews recorded, CI and staging deployment green, founder completion approval recorded 26 December 2026 |
+| **Founder approval status** | **APPROVED** 26 December 2026 (`FOUNDER-EP-UPD-2026-12-26`) — completion and recorded acceptance items approved; implementation scope originally approved "approve both" on 26 December 2026 |
 
 ## 1. Implementation summary
 
@@ -98,11 +98,14 @@ Final code revision `b2751e2` (code identical to `43398ca` except removal of dup
 | CI gates | `pnpm test:gates`, `pnpm agents:check` | Pass after rename/registry update — `test:gates` 41/41; `agent governance: PASS (10 specialists, 5 AGL documents; registry/frontmatter/permissions/evidence aligned)` |
 | Browser/runtime UX | not executed | Static review only; 375/768/1280 layout, keyboard focus, screen-reader announcements and hit-area measurement remain manual verification items |
 
-Not run in this environment: GitHub Actions CI run (push not authorised), deployed staging/production migration-role check for the definer function, production SBOM import.
+| Rebased-on-staging verification | merge of `origin/staging` (`4148302`) into branch + PR CI | Pass after resolving already-merged UX specialist rename/registry conflicts; `pnpm test` clean rerun 234 files/2009 tests; typecheck/lint/boundaries/migrations/format/agents/gates/openapi/build/security pass; one transient OSV gate test timeout raised to 15s in `93cacaa` |
+| Remote CI (PR #376 / staging) | GitHub Actions | Initial security job failed at Syft report write (`permission denied` with `--cap-drop=ALL`); fixed by `08e38be` adding `chmod 0777 artifacts` before Syft/OSV (PR #378). Final PR #378 all checks pass; staging CI run `51986583397` success; staging deployment `51986583373` success |
+
+Not run in this environment: deployed staging/production migration-role check for the definer function, production SBOM import, browser/keyboard/screen-reader viewport verification.
 
 ## 7. Git status and diff summary
 
-Branch `feat/ep-upd-002-engineering-monitoring-foundation`; code clean at `b2751e2`. Working tree at records writing contains only the external staged `.opencode/agents` rename, preserved untouched and excluded from all commits. No push, PR or deployment performed. Five review/remediation commits after `c3eb0cc`: `596c91e` (first-review remediation), `884cb66` (second-review conditions), `8e57447` (final review conditions), `43398ca` (remaining low-severity items), `b2751e2` (duplicate alert removal).
+Merged to `staging` via PR #376 (`50fa5f1`) and CI permission follow-up PR #378 (`d6d0a92`); working tree clean and synced with `origin/staging`. Commits after `c3eb0cc`: `596c91e` (first-review remediation), `884cb66` (second-review conditions), `8e57447` (final review conditions), `43398ca` (remaining low-severity items), `b2751e2` (duplicate alert removal), `412fe32` (records), `42df633`/`9fcf11e` (UX specialist rename/governance alignment with staging), `d2727e7` (merge origin/staging), `93cacaa` (OSV gate test timeout), `08e38be` (CI artifact directory permissions).
 
 ## 8. Initial independent specialist reports (on `c3eb0cc`)
 
@@ -125,6 +128,8 @@ Branch `feat/ep-upd-002-engineering-monitoring-foundation`; code clean at `b2751
 | `8e57447` | Partial clean cycles continue after ~60s (`continuationDelayMs`) and use full interval only on cycle completion; `cycle_has_failures` keeps source degraded/failed through partial batches; `listTargets` returns `{targets,hasMore}` using limit+1 to clear cursor at exact cycle end; OSV gate accepts clean `{"results":[]}` while still failing malformed reports; removed dead duplicate check; runbook scheduling/provenance/clean-report wording; UI authority loading, focus transfer, live regions, accessible table names, unknown neutral chip, labels/Clear filters, 44px controls, read-only row styling |
 | `43398ca` | OSV deadline pre-chunk race no longer marks targets attempted/advancing cursor; `recordSourceProgress` promotes first partial `never_synced` to `healthy` while preserving failure state; app retry authority state, Clear filters remains mounted, approved tab typography retained; boundary deadline/first-progress tests |
 | `b2751e2` | Removed duplicate authority error alert in Control Portal |
+| `93cacaa` | Raised OSV gate subprocess test timeout after transient full-suite load timeout |
+| `08e38be` | CI fix after deployment of #376: made `artifacts` writable for pinned Syft/OSV containers under `--cap-drop=ALL` |
 
 Second-round conditions were tracked as code-reviewer `C-EP2-01..05`, security `SEC-UPD2-R1..R10`, test `B2-MED-01..03`/`B2-LOW-01..05`, architecture `NEW-01/NEW-02/UNRESOLVED-01/LOW-R1..R4`, database `DB-UPD2-014..019`, devops `SR-01..SR-08`, and UI `UX-01..10`. All code/test MEDIUM conditions were resolved in `596c91e`–`43398ca` and verified by subsequent static re-reviews; remaining items are LOW residuals and explicit founder/design acceptance items listed in §13.
 
@@ -140,33 +145,34 @@ All reviews were static read-only inspections; no reviewer modified files or exe
 
 ## 11. Final verification gate
 
-Final code commit `b2751e2` passes full suite (2009 tests), targeted tests, `test:db`, DB repository tests, typecheck, lint, boundaries, format, migration lint, OpenAPI check, builds, API/worker smoke, secret/dependency scans and local pinned-tool checks. The only unresolved local gate failures are `pnpm agents:check` and one seeded proof in `pnpm test:gates`, caused by the external staged `.opencode/agents` rename not authored by this task. Independent specialist reviews are complete with no unresolved BLOCKING/CRITICAL/HIGH/MEDIUM findings. Completion awaits founder approval and acceptance items in §13.
+Final code commit `b2751e2` and merged staging head `d6d0a92` pass local full suite (2009 tests), targeted tests, `test:db`, DB repository tests, typecheck, lint, boundaries, format, migration lint, agents check, seeded gates (41/41), OpenAPI check, builds, API/worker smoke, secret/dependency scans and pinned-tool checks. Remote PR #378 checks all pass; staging CI run `51986583397` and staging deployment `51986583373` succeeded. Independent specialist reviews are complete with no unresolved BLOCKING/CRITICAL/HIGH/MEDIUM findings. Founder completion approval recorded 26 December 2026.
 
 ## 12. DoD verification
 
 | # | Condition | Result |
 |---|---|---|
-| DoD-01 | R-01–R08 implemented within scope | Met in final code `b2751e2` |
-| DoD-02 | Targeted/project checks pass; baseline/flaky results recorded | Met — full suite/DB/build/static checks pass; transient logistics heartbeat failure and external `.opencode` gate block recorded |
-| DoD-03 | Independent specialist reviews recorded and findings resolved/handled | Met — all specialist reviews complete; no MEDIUM+ code finding remains; LOW residuals/founder acceptance items recorded |
-| DoD-04 | Founder completion approval recorded | **Pending** |
+| DoD-01 | R-01–R08 implemented within scope | Met in final code `b2751e2` / staging `d6d0a92` |
+| DoD-02 | Targeted/project checks pass; baseline/flaky results recorded | Met — full suite/DB/build/static/remote CI checks pass; transient test observations recorded |
+| DoD-03 | Independent specialist reviews recorded and findings resolved/handled | Met — all specialist reviews complete; no MEDIUM+ code finding remains; LOW residuals accepted by founder |
+| DoD-04 | Founder completion approval recorded | **Met** — founder "approved" 26 December 2026 (`FOUNDER-EP-UPD-2026-12-26`) |
 
-## 13. Outstanding issues, limitations and acceptance items
+## 13. Outstanding issues, limitations and accepted items
 
-- The external UX specialist rename was committed as `42df633` and the agent-governance registry/active references were updated so `pnpm agents:check` and `pnpm test:gates` (41/41) pass. Historical EP-04 records preserve the former `product-ux-reviewer` identity.
-- **Founder/design acceptance required (UX-01):** mobile tables below 768px use horizontally scrolling named, keyboard-focusable regions (`role="region" tabIndex=0`) rather than stacked rows required by `VISUAL-IDENTITY.md`; Control Portal has an existing documented table-scroll pattern. Exception or stacked-row implementation is a founder/design-system decision.
-- **Founder acceptance required (architecture):** engineering category/severity/status enums remain duplicated across domain, adapter, Zod contracts, SQL constraints and `scripts/lib/cyclonedx.mjs` (`UNRESOLVED-01`); no shared `packages/shared` engineering enum module. Consolidation deferred or accepted.
-- **Founder approval required:** `documents/Context/ARCHITECTURE.md` edit (eleven modules, `engineering` schema ownership and layout) was made in this task and needs approval with completion.
-- **LOW residuals recorded:** CVSS-only OSV advisories without `database_specific.severity` remain `severity: "unknown"` (not counted critical/high); Gitleaks whole-file allowlist exemption for 13 named test/doc files (two rules) requires careful review of those files; lease 30m/deadline 20m/batch 200/continuation 60s are code defaults without renewal/heartbeat or shutdown abort, `finishRun` precedes `completeJob` ownership check, `leaseOwner` remains in API payload, worker files outside boundary linter, audit appended before separate read transaction, components snapshot unpaginated, UI retry authority focus low/UX-16 accepted, UI hasCompletedAdvisorySync wording vs partial cycle, failed targets retry next full cycle with `cycle_has_failures` health visibility.
-- **Verification/operations limitations:** GH Actions CI run/duration not recorded (no push authorised); pinned image digests verified locally but CI execution not run; Trivy full filesystem/image scan not gated (Dockerfile config only); engineering monitoring health is Portal-only until Phase 3 Telegram/external alerting; OSV gate relies on pinned scanner clean `{"results":[]}` contract and CI rejects exit codes other than 0/1; no automatic retention deletion or purge/archive plan; deployment must confirm migration role can operate `engineering.import_sbom` under forced RLS before production import; production SBOM import requires separate founder authorisation; browser/keyboard/screen-reader/responsive verification at 375/768/1280 not executed; external `.opencode` rename blocks clean `agents:check`/`test:gates` baseline until its owner resolves it.
+Founder approved completion and accepted the following recorded items on 26 December 2026 (`FOUNDER-EP-UPD-2026-12-26`); they remain follow-up opportunities, not blockers:
+
+- The external UX specialist rename was committed and aligned with staging's already-merged governance registry/upgrade; `pnpm agents:check` and `pnpm test:gates` (41/41) pass. Historical EP-04 records preserve the former `product-ux-reviewer` identity.
+- **Accepted (UX-01):** mobile tables below 768px use horizontally scrolling named, keyboard-focusable regions (`role="region" tabIndex=0`) rather than stacked rows required by `VISUAL-IDENTITY.md`; Control Portal has an existing documented table-scroll pattern.
+- **Accepted (architecture, UNRESOLVED-01):** engineering category/severity/status enums remain duplicated across domain, adapter, Zod contracts, SQL constraints and `scripts/lib/cyclonedx.mjs`; consolidation into `packages/shared` is deferred.
+- **Approved:** `documents/Context/ARCHITECTURE.md` edit (eleven modules, `engineering` schema ownership and layout) accepted with completion.
+- **Accepted LOW residuals:** CVSS-only OSV advisories without `database_specific.severity` remain `severity: "unknown"` (not counted critical/high); Gitleaks whole-file allowlist exemption for 13 named test/doc files (two rules); lease 30m/deadline 20m/batch 200/continuation 60s are code defaults without renewal/heartbeat or shutdown abort; `finishRun` precedes `completeJob` ownership check; `leaseOwner` remains in API payload; worker files outside boundary linter; audit appended before separate read transaction; components snapshot unpaginated; UI retry authority focus low/UX-16 accepted; UI `hasCompletedAdvisorySync` wording vs partial cycle; failed targets retry next full cycle with `cycle_has_failures` health visibility.
+- **Accepted verification/operations limitations:** Trivy full filesystem/image scan not gated (Dockerfile config only); engineering monitoring health is Portal-only until Phase 3 alerting; OSV gate relies on pinned scanner clean `{"results":[]}` contract and CI rejects exit codes other than 0/1; no automatic retention deletion or purge/archive plan; deployed migration role must be confirmed against forced RLS before production import; production SBOM import requires separate founder authorisation; browser/keyboard/screen-reader/responsive verification at 375/768/1280 remains manual.
 - No Telegram, approval-engine changes, deployment automation, dependency upgrades, AI runtime or production release actions were implemented.
-- No push, PR or deployment performed.
 
 ## 14. Founder approval and completion
 
 | Field | Value |
 |---|---|
-| Founder approval status | `PENDING` completion approval (implementation scope approved 26 December 2026, "approve both") |
-| Approval scope | Implementation of EP-UPD-002 as scoped above, plus listed acceptance items and `ARCHITECTURE.md` edit |
-| Task status | `REQUIRES_REVIEW` |
-| Next authorised action | Founder completion decision; no push/PR/deploy without further authorisation |
+| Founder approval status | **APPROVED — 26 December 2026** (`FOUNDER-EP-UPD-2026-12-26`) |
+| Approval scope | Implementation and completion of EP-UPD-002, recorded acceptance items and `ARCHITECTURE.md` edit |
+| Task status | `COMPLETED` |
+| Next authorised action | Phase 2/3/4 or production SBOM import only under separate founder authorisation |
