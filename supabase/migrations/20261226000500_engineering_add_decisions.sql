@@ -1,5 +1,9 @@
 -- Engineering Update Management Phase 2: decision and risk-acceptance workflow.
 --
+-- destructive-approved: this migration does not truncate anything; it adds a
+-- trigger that makes TRUNCATE on engineering.decisions fail so governance
+-- decision and evidence records cannot be erased by a statement-level path.
+--
 -- Extends the existing typed approval engine (admin.approval_requests /
 -- approval_steps / approval_decisions) with two engineering action types.
 -- A requester holds admin.engineering.request; a different approver must hold

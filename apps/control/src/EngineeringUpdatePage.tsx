@@ -148,6 +148,7 @@ export function EngineeringUpdatePage({
   const focusTabHeading = useRef(false)
   const decideReasonRef = useRef<HTMLTextAreaElement | null>(null)
   const decideReturnFocusRef = useRef<HTMLElement | null>(null)
+  const decideReturnFocusIdRef = useRef<string | null>(null)
   const restoreDecideFocusRef = useRef(false)
   const canRequestDecision = capabilities.includes("admin.engineering.request")
   const canDecideDecision =
@@ -167,8 +168,12 @@ export function EngineeringUpdatePage({
     }
     if (!restoreDecideFocusRef.current) return
     restoreDecideFocusRef.current = false
+    const reconnectedTrigger = decideReturnFocusIdRef.current
+      ? document.getElementById(decideReturnFocusIdRef.current)
+      : null
     const target = decideReturnFocusRef.current
-    if (target?.isConnected) target.focus()
+    if (reconnectedTrigger) reconnectedTrigger.focus()
+    else if (target?.isConnected) target.focus()
     else document.getElementById("engineering-decisions-title")?.focus()
   }, [decideTarget])
 
@@ -255,6 +260,7 @@ export function EngineeringUpdatePage({
     trigger: HTMLElement,
   ) {
     decideReturnFocusRef.current = trigger
+    decideReturnFocusIdRef.current = `decision-${outcome}-${decision.id}`
     restoreDecideFocusRef.current = false
     setDecideTarget({ decisionId: decision.id, outcome })
     setDecideReason("")
@@ -264,7 +270,10 @@ export function EngineeringUpdatePage({
 
   function closeDecide(focusTarget: "trigger" | "heading" | "none" = "trigger") {
     restoreDecideFocusRef.current = focusTarget !== "none"
-    if (focusTarget === "heading") decideReturnFocusRef.current = null
+    if (focusTarget === "heading") {
+      decideReturnFocusRef.current = null
+      decideReturnFocusIdRef.current = null
+    }
     setDecideTarget(null)
     setDecideReason("")
     setDecideError(undefined)
@@ -1118,6 +1127,7 @@ export function EngineeringUpdatePage({
                           ) : (
                             <>
                               <button
+                                id={`decision-approve-${decision.id}`}
                                 type="button"
                                 className="button button-small engineering-touch"
                                 disabled={decisionActingId !== null}
@@ -1129,6 +1139,7 @@ export function EngineeringUpdatePage({
                                 Approve
                               </button>{" "}
                               <button
+                                id={`decision-reject-${decision.id}`}
                                 type="button"
                                 className="button button-quiet button-small engineering-touch"
                                 disabled={decisionActingId !== null}
