@@ -14228,7 +14228,7 @@ try {
       where n.nspname = 'engineering' and c.relkind = 'r'
       order by c.relname`,
   )
-  assert(engineeringTables.rowCount === 9, "nine engineering tables exist")
+  assert(engineeringTables.rowCount === 10, "ten engineering tables exist")
   assert(
     engineeringTables.rows.every((row) => row.relrowsecurity && row.relforcerowsecurity),
     "all engineering tables force RLS",
@@ -14241,8 +14241,8 @@ try {
         and qual like '%admin.engineering.read%'`,
   )
   assert(
-    engineeringPolicies.rows[0].count === 9,
-    "all nine engineering tables have capability-gated API select policies",
+    engineeringPolicies.rows[0].count === 10,
+    "all ten engineering tables have capability-gated API select policies",
   )
   const engineeringPermission = await testClient.query(
     `select count(*)::int as count
@@ -14255,6 +14255,17 @@ try {
     engineeringPermission.rows[0].count === 3,
     "engineering read permission maps to three governance roles",
   )
+  const engineeringDecisionPermissions = await testClient.query(
+    `select count(*)::int as count
+       from admin.role_permissions rp
+       join admin.roles r on r.id = rp.role_id
+      where rp.permission_key in ('admin.engineering.request', 'admin.engineering.decide')
+        and r.key in ('founder', 'governance_admin')`,
+  )
+  assert(
+    engineeringDecisionPermissions.rows[0].count === 4,
+    "engineering request and decide permissions map to founder and governance_admin",
+  )
   const engineeringGrants = await testClient.query(
     `select
        has_function_privilege('public', 'engineering.import_sbom(text,text,text,text,text,text,text,jsonb)', 'execute') as public_exec,
@@ -14266,7 +14277,15 @@ try {
        has_table_privilege('hivorr_worker', 'engineering.component_advisories', 'delete') as worker_advisory_delete,
        has_column_privilege('hivorr_worker', 'engineering.source_sync_runs', 'started_at', 'update') as worker_started_update,
        has_column_privilege('hivorr_worker', 'engineering.source_sync_runs', 'status', 'update') as worker_status_update,
-       has_schema_privilege('hivorr_readonly', 'engineering', 'usage') as readonly_usage`,
+       has_schema_privilege('hivorr_readonly', 'engineering', 'usage') as readonly_usage,
+       has_table_privilege('hivorr_api', 'engineering.decisions', 'select') as api_decisions_select,
+       has_table_privilege('hivorr_api', 'engineering.decisions', 'insert') as api_decisions_insert,
+       has_table_privilege('hivorr_worker', 'engineering.decisions', 'select') as worker_decisions_select,
+       has_function_privilege('public', 'engineering.request_decision(uuid,text,uuid,text,text,text,text)', 'execute') as public_request_exec,
+       has_function_privilege('hivorr_api', 'engineering.request_decision(uuid,text,uuid,text,text,text,text)', 'execute') as api_request_exec,
+       has_function_privilege('hivorr_worker', 'engineering.request_decision(uuid,text,uuid,text,text,text,text)', 'execute') as worker_request_exec,
+       has_function_privilege('hivorr_worker', 'engineering.decide_decision(uuid,uuid,text,text)', 'execute') as worker_decide_exec,
+       has_function_privilege('hivorr_api', 'engineering.decide_decision(uuid,uuid,text,text)', 'execute') as api_decide_exec`,
   )
   assert(
     engineeringGrants.rows[0].public_exec === false &&
@@ -14278,7 +14297,15 @@ try {
       engineeringGrants.rows[0].worker_advisory_delete === true &&
       engineeringGrants.rows[0].worker_started_update === false &&
       engineeringGrants.rows[0].worker_status_update === true &&
-      engineeringGrants.rows[0].readonly_usage === false,
+      engineeringGrants.rows[0].readonly_usage === false &&
+      engineeringGrants.rows[0].api_decisions_select === true &&
+      engineeringGrants.rows[0].api_decisions_insert === false &&
+      engineeringGrants.rows[0].worker_decisions_select === false &&
+      engineeringGrants.rows[0].public_request_exec === false &&
+      engineeringGrants.rows[0].api_request_exec === true &&
+      engineeringGrants.rows[0].worker_request_exec === false &&
+      engineeringGrants.rows[0].worker_decide_exec === false &&
+      engineeringGrants.rows[0].api_decide_exec === true,
     "engineering function and table grants stay least-privilege",
   )
 
@@ -14477,6 +14504,84 @@ try {
         multiEnvironmentSummary.rows[0].critical_or_high === 1 &&
         multiEnvironmentSummary.rows[0].components_with_advisories === 1,
       "overview advisory summary counts each match once when the same version is current in two environments",
+    )
+
+    const decisionApprover = await testClient.query(
+      "insert into identity.users (account_id, email, display_name) values ($1, 'decision-approver@example.test', 'Decision Approver') returning id",
+      [snapshotAccount.rows[0].id],
+    )
+    const decisionApproverId = decisionApprover.rows[0].id
+    await testClient.query(
+      `insert into admin.permission_grants (user_id, permission_key, scope_type)
+       values ($1, 'admin.engineering.read', 'platform'),
+              ($1, 'admin.engineering.decide', 'platform'),
+              ($1, 'admin.approval.read', 'platform'),
+              ($1, 'admin.approval.decide', 'platform')`,
+      [decisionApproverId],
+    )
+    let outsiderDecisionRejected = false
+    await testClient.query("savepoint outsider_decision_negative")
+    try {
+      await testClient.query(
+        `select * from engineering.request_decision(
+           $1, 'engineering.risk_acceptance', $2, '2.0.0', null,
+           'GHSA-test-current', 'Outsider should not request decisions'
+         )`,
+        [outsider.rows[0].id, exampleId.rows[0].id],
+      )
+      await testClient.query("release savepoint outsider_decision_negative")
+    } catch {
+      outsiderDecisionRejected = true
+      await testClient.query("rollback to savepoint outsider_decision_negative")
+    }
+    assert(outsiderDecisionRejected, "unauthorised actor cannot request an engineering decision")
+    const decisionRequest = await testClient.query(
+      `select * from engineering.request_decision(
+         $1, 'engineering.risk_acceptance', $2, '2.0.0', null,
+         'GHSA-test-current', 'Temporary risk acceptance for staging review'
+       )`,
+      [actorId, exampleId.rows[0].id],
+    )
+    const requestedDecision = decisionRequest.rows[0]
+    assert(
+      requestedDecision?.status === "pending" &&
+        requestedDecision?.reference?.startsWith("APR-") &&
+        requestedDecision?.evidence?.component?.name === "example" &&
+        requestedDecision?.evidence?.installed?.version === "2.0.0" &&
+        requestedDecision?.evidence?.advisory?.id === "GHSA-test-current",
+      "engineering decision request captures a bounded evidence snapshot",
+    )
+    let selfDecisionRejected = false
+    await testClient.query("savepoint self_decision_negative")
+    try {
+      await testClient.query(
+        "select * from engineering.decide_decision($1, $2, 'approve', 'Self approval attempt')",
+        [actorId, requestedDecision.approval_request_id],
+      )
+      await testClient.query("release savepoint self_decision_negative")
+    } catch {
+      selfDecisionRejected = true
+      await testClient.query("rollback to savepoint self_decision_negative")
+    }
+    assert(selfDecisionRejected, "requester cannot decide their own engineering decision")
+    const decidedDecision = await testClient.query(
+      "select * from engineering.decide_decision($1, $2, 'approve', 'Reviewed and accepted for staging only')",
+      [decisionApproverId, requestedDecision.approval_request_id],
+    )
+    assert(
+      decidedDecision.rows[0]?.status === "approved" &&
+        decidedDecision.rows[0]?.decided_at &&
+        decidedDecision.rows[0]?.decision_reason === "Reviewed and accepted for staging only",
+      "a different authorised approver records the engineering decision",
+    )
+    const decisionsList = await testClient.query("select * from engineering.list_decisions($1)", [
+      actorId,
+    ])
+    assert(
+      decisionsList.rows.some(
+        (row) => row.id === requestedDecision.id && row.status === "approved",
+      ),
+      "engineering decision list returns the decided record",
     )
 
     await testClient.query("set local role hivorr_api")

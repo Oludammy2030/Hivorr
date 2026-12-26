@@ -1136,7 +1136,7 @@ interface. A module never reads another module's tables directly.
 | 8 | **Messaging & Notifications** | `messaging` | threads, messages, attachments, notifications, delivery attempts | Identity, Files |
 | 9 | **Administration & Governance** | `admin` | admin roles, review queues, moderation, configuration, audit access, disputes, staff scopes, partner programme | all (read models only) |
 | 10 | **Shared Platform Services** | `platform` | taxonomy registry, feature flags, media, search, audit log, reference numbers, geo | — |
-| 11 | **Engineering Update Management** | `engineering` | software inventory, SBOM imports, advisory observations, registry release observations, source health, monitor job leases | none (read-only Control Portal surface uses Identity, Admin and Platform conventions) |
+| 11 | **Engineering Update Management** | `engineering` | software inventory, SBOM imports, advisory observations, registry release observations, source health, monitor job leases, engineering update-decision and risk-acceptance records | Admin approval engine (`admin.approval_requests`/`admin.decide_approval`, typed engineering actions), Identity (actor display snapshots), and read-only/decision Control Portal surfaces |
 
 **Two additions to the previous list**, both consequences of §4: staff scopes and partner programme
 records live in module 9 (governance), and **geo** is named explicitly in module 10 rather than

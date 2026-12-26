@@ -266,7 +266,7 @@ export class ApprovalsService {
             actorAudience: input.context.audience,
             environment: input.context.environment,
             action: input.decision === "approve" ? "approval.approved" : "approval.rejected",
-            targetType: "user",
+            targetType: row.target_type,
             targetId: row.target_id,
             afterSummary: {
               requestId: row.id,

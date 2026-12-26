@@ -36,9 +36,15 @@ describe("engineering governance capability", () => {
   it("is granted from the platform governance permission set", () => {
     const capabilities = computeCapabilities({
       ...base,
-      adminPermissions: ["admin.engineering.read"],
+      adminPermissions: [
+        "admin.engineering.read",
+        "admin.engineering.request",
+        "admin.engineering.decide",
+      ],
     })
     expect(capabilities.has("admin.engineering.read")).toBe(true)
+    expect(capabilities.has("admin.engineering.request")).toBe(true)
+    expect(capabilities.has("admin.engineering.decide")).toBe(true)
     expect(capabilities.has("admin.audit.read")).toBe(false)
   })
 })

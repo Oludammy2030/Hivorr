@@ -1921,11 +1921,84 @@ const engineeringCategorySchema = z.enum([
   "unknown",
 ])
 
+const engineeringDecisionEvidenceSchema = z.object({
+  component: z.object({
+    id: z.string(),
+    key: z.string(),
+    name: z.string(),
+    category: z.string(),
+    criticality: z.string(),
+    lifecycleStatus: z.string(),
+  }),
+  installed: z.object({
+    version: z.string(),
+    environments: z.array(z.string()),
+  }),
+  latestRelease: z
+    .object({
+      version: z.string(),
+      channel: z.string(),
+      releaseUrl: z.string().nullable(),
+      fetchedAt: z.string().nullable(),
+    })
+    .nullable(),
+  advisory: z
+    .object({
+      id: z.string(),
+      severity: z.string(),
+      summary: z.string(),
+      withdrawnAt: z.string().nullable(),
+      fixedVersion: z.string().nullable(),
+    })
+    .nullable(),
+  capturedAt: z.string(),
+})
+
+export const engineeringDecisionViewResponse = z.object({
+  id: z.string(),
+  approvalRequestId: z.string(),
+  reference: z.string(),
+  actionType: z.enum(["engineering.update_decision", "engineering.risk_acceptance"]),
+  componentId: z.string(),
+  componentName: z.string(),
+  componentKey: z.string(),
+  installedVersion: z.string(),
+  targetVersion: z.string().nullable(),
+  advisoryId: z.string().nullable(),
+  advisoryCode: z.string().nullable(),
+  status: z.enum(["pending", "approved", "rejected", "cancelled"]),
+  rationale: z.string(),
+  requesterUserId: z.string(),
+  requesterName: z.string().nullable(),
+  requesterEmail: z.string().nullable(),
+  requestedAt: z.string(),
+  decidedAt: z.string().nullable(),
+  deciderName: z.string().nullable(),
+  decisionReason: z.string().nullable(),
+  evidence: engineeringDecisionEvidenceSchema,
+})
+
+export const createEngineeringDecisionRequest = z.strictObject({
+  actionType: z.enum(["engineering.update_decision", "engineering.risk_acceptance"]),
+  componentId: z.string().uuid(),
+  installedVersion: z.string().min(1).max(200),
+  targetVersion: z.string().min(1).max(200).optional(),
+  advisoryId: z.string().min(1).max(200).optional(),
+  rationale: z.string().min(5).max(2000),
+})
+
+export const decideEngineeringDecisionRequest = z.strictObject({
+  decision: z.enum(["approve", "reject"]),
+  reason: z.string().min(5).max(2000),
+})
+
 /**
- * Read-only Engineering Update Management Phase 1 snapshot.
+ * Read-only Engineering Update Management Phase 1 snapshot plus Phase 2
+ * decision records.
  *
  * `updateAvailable` is null when either version is missing or non-semver; the
- * API never reports an unknown update state as up to date.
+ * API never reports an unknown update state as up to date. Decisions are
+ * governance records only and never install, deploy or approve a release.
  */
 export const engineeringOverviewResponse = z.object({
   generatedAt: z.string(),
@@ -1985,6 +2058,7 @@ export const engineeringOverviewResponse = z.object({
       lastSeenAt: z.string(),
     }),
   ),
+  decisions: z.array(engineeringDecisionViewResponse),
   sources: z.array(
     z.object({
       source: z.string(),

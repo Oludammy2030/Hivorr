@@ -56,6 +56,50 @@ const overview: EngineeringOverview = {
       lastSeenAt: "2026-12-26T00:00:00.000Z",
     },
   ],
+  decisions: [
+    {
+      id: "d1",
+      approvalRequestId: "ar1",
+      reference: "APR-TEST12345",
+      actionType: "engineering.risk_acceptance",
+      componentId: "c1",
+      componentName: "example",
+      componentKey: "npm:example",
+      installedVersion: "workspace:*",
+      targetVersion: null,
+      advisoryId: "adv1",
+      advisoryCode: "GHSA-withdrawn",
+      status: "pending",
+      rationale: "Temporary acceptance while upgrade is assessed",
+      requesterUserId: "u1",
+      requesterName: "Founder",
+      requesterEmail: "founder@example.test",
+      requestedAt: "2026-12-26T00:00:00.000Z",
+      decidedAt: null,
+      deciderName: null,
+      decisionReason: null,
+      evidence: {
+        component: {
+          id: "c1",
+          key: "npm:example",
+          name: "example",
+          category: "library",
+          criticality: "high",
+          lifecycleStatus: "approaching_eol",
+        },
+        installed: { version: "workspace:*", environments: ["production"] },
+        latestRelease: null,
+        advisory: {
+          id: "GHSA-withdrawn",
+          severity: "high",
+          summary: "Withdrawn advisory",
+          withdrawnAt: "2026-11-18T15:38:56.000Z",
+          fixedVersion: null,
+        },
+        capturedAt: "2026-12-26T00:00:00.000Z",
+      },
+    },
+  ],
   sources: [
     {
       source: "osv",
@@ -101,5 +145,35 @@ describe("EngineeringUpdatePage truthfulness", () => {
     )
     expect(html).toContain("osv_query_failed")
     expect(html).toContain("chip chip-danger")
+  })
+
+  it("shows decisions with evidence and truthful non-deployment wording", () => {
+    const html = renderToStaticMarkup(
+      <EngineeringUpdatePage
+        initialData={overview}
+        initialTab="decisions"
+        capabilities={["admin.engineering.read", "admin.engineering.request"]}
+      />,
+    )
+    expect(html).toContain("APR-TEST12345")
+    expect(html).toContain("Risk acceptance")
+    expect(html).toContain("Temporary acceptance while upgrade is assessed")
+    expect(html).toContain("Evidence snapshot")
+    expect(html).toContain("never installs an update")
+    expect(html).toContain("Request decision")
+    expect(html).not.toContain(">Approve</button>")
+  })
+
+  it("shows decide actions only with engineering decision capability", () => {
+    const html = renderToStaticMarkup(
+      <EngineeringUpdatePage
+        initialData={overview}
+        initialTab="decisions"
+        capabilities={["admin.engineering.read", "admin.engineering.decide"]}
+      />,
+    )
+    expect(html).toContain(">Approve</button>")
+    expect(html).toContain(">Reject</button>")
+    expect(html).toContain("does not include engineering decision request")
   })
 })

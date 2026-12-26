@@ -3924,7 +3924,9 @@ function Dashboard({ session, onSignOut, signingOut }: DashboardProps) {
           </section>
         )}
 
-        {knownPath && section === "engineering" && canReadEngineering && <EngineeringUpdatePage />}
+        {knownPath && section === "engineering" && canReadEngineering && (
+          <EngineeringUpdatePage capabilities={capabilities} />
+        )}
       </main>
     </div>
   )

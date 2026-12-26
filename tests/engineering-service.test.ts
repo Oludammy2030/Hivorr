@@ -103,6 +103,53 @@ function advisoryRows() {
   ]
 }
 
+function decisionRows() {
+  return [
+    {
+      id: "d1",
+      approval_request_id: "ar1",
+      reference: "APR-TEST12345",
+      action_type: "engineering.risk_acceptance",
+      component_id: "c1",
+      component_name: "example",
+      component_key: "npm:example",
+      installed_version: "1.0.0",
+      target_version: null,
+      advisory_id: "adv1",
+      advisory_code: "GHSA-active",
+      status: "pending",
+      rationale: "Temporary acceptance pending remediation",
+      requester_user_id: "u1",
+      requester_name: "Founder",
+      requester_email: "founder@example.test",
+      requested_at: "2026-12-26T00:00:00.000Z",
+      decided_at: null,
+      decider_name: null,
+      decision_reason: null,
+      evidence: {
+        component: {
+          id: "c1",
+          key: "npm:example",
+          name: "example",
+          category: "library",
+          criticality: "unknown",
+          lifecycleStatus: "unknown",
+        },
+        installed: { version: "1.0.0", environments: ["production"] },
+        latestRelease: null,
+        advisory: {
+          id: "GHSA-active",
+          severity: "high",
+          summary: "Active advisory",
+          withdrawnAt: null,
+          fixedVersion: "2.0.0",
+        },
+        capturedAt: "2026-12-26T00:00:00.000Z",
+      },
+    },
+  ]
+}
+
 function fakeDatabase() {
   const query = vi.fn(async (sql: string) => {
     if (sql.includes("as advisory_total")) {
@@ -110,6 +157,9 @@ function fakeDatabase() {
     }
     if (sql.includes("string_agg(distinct i.environment")) {
       return { rows: advisoryRows() }
+    }
+    if (sql.includes("from engineering.list_decisions")) {
+      return { rows: decisionRows() }
     }
     if (sql.includes("from engineering.components c")) return { rows: componentRows() }
     if (sql.includes("from engineering.source_states")) {
@@ -201,6 +251,14 @@ describe("EngineeringService.overview", () => {
       unhealthySources: 0,
     })
     expect(result.advisoryTotal).toBe(2)
+    expect(result.decisions).toHaveLength(1)
+    expect(result.decisions[0]).toMatchObject({
+      reference: "APR-TEST12345",
+      actionType: "engineering.risk_acceptance",
+      status: "pending",
+      advisoryCode: "GHSA-active",
+    })
+    expect(result.decisions[0].evidence.advisory?.fixedVersion).toBe("2.0.0")
     expect(engineeringOverviewResponse.parse(result)).toBeTruthy()
   })
 })

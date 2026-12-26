@@ -1,6 +1,9 @@
 import { Inject, Injectable } from "@nestjs/common"
 
+import { ApiError } from "../../common/errors"
 import { DatabaseService } from "../../db/database.service"
+import type { RequestContext } from "../identity"
+import { appendAudit } from "../platform"
 import {
   isEngineeringCategory,
   isUpdateAvailable,
@@ -8,6 +11,10 @@ import {
   type EngineeringAdvisoryView,
   type EngineeringCategory,
   type EngineeringComponentInstallationView,
+  type EngineeringDecisionAction,
+  type EngineeringDecisionEvidence,
+  type EngineeringDecisionStatus,
+  type EngineeringDecisionView,
   type EngineeringJobLeaseView,
   type EngineeringLifecycleStatus,
   type EngineeringOverviewSummary,
@@ -93,6 +100,30 @@ interface AdvisorySummaryRow {
   components_with_advisories: number
 }
 
+interface DecisionRow {
+  id: string
+  approval_request_id: string
+  reference: string
+  action_type: string
+  component_id: string
+  component_name: string
+  component_key: string
+  installed_version: string
+  target_version: string | null
+  advisory_id: string | null
+  advisory_code: string | null
+  status: string
+  rationale: string
+  requester_user_id: string
+  requester_name: string | null
+  requester_email: string | null
+  requested_at: string | Date
+  decided_at: string | Date | null
+  decider_name: string | null
+  decision_reason: string | null
+  evidence: unknown
+}
+
 function iso(value: string | Date): string {
   return value instanceof Date ? value.toISOString() : value
 }
@@ -108,6 +139,132 @@ function strings(value: unknown): readonly string[] {
 
 function asCategory(value: string): EngineeringCategory {
   return isEngineeringCategory(value) ? value : "unknown"
+}
+
+function decisionEvidence(value: unknown): EngineeringDecisionEvidence {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return {
+      component: {
+        id: "",
+        key: "",
+        name: "",
+        category: "unknown",
+        criticality: "unknown",
+        lifecycleStatus: "unknown",
+      },
+      installed: { version: "", environments: [] },
+      latestRelease: null,
+      advisory: null,
+      capturedAt: new Date(0).toISOString(),
+    }
+  }
+  const record = value as Record<string, unknown>
+  const component = (record.component ?? {}) as Record<string, unknown>
+  const installed = (record.installed ?? {}) as Record<string, unknown>
+  const release = record.latestRelease as Record<string, unknown> | null | undefined
+  const advisory = record.advisory as Record<string, unknown> | null | undefined
+  return {
+    component: {
+      id: String(component.id ?? ""),
+      key: String(component.key ?? ""),
+      name: String(component.name ?? ""),
+      category: String(component.category ?? "unknown"),
+      criticality: String(component.criticality ?? "unknown"),
+      lifecycleStatus: String(component.lifecycleStatus ?? "unknown"),
+    },
+    installed: {
+      version: String(installed.version ?? ""),
+      environments: Array.isArray(installed.environments)
+        ? installed.environments.filter((entry): entry is string => typeof entry === "string")
+        : [],
+    },
+    latestRelease: release
+      ? {
+          version: String(release.version ?? ""),
+          channel: String(release.channel ?? "stable"),
+          releaseUrl: typeof release.releaseUrl === "string" ? release.releaseUrl : null,
+          fetchedAt: typeof release.fetchedAt === "string" ? release.fetchedAt : null,
+        }
+      : null,
+    advisory: advisory
+      ? {
+          id: String(advisory.id ?? ""),
+          severity: String(advisory.severity ?? "unknown"),
+          summary: String(advisory.summary ?? ""),
+          withdrawnAt: typeof advisory.withdrawnAt === "string" ? advisory.withdrawnAt : null,
+          fixedVersion: typeof advisory.fixedVersion === "string" ? advisory.fixedVersion : null,
+        }
+      : null,
+    capturedAt: String(record.capturedAt ?? new Date(0).toISOString()),
+  }
+}
+
+function toDecisionView(row: DecisionRow): EngineeringDecisionView {
+  return {
+    id: row.id,
+    approvalRequestId: row.approval_request_id,
+    reference: row.reference,
+    actionType: row.action_type as EngineeringDecisionAction,
+    componentId: row.component_id,
+    componentName: row.component_name,
+    componentKey: row.component_key,
+    installedVersion: row.installed_version,
+    targetVersion: row.target_version,
+    advisoryId: row.advisory_id,
+    advisoryCode: row.advisory_code,
+    status: row.status as EngineeringDecisionStatus,
+    rationale: row.rationale,
+    requesterUserId: row.requester_user_id,
+    requesterName: row.requester_name,
+    requesterEmail: row.requester_email,
+    requestedAt: iso(row.requested_at),
+    decidedAt: isoOrNull(row.decided_at),
+    deciderName: row.decider_name,
+    decisionReason: row.decision_reason,
+    evidence: decisionEvidence(row.evidence),
+  }
+}
+
+function codeOf(error: unknown): string | undefined {
+  if (typeof error === "object" && error !== null && "code" in error) {
+    const value = (error as { code?: unknown }).code
+    return typeof value === "string" ? value : undefined
+  }
+  return undefined
+}
+
+function mapDecisionError(error: unknown): never {
+  const message = error instanceof Error ? error.message : ""
+  switch (codeOf(error)) {
+    case "42501":
+      throw new ApiError(
+        "FORBIDDEN",
+        message.includes("self_decision")
+          ? "You cannot decide your own engineering decision request."
+          : "You do not have permission to request or decide engineering decisions.",
+        403,
+      )
+    case "P0002":
+      throw new ApiError("NOT_FOUND", "The component, advisory or request was not found.", 404)
+    case "23505":
+      throw new ApiError(
+        "CONFLICT",
+        "A pending engineering decision already exists for this target.",
+        409,
+      )
+    case "23514":
+      throw new ApiError("CONFLICT", "The engineering decision has already been decided.", 409)
+    case "22023":
+      throw new ApiError(
+        "VALIDATION_FAILED",
+        "The engineering decision request is not valid for this action or target.",
+        400,
+      )
+    case "22P02":
+      throw new ApiError("VALIDATION_FAILED", "The request or target id is not valid.", 400)
+    default:
+      throw error instanceof Error ? error : new Error("The engineering decision action failed.")
+  }
 }
 
 @Injectable()
@@ -278,6 +435,12 @@ export class EngineeringService {
           lastErrorCode: row.last_error_code,
         }))
 
+        const decisionsResult = await transaction.query<DecisionRow>(
+          `select * from engineering.list_decisions($1)`,
+          [identity.userId],
+        )
+        const decisions: EngineeringDecisionView[] = decisionsResult.rows.map(toDecisionView)
+
         const componentIds = new Set(components.map((entry) => entry.componentId))
         const installed = new Set(
           components
@@ -312,11 +475,122 @@ export class EngineeringService {
           advisoryTotal: Number(advisorySummary?.advisory_total ?? advisories.length),
           components,
           advisories,
+          decisions,
           sources,
           recentRuns,
           leases,
         }
       },
     )
+  }
+
+  async requestDecision(input: {
+    accountId: string
+    userId: string
+    actionType: EngineeringDecisionAction
+    componentId: string
+    installedVersion: string
+    targetVersion?: string
+    advisoryId?: string
+    rationale: string
+    context: RequestContext
+  }): Promise<EngineeringDecisionView> {
+    try {
+      return await this.database.withTransaction(
+        { identity: { accountId: input.accountId, userId: input.userId } },
+        async (transaction) => {
+          const result = await transaction.query<DecisionRow>(
+            `select * from engineering.request_decision($1, $2, $3, $4, $5, $6, $7)`,
+            [
+              input.userId,
+              input.actionType,
+              input.componentId,
+              input.installedVersion,
+              input.targetVersion ?? null,
+              input.advisoryId ?? null,
+              input.rationale,
+            ],
+          )
+          const row = result.rows[0]
+          if (!row) throw new Error("The engineering decision request was not returned.")
+          await appendAudit(transaction.client, {
+            actorType: "admin",
+            actorId: input.userId,
+            actorAudience: input.context.audience,
+            environment: input.context.environment,
+            action: "engineering.decision_requested",
+            targetType: "engineering_component",
+            targetId: input.componentId,
+            afterSummary: {
+              decisionId: row.id,
+              approvalRequestId: row.approval_request_id,
+              reference: row.reference,
+              actionType: row.action_type,
+              installedVersion: row.installed_version,
+              targetVersion: row.target_version,
+              advisoryCode: row.advisory_code,
+            },
+            reason: input.rationale,
+            capability: "admin.engineering.request",
+            ip: input.context.ip,
+            userAgent: input.context.userAgent,
+            correlationId: input.context.correlationId,
+          })
+          return toDecisionView(row)
+        },
+      )
+    } catch (error) {
+      mapDecisionError(error)
+    }
+  }
+
+  async decideDecision(input: {
+    accountId: string
+    userId: string
+    approvalRequestId: string
+    decision: "approve" | "reject"
+    reason: string
+    context: RequestContext
+  }): Promise<EngineeringDecisionView> {
+    try {
+      return await this.database.withTransaction(
+        { identity: { accountId: input.accountId, userId: input.userId } },
+        async (transaction) => {
+          const result = await transaction.query<DecisionRow>(
+            `select * from engineering.decide_decision($1, $2, $3, $4)`,
+            [input.userId, input.approvalRequestId, input.decision, input.reason],
+          )
+          const row = result.rows[0]
+          if (!row) throw new Error("The decided engineering decision was not returned.")
+          await appendAudit(transaction.client, {
+            actorType: "admin",
+            actorId: input.userId,
+            actorAudience: input.context.audience,
+            environment: input.context.environment,
+            action:
+              input.decision === "approve"
+                ? "engineering.decision_approved"
+                : "engineering.decision_rejected",
+            targetType: "engineering_component",
+            targetId: row.component_id,
+            afterSummary: {
+              decisionId: row.id,
+              approvalRequestId: row.approval_request_id,
+              reference: row.reference,
+              status: row.status,
+              actionType: row.action_type,
+            },
+            reason: input.reason,
+            capability: "admin.engineering.decide",
+            ip: input.context.ip,
+            userAgent: input.context.userAgent,
+            correlationId: input.context.correlationId,
+          })
+          return toDecisionView(row)
+        },
+      )
+    } catch (error) {
+      mapDecisionError(error)
+    }
   }
 }

@@ -109,12 +109,71 @@ export interface EngineeringOverviewSummary {
   readonly unhealthySources: number
 }
 
+export interface EngineeringDecisionEvidence {
+  readonly component: {
+    readonly id: string
+    readonly key: string
+    readonly name: string
+    readonly category: string
+    readonly criticality: string
+    readonly lifecycleStatus: string
+  }
+  readonly installed: {
+    readonly version: string
+    readonly environments: readonly string[]
+  }
+  readonly latestRelease: {
+    readonly version: string
+    readonly channel: string
+    readonly releaseUrl: string | null
+    readonly fetchedAt: string | null
+  } | null
+  readonly advisory: {
+    readonly id: string
+    readonly severity: string
+    readonly summary: string
+    readonly withdrawnAt: string | null
+    readonly fixedVersion: string | null
+  } | null
+  readonly capturedAt: string
+}
+
+export type EngineeringDecisionAction =
+  | "engineering.update_decision"
+  | "engineering.risk_acceptance"
+export type EngineeringDecisionStatus = "pending" | "approved" | "rejected" | "cancelled"
+
+export interface EngineeringDecisionView {
+  readonly id: string
+  readonly approvalRequestId: string
+  readonly reference: string
+  readonly actionType: EngineeringDecisionAction
+  readonly componentId: string
+  readonly componentName: string
+  readonly componentKey: string
+  readonly installedVersion: string
+  readonly targetVersion: string | null
+  readonly advisoryId: string | null
+  readonly advisoryCode: string | null
+  readonly status: EngineeringDecisionStatus
+  readonly rationale: string
+  readonly requesterUserId: string
+  readonly requesterName: string | null
+  readonly requesterEmail: string | null
+  readonly requestedAt: string
+  readonly decidedAt: string | null
+  readonly deciderName: string | null
+  readonly decisionReason: string | null
+  readonly evidence: EngineeringDecisionEvidence
+}
+
 export interface EngineeringOverviewView {
   readonly generatedAt: string
   readonly summary: EngineeringOverviewSummary
   readonly advisoryTotal: number
   readonly components: readonly EngineeringComponentInstallationView[]
   readonly advisories: readonly EngineeringAdvisoryView[]
+  readonly decisions: readonly EngineeringDecisionView[]
   readonly sources: readonly EngineeringSourceStateView[]
   readonly recentRuns: readonly EngineeringSourceRunView[]
   readonly leases: readonly EngineeringJobLeaseView[]
