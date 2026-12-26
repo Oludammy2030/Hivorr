@@ -81,6 +81,7 @@ export class MarketStoresController {
       description: input.description,
       categoryId: input.categoryId,
       businessId: input.businessId,
+      pickupAddress: input.pickupAddress,
     })
     reply.header("etag", entityEtag(store.updatedAt))
     return store
@@ -122,6 +123,7 @@ export class MarketStoresController {
       name: input.name,
       description: input.description,
       categoryId: input.categoryId,
+      pickupAddress: input.pickupAddress,
       ifMatch: ifMatchHeader(request),
     })
     reply.header("etag", entityEtag(store.updatedAt))

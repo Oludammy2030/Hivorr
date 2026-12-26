@@ -16,7 +16,7 @@ profile
 public
 services
 
-## tables (133)
+## tables (134)
 admin | access_denials
 admin | approval_decisions
 admin | approval_requests
@@ -107,6 +107,7 @@ market | product_media
 market | product_media_uploads
 market | products
 market | seller_commission_configurations
+market | store_pickup_locations
 market | stores
 messaging | message_attachments
 messaging | messages
@@ -151,7 +152,7 @@ services | review_responses
 services | reviews
 services | service_listings
 
-## columns (1388)
+## columns (1397)
 admin | access_denials | id | uuid | uuid | NO | platform.uuidv7()
 admin | access_denials | user_id | uuid | uuid | NO | -
 admin | access_denials | permission_key | text | text | NO | -
@@ -1124,6 +1125,15 @@ market | seller_commission_configurations | effective_to | timestamp with time z
 market | seller_commission_configurations | created_by | uuid | uuid | YES | -
 market | seller_commission_configurations | created_at | timestamp with time zone | timestamptz | NO | now()
 market | seller_commission_configurations | reason | text | text | YES | -
+market | store_pickup_locations | store_id | uuid | uuid | NO | -
+market | store_pickup_locations | address_line1 | text | text | NO | -
+market | store_pickup_locations | address_line2 | text | text | YES | -
+market | store_pickup_locations | city | text | text | NO | -
+market | store_pickup_locations | state | text | text | NO | -
+market | store_pickup_locations | country | text | text | NO | -
+market | store_pickup_locations | postal_code | text | text | YES | -
+market | store_pickup_locations | created_at | timestamp with time zone | timestamptz | NO | now()
+market | store_pickup_locations | updated_at | timestamp with time zone | timestamptz | NO | now()
 market | stores | id | uuid | uuid | NO | platform.uuidv7()
 market | stores | owner_account_id | uuid | uuid | NO | -
 market | stores | business_id | uuid | uuid | YES | -
@@ -1541,7 +1551,7 @@ services | service_listings | published_at | timestamp with time zone | timestam
 services | service_listings | created_at | timestamp with time zone | timestamptz | NO | now()
 services | service_listings | updated_at | timestamp with time zone | timestamptz | NO | now()
 
-## constraints (1020)
+## constraints (1028)
 admin | access_denials | access_denials_created_by_fkey | f | FOREIGN KEY (created_by) REFERENCES identity.users(id) ON DELETE SET NULL
 admin | access_denials | access_denials_expiry_after_creation | c | CHECK (expires_at IS NULL OR expires_at > created_at)
 admin | access_denials | access_denials_permission_key_fkey | f | FOREIGN KEY (permission_key) REFERENCES admin.permissions(key) ON DELETE CASCADE
@@ -2253,6 +2263,14 @@ market | seller_commission_configurations | seller_commission_configurations_cur
 market | seller_commission_configurations | seller_commission_configurations_pkey | p | PRIMARY KEY (id)
 market | seller_commission_configurations | seller_commission_configurations_reason_length | c | CHECK (reason IS NULL OR length(btrim(reason)) >= 5 AND length(btrim(reason)) <= 500)
 market | seller_commission_configurations | seller_commission_configurations_seller_commission_bps_check | c | CHECK (seller_commission_bps >= 0 AND seller_commission_bps <= 10000)
+market | store_pickup_locations | store_pickup_locations_address_line1_check | c | CHECK (length(btrim(address_line1)) >= 3 AND length(btrim(address_line1)) <= 200)
+market | store_pickup_locations | store_pickup_locations_address_line2_check | c | CHECK (address_line2 IS NULL OR length(btrim(address_line2)) >= 1 AND length(btrim(address_line2)) <= 200)
+market | store_pickup_locations | store_pickup_locations_city_check | c | CHECK (length(btrim(city)) >= 1 AND length(btrim(city)) <= 120)
+market | store_pickup_locations | store_pickup_locations_country_check | c | CHECK (country ~ '^[A-Z]{2}$'::text)
+market | store_pickup_locations | store_pickup_locations_pkey | p | PRIMARY KEY (store_id)
+market | store_pickup_locations | store_pickup_locations_postal_code_check | c | CHECK (postal_code IS NULL OR length(btrim(postal_code)) >= 1 AND length(btrim(postal_code)) <= 20)
+market | store_pickup_locations | store_pickup_locations_state_check | c | CHECK (length(btrim(state)) >= 1 AND length(btrim(state)) <= 120)
+market | store_pickup_locations | store_pickup_locations_store_id_fkey | f | FOREIGN KEY (store_id) REFERENCES market.stores(id) ON DELETE RESTRICT
 market | stores | stores_business_id_fkey | f | FOREIGN KEY (business_id) REFERENCES profile.businesses(id) ON DELETE RESTRICT
 market | stores | stores_description_check | c | CHECK (description IS NULL OR length(description) <= 2000)
 market | stores | stores_name_check | c | CHECK (length(btrim(name)) >= 3 AND length(btrim(name)) <= 160)
@@ -2563,7 +2581,7 @@ services | service_listings | service_listings_skills_check | c | CHECK (cardina
 services | service_listings | service_listings_status_check | c | CHECK (status = ANY (ARRAY['DRAFT'::text, 'PUBLISHED'::text, 'PAUSED'::text, 'ARCHIVED'::text]))
 services | service_listings | service_listings_title_check | c | CHECK (length(btrim(title)) >= 3 AND length(btrim(title)) <= 160)
 
-## indexes (448)
+## indexes (449)
 admin | access_denials | access_denials_active_unique | CREATE UNIQUE INDEX access_denials_active_unique ON admin.access_denials USING btree (user_id, permission_key, COALESCE(scope_type, ''::text), COALESCE(scope_id, '00000000-0000-0000-0000-000000000000'::uuid)) WHERE (revoked_at IS NULL)
 admin | access_denials | access_denials_pkey | CREATE UNIQUE INDEX access_denials_pkey ON admin.access_denials USING btree (id)
 admin | access_denials | access_denials_user_active_idx | CREATE INDEX access_denials_user_active_idx ON admin.access_denials USING btree (user_id, permission_key) WHERE (revoked_at IS NULL)
@@ -2884,6 +2902,7 @@ market | products | products_store_sku_idx | CREATE UNIQUE INDEX products_store_
 market | products | products_store_status_idx | CREATE INDEX products_store_status_idx ON market.products USING btree (store_id, status)
 market | seller_commission_configurations | seller_commission_configurations_currency_effective_from_key | CREATE UNIQUE INDEX seller_commission_configurations_currency_effective_from_key ON market.seller_commission_configurations USING btree (currency, effective_from)
 market | seller_commission_configurations | seller_commission_configurations_pkey | CREATE UNIQUE INDEX seller_commission_configurations_pkey ON market.seller_commission_configurations USING btree (id)
+market | store_pickup_locations | store_pickup_locations_pkey | CREATE UNIQUE INDEX store_pickup_locations_pkey ON market.store_pickup_locations USING btree (store_id)
 market | stores | stores_owner_account_id_key | CREATE UNIQUE INDEX stores_owner_account_id_key ON market.stores USING btree (owner_account_id)
 market | stores | stores_pkey | CREATE UNIQUE INDEX stores_pkey ON market.stores USING btree (id)
 messaging | message_attachments | message_attachments_message_idx | CREATE INDEX message_attachments_message_idx ON messaging.message_attachments USING btree (message_id, created_at, id)
@@ -3013,7 +3032,7 @@ services | service_listings | service_listings_profession_idx | CREATE INDEX ser
 services | service_listings | service_listings_professional_idx | CREATE INDEX service_listings_professional_idx ON services.service_listings USING btree (professional_account_id, status)
 services | service_listings | service_listings_public_idx | CREATE INDEX service_listings_public_idx ON services.service_listings USING btree (status, published_at DESC)
 
-## row-level-security (133)
+## row-level-security (134)
 admin | access_denials | true | true
 admin | approval_decisions | true | true
 admin | approval_requests | true | true
@@ -3104,6 +3123,7 @@ market | product_media | true | true
 market | product_media_uploads | true | true
 market | products | true | true
 market | seller_commission_configurations | true | true
+market | store_pickup_locations | true | true
 market | stores | true | true
 messaging | message_attachments | true | true
 messaging | messages | true | true
@@ -3148,7 +3168,7 @@ services | review_responses | true | true
 services | reviews | true | true
 services | service_listings | true | true
 
-## policies (335)
+## policies (338)
 admin | access_denials | access_denials_select_own | PERMISSIVE | {hivorr_api} | SELECT | (user_id = platform.current_user_id()) | -
 admin | approval_decisions | approval_decisions_definer_insert | PERMISSIVE | {hivorr_migrator,postgres} | INSERT | - | true
 admin | approval_decisions | approval_decisions_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
@@ -3375,6 +3395,9 @@ market | products | products_update | PERMISSIVE | {public} | UPDATE | (seller_a
 market | seller_commission_configurations | seller_commission_configurations_definer_insert | PERMISSIVE | {hivorr_migrator,postgres} | INSERT | - | true
 market | seller_commission_configurations | seller_commission_configurations_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
 market | seller_commission_configurations | seller_commission_configurations_select | PERMISSIVE | {public} | SELECT | (platform.current_account_id() IS NOT NULL) | -
+market | store_pickup_locations | store_pickup_locations_insert | PERMISSIVE | {public} | INSERT | - | (EXISTS ( SELECT 1 FROM market.stores s WHERE ((s.id = store_pickup_locations.store_id) AND (s.owner_account_id = platform.current_account_id()))))
+market | store_pickup_locations | store_pickup_locations_select | PERMISSIVE | {public} | SELECT | (EXISTS ( SELECT 1 FROM market.stores s WHERE ((s.id = store_pickup_locations.store_id) AND (s.owner_account_id = platform.current_account_id())))) | -
+market | store_pickup_locations | store_pickup_locations_update | PERMISSIVE | {public} | UPDATE | (EXISTS ( SELECT 1 FROM market.stores s WHERE ((s.id = store_pickup_locations.store_id) AND (s.owner_account_id = platform.current_account_id())))) | (EXISTS ( SELECT 1 FROM market.stores s WHERE ((s.id = store_pickup_locations.store_id) AND (s.owner_account_id = platform.current_account_id()))))
 market | stores | stores_insert | PERMISSIVE | {public} | INSERT | - | (owner_account_id = platform.current_account_id())
 market | stores | stores_select | PERMISSIVE | {public} | SELECT | ((platform.current_account_id() IS NOT NULL) AND ((owner_account_id = platform.current_account_id()) OR (status = 'ACTIVE'::text))) | -
 market | stores | stores_update | PERMISSIVE | {public} | UPDATE | (owner_account_id = platform.current_account_id()) | (owner_account_id = platform.current_account_id())
@@ -3485,7 +3508,7 @@ services | service_listings | service_listings_insert | PERMISSIVE | {public} | 
 services | service_listings | service_listings_select | PERMISSIVE | {public} | SELECT | ((platform.current_account_id() IS NOT NULL) AND ((status = 'PUBLISHED'::text) OR (professional_account_id = platform.current_account_id()))) | -
 services | service_listings | service_listings_update | PERMISSIVE | {public} | UPDATE | (professional_account_id = platform.current_account_id()) | (professional_account_id = platform.current_account_id())
 
-## table-grants (1219)
+## table-grants (1227)
 admin | access_denials | hivorr_api | SELECT | NO
 admin | access_denials | postgres | DELETE | YES
 admin | access_denials | postgres | INSERT | YES
@@ -4261,6 +4284,14 @@ market | seller_commission_configurations | postgres | SELECT | YES
 market | seller_commission_configurations | postgres | TRIGGER | YES
 market | seller_commission_configurations | postgres | TRUNCATE | YES
 market | seller_commission_configurations | postgres | UPDATE | YES
+market | store_pickup_locations | hivorr_api | SELECT | NO
+market | store_pickup_locations | postgres | DELETE | YES
+market | store_pickup_locations | postgres | INSERT | YES
+market | store_pickup_locations | postgres | REFERENCES | YES
+market | store_pickup_locations | postgres | SELECT | YES
+market | store_pickup_locations | postgres | TRIGGER | YES
+market | store_pickup_locations | postgres | TRUNCATE | YES
+market | store_pickup_locations | postgres | UPDATE | YES
 market | stores | hivorr_api | SELECT | NO
 market | stores | hivorr_readonly | SELECT | NO
 market | stores | postgres | DELETE | YES
@@ -4706,7 +4737,7 @@ services | service_listings | postgres | TRIGGER | YES
 services | service_listings | postgres | TRUNCATE | YES
 services | service_listings | postgres | UPDATE | YES
 
-## functions (315)
+## functions (316)
 admin | accept_staff_invite | p_token_hash text, p_password_hash text, p_display_name text | true | v | search_path=""
 admin | activity_has_open_dispute | p_activity_id text, p_activity_ref uuid | true | s | search_path=""
 admin | actor_has_platform_permission | p_permission text | true | s | search_path=""
@@ -4867,6 +4898,7 @@ market | public_order_rating_summary | p_target_account_ids uuid[] | true | s | 
 market | record_order_delivery_completed | p_order_id uuid, p_rider_account_id uuid | true | v | search_path=""
 market | release_order_inventory | p_order_id uuid | true | v | search_path=""
 market | reveal_due_order_ratings | p_order_id uuid | true | v | search_path=""
+market | store_pickup_address | p_store_id uuid | true | s | search_path=""
 market | validate_delivery_fee_configuration_window |  | true | v | search_path=""
 market | validate_seller_commission_configuration_window |  | true | v | search_path=""
 messaging | claim_attachments_for_scan | p_worker text, p_limit integer, p_lease_ms bigint | true | v | search_path=""

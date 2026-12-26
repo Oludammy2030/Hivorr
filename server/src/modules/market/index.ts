@@ -54,7 +54,11 @@ export type {
   RemoveCartItemInput,
   UpdateCartItemInput,
 } from "./cart.service"
-export { MARKET_DISTANCE_PROVIDER, UnavailableMarketDistanceProvider } from "./delivery-distance"
+export {
+  GeoMarketDistanceProvider,
+  MARKET_DISTANCE_PROVIDER,
+  UnavailableMarketDistanceProvider,
+} from "./delivery-distance"
 export type {
   MarketDistanceInput,
   MarketDistanceProvider,

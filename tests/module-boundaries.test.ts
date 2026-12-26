@@ -293,6 +293,7 @@ describe("ten-module skeleton", () => {
       "20261221000300_market_add_fee_configurations.sql",
       "20261223001000_market_add_seller_fulfilment.sql",
       "20261224000300_market_add_commerce_ratings.sql",
+      "20261226000100_market_add_store_pickup_locations.sql",
     ])
   })
 

@@ -145,6 +145,22 @@ export const commerceRatingStatusSchema = z.enum(COMMERCE_RATING_STATUSES)
 
 // --- Stores -----------------------------------------------------------------
 
+/**
+ * Seller-owned store pickup origin used server-side to compute delivery
+ * distance. It is never projected on public storefront views or logs and does
+ * not carry recipient/contact fields (G0-05 data minimisation).
+ */
+export const storePickupAddressSchema = z.strictObject({
+  addressLine1: z.string().min(3).max(200),
+  addressLine2: z.string().min(1).max(200).optional(),
+  city: z.string().min(1).max(120),
+  state: z.string().min(1).max(120),
+  country: z.string().regex(/^[A-Z]{2}$/),
+  postalCode: z.string().min(1).max(20).optional(),
+})
+
+export type StorePickupAddress = z.infer<typeof storePickupAddressSchema>
+
 export const storeSchema = z.strictObject({
   id: z.string().uuid(),
   ownerAccountId: z.string().uuid(),
@@ -153,6 +169,7 @@ export const storeSchema = z.strictObject({
   description: z.string().max(2000).nullable(),
   categoryId: z.string().uuid().nullable(),
   status: storeStatusSchema,
+  pickupAddress: storePickupAddressSchema.nullable().optional(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
 })
@@ -174,6 +191,7 @@ export const createStoreRequest = z.strictObject({
   description: z.string().max(2000).optional(),
   categoryId: z.string().uuid().optional(),
   businessId: z.string().uuid().optional(),
+  pickupAddress: storePickupAddressSchema.optional(),
 })
 
 export type CreateStoreRequest = z.infer<typeof createStoreRequest>
@@ -182,6 +200,7 @@ export const updateStoreRequest = z.strictObject({
   name: z.string().min(3).max(160).optional(),
   description: z.string().max(2000).nullable().optional(),
   categoryId: z.string().uuid().nullable().optional(),
+  pickupAddress: storePickupAddressSchema.optional(),
 })
 
 export type UpdateStoreRequest = z.infer<typeof updateStoreRequest>

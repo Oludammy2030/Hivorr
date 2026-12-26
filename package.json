@@ -60,6 +60,8 @@
     "e2e:slice": "node scripts/e2e-slice.mjs",
     "e2e:ep03": "node scripts/e2e-ep03.mjs",
     "e2e:ep03-seed": "node scripts/e2e-ep03-seed.mjs",
+    "e2e:ep04": "node scripts/e2e-ep04.mjs",
+    "e2e:ep04-seed": "node scripts/e2e-ep04-seed.mjs",
     "e2e:exit-gate": "node scripts/e2e-exit-gate.mjs",
     "e2e:deposit-lane": "node scripts/e2e-deposit-lane.mjs",
     "e2e:probe-withdraw-header": "node scripts/e2e-probe-withdraw-header.mjs",
