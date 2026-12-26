@@ -5,6 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="robots" content="noindex, nofollow" />
     <meta name="theme-color" content="#2d3fe7" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
     <title>Hivorr — Account setup</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -32,8 +38,13 @@
         color: var(--ink);
         background: var(--app-bg);
       }
-      * { box-sizing: border-box; }
-      body { margin: 0; min-width: 320px; }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-width: 320px;
+      }
       .shell {
         min-height: 100vh;
         display: grid;
@@ -41,8 +52,7 @@
         padding: 24px 16px;
         background:
           radial-gradient(circle at 15% 10%, #e0e7ff 0%, transparent 45%),
-          radial-gradient(circle at 85% 90%, #eef0fd 0%, transparent 50%),
-          var(--app-bg);
+          radial-gradient(circle at 85% 90%, #eef0fd 0%, transparent 50%), var(--app-bg);
       }
       .card {
         width: min(460px, 100%);
@@ -53,74 +63,166 @@
         box-shadow: 0 18px 50px rgba(15, 22, 38, 0.1);
       }
       .brand {
-        display: flex; align-items: center; gap: 12px;
-        padding-bottom: 18px; margin-bottom: 20px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding-bottom: 18px;
+        margin-bottom: 20px;
         border-bottom: 1px solid var(--border);
       }
       .mark {
-        width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0;
-        display: grid; place-items: center; color: #fff; background: var(--brand);
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+        flex-shrink: 0;
+        display: grid;
+        place-items: center;
+        color: #fff;
+        background: var(--brand);
       }
-      .mark svg { display: block; }
+      .mark svg {
+        display: block;
+      }
       .name {
-        margin: 0; font-family: "Plus Jakarta Sans", "Inter", sans-serif;
-        font-weight: 800; font-size: 18px; letter-spacing: -0.3px;
+        margin: 0;
+        font-family: "Plus Jakarta Sans", "Inter", sans-serif;
+        font-weight: 800;
+        font-size: 18px;
+        letter-spacing: -0.3px;
       }
-      .sub { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+      .sub {
+        margin: 2px 0 0;
+        font-size: 12px;
+        color: var(--muted);
+      }
       .badge {
-        margin-left: auto; font-size: 10px; font-weight: 600;
-        letter-spacing: 0.08em; text-transform: uppercase;
-        color: var(--brand); background: var(--brand-tint);
-        border-radius: 999px; padding: 5px 9px;
+        margin-left: auto;
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--brand);
+        background: var(--brand-tint);
+        border-radius: 999px;
+        padding: 5px 9px;
       }
       h1 {
         margin: 0 0 6px;
         font-family: "Plus Jakarta Sans", "Inter", sans-serif;
-        font-size: 24px; line-height: 1.2; letter-spacing: -0.6px;
+        font-size: 24px;
+        line-height: 1.2;
+        letter-spacing: -0.6px;
       }
-      p.lead { margin: 0; color: var(--body); font-size: 13px; line-height: 1.55; }
-      .form { display: grid; gap: 16px; }
-      label { display: grid; gap: 6px; }
+      p.lead {
+        margin: 0;
+        color: var(--body);
+        font-size: 13px;
+        line-height: 1.55;
+      }
+      .form {
+        display: grid;
+        gap: 16px;
+      }
+      label {
+        display: grid;
+        gap: 6px;
+      }
       label > span {
-        font-size: 11px; font-weight: 600; letter-spacing: 0.06em;
-        text-transform: uppercase; color: var(--muted);
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--muted);
       }
       input {
-        width: 100%; padding: 12px 14px; font: inherit; font-size: 14px;
-        color: var(--ink); background: #f8f9fc;
-        border: 1px solid var(--border); border-radius: 12px;
+        width: 100%;
+        padding: 12px 14px;
+        font: inherit;
+        font-size: 14px;
+        color: var(--ink);
+        background: #f8f9fc;
+        border: 1px solid var(--border);
+        border-radius: 12px;
       }
       input:focus {
-        outline: none; background: #fff; border-color: var(--brand);
+        outline: none;
+        background: #fff;
+        border-color: var(--brand);
         box-shadow: 0 0 0 3px rgba(45, 63, 231, 0.14);
       }
       button {
-        width: 100%; padding: 12px 16px; font: inherit; font-size: 14px;
-        font-weight: 600; color: #fff; background: var(--brand);
-        border: 1px solid transparent; border-radius: 12px; cursor: pointer;
+        width: 100%;
+        padding: 12px 16px;
+        font: inherit;
+        font-size: 14px;
+        font-weight: 600;
+        color: #fff;
+        background: var(--brand);
+        border: 1px solid transparent;
+        border-radius: 12px;
+        cursor: pointer;
       }
-      button:hover:not(:disabled) { background: var(--brand-deep); }
-      button:disabled { opacity: 0.7; cursor: progress; }
-      button.quiet { color: var(--ink); background: #fff; border-color: var(--border); }
+      button:hover:not(:disabled) {
+        background: var(--brand-deep);
+      }
+      button:disabled {
+        opacity: 0.7;
+        cursor: progress;
+      }
+      button.quiet {
+        color: var(--ink);
+        background: #fff;
+        border-color: var(--border);
+      }
       .error {
-        margin: 0; padding: 10px 12px; font-size: 13px; line-height: 1.45;
-        color: var(--danger); background: var(--danger-tint);
-        border: 1px solid rgba(239, 68, 68, 0.18); border-radius: 10px;
+        margin: 0;
+        padding: 10px 12px;
+        font-size: 13px;
+        line-height: 1.45;
+        color: var(--danger);
+        background: var(--danger-tint);
+        border: 1px solid rgba(239, 68, 68, 0.18);
+        border-radius: 10px;
       }
       .ok {
-        margin: 0; padding: 10px 12px; font-size: 13px; line-height: 1.45;
-        color: var(--success); background: var(--success-tint);
-        border: 1px solid rgba(22, 163, 74, 0.18); border-radius: 10px;
+        margin: 0;
+        padding: 10px 12px;
+        font-size: 13px;
+        line-height: 1.45;
+        color: var(--success);
+        background: var(--success-tint);
+        border: 1px solid rgba(22, 163, 74, 0.18);
+        border-radius: 10px;
       }
       .secret {
-        padding: 12px; border-radius: 12px; background: #f8f9fc;
-        border: 1px dashed var(--border); font-family: monospace;
-        font-size: 13px; overflow-wrap: anywhere;
+        padding: 12px;
+        border-radius: 12px;
+        background: #f8f9fc;
+        border: 1px dashed var(--border);
+        font-family: monospace;
+        font-size: 13px;
+        overflow-wrap: anywhere;
       }
-      .codes { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-      .codes li { font-family: monospace; font-size: 13px; }
-      .hint { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
-      [hidden] { display: none !important; }
+      .codes {
+        display: grid;
+        gap: 6px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .codes li {
+        font-family: monospace;
+        font-size: 13px;
+      }
+      .hint {
+        margin: 0;
+        font-size: 12px;
+        color: var(--muted);
+        line-height: 1.5;
+      }
+      [hidden] {
+        display: none !important;
+      }
     </style>
   </head>
   <body>
@@ -129,7 +231,9 @@
         <header class="brand">
           <span class="mark" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor">
-              <path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z" />
+              <path
+                d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"
+              />
             </svg>
           </span>
           <div>
@@ -145,8 +249,8 @@
           <div>
             <h1>Create your account</h1>
             <p class="lead">
-              Use the email address you were invited with. You will add an
-              authenticator app in the next step.
+              Use the email address you were invited with. You will add an authenticator app in the
+              next step.
             </p>
           </div>
           <form id="register-form" class="form">
@@ -160,14 +264,20 @@
             </label>
             <label>
               <span>Password</span>
-              <input name="password" type="password" autocomplete="new-password" minlength="12" required />
+              <input
+                name="password"
+                type="password"
+                autocomplete="new-password"
+                minlength="12"
+                required
+              />
             </label>
             <p class="hint">At least 12 characters.</p>
             <button type="submit">Create account</button>
           </form>
           <p class="hint">
-            Already have an account with no authenticator yet? Use the same form
-            with your existing email and password; it will continue to setup.
+            Already have an account with no authenticator yet? Use the same form with your existing
+            email and password; it will continue to setup.
           </p>
         </section>
 
@@ -175,8 +285,8 @@
           <div>
             <h1>Add an authenticator</h1>
             <p class="lead">
-              In your authenticator app, add an account and enter this setup
-              key. Then enter the 6-digit code it shows.
+              In your authenticator app, add an account and enter this setup key. Then enter the
+              6-digit code it shows.
             </p>
           </div>
           <p class="hint">Setup key</p>
@@ -192,15 +302,13 @@
           <div>
             <h1>You are set up</h1>
             <p class="lead">
-              Save these recovery codes in your password manager. Each works
-              once. You will need your password and authenticator code to sign
-              in.
+              Save these recovery codes in your password manager. Each works once. You will need
+              your password and authenticator code to sign in.
             </p>
           </div>
           <ul class="codes" id="recovery-codes"></ul>
           <p class="hint">
-            After saving them, close this page and open the portal you were
-            invited to.
+            After saving them, close this page and open the portal you were invited to.
           </p>
         </section>
       </section>

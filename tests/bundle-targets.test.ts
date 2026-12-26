@@ -74,7 +74,7 @@ describe("four application bundles", () => {
     expect(read("index.html")).toContain('src="/src/app/slice-entry.tsx"')
     expect(read("slice.html")).toContain('src="/src/app/slice-entry.tsx"')
     expect(read("package.json")).toContain("vite build --config vite.figma.config.ts")
-    expect(read("vite.figma.config.ts")).toContain("import userConfig from './vite.config'")
+    expect(read("vite.figma.config.ts")).toMatch(/import userConfig from ["']\.\/vite\.config["']/)
   })
 
   it("has no fourth portal left unbuilt", () => {
