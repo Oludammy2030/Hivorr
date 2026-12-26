@@ -84,6 +84,12 @@ describe("activity switcher", () => {
     expect(timeOfDayGreeting(new Date(2026, 0, 1, 16, 59))).toBe("Good afternoon")
     expect(timeOfDayGreeting(new Date(2026, 0, 1, 17, 0))).toBe("Good evening")
     expect(greetingFor(new Date(2026, 0, 1, 9, 0), "Prince")).toBe("Good morning, Prince! 👋")
+    expect(greetingFor(new Date(2026, 0, 1, 9, 0), "Prince Adeyemi")).toBe(
+      "Good morning, Prince! 👋",
+    )
+    expect(greetingFor(new Date(2026, 0, 1, 9, 0), "  Dammy   Ola  ")).toBe(
+      "Good morning, Dammy! 👋",
+    )
     expect(greetingFor(new Date(2026, 0, 1, 9, 0), null)).toBe("Good morning! 👋")
     expect(greetingFor(new Date(2026, 0, 1, 9, 0), "   ")).toBe("Good morning! 👋")
   })
@@ -161,7 +167,7 @@ describe("activity switcher", () => {
       account: {
         id: "account-1",
         email: "prince@example.com",
-        displayName: "Prince",
+        displayName: "Prince Adeyemi",
         status: "ACTIVE",
       },
       activities: [],
@@ -186,6 +192,7 @@ describe("activity switcher", () => {
       </StaticRouter>,
     )
     expect(html).toMatch(/Good (morning|afternoon|evening), Prince! 👋/)
+    expect(html).not.toContain("Prince Adeyemi")
     expect(html).toContain("I Want to Buy — active")
     expect(html).toContain("I Want to Hire — restricted")
     expect(html).toContain("Send an Errand — suspended")
