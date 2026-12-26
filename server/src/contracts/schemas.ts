@@ -1929,6 +1929,7 @@ const engineeringCategorySchema = z.enum([
  */
 export const engineeringOverviewResponse = z.object({
   generatedAt: z.string(),
+  advisoryTotal: z.number().int().nonnegative(),
   summary: z.object({
     totalComponents: z.number().int().nonnegative(),
     installedComponents: z.number().int().nonnegative(),

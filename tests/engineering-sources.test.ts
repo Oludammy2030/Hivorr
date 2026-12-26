@@ -107,15 +107,27 @@ describe("official engineering sources", () => {
     }
   })
 
-  it("reads latest npm releases and encodes scoped package names", async () => {
-    const fetchMock = vi.fn(async () => jsonResponse({ version: "2.0.0" }))
-    const releases = await fetchNpmLatestReleases(
-      [{ componentId: "c1", name: "@scope/pkg" }],
+  it("reads latest npm releases, isolates per-package failures and encodes scoped names", async () => {
+    const fetchMock = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input)
+      if (url.includes("missing-package")) return new Response("not found", { status: 404 })
+      if (url.includes("beta")) return jsonResponse({ version: "2.0.0-rc.1" })
+      return jsonResponse({ version: "2.0.0" })
+    })
+    const result = await fetchNpmLatestReleases(
+      [
+        { componentId: "c1", name: "@scope/pkg" },
+        { componentId: "c2", name: "@scope/pkg" },
+        { componentId: "c3", name: "missing-package" },
+        { componentId: "c4", name: "beta" },
+      ],
       fetchMock as unknown as typeof fetch,
     )
     const calledUrl = String((fetchMock.mock.calls[0] as unknown[])[0])
     expect(calledUrl).toBe("https://registry.npmjs.org/%40scope%2Fpkg/latest")
-    expect(releases).toEqual([
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    expect(result.failures).toEqual([{ name: "missing-package", code: "npm_registry_failed" }])
+    expect(result.releases).toEqual([
       {
         target: { componentId: "c1", name: "@scope/pkg" },
         version: "2.0.0",
@@ -123,6 +135,60 @@ describe("official engineering sources", () => {
         releaseUrl: "https://www.npmjs.com/package/%40scope%2Fpkg/v/2.0.0",
         notesUrl: null,
       },
+      {
+        target: { componentId: "c2", name: "@scope/pkg" },
+        version: "2.0.0",
+        channel: "stable",
+        releaseUrl: "https://www.npmjs.com/package/%40scope%2Fpkg/v/2.0.0",
+        notesUrl: null,
+      },
+      {
+        target: { componentId: "c4", name: "beta" },
+        version: "2.0.0-rc.1",
+        channel: "prerelease",
+        releaseUrl: "https://www.npmjs.com/package/beta/v/2.0.0-rc.1",
+        notesUrl: null,
+      },
     ])
+  })
+
+  it("fails OSV sync closed when the batch is truncated or the result shape is malformed", async () => {
+    const shortBatch = vi.fn(async () => jsonResponse({ results: [] }))
+    await expect(
+      fetchOsvMatches(
+        [{ componentId: "c1", name: "example", version: "1.0.0" }],
+        shortBatch as unknown as typeof fetch,
+      ),
+    ).rejects.toMatchObject({ code: "osv_query_failed" })
+
+    const malformedResult = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input)
+      if (url.endsWith("/querybatch")) {
+        return jsonResponse({ results: [{ vulns: "not-an-array" }] })
+      }
+      return jsonResponse({})
+    })
+    await expect(
+      fetchOsvMatches(
+        [{ componentId: "c1", name: "example", version: "1.0.0" }],
+        malformedResult as unknown as typeof fetch,
+      ),
+    ).rejects.toMatchObject({ code: "osv_query_failed" })
+  })
+
+  it("rejects an oversized OSV response before parsing", async () => {
+    const oversized = vi.fn(
+      async () =>
+        new Response("x".repeat(2_000_001), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    )
+    await expect(
+      fetchOsvMatches(
+        [{ componentId: "c1", name: "example", version: "1.0.0" }],
+        oversized as unknown as typeof fetch,
+      ),
+    ).rejects.toMatchObject({ code: "osv_query_failed" })
   })
 })

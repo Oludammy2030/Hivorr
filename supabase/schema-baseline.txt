@@ -1647,7 +1647,7 @@ services | service_listings | published_at | timestamp with time zone | timestam
 services | service_listings | created_at | timestamp with time zone | timestamptz | NO | now()
 services | service_listings | updated_at | timestamp with time zone | timestamptz | NO | now()
 
-## constraints (1092)
+## constraints (1096)
 admin | access_denials | access_denials_created_by_fkey | f | FOREIGN KEY (created_by) REFERENCES identity.users(id) ON DELETE SET NULL
 admin | access_denials | access_denials_expiry_after_creation | c | CHECK (expires_at IS NULL OR expires_at > created_at)
 admin | access_denials | access_denials_permission_key_fkey | f | FOREIGN KEY (permission_key) REFERENCES admin.permissions(key) ON DELETE CASCADE
@@ -1861,14 +1861,17 @@ admin | work_items | work_items_status_check | c | CHECK (status = ANY (ARRAY['o
 admin | work_items | work_items_user_id_fkey | f | FOREIGN KEY (user_id) REFERENCES identity.users(id) ON DELETE CASCADE
 engineering | advisories | advisories_advisory_id_check | c | CHECK (length(btrim(advisory_id)) >= 1 AND length(btrim(advisory_id)) <= 200)
 engineering | advisories | advisories_pkey | p | PRIMARY KEY (id)
+engineering | advisories | advisories_raw_evidence_check | c | CHECK (octet_length(raw_evidence::text) <= 65536)
 engineering | advisories | advisories_references_urls_check | c | CHECK (jsonb_typeof(references_urls) = 'array'::text)
 engineering | advisories | advisories_severity_check | c | CHECK (severity = ANY (ARRAY['critical'::text, 'high'::text, 'medium'::text, 'low'::text, 'informational'::text, 'unknown'::text]))
 engineering | advisories | advisories_source_advisory_id_key | u | UNIQUE (source, advisory_id)
 engineering | advisories | advisories_source_check | c | CHECK (source = 'osv'::text)
 engineering | advisories | advisories_summary_check | c | CHECK (length(btrim(summary)) >= 1 AND length(btrim(summary)) <= 2000)
 engineering | component_advisories | component_advisories_advisory_id_fkey | f | FOREIGN KEY (advisory_id) REFERENCES engineering.advisories(id) ON DELETE RESTRICT
+engineering | component_advisories | component_advisories_affected_range_check | c | CHECK (affected_range IS NULL OR length(affected_range) <= 500)
 engineering | component_advisories | component_advisories_component_id_advisory_id_installed_ver_key | u | UNIQUE (component_id, advisory_id, installed_version)
 engineering | component_advisories | component_advisories_component_id_fkey | f | FOREIGN KEY (component_id) REFERENCES engineering.components(id) ON DELETE RESTRICT
+engineering | component_advisories | component_advisories_fixed_version_check | c | CHECK (fixed_version IS NULL OR length(fixed_version) <= 200)
 engineering | component_advisories | component_advisories_installed_version_check | c | CHECK (length(btrim(installed_version)) >= 1 AND length(btrim(installed_version)) <= 200)
 engineering | component_advisories | component_advisories_match_status_check | c | CHECK (match_status = ANY (ARRAY['affected'::text, 'withdrawn'::text, 'unknown'::text]))
 engineering | component_advisories | component_advisories_pkey | p | PRIMARY KEY (id)
@@ -1893,6 +1896,7 @@ engineering | installations | installations_pkey | p | PRIMARY KEY (id)
 engineering | installations | installations_sbom_import_id_fkey | f | FOREIGN KEY (sbom_import_id) REFERENCES engineering.sbom_imports(id) ON DELETE RESTRICT
 engineering | installations | installations_source_check | c | CHECK (source = 'sbom'::text)
 engineering | installations | installations_version_check | c | CHECK (length(btrim(version)) >= 1 AND length(btrim(version)) <= 200)
+engineering | job_leases | job_leases_check | c | CHECK ((lease_owner IS NULL) = (lease_until IS NULL))
 engineering | job_leases | job_leases_job_key_check | c | CHECK (job_key = ANY (ARRAY['osv_advisories'::text, 'npm_registry_releases'::text]))
 engineering | job_leases | job_leases_last_status_check | c | CHECK (last_status IS NULL OR (last_status = ANY (ARRAY['succeeded'::text, 'failed'::text])))
 engineering | job_leases | job_leases_pkey | p | PRIMARY KEY (job_key)
@@ -1906,7 +1910,7 @@ engineering | releases | releases_source_check | c | CHECK (source = 'npm_regist
 engineering | releases | releases_version_check | c | CHECK (length(btrim(version)) >= 1 AND length(btrim(version)) <= 200)
 engineering | sbom_imports | sbom_imports_component_count_check | c | CHECK (component_count >= 0 AND component_count <= 10000)
 engineering | sbom_imports | sbom_imports_environment_check | c | CHECK (environment = ANY (ARRAY['development'::text, 'test'::text, 'staging'::text, 'production'::text]))
-engineering | sbom_imports | sbom_imports_environment_sbom_digest_source_ref_key | u | UNIQUE (environment, sbom_digest, source_ref)
+engineering | sbom_imports | sbom_imports_environment_release_sha_source_ref_sbom_digest_key | u | UNIQUE (environment, release_sha, source_ref, sbom_digest)
 engineering | sbom_imports | sbom_imports_imported_by_check | c | CHECK (length(btrim(imported_by)) >= 1 AND length(btrim(imported_by)) <= 200)
 engineering | sbom_imports | sbom_imports_pkey | p | PRIMARY KEY (id)
 engineering | sbom_imports | sbom_imports_release_sha_check | c | CHECK (release_sha ~ '^[0-9a-f]{40}$'::text)
@@ -2864,17 +2868,17 @@ engineering | component_advisories | component_advisories_pkey | CREATE UNIQUE I
 engineering | component_advisories | engineering_component_advisories_component_idx | CREATE INDEX engineering_component_advisories_component_idx ON engineering.component_advisories USING btree (component_id, installed_version)
 engineering | components | components_component_key_key | CREATE UNIQUE INDEX components_component_key_key ON engineering.components USING btree (component_key)
 engineering | components | components_pkey | CREATE UNIQUE INDEX components_pkey ON engineering.components USING btree (id)
-engineering | installations | engineering_installations_current_idx | CREATE INDEX engineering_installations_current_idx ON engineering.installations USING btree (environment, is_current)
-engineering | installations | engineering_installations_one_current_idx | CREATE UNIQUE INDEX engineering_installations_one_current_idx ON engineering.installations USING btree (component_id, environment, source) WHERE is_current
+engineering | installations | engineering_installations_current_env_eco_idx | CREATE INDEX engineering_installations_current_env_eco_idx ON engineering.installations USING btree (environment, ecosystem, component_id) WHERE is_current
 engineering | installations | installations_component_id_environment_version_source_key | CREATE UNIQUE INDEX installations_component_id_environment_version_source_key ON engineering.installations USING btree (component_id, environment, version, source)
 engineering | installations | installations_pkey | CREATE UNIQUE INDEX installations_pkey ON engineering.installations USING btree (id)
 engineering | job_leases | job_leases_pkey | CREATE UNIQUE INDEX job_leases_pkey ON engineering.job_leases USING btree (job_key)
 engineering | releases | engineering_releases_one_latest_idx | CREATE UNIQUE INDEX engineering_releases_one_latest_idx ON engineering.releases USING btree (component_id, source) WHERE is_latest
 engineering | releases | releases_component_id_source_version_key | CREATE UNIQUE INDEX releases_component_id_source_version_key ON engineering.releases USING btree (component_id, source, version)
 engineering | releases | releases_pkey | CREATE UNIQUE INDEX releases_pkey ON engineering.releases USING btree (id)
-engineering | sbom_imports | sbom_imports_environment_sbom_digest_source_ref_key | CREATE UNIQUE INDEX sbom_imports_environment_sbom_digest_source_ref_key ON engineering.sbom_imports USING btree (environment, sbom_digest, source_ref)
+engineering | sbom_imports | sbom_imports_environment_release_sha_source_ref_sbom_digest_key | CREATE UNIQUE INDEX sbom_imports_environment_release_sha_source_ref_sbom_digest_key ON engineering.sbom_imports USING btree (environment, release_sha, source_ref, sbom_digest)
 engineering | sbom_imports | sbom_imports_pkey | CREATE UNIQUE INDEX sbom_imports_pkey ON engineering.sbom_imports USING btree (id)
 engineering | source_states | source_states_pkey | CREATE UNIQUE INDEX source_states_pkey ON engineering.source_states USING btree (source)
+engineering | source_sync_runs | engineering_source_sync_runs_recent_idx | CREATE INDEX engineering_source_sync_runs_recent_idx ON engineering.source_sync_runs USING btree (started_at DESC, id DESC)
 engineering | source_sync_runs | engineering_source_sync_runs_source_idx | CREATE INDEX engineering_source_sync_runs_source_idx ON engineering.source_sync_runs USING btree (source, started_at DESC)
 engineering | source_sync_runs | source_sync_runs_pkey | CREATE UNIQUE INDEX source_sync_runs_pkey ON engineering.source_sync_runs USING btree (id)
 errands | errand_events | errand_events_errand_idx | CREATE INDEX errand_events_errand_idx ON errands.errand_events USING btree (errand_id, occurred_at, id)
@@ -3357,7 +3361,7 @@ services | review_responses | true | true
 services | reviews | true | true
 services | service_listings | true | true
 
-## policies (373)
+## policies (370)
 admin | access_denials | access_denials_select_own | PERMISSIVE | {hivorr_api} | SELECT | (user_id = platform.current_user_id()) | -
 admin | approval_decisions | approval_decisions_definer_insert | PERMISSIVE | {hivorr_migrator,postgres} | INSERT | - | true
 admin | approval_decisions | approval_decisions_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
@@ -3399,13 +3403,10 @@ engineering | component_advisories | component_advisories_select_api | PERMISSIV
 engineering | component_advisories | component_advisories_worker_delete | PERMISSIVE | {hivorr_worker} | DELETE | true | -
 engineering | component_advisories | component_advisories_worker_insert | PERMISSIVE | {hivorr_worker} | INSERT | - | true
 engineering | component_advisories | component_advisories_worker_select | PERMISSIVE | {hivorr_worker} | SELECT | true | -
+engineering | component_advisories | component_advisories_worker_update | PERMISSIVE | {hivorr_worker} | UPDATE | true | true
 engineering | components | components_select_api | PERMISSIVE | {hivorr_api} | SELECT | admin.actor_holds_platform_permission(platform.current_user_id(), 'admin.engineering.read'::text) | -
-engineering | components | components_worker_insert | PERMISSIVE | {hivorr_worker} | INSERT | - | true
 engineering | components | components_worker_select | PERMISSIVE | {hivorr_worker} | SELECT | true | -
-engineering | components | components_worker_update | PERMISSIVE | {hivorr_worker} | UPDATE | true | true
-engineering | installations | installations_worker_insert | PERMISSIVE | {hivorr_worker} | INSERT | - | true
 engineering | installations | installations_worker_select | PERMISSIVE | {hivorr_worker} | SELECT | true | -
-engineering | installations | installations_worker_update | PERMISSIVE | {hivorr_worker} | UPDATE | true | true
 engineering | installations | installs_select_api | PERMISSIVE | {hivorr_api} | SELECT | admin.actor_holds_platform_permission(platform.current_user_id(), 'admin.engineering.read'::text) | -
 engineering | job_leases | job_leases_select_api | PERMISSIVE | {hivorr_api} | SELECT | admin.actor_holds_platform_permission(platform.current_user_id(), 'admin.engineering.read'::text) | -
 engineering | job_leases | job_leases_worker_insert | PERMISSIVE | {hivorr_worker} | INSERT | - | true
@@ -3732,7 +3733,7 @@ services | service_listings | service_listings_insert | PERMISSIVE | {public} | 
 services | service_listings | service_listings_select | PERMISSIVE | {public} | SELECT | ((platform.current_account_id() IS NOT NULL) AND ((status = 'PUBLISHED'::text) OR (professional_account_id = platform.current_account_id()))) | -
 services | service_listings | service_listings_update | PERMISSIVE | {public} | UPDATE | (professional_account_id = platform.current_account_id()) | (professional_account_id = platform.current_account_id())
 
-## table-grants (1334)
+## table-grants (1320)
 admin | access_denials | hivorr_api | SELECT | NO
 admin | access_denials | postgres | DELETE | YES
 admin | access_denials | postgres | INSERT | YES
@@ -3993,7 +3994,6 @@ admin | work_items | postgres | TRIGGER | YES
 admin | work_items | postgres | TRUNCATE | YES
 admin | work_items | postgres | UPDATE | YES
 engineering | advisories | hivorr_api | SELECT | NO
-engineering | advisories | hivorr_readonly | SELECT | NO
 engineering | advisories | hivorr_worker | INSERT | NO
 engineering | advisories | hivorr_worker | SELECT | NO
 engineering | advisories | hivorr_worker | UPDATE | NO
@@ -4005,7 +4005,6 @@ engineering | advisories | postgres | TRIGGER | YES
 engineering | advisories | postgres | TRUNCATE | YES
 engineering | advisories | postgres | UPDATE | YES
 engineering | component_advisories | hivorr_api | SELECT | NO
-engineering | component_advisories | hivorr_readonly | SELECT | NO
 engineering | component_advisories | hivorr_worker | DELETE | NO
 engineering | component_advisories | hivorr_worker | INSERT | NO
 engineering | component_advisories | hivorr_worker | SELECT | NO
@@ -4018,10 +4017,7 @@ engineering | component_advisories | postgres | TRIGGER | YES
 engineering | component_advisories | postgres | TRUNCATE | YES
 engineering | component_advisories | postgres | UPDATE | YES
 engineering | components | hivorr_api | SELECT | NO
-engineering | components | hivorr_readonly | SELECT | NO
-engineering | components | hivorr_worker | INSERT | NO
 engineering | components | hivorr_worker | SELECT | NO
-engineering | components | hivorr_worker | UPDATE | NO
 engineering | components | postgres | DELETE | YES
 engineering | components | postgres | INSERT | YES
 engineering | components | postgres | REFERENCES | YES
@@ -4030,10 +4026,7 @@ engineering | components | postgres | TRIGGER | YES
 engineering | components | postgres | TRUNCATE | YES
 engineering | components | postgres | UPDATE | YES
 engineering | installations | hivorr_api | SELECT | NO
-engineering | installations | hivorr_readonly | SELECT | NO
-engineering | installations | hivorr_worker | INSERT | NO
 engineering | installations | hivorr_worker | SELECT | NO
-engineering | installations | hivorr_worker | UPDATE | NO
 engineering | installations | postgres | DELETE | YES
 engineering | installations | postgres | INSERT | YES
 engineering | installations | postgres | REFERENCES | YES
@@ -4042,7 +4035,6 @@ engineering | installations | postgres | TRIGGER | YES
 engineering | installations | postgres | TRUNCATE | YES
 engineering | installations | postgres | UPDATE | YES
 engineering | job_leases | hivorr_api | SELECT | NO
-engineering | job_leases | hivorr_readonly | SELECT | NO
 engineering | job_leases | hivorr_worker | INSERT | NO
 engineering | job_leases | hivorr_worker | SELECT | NO
 engineering | job_leases | hivorr_worker | UPDATE | NO
@@ -4054,7 +4046,6 @@ engineering | job_leases | postgres | TRIGGER | YES
 engineering | job_leases | postgres | TRUNCATE | YES
 engineering | job_leases | postgres | UPDATE | YES
 engineering | releases | hivorr_api | SELECT | NO
-engineering | releases | hivorr_readonly | SELECT | NO
 engineering | releases | hivorr_worker | INSERT | NO
 engineering | releases | hivorr_worker | SELECT | NO
 engineering | releases | hivorr_worker | UPDATE | NO
@@ -4066,7 +4057,6 @@ engineering | releases | postgres | TRIGGER | YES
 engineering | releases | postgres | TRUNCATE | YES
 engineering | releases | postgres | UPDATE | YES
 engineering | sbom_imports | hivorr_api | SELECT | NO
-engineering | sbom_imports | hivorr_readonly | SELECT | NO
 engineering | sbom_imports | hivorr_worker | SELECT | NO
 engineering | sbom_imports | postgres | DELETE | YES
 engineering | sbom_imports | postgres | INSERT | YES
@@ -4076,7 +4066,6 @@ engineering | sbom_imports | postgres | TRIGGER | YES
 engineering | sbom_imports | postgres | TRUNCATE | YES
 engineering | sbom_imports | postgres | UPDATE | YES
 engineering | source_states | hivorr_api | SELECT | NO
-engineering | source_states | hivorr_readonly | SELECT | NO
 engineering | source_states | hivorr_worker | INSERT | NO
 engineering | source_states | hivorr_worker | SELECT | NO
 engineering | source_states | hivorr_worker | UPDATE | NO
@@ -4088,10 +4077,8 @@ engineering | source_states | postgres | TRIGGER | YES
 engineering | source_states | postgres | TRUNCATE | YES
 engineering | source_states | postgres | UPDATE | YES
 engineering | source_sync_runs | hivorr_api | SELECT | NO
-engineering | source_sync_runs | hivorr_readonly | SELECT | NO
 engineering | source_sync_runs | hivorr_worker | INSERT | NO
 engineering | source_sync_runs | hivorr_worker | SELECT | NO
-engineering | source_sync_runs | hivorr_worker | UPDATE | NO
 engineering | source_sync_runs | postgres | DELETE | YES
 engineering | source_sync_runs | postgres | INSERT | YES
 engineering | source_sync_runs | postgres | REFERENCES | YES

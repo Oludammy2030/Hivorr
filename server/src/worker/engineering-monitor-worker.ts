@@ -22,12 +22,14 @@ export interface EngineeringMonitorOptions {
   readonly advisoryIntervalMs?: number
   readonly releaseIntervalMs?: number
   readonly retryDelayMs?: number
+  readonly runDeadlineMs?: number
   readonly logger: EngineeringMonitorLogger
 }
 
 const DEFAULT_ADVISORY_INTERVAL_MS = 4 * 60 * 60 * 1000
 const DEFAULT_RELEASE_INTERVAL_MS = 24 * 60 * 60 * 1000
 const DEFAULT_RETRY_DELAY_MS = 15 * 60 * 1000
+const DEFAULT_RUN_DEADLINE_MS = 20 * 60 * 1000
 
 function errorCode(error: unknown): string {
   if (error instanceof EngineeringSourceError) return error.code
@@ -47,6 +49,7 @@ export class EngineeringMonitorWorker {
   private readonly advisoryIntervalMs: number
   private readonly releaseIntervalMs: number
   private readonly retryDelayMs: number
+  private readonly runDeadlineMs: number
   private inFlight: Promise<void> | undefined
   private stopped = true
 
@@ -57,6 +60,7 @@ export class EngineeringMonitorWorker {
     this.advisoryIntervalMs = options.advisoryIntervalMs ?? DEFAULT_ADVISORY_INTERVAL_MS
     this.releaseIntervalMs = options.releaseIntervalMs ?? DEFAULT_RELEASE_INTERVAL_MS
     this.retryDelayMs = options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS
+    this.runDeadlineMs = options.runDeadlineMs ?? DEFAULT_RUN_DEADLINE_MS
   }
 
   start(): void {
@@ -83,8 +87,10 @@ export class EngineeringMonitorWorker {
 
   private async tick(): Promise<void> {
     if (this.stopped || this.inFlight) return
+    let pollFailed = false
     this.inFlight = this.runOnce()
       .catch((error: unknown) => {
+        pollFailed = true
         this.options.logger.error({
           message: "engineering.monitor_poll_failed",
           error: error instanceof Error ? error.name : "unknown",
@@ -92,20 +98,22 @@ export class EngineeringMonitorWorker {
       })
       .finally(() => {
         this.inFlight = undefined
-        this.schedule(this.options.pollIntervalMs)
+        this.schedule(
+          pollFailed ? Math.max(this.options.pollIntervalMs, 60_000) : this.options.pollIntervalMs,
+        )
       })
   }
 
   async runOnce(): Promise<void> {
     if (await this.repository.claimJob("osv_advisories")) {
-      await this.runSource("osv_advisories", "osv", this.advisoryIntervalMs, async () => {
+      await this.runSource("osv_advisories", "osv", this.advisoryIntervalMs, async (deadlineAt) => {
         const targets = await this.repository.listTargets("npm")
         const osvTargets: readonly OsvWatchTarget[] = targets.map((target) => ({
           componentId: target.componentId,
           name: target.name,
           version: target.version,
         }))
-        const matches = await fetchOsvMatches(osvTargets)
+        const matches = await fetchOsvMatches(osvTargets, fetch, { deadlineAt })
         const byTarget = new Map<string, typeof matches>()
         for (const match of matches) {
           const key = `${match.target.componentId}:${match.target.version}`
@@ -126,17 +134,29 @@ export class EngineeringMonitorWorker {
         "npm_registry_releases",
         "npm_registry",
         this.releaseIntervalMs,
-        async () => {
+        async (deadlineAt) => {
           const targets = await this.repository.listTargets("npm")
           const npmTargets: readonly NpmWatchTarget[] = targets.map((target) => ({
             componentId: target.componentId,
             name: target.name,
           }))
-          const releases = await fetchNpmLatestReleases(npmTargets)
-          for (const release of releases) {
+          const result = await fetchNpmLatestReleases(npmTargets, fetch, { deadlineAt })
+          for (const release of result.releases) {
             await this.repository.recordLatestRelease(release)
           }
-          return releases.length
+          if (result.failures.length > 0) {
+            this.options.logger.warn({
+              message: "engineering.npm_registry_partial",
+              failures: result.failures.length,
+              recorded: result.releases.length,
+            })
+            throw new EngineeringSourceError(
+              "npm_registry_partial",
+              "Some npm registry targets failed.",
+              result.releases.length,
+            )
+          }
+          return result.releases.length
         },
       )
     }
@@ -146,19 +166,25 @@ export class EngineeringMonitorWorker {
     jobKey: EngineeringJobKey,
     source: EngineeringSourceKey,
     intervalMs: number,
-    work: () => Promise<number>,
+    work: (deadlineAt: number) => Promise<number>,
   ): Promise<void> {
-    const runId = await this.repository.beginRun(source)
+    let runId: string | undefined
+    const deadlineAt = Date.now() + this.runDeadlineMs
     try {
-      const records = await work()
-      await this.repository.finishRun(runId, "succeeded", records, null)
-      await this.repository.recordSourceSuccess(source)
-      await this.repository.completeJob(
+      runId = await this.repository.beginRun(source)
+      const records = await work(deadlineAt)
+      if (runId) await this.repository.finishRun(runId, "succeeded", records, null)
+      const owned = await this.repository.completeJob(
         jobKey,
         "succeeded",
         new Date(Date.now() + intervalMs),
         null,
       )
+      if (!owned) {
+        this.options.logger.warn({ message: "engineering.lease_lost", source })
+        return
+      }
+      await this.repository.recordSourceSuccess(source)
       this.options.logger.info({
         message: "engineering.source_sync_succeeded",
         source,
@@ -166,11 +192,19 @@ export class EngineeringMonitorWorker {
       })
     } catch (error) {
       const code = errorCode(error)
+      const observed =
+        error instanceof EngineeringSourceError ? Math.max(0, error.recordsObserved) : 0
       const retryDelay = Math.min(intervalMs, Math.max(1_000, this.retryDelayMs))
       try {
-        await this.repository.finishRun(runId, "failed", 0, code)
-        await this.repository.recordSourceFailure(source, code)
-        await this.repository.completeJob(jobKey, "failed", new Date(Date.now() + retryDelay), code)
+        if (runId) await this.repository.finishRun(runId, "failed", observed, code)
+        const owned = await this.repository.completeJob(
+          jobKey,
+          "failed",
+          new Date(Date.now() + retryDelay),
+          code,
+        )
+        if (owned) await this.repository.recordSourceFailure(source, code)
+        if (!owned) this.options.logger.warn({ message: "engineering.lease_lost", source })
       } catch (recordingError) {
         this.options.logger.error({
           message: "engineering.source_failure_not_recorded",

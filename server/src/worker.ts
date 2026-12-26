@@ -151,7 +151,7 @@ async function bootstrap(): Promise<void> {
   )
 
   const engineeringMonitor = new EngineeringMonitorWorker(
-    new EngineeringMonitorRepository(pool, config.worker.workerId, 15 * 60 * 1000),
+    new EngineeringMonitorRepository(pool, config.worker.workerId, 30 * 60 * 1000),
     {
       pollIntervalMs: config.worker.pollIntervalMs,
       logger: outboxLogger,

@@ -112,6 +112,7 @@ export interface EngineeringOverviewSummary {
 export interface EngineeringOverviewView {
   readonly generatedAt: string
   readonly summary: EngineeringOverviewSummary
+  readonly advisoryTotal: number
   readonly components: readonly EngineeringComponentInstallationView[]
   readonly advisories: readonly EngineeringAdvisoryView[]
   readonly sources: readonly EngineeringSourceStateView[]

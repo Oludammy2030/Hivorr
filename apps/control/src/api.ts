@@ -508,6 +508,7 @@ export interface EngineeringAdvisoryView {
 
 export interface EngineeringOverview {
   readonly generatedAt: string
+  readonly advisoryTotal: number
   readonly summary: {
     readonly totalComponents: number
     readonly installedComponents: number

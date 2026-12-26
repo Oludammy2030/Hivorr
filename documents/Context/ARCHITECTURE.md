@@ -1120,7 +1120,8 @@ Rules:
 
 ### 9.2 Modules
 
-**[DECIDED]** Ten modules. Each owns its schema, its tables, its domain rules, and its public
+**[DECIDED]** Eleven modules (Engineering Update Management added by founder decision D-UPD-01,
+26 December 2026). Each owns its schema, its tables, its domain rules, and its public
 interface. A module never reads another module's tables directly.
 
 | # | Module | Schema | Owns | Depends on |
@@ -1135,6 +1136,7 @@ interface. A module never reads another module's tables directly.
 | 8 | **Messaging & Notifications** | `messaging` | threads, messages, attachments, notifications, delivery attempts | Identity, Files |
 | 9 | **Administration & Governance** | `admin` | admin roles, review queues, moderation, configuration, audit access, disputes, staff scopes, partner programme | all (read models only) |
 | 10 | **Shared Platform Services** | `platform` | taxonomy registry, feature flags, media, search, audit log, reference numbers, geo | — |
+| 11 | **Engineering Update Management** | `engineering` | software inventory, SBOM imports, advisory observations, registry release observations, source health, monitor job leases | none (read-only Control Portal surface uses Identity, Admin and Platform conventions) |
 
 **Two additions to the previous list**, both consequences of §4: staff scopes and partner programme
 records live in module 9 (governance), and **geo** is named explicitly in module 10 rather than
@@ -1168,7 +1170,7 @@ being an undeclared dependency of Errands and Logistics.
 | Concern | Decision |
 | --- | --- |
 | Engine | PostgreSQL 16, one instance per environment, PITR |
-| Ownership | One schema per module (`identity`, `profile`, `market`, `services`, `errands`, `logistics`, `finance`, `messaging`, `admin`, `platform`) |
+| Ownership | One schema per module (`identity`, `profile`, `market`, `services`, `errands`, `logistics`, `finance`, `messaging`, `admin`, `platform`, `engineering`) |
 | Money | `numeric(20, 4)` plus an explicit `currency` code. Never floating point. |
 | Identifiers | UUIDv7, generated server-side |
 | Timestamps | `timestamptz`, stored UTC |
@@ -2064,7 +2066,7 @@ this section was created by this revision.
 │   ├── src/
 │   │   ├── api/           # HTTP composition controllers outside modules (EP-01-033)
 │   │   ├── modules/       # identity, profile, market, services, errands,
-│   │   │                  # logistics, finance, messaging, admin, platform
+│   │   │                  # logistics, finance, messaging, admin, platform, engineering
 │   │   ├── integrations/  # payment, sms, email, storage, kyc, geo adapters
 │   │   ├── common/        # guards, interceptors, errors, correlation id
 │   │   ├── contracts/     # request validation schemas

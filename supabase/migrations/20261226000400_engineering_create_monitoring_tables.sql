@@ -6,7 +6,7 @@
 -- sync bookkeeping. No automatic update, approval or deployment path exists.
 
 create schema if not exists engineering;
-grant usage on schema engineering to hivorr_api, hivorr_worker, hivorr_readonly;
+grant usage on schema engineering to hivorr_api, hivorr_worker;
 
 create table engineering.components (
   id uuid primary key default platform.uuidv7(),
@@ -54,11 +54,11 @@ create table engineering.sbom_imports (
   component_count integer not null check (component_count between 0 and 10000),
   imported_by text not null check (length(btrim(imported_by)) between 1 and 200),
   imported_at timestamptz not null default now(),
-  unique (environment, sbom_digest, source_ref)
+  unique (environment, release_sha, source_ref, sbom_digest)
 );
 
 comment on table engineering.sbom_imports is
-  'Idempotent record of an accepted CycloneDX SBOM for one environment/release.';
+  'Idempotent record of an accepted CycloneDX SBOM for one environment/release; provenance is kept per release.';
 
 create table engineering.installations (
   id uuid primary key default platform.uuidv7(),
@@ -76,13 +76,11 @@ create table engineering.installations (
 );
 
 comment on table engineering.installations is
-  'Observed installed versions from accepted SBOMs. Only one current SBOM installation exists per component/environment/source.';
+  'Observed installed versions from accepted SBOMs. Multiple versions of one package may be current in the same environment when the SBOM resolves them concurrently; only versions in the latest accepted SBOM are current.';
 
-create unique index engineering_installations_one_current_idx
-  on engineering.installations (component_id, environment, source)
+create index engineering_installations_current_env_eco_idx
+  on engineering.installations (environment, ecosystem, component_id)
   where is_current;
-create index engineering_installations_current_idx
-  on engineering.installations (environment, is_current);
 
 create table engineering.advisories (
   id uuid primary key default platform.uuidv7(),
@@ -96,7 +94,8 @@ create table engineering.advisories (
   withdrawn_at timestamptz,
   references_urls jsonb not null default '[]'::jsonb
     check (jsonb_typeof(references_urls) = 'array'),
-  raw_evidence jsonb not null default '{}'::jsonb,
+  raw_evidence jsonb not null default '{}'::jsonb
+    check (octet_length(raw_evidence::text) <= 65536),
   fetched_at timestamptz not null default now(),
   unique (source, advisory_id)
 );
@@ -111,8 +110,8 @@ create table engineering.component_advisories (
   installed_version text not null check (length(btrim(installed_version)) between 1 and 200),
   match_status text not null default 'affected'
     check (match_status in ('affected', 'withdrawn', 'unknown')),
-  affected_range text,
-  fixed_version text,
+  affected_range text check (affected_range is null or length(affected_range) <= 500),
+  fixed_version text check (fixed_version is null or length(fixed_version) <= 200),
   first_seen_at timestamptz not null default now(),
   last_seen_at timestamptz not null default now(),
   unique (component_id, advisory_id, installed_version)
@@ -174,10 +173,12 @@ create table engineering.source_sync_runs (
 );
 
 comment on table engineering.source_sync_runs is
-  'Append-only history of source sync attempts; error messages are sanitized and never include secrets or response bodies.';
+  'History of source sync attempts; only terminal fields are updatable. Error codes are sanitized and never include secrets or response bodies.';
 
 create index engineering_source_sync_runs_source_idx
   on engineering.source_sync_runs (source, started_at desc);
+create index engineering_source_sync_runs_recent_idx
+  on engineering.source_sync_runs (started_at desc, id desc);
 
 create table engineering.job_leases (
   job_key text primary key check (job_key in ('osv_advisories', 'npm_registry_releases')),
@@ -187,7 +188,8 @@ create table engineering.job_leases (
   last_run_at timestamptz,
   last_status text check (last_status is null or last_status in ('succeeded', 'failed')),
   last_error_code text,
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  check ((lease_owner is null) = (lease_until is null))
 );
 
 comment on table engineering.job_leases is
@@ -243,17 +245,9 @@ create policy job_leases_select_api on engineering.job_leases
 
 create policy components_worker_select on engineering.components
   for select to hivorr_worker using (true);
-create policy components_worker_insert on engineering.components
-  for insert to hivorr_worker with check (true);
-create policy components_worker_update on engineering.components
-  for update to hivorr_worker using (true) with check (true);
 
 create policy installations_worker_select on engineering.installations
   for select to hivorr_worker using (true);
-create policy installations_worker_insert on engineering.installations
-  for insert to hivorr_worker with check (true);
-create policy installations_worker_update on engineering.installations
-  for update to hivorr_worker using (true) with check (true);
 
 create policy sbom_imports_worker_select on engineering.sbom_imports
   for select to hivorr_worker using (true);
@@ -269,6 +263,8 @@ create policy component_advisories_worker_select on engineering.component_adviso
   for select to hivorr_worker using (true);
 create policy component_advisories_worker_insert on engineering.component_advisories
   for insert to hivorr_worker with check (true);
+create policy component_advisories_worker_update on engineering.component_advisories
+  for update to hivorr_worker using (true) with check (true);
 create policy component_advisories_worker_delete on engineering.component_advisories
   for delete to hivorr_worker using (true);
 
@@ -303,13 +299,18 @@ create policy job_leases_worker_update on engineering.job_leases
 grant select on engineering.components, engineering.installations,
   engineering.sbom_imports, engineering.advisories, engineering.component_advisories,
   engineering.releases, engineering.source_states, engineering.source_sync_runs,
-  engineering.job_leases to hivorr_api, hivorr_readonly;
+  engineering.job_leases to hivorr_api;
 
-grant select, insert, update on engineering.components, engineering.installations,
-  engineering.advisories, engineering.component_advisories, engineering.releases,
-  engineering.source_states, engineering.source_sync_runs, engineering.job_leases
+grant select on engineering.components, engineering.installations,
+  engineering.sbom_imports, engineering.advisories, engineering.component_advisories,
+  engineering.releases, engineering.source_states, engineering.source_sync_runs,
+  engineering.job_leases to hivorr_worker;
+grant insert, update on engineering.advisories, engineering.releases,
+  engineering.source_states, engineering.job_leases, engineering.component_advisories
   to hivorr_worker;
-grant select on engineering.sbom_imports to hivorr_worker;
+grant insert on engineering.source_sync_runs to hivorr_worker;
+grant update (status, finished_at, records_observed, error_code)
+  on engineering.source_sync_runs to hivorr_worker;
 grant delete on engineering.component_advisories to hivorr_worker;
 
 create function engineering.import_sbom(
@@ -365,6 +366,10 @@ begin
     raise exception 'engineering_sbom_components_invalid' using errcode = '22023';
   end if;
 
+  perform pg_advisory_xact_lock(
+    hashtextextended('engineering.import_sbom:' || p_environment, 0)
+  );
+
   insert into engineering.sbom_imports
     (environment, release_sha, source_ref, sbom_format, spec_version, sbom_digest,
      component_count, imported_by)
@@ -372,12 +377,15 @@ begin
     (p_environment, p_release_sha, btrim(p_source_ref), p_sbom_format,
      btrim(p_spec_version), p_sbom_digest, jsonb_array_length(p_components),
      btrim(p_imported_by))
-  on conflict (environment, sbom_digest, source_ref) do update
-    set imported_at = now(), component_count = excluded.component_count
+  on conflict (environment, release_sha, source_ref, sbom_digest) do update
+    set imported_at = now(),
+        spec_version = excluded.spec_version,
+        imported_by = excluded.imported_by,
+        component_count = excluded.component_count
   returning id into v_import_id;
 
   update engineering.installations
-     set is_current = false, last_seen_at = now()
+     set is_current = false
    where environment = p_environment
      and source = 'sbom'
      and is_current;
@@ -415,6 +423,7 @@ begin
       (v_key, v_name, v_category, v_repo, 'sbom')
     on conflict (component_key) do update
       set name = excluded.name,
+          category = excluded.category,
           repository_url = coalesce(excluded.repository_url, engineering.components.repository_url),
           updated_at = now()
     returning id into v_component_id;
@@ -430,6 +439,15 @@ begin
 
     v_count := v_count + 1;
   end loop;
+
+  delete from engineering.component_advisories ca
+   where not exists (
+     select 1
+       from engineering.installations i
+      where i.component_id = ca.component_id
+        and i.version = ca.installed_version
+        and i.is_current
+   );
 
   return query select v_import_id, v_count;
 end;

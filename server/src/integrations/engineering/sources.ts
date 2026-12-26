@@ -47,10 +47,27 @@ export interface NpmLatestRelease {
   readonly notesUrl: string | null
 }
 
+export interface NpmReleaseFailure {
+  readonly name: string
+  readonly code: string
+}
+
+export interface NpmReleaseFetchResult {
+  readonly releases: readonly NpmLatestRelease[]
+  readonly failures: readonly NpmReleaseFailure[]
+}
+
+export interface SourceFetchOptions {
+  readonly deadlineAt?: number
+}
+
+export const MAX_SOURCE_RESPONSE_BYTES = 2_000_000
+
 export class EngineeringSourceError extends Error {
   constructor(
     readonly code: string,
     message = "The engineering source request failed.",
+    readonly recordsObserved = 0,
   ) {
     super(message)
     this.name = "EngineeringSourceError"
@@ -131,7 +148,7 @@ function affectedDetails(
           const value = event[key]
           if (typeof value === "string") {
             parts.push(`${key} ${value}`)
-            if (key === "fixed") fixedVersion = value
+            if (key === "fixed") fixedVersion = value.slice(0, 200)
           }
         }
       }
@@ -147,7 +164,11 @@ async function requestJson(
   init: RequestInit,
   failureCode: string,
   fetchImpl: typeof fetch,
+  options: SourceFetchOptions = {},
 ): Promise<unknown> {
+  if (options.deadlineAt !== undefined && Date.now() >= options.deadlineAt) {
+    throw new EngineeringSourceError("source_deadline_exceeded")
+  }
   let response: Response
   try {
     response = await fetchImpl(url, {
@@ -164,8 +185,21 @@ async function requestJson(
     throw new EngineeringSourceError(failureCode)
   }
   if (!response.ok) throw new EngineeringSourceError(failureCode)
+  const declared = Number(response.headers.get("content-length"))
+  if (Number.isFinite(declared) && declared > MAX_SOURCE_RESPONSE_BYTES) {
+    throw new EngineeringSourceError(failureCode)
+  }
+  let bytes: ArrayBuffer
   try {
-    return await response.json()
+    bytes = await response.arrayBuffer()
+  } catch {
+    throw new EngineeringSourceError(failureCode)
+  }
+  if (bytes.byteLength > MAX_SOURCE_RESPONSE_BYTES) {
+    throw new EngineeringSourceError(failureCode)
+  }
+  try {
+    return JSON.parse(new TextDecoder().decode(bytes)) as unknown
   } catch {
     throw new EngineeringSourceError(failureCode)
   }
@@ -174,12 +208,13 @@ async function requestJson(
 export async function fetchOsvMatches(
   targets: readonly OsvWatchTarget[],
   fetchImpl: typeof fetch = fetch,
+  options: SourceFetchOptions = {},
 ): Promise<readonly OsvMatchRecord[]> {
   const uniqueTargets = new Map<string, OsvWatchTarget>()
   for (const target of targets) {
     uniqueTargets.set(`${target.componentId}:${target.version}`, target)
   }
-  const ordered = [...uniqueTargets.values()].slice(0, 500)
+  const ordered = [...uniqueTargets.values()]
   if (ordered.length === 0) return []
 
   const body = JSON.stringify({
@@ -193,25 +228,30 @@ export async function fetchOsvMatches(
     { method: "POST", headers: { "content-type": "application/json" }, body },
     "osv_query_failed",
     fetchImpl,
+    options,
   )
   if (!isRecord(batch) || !Array.isArray(batch.results)) {
     throw new EngineeringSourceError("osv_query_failed")
   }
+  if (batch.results.length !== ordered.length) {
+    throw new EngineeringSourceError("osv_query_failed")
+  }
 
-  const advisoryCache = new Map<string, OsvAdvisoryRecord | null>()
+  const advisoryCache = new Map<string, OsvAdvisoryRecord>()
   const matches: OsvMatchRecord[] = []
 
-  async function loadAdvisory(id: string): Promise<OsvAdvisoryRecord | null> {
-    if (advisoryCache.has(id)) return advisoryCache.get(id) ?? null
+  async function loadAdvisory(id: string): Promise<OsvAdvisoryRecord> {
+    const cached = advisoryCache.get(id)
+    if (cached) return cached
     const raw = await requestJson(
       `${OSV_API_ORIGIN}/v1/vulns/${encodeURIComponent(id)}`,
       { method: "GET" },
       "osv_detail_failed",
       fetchImpl,
+      options,
     )
     if (!isRecord(raw) || raw.id !== id) {
-      advisoryCache.set(id, null)
-      return null
+      throw new EngineeringSourceError("osv_detail_failed")
     }
     const advisory: OsvAdvisoryRecord = {
       advisoryId: id.slice(0, 200),
@@ -230,11 +270,14 @@ export async function fetchOsvMatches(
   for (let index = 0; index < ordered.length; index += 1) {
     const target = ordered[index]
     const result = batch.results[index]
-    if (!isRecord(result) || !Array.isArray(result.vulns)) continue
+    if (!isRecord(result)) throw new EngineeringSourceError("osv_query_failed")
+    if (result.vulns === undefined) continue
+    if (!Array.isArray(result.vulns)) throw new EngineeringSourceError("osv_query_failed")
     for (const entry of result.vulns) {
-      if (!isRecord(entry) || typeof entry.id !== "string") continue
+      if (!isRecord(entry) || typeof entry.id !== "string") {
+        throw new EngineeringSourceError("osv_query_failed")
+      }
       const advisory = await loadAdvisory(entry.id)
-      if (!advisory) continue
       const details = affectedDetails(advisory.raw, target.name)
       matches.push({
         target,
@@ -250,30 +293,46 @@ export async function fetchOsvMatches(
 export async function fetchNpmLatestReleases(
   targets: readonly NpmWatchTarget[],
   fetchImpl: typeof fetch = fetch,
-): Promise<readonly NpmLatestRelease[]> {
-  const unique = new Map<string, NpmWatchTarget>()
-  for (const target of targets) unique.set(target.name, target)
-  const ordered = [...unique.values()].slice(0, 500)
-  const releases: NpmLatestRelease[] = []
-  for (const target of ordered) {
-    const raw = await requestJson(
-      `${NPM_REGISTRY_ORIGIN}/${encodeURIComponent(target.name)}/latest`,
-      { method: "GET" },
-      "npm_registry_failed",
-      fetchImpl,
-    )
-    if (!isRecord(raw) || typeof raw.version !== "string" || raw.version.length > 200) {
-      throw new EngineeringSourceError("npm_registry_invalid")
-    }
-    const version = raw.version.trim()
-    if (!version) throw new EngineeringSourceError("npm_registry_invalid")
-    releases.push({
-      target,
-      version,
-      channel: version.includes("-") ? "prerelease" : "stable",
-      releaseUrl: `https://www.npmjs.com/package/${encodeURIComponent(target.name)}/v/${encodeURIComponent(version)}`,
-      notesUrl: null,
-    })
+  options: SourceFetchOptions = {},
+): Promise<NpmReleaseFetchResult> {
+  const byName = new Map<string, NpmWatchTarget[]>()
+  for (const target of targets) {
+    const current = byName.get(target.name) ?? []
+    current.push(target)
+    byName.set(target.name, current)
   }
-  return releases
+  const releases: NpmLatestRelease[] = []
+  const failures: NpmReleaseFailure[] = []
+  for (const [name, nameTargets] of byName) {
+    let version: string
+    try {
+      const raw = await requestJson(
+        `${NPM_REGISTRY_ORIGIN}/${encodeURIComponent(name)}/latest`,
+        { method: "GET" },
+        "npm_registry_failed",
+        fetchImpl,
+        options,
+      )
+      if (!isRecord(raw) || typeof raw.version !== "string" || raw.version.length > 200) {
+        throw new EngineeringSourceError("npm_registry_invalid")
+      }
+      version = raw.version.trim()
+      if (!version) throw new EngineeringSourceError("npm_registry_invalid")
+    } catch (error) {
+      const code = error instanceof EngineeringSourceError ? error.code : "npm_registry_failed"
+      failures.push({ name, code })
+      if (code === "source_deadline_exceeded") break
+      continue
+    }
+    for (const target of nameTargets) {
+      releases.push({
+        target,
+        version,
+        channel: version.includes("-") ? "prerelease" : "stable",
+        releaseUrl: `https://www.npmjs.com/package/${encodeURIComponent(name)}/v/${encodeURIComponent(version)}`,
+        notesUrl: null,
+      })
+    }
+  }
+  return { releases, failures }
 }

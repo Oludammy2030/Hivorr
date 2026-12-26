@@ -22,6 +22,7 @@ identifiers in the existing `EP-00` to `EP-04` phase plans. The normative task
 review protocol (`SEQUENTIAL_PHASE_EXECUTION_PROTOCOL.md` v1.1) still applies.
 
 - `Founder-Decisions.md` - selected Phase 0 positions and later decisions.
+- `OPERATIONS-RUNBOOK.md` - Phase 1 SBOM import, failure codes, recovery and CI tooling.
 - `tasks/EP-UPD-001 - Close withdrawn picomatch exception.md`
 - `tasks/EP-UPD-002 - Phase 1 engineering monitoring foundation.md`
 - `execution-records/EP-UPD-001.md`

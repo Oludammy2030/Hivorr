@@ -86,6 +86,12 @@ interface LeaseRow {
   last_error_code: string | null
 }
 
+interface AdvisorySummaryRow {
+  advisory_total: number
+  critical_or_high: number
+  components_with_advisories: number
+}
+
 function iso(value: string | Date): string {
   return value instanceof Date ? value.toISOString() : value
 }
@@ -133,9 +139,10 @@ export class EngineeringService {
                   r.fetched_at as latest_fetched_at,
                   (select count(*)::int
                      from engineering.component_advisories ca
+                     join engineering.advisories a on a.id = ca.advisory_id
                     where ca.component_id = c.id
                       and ca.installed_version = i.version
-                      and ca.match_status <> 'withdrawn') as advisory_count
+                      and a.withdrawn_at is null) as advisory_count
              from engineering.components c
              left join engineering.installations i
                on i.component_id = c.id and i.is_current
@@ -168,20 +175,57 @@ export class EngineeringService {
         )
 
         const advisoriesResult = await transaction.query<AdvisoryRow>(
-          `select ca.id, c.name as component_name, i.environment,
+          `select ca.id, c.name as component_name,
+                  string_agg(distinct i.environment, ', ' order by i.environment) as environment,
                   ca.installed_version, a.advisory_id, a.summary, a.severity,
-                  ca.match_status, ca.affected_range, ca.fixed_version, a.withdrawn_at,
+                  case when a.withdrawn_at is not null then 'withdrawn' else ca.match_status end
+                    as match_status,
+                  ca.affected_range, ca.fixed_version, a.withdrawn_at,
                   a.references_urls, a.fetched_at, ca.last_seen_at
              from engineering.component_advisories ca
              join engineering.advisories a on a.id = ca.advisory_id
              join engineering.components c on c.id = ca.component_id
-             left join engineering.installations i
+             join engineering.installations i
                on i.component_id = ca.component_id
               and i.version = ca.installed_version
               and i.is_current
-            order by (ca.match_status = 'withdrawn'), a.severity, a.advisory_id, c.name
+            group by ca.id, c.name, a.id
+            order by (a.withdrawn_at is not null),
+                     case a.severity
+                       when 'critical' then 0 when 'high' then 1 when 'medium' then 2
+                       when 'low' then 3 when 'informational' then 4 else 5
+                     end,
+                     a.advisory_id, c.name
             limit 500`,
         )
+
+        const summaryResult = await transaction.query<AdvisorySummaryRow>(
+          `select
+             (select count(*)::int
+                from engineering.component_advisories ca
+                join engineering.installations i
+                  on i.component_id = ca.component_id
+                 and i.version = ca.installed_version
+                 and i.is_current) as advisory_total,
+             (select count(*)::int
+                from engineering.component_advisories ca
+                join engineering.advisories a on a.id = ca.advisory_id
+                join engineering.installations i
+                  on i.component_id = ca.component_id
+                 and i.version = ca.installed_version
+                 and i.is_current
+               where a.withdrawn_at is null
+                 and a.severity in ('critical', 'high')) as critical_or_high,
+             (select count(distinct ca.component_id)::int
+                from engineering.component_advisories ca
+                join engineering.advisories a on a.id = ca.advisory_id
+                join engineering.installations i
+                  on i.component_id = ca.component_id
+                 and i.version = ca.installed_version
+                 and i.is_current
+               where a.withdrawn_at is null) as components_with_advisories`,
+        )
+        const advisorySummary = summaryResult.rows[0]
 
         const advisories: EngineeringAdvisoryView[] = advisoriesResult.rows.map((row) => ({
           id: row.id,
@@ -263,21 +307,13 @@ export class EngineeringService {
             .filter((entry) => entry.installedVersion !== null && entry.updateAvailable === null)
             .map((entry) => entry.componentId),
         )
-        const withAdvisories = new Set(
-          components.filter((entry) => entry.advisoryCount > 0).map((entry) => entry.componentId),
-        )
-
         const summary: EngineeringOverviewSummary = {
           totalComponents: componentIds.size,
           installedComponents: installed.size,
           componentsWithUpdates: withUpdates.size,
           componentsWithUnknownUpdateState: unknownUpdate.size,
-          componentsWithAdvisories: withAdvisories.size,
-          criticalOrHighAdvisories: advisories.filter(
-            (entry) =>
-              entry.matchStatus !== "withdrawn" &&
-              (entry.severity === "critical" || entry.severity === "high"),
-          ).length,
+          componentsWithAdvisories: Number(advisorySummary?.components_with_advisories ?? 0),
+          criticalOrHighAdvisories: Number(advisorySummary?.critical_or_high ?? 0),
           unhealthySources: sources.filter(
             (source) => source.status === "failed" || source.status === "degraded",
           ).length,
@@ -286,6 +322,7 @@ export class EngineeringService {
         return {
           generatedAt: new Date().toISOString(),
           summary,
+          advisoryTotal: Number(advisorySummary?.advisory_total ?? advisories.length),
           components,
           advisories,
           sources,

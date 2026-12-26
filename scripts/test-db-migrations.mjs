@@ -14233,6 +14233,17 @@ try {
     engineeringTables.rows.every((row) => row.relrowsecurity && row.relforcerowsecurity),
     "all engineering tables force RLS",
   )
+  const engineeringPolicies = await testClient.query(
+    `select count(*)::int as count
+       from pg_policies
+      where schemaname = 'engineering'
+        and policyname like '%_select_api'
+        and qual like '%admin.engineering.read%'`,
+  )
+  assert(
+    engineeringPolicies.rows[0].count === 9,
+    "all nine engineering tables have capability-gated API select policies",
+  )
   const engineeringPermission = await testClient.query(
     `select count(*)::int as count
        from admin.role_permissions rp
@@ -14244,72 +14255,194 @@ try {
     engineeringPermission.rows[0].count === 3,
     "engineering read permission maps to three governance roles",
   )
-  await testClient.query("begin")
-  await testClient.query("set local role hivorr_worker")
-  const importedEngineering = await testClient.query(
-    `select import_id, component_count
-       from engineering.import_sbom(
-         'staging',
-         'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-         'test:sbom',
-         'cyclonedx-json',
-         '1.6',
-         $1,
-         'test-worker',
-         $2::jsonb
-       )`,
-    [
-      "b".repeat(64),
-      JSON.stringify([
-        {
-          key: "npm:example",
-          name: "example",
-          version: "1.0.0",
-          ecosystem: "npm",
-          category: "library",
-          repositoryUrl: null,
-        },
-      ]),
-    ],
-  )
-  await testClient.query("reset role")
-  assert(
-    importedEngineering.rows[0]?.component_count === 1,
-    "worker SBOM import records one component",
-  )
-  const engineeringStored = await testClient.query(
-    `select c.component_key, i.version as installed_version, i.environment, i.is_current
-       from engineering.components c
-       join engineering.installations i on i.component_id = c.id`,
+  const engineeringGrants = await testClient.query(
+    `select
+       has_function_privilege('public', 'engineering.import_sbom(text,text,text,text,text,text,text,jsonb)', 'execute') as public_exec,
+       has_function_privilege('hivorr_api', 'engineering.import_sbom(text,text,text,text,text,text,text,jsonb)', 'execute') as api_exec,
+       has_function_privilege('hivorr_worker', 'engineering.import_sbom(text,text,text,text,text,text,text,jsonb)', 'execute') as worker_exec,
+       has_table_privilege('hivorr_api', 'engineering.components', 'insert') as api_insert,
+       has_table_privilege('hivorr_api', 'engineering.components', 'update') as api_update,
+       has_table_privilege('hivorr_worker', 'engineering.components', 'delete') as worker_component_delete,
+       has_table_privilege('hivorr_worker', 'engineering.component_advisories', 'delete') as worker_advisory_delete,
+       has_column_privilege('hivorr_worker', 'engineering.source_sync_runs', 'started_at', 'update') as worker_started_update,
+       has_column_privilege('hivorr_worker', 'engineering.source_sync_runs', 'status', 'update') as worker_status_update,
+       has_schema_privilege('hivorr_readonly', 'engineering', 'usage') as readonly_usage`,
   )
   assert(
-    engineeringStored.rowCount === 1 &&
-      engineeringStored.rows[0]?.component_key === "npm:example" &&
-      engineeringStored.rows[0]?.installed_version === "1.0.0" &&
-      engineeringStored.rows[0]?.is_current === true,
-    "imported SBOM component and current installation persist",
+    engineeringGrants.rows[0].public_exec === false &&
+      engineeringGrants.rows[0].api_exec === false &&
+      engineeringGrants.rows[0].worker_exec === true &&
+      engineeringGrants.rows[0].api_insert === false &&
+      engineeringGrants.rows[0].api_update === false &&
+      engineeringGrants.rows[0].worker_component_delete === false &&
+      engineeringGrants.rows[0].worker_advisory_delete === true &&
+      engineeringGrants.rows[0].worker_started_update === false &&
+      engineeringGrants.rows[0].worker_status_update === true &&
+      engineeringGrants.rows[0].readonly_usage === false,
+    "engineering function and table grants stay least-privilege",
   )
-  await testClient.query("set local role hivorr_api")
-  const engineeringApiDenied = await testClient.query(
-    "select count(*)::int as count from engineering.components",
-  )
-  await testClient.query("select platform.set_identity_context($1, $2)", [
-    snapshotAccount.rows[0].id,
-    actorId,
+
+  const releaseOne = "a".repeat(40)
+  const releaseTwo = "c".repeat(40)
+  const sbomDigest = "b".repeat(64)
+  const firstComponents = JSON.stringify([
+    {
+      key: "npm:example",
+      name: "example",
+      version: "1.0.0",
+      ecosystem: "npm",
+      category: "library",
+    },
+    {
+      key: "npm:example",
+      name: "example",
+      version: "2.0.0",
+      ecosystem: "npm",
+      category: "library",
+    },
+    { key: "npm:other", name: "other", version: "1.0.0", ecosystem: "npm", category: "library" },
   ])
-  const engineeringApiAllowed = await testClient.query(
-    "select count(*)::int as count from engineering.components",
-  )
-  await testClient.query("reset role")
-  assert(
-    engineeringApiDenied.rows[0]?.count === 0,
-    "API without engineering identity/capability sees no rows",
-  )
-  assert(
-    engineeringApiAllowed.rows[0]?.count === 1,
-    "API role with platform engineering-read permission sees inventory rows",
-  )
-  await testClient.query("rollback")
+  const secondComponents = JSON.stringify([
+    {
+      key: "npm:example",
+      name: "example",
+      version: "2.0.0",
+      ecosystem: "npm",
+      category: "framework",
+    },
+  ])
+  await testClient.query("begin")
+  try {
+    await testClient.query("set local role hivorr_worker")
+    const firstImport = await testClient.query(
+      `select import_id, component_count
+         from engineering.import_sbom('staging', $1, 'test:sbom', 'cyclonedx-json', '1.6', $2, 'test-worker', $3::jsonb)`,
+      [releaseOne, sbomDigest, firstComponents],
+    )
+    const repeatImport = await testClient.query(
+      `select import_id, component_count
+         from engineering.import_sbom('staging', $1, 'test:sbom', 'cyclonedx-json', '1.6', $2, 'test-worker', $3::jsonb)`,
+      [releaseOne, sbomDigest, firstComponents],
+    )
+    await testClient.query("reset role")
+    assert(
+      firstImport.rows[0]?.component_count === 3,
+      "multi-version SBOM import records all observations",
+    )
+    assert(
+      repeatImport.rows[0]?.import_id === firstImport.rows[0]?.import_id &&
+        repeatImport.rows[0]?.component_count === 3,
+      "repeated identical SBOM import is idempotent",
+    )
+    const afterRepeat = await testClient.query(
+      `select
+         (select count(*)::int from engineering.components) as components,
+         (select count(*)::int from engineering.installations where is_current) as current_rows,
+         (select count(*)::int from engineering.sbom_imports) as imports`,
+    )
+    assert(
+      afterRepeat.rows[0].components === 2 &&
+        afterRepeat.rows[0].current_rows === 3 &&
+        afterRepeat.rows[0].imports === 1,
+      "idempotent import keeps two components, three current versions and one import row",
+    )
+    const oldSeen = await testClient.query(
+      `select i.last_seen_at
+         from engineering.installations i
+         join engineering.components c on c.id = i.component_id
+        where c.component_key = 'npm:example' and i.version = '1.0.0' and i.environment = 'staging'`,
+    )
+    const exampleId = await testClient.query(
+      "select id from engineering.components where component_key = 'npm:example'",
+    )
+    const advisoryRow = await testClient.query(
+      `insert into engineering.advisories (source, advisory_id, summary, severity)
+       values ('osv', 'GHSA-test-old', 'Old-version advisory', 'high')
+       returning id`,
+    )
+    await testClient.query(
+      `insert into engineering.component_advisories (component_id, advisory_id, installed_version)
+       values ($1, $2, '1.0.0')`,
+      [exampleId.rows[0].id, advisoryRow.rows[0].id],
+    )
+
+    await testClient.query("set local role hivorr_worker")
+    const secondImport = await testClient.query(
+      `select import_id, component_count
+         from engineering.import_sbom('staging', $1, 'test:sbom', 'cyclonedx-json', '1.7', $2, 'test-worker-2', $3::jsonb)`,
+      [releaseTwo, sbomDigest, secondComponents],
+    )
+    await testClient.query("reset role")
+    assert(
+      secondImport.rows[0]?.component_count === 1,
+      "second release import records one component",
+    )
+    const afterSecond = await testClient.query(
+      `select
+         (select count(*)::int from engineering.installations where is_current) as current_rows,
+         (select count(*)::int from engineering.sbom_imports) as imports,
+         (select count(*)::int from engineering.component_advisories) as stale_advisories,
+         (select component_count from engineering.sbom_imports where release_sha = $1) as first_count,
+         (select category from engineering.components where component_key = 'npm:example') as category`,
+      [releaseOne],
+    )
+    assert(
+      afterSecond.rows[0].current_rows === 1 &&
+        afterSecond.rows[0].imports === 2 &&
+        afterSecond.rows[0].stale_advisories === 0 &&
+        afterSecond.rows[0].first_count === 3 &&
+        afterSecond.rows[0].category === "framework",
+      "new release creates distinct provenance, deactivates old versions and clears stale advisory matches",
+    )
+    const oldSeenAfter = await testClient.query(
+      `select i.last_seen_at, i.is_current
+         from engineering.installations i
+         join engineering.components c on c.id = i.component_id
+        where c.component_key = 'npm:example' and i.version = '1.0.0' and i.environment = 'staging'`,
+    )
+    assert(
+      oldSeenAfter.rows[0].is_current === false &&
+        new Date(oldSeenAfter.rows[0].last_seen_at).getTime() ===
+          new Date(oldSeen.rows[0].last_seen_at).getTime(),
+      "deactivation preserves the previous last_seen_at observation time",
+    )
+
+    await testClient.query("set local role hivorr_api")
+    const engineeringApiDenied = await testClient.query(
+      "select count(*)::int as count from engineering.components",
+    )
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      snapshotAccount.rows[0].id,
+      outsider.rows[0].id,
+    ])
+    const engineeringApiNoPermission = await testClient.query(
+      "select count(*)::int as count from engineering.components",
+    )
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      snapshotAccount.rows[0].id,
+      actorId,
+    ])
+    const engineeringApiAllowed = await testClient.query(
+      "select count(*)::int as count from engineering.components",
+    )
+    await testClient.query("reset role")
+    assert(
+      engineeringApiDenied.rows[0]?.count === 0,
+      "API without engineering identity sees no rows",
+    )
+    assert(
+      engineeringApiNoPermission.rows[0]?.count === 0,
+      "authenticated API user without admin.engineering.read sees no engineering rows",
+    )
+    assert(
+      engineeringApiAllowed.rows[0]?.count === 2,
+      "API role with platform engineering-read permission sees inventory rows",
+    )
+    await testClient.query("rollback")
+  } catch (error) {
+    await testClient.query("rollback").catch(() => undefined)
+    throw error
+  }
 
   console.log(
     "database: OK â€” schemas, platform tables, identity spine, roles, append-only audit, services, messaging, market commerce, errands, logistics and split settlement schema verified",

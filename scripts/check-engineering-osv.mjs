@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Parse OSV-Scanner JSON and fail only on High or Critical groups. Medium and
 // lower findings are reported but do not fail this gate; pnpm audit remains an
-// independent registry audit. Missing or malformed scanner output fails closed.
+// independent registry audit. Missing, empty or malformed scanner output fails
+// closed.
 
 import { readFileSync } from "node:fs"
 
@@ -18,24 +19,42 @@ try {
   console.error("engineering-osv-gate: scanner report is missing or invalid")
   process.exit(1)
 }
-if (!report || typeof report !== "object" || !Array.isArray(report.results)) {
+if (
+  !report ||
+  typeof report !== "object" ||
+  !Array.isArray(report.results) ||
+  report.results.length === 0
+) {
   console.error("engineering-osv-gate: scanner report has an unexpected shape")
   process.exit(1)
 }
 
 let total = 0
 let highCritical = 0
+let invalid = 0
 const blockers = []
 for (const result of report.results) {
-  const packages = Array.isArray(result?.packages) ? result.packages : []
+  if (!result || typeof result !== "object") {
+    invalid += 1
+    continue
+  }
+  const packages = Array.isArray(result.packages) ? result.packages : []
   for (const pkg of packages) {
     const groups = Array.isArray(pkg?.groups) ? pkg.groups : []
     for (const group of groups) {
-      const ids = Array.isArray(group?.ids) ? group.ids.join(",") : "unknown"
-      const score = Number(group?.max_severity)
-      const severity = typeof group?.severity === "string" ? group.severity.toLowerCase() : ""
+      if (!group || typeof group !== "object") {
+        invalid += 1
+        blockers.push("malformed group")
+        continue
+      }
+      const ids = Array.isArray(group.ids) ? group.ids.join(",") : "unknown"
+      const rawScore = group.max_severity
+      const score = typeof rawScore === "string" && rawScore.trim() !== "" ? Number(rawScore) : NaN
+      const hasNumericScore = Number.isFinite(score) && score >= 0
+      const severity = typeof group.severity === "string" ? group.severity.toLowerCase() : ""
+      // Unknown or empty severity is never treated as low: it fails closed.
       const blocking =
-        severity === "high" || severity === "critical" || (Number.isFinite(score) && score >= 7)
+        !hasNumericScore || score >= 7 || severity === "high" || severity === "critical"
       total += 1
       if (blocking) {
         highCritical += 1
@@ -47,8 +66,9 @@ for (const result of report.results) {
   }
 }
 
+const failed = highCritical > 0 || invalid > 0
 console.log(
-  `engineering-osv-gate: groups=${total} high_or_critical=${highCritical} result=${highCritical > 0 ? "FAIL" : "PASS"}`,
+  `engineering-osv-gate: groups=${total} high_or_critical=${highCritical} invalid=${invalid} result=${failed ? "FAIL" : "PASS"}`,
 )
 for (const blocker of blockers.slice(0, 50)) console.log(`  - ${blocker}`)
-process.exit(highCritical > 0 ? 1 : 0)
+process.exit(failed ? 1 : 0)

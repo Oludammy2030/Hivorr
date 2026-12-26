@@ -14,8 +14,21 @@ function writeReport(value: unknown): string {
   return file
 }
 
-function runGate(file: string) {
-  return spawnSync(process.execPath, ["scripts/check-engineering-osv.mjs", file], {
+function reportWithGroup(group: Record<string, unknown>, resultsLength = 1) {
+  return {
+    results: Array.from({ length: resultsLength }, () => ({
+      packages: [
+        {
+          package: { name: "example", version: "1.0.0" },
+          groups: [group],
+        },
+      ],
+    })),
+  }
+}
+
+function runGate(args: string[]) {
+  return spawnSync(process.execPath, ["scripts/check-engineering-osv.mjs", ...args], {
     cwd: process.cwd(),
     encoding: "utf8",
   })
@@ -27,45 +40,45 @@ afterEach(() => {
 
 describe("engineering OSV gate", () => {
   it("passes Medium findings but reports them", () => {
-    const result = runGate(
-      writeReport({
-        results: [
-          {
-            packages: [
-              {
-                package: { name: "semver", version: "7.8.5" },
-                groups: [{ ids: ["GHSA-test-medium"], max_severity: "6.2" }],
-              },
-            ],
-          },
-        ],
-      }),
-    )
+    const result = runGate([
+      writeReport(reportWithGroup({ ids: ["GHSA-test-medium"], max_severity: "6.2" })),
+    ])
     expect(result.status).toBe(0)
-    expect(result.stdout).toContain("groups=1 high_or_critical=0 result=PASS")
+    expect(result.stdout).toContain("groups=1 high_or_critical=0 invalid=0 result=PASS")
   })
 
-  it("fails closed on High/Critical findings", () => {
-    const result = runGate(
-      writeReport({
-        results: [
-          {
-            packages: [
-              {
-                package: { name: "example", version: "1.0.0" },
-                groups: [{ ids: ["GHSA-test-high"], max_severity: "8.1" }],
-              },
-            ],
-          },
-        ],
-      }),
-    )
-    expect(result.status).toBe(1)
-    expect(result.stdout).toContain("high_or_critical=1 result=FAIL")
+  it("fails closed on High/Critical and the 7.0 boundary", () => {
+    for (const score of ["8.1", "7.0"]) {
+      const result = runGate([
+        writeReport(reportWithGroup({ ids: ["GHSA-test-high"], max_severity: score })),
+      ])
+      expect(result.status).toBe(1)
+      expect(result.stdout).toContain("high_or_critical=1")
+      expect(result.stdout).toContain("result=FAIL")
+    }
   })
 
-  it("fails when scanner output is missing or malformed", () => {
-    expect(runGate(writeReport("not json")).status).toBe(1)
-    expect(runGate(writeReport({ unexpected: true })).status).toBe(1)
+  it("fails closed when a group has empty, missing or malformed severity", () => {
+    for (const group of [
+      { ids: ["GHSA-unknown"], max_severity: "" },
+      { ids: ["GHSA-unknown"] },
+      { ids: ["GHSA-unknown"], max_severity: "not-a-score" },
+    ]) {
+      const result = runGate([writeReport(reportWithGroup(group))])
+      expect(result.status).toBe(1)
+      expect(result.stdout).toContain("result=FAIL")
+    }
+    const malformedGroup = runGate([
+      writeReport({ results: [{ packages: [{ package: { name: "x" }, groups: ["bad"] }] }] }),
+    ])
+    expect(malformedGroup.status).toBe(1)
+    expect(malformedGroup.stdout).toContain("invalid=1")
+  })
+
+  it("fails when scanner output is missing, empty or malformed", () => {
+    expect(runGate([writeReport("not json")]).status).toBe(1)
+    expect(runGate([writeReport({ unexpected: true })]).status).toBe(1)
+    expect(runGate([writeReport({ results: [] })]).status).toBe(1)
+    expect(runGate([]).status).toBe(2)
   })
 })

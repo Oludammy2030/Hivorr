@@ -13,6 +13,7 @@ import {
   requestContext,
 } from "../modules/identity"
 import { EngineeringService } from "../modules/engineering"
+import { appendAudit } from "../modules/platform"
 
 /**
  * Engineering Update Management Phase 1 read-only surface.
@@ -44,6 +45,20 @@ export class EngineeringController {
         environment: context.environment,
       })
       requireCapability(computeCapabilities(access), "admin.engineering.read")
+      await appendAudit(transaction.client, {
+        actorType: "admin",
+        actorId: session.userId,
+        actorAudience: context.audience,
+        environment: context.environment,
+        action: "engineering.overview_read",
+        targetType: "engineering",
+        targetId: "overview",
+        afterSummary: { capability: "admin.engineering.read" },
+        capability: "admin.engineering.read",
+        ip: context.ip,
+        userAgent: context.userAgent,
+        correlationId: context.correlationId,
+      })
     })
 
     return this.engineering.overview(identity)

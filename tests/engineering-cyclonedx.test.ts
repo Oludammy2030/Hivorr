@@ -57,6 +57,26 @@ describe("CycloneDX SBOM normalisation", () => {
     })
   })
 
+  it("keeps multiple resolved versions of the same package", () => {
+    const result = normalizeCycloneDxSbom({
+      bomFormat: "CycloneDX",
+      specVersion: "1.6",
+      components: [
+        { type: "library", name: "pkg", version: "1.0.0", purl: "pkg:npm/pkg@1.0.0" },
+        { type: "library", name: "pkg", version: "2.0.0", purl: "pkg:npm/pkg@2.0.0" },
+      ],
+    })
+    expect(
+      result.components.map((component: { key: string; version: string }) => [
+        component.key,
+        component.version,
+      ]),
+    ).toEqual([
+      ["npm:pkg", "1.0.0"],
+      ["npm:pkg", "2.0.0"],
+    ])
+  })
+
   it("rejects non-CycloneDX or malformed documents with stable error codes", () => {
     expect(() => normalizeCycloneDxSbom({})).toThrowError(SbomParseError)
     try {

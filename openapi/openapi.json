@@ -215895,6 +215895,11 @@
                     "generatedAt": {
                       "type": "string"
                     },
+                    "advisoryTotal": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
                     "summary": {
                       "type": "object",
                       "properties": {
@@ -216353,6 +216358,7 @@
                   },
                   "required": [
                     "generatedAt",
+                    "advisoryTotal",
                     "summary",
                     "components",
                     "advisories",
@@ -222929,6 +222935,11 @@
           "generatedAt": {
             "type": "string"
           },
+          "advisoryTotal": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
           "summary": {
             "type": "object",
             "properties": {
@@ -223387,6 +223398,7 @@
         },
         "required": [
           "generatedAt",
+          "advisoryTotal",
           "summary",
           "components",
           "advisories",

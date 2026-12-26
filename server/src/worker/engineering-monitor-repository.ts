@@ -71,6 +71,16 @@ export class EngineeringMonitorRepository {
        on conflict (source) do nothing`,
       [source],
     )
+    await this.pool.query(
+      `update engineering.source_sync_runs
+          set status = 'failed',
+              finished_at = now(),
+              error_code = 'run_stale'
+        where source = $1
+          and status = 'running'
+          and started_at < now() - (greatest($2, 1) * interval '1 millisecond')`,
+      [source, this.leaseMs * 2],
+    )
     const result = await this.pool.query<{ id: string }>(
       `insert into engineering.source_sync_runs (source, status, started_at)
        values ($1, 'running', now())
@@ -142,8 +152,7 @@ export class EngineeringMonitorRepository {
         where i.is_current
           and i.environment in ('staging', 'production')
           and i.ecosystem = $1
-        order by c.name, i.version, i.component_id
-        limit 500`,
+        order by c.name, i.version, i.component_id`,
       [ecosystem],
     )
     return result.rows.map((row) => ({
@@ -190,7 +199,14 @@ export class EngineeringMonitorRepository {
             match.advisory.modifiedAt,
             match.advisory.withdrawnAt,
             JSON.stringify(match.advisory.references),
-            JSON.stringify(match.advisory.raw),
+            JSON.stringify({
+              id: match.advisory.advisoryId,
+              severity: match.advisory.severity,
+              publishedAt: match.advisory.publishedAt,
+              modifiedAt: match.advisory.modifiedAt,
+              withdrawnAt: match.advisory.withdrawnAt,
+              references: match.advisory.references,
+            }),
           ],
         )
         const advisoryRowId = advisory.rows[0]?.id

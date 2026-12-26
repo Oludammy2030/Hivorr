@@ -1,17 +1,27 @@
 # Gitleaks configuration for Hivorr.
-# Extends the default rule set. The narrowly scoped allowlist covers only
-# synthetic generic keys and Stripe-style tokens in test fixtures, documentation
-# examples and local ignored E2E artifacts. Provider-specific token formats
-# (GitHub, AWS, OpenAI, etc.) remain enabled everywhere.
+# Extends the default rule set. The allowlist is limited to the exact tracked
+# test/document files that contain synthetic generic or Stripe-style fixture
+# keys; any other path is scanned by every default rule. Provider-specific token
+# formats (GitHub, AWS, OpenAI, etc.) remain enabled everywhere.
 
 [extend]
 useDefault = true
 
 [[allowlists]]
-description = "Synthetic generic and Stripe-style keys in tests, docs and ignored E2E artifacts"
+description = "Synthetic generic and Stripe-style fixture keys in named test and documentation files"
 targetRules = ["generic-api-key", "stripe-access-token"]
 paths = [
-  '''(^|/)tests/.*''',
-  '''(^|/)documents/.*''',
-  '''(^|/)artifacts/e2e/.*''',
+  '''(^|/)documents/Task-Implementation/EP-03/execution-records/EP-03-060\.md$''',
+  '''(^|/)documents/Task-Implementation/EP-04/execution-records/EP-04-033\.md$''',
+  '''(^|/)tests/finance-earnings-api\.test\.ts$''',
+  '''(^|/)tests/finance-earnings-service\.test\.ts$''',
+  '''(^|/)tests/finance-earnings-integration\.test\.ts$''',
+  '''(^|/)tests/logistics-dispatch-api\.test\.ts$''',
+  '''(^|/)tests/logistics-delivery-api\.test\.ts$''',
+  '''(^|/)tests/logger\.test\.ts$''',
+  '''(^|/)tests/logistics-delivery-service\.test\.ts$''',
+  '''(^|/)tests/market-orders-integration\.test\.ts$''',
+  '''(^|/)tests/sentry-error-tracker\.test\.ts$''',
+  '''(^|/)tests/wallet-api\.test\.ts$''',
+  '''(^|/)tests/services-escrow-integration\.test\.ts$''',
 ]

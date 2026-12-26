@@ -55,8 +55,8 @@ if (!["development", "test", "staging", "production"].includes(options.environme
 }
 if (!/^[0-9a-f]{40}$/.test(options.releaseSha)) fail("--release-sha must be a 40-hex commit SHA")
 if (!options.sourceRef) options.sourceRef = `file:${path.basename(options.file)}`
-const connectionString = process.env.WORKER_DATABASE_URL ?? process.env.DATABASE_URL
-if (!connectionString) fail("WORKER_DATABASE_URL or DATABASE_URL is required")
+const connectionString = process.env.WORKER_DATABASE_URL
+if (!connectionString) fail("WORKER_DATABASE_URL is required (least-privilege worker role)")
 
 let normalised
 let digest
