@@ -95,7 +95,7 @@ Final code revision `b2751e2` (code identical to `43398ca` except removal of dup
 | OSV-Scanner | pinned image, `scan source --lockfile pnpm-lock.yaml --format json` | Scanner exit 1 due 2 pre-existing Medium `semver` findings; gate PASS `groups=2 high_or_critical=0 invalid=0 result=PASS`. Clean fixture scan verified pinned scanner returns `{"results":[]}` exit 0 and gate passes |
 | Gitleaks | pinned image, `.gitleaks.toml` | Tracked/non-local-artifact findings 0. Local scan reports 18 findings only in gitignored `artifacts/e2e/*.json`; clean CI checkout has none. Allowlist limited to 13 named tracked files for 2 rules |
 | Trivy config | pinned image, Dockerfile only | Pass — 0 misconfigurations |
-| CI gates | `pnpm test:gates`, `pnpm agents:check` | Blocked by external staged rename `.opencode/agents/product-ux-reviewer.md → ui-ux-product-experience-specialist.md` (not ours, not committed); `test:gates` 40/41, `agents:check` reports missing registered/unregistered specialist. All other proofs pass; clean baseline requires external rename resolution |
+| CI gates | `pnpm test:gates`, `pnpm agents:check` | Pass after rename/registry update — `test:gates` 41/41; `agent governance: PASS (10 specialists, 5 AGL documents; registry/frontmatter/permissions/evidence aligned)` |
 | Browser/runtime UX | not executed | Static review only; 375/768/1280 layout, keyboard focus, screen-reader announcements and hit-area measurement remain manual verification items |
 
 Not run in this environment: GitHub Actions CI run (push not authorised), deployed staging/production migration-role check for the definer function, production SBOM import.
@@ -153,6 +153,7 @@ Final code commit `b2751e2` passes full suite (2009 tests), targeted tests, `tes
 
 ## 13. Outstanding issues, limitations and acceptance items
 
+- The external UX specialist rename was committed as `42df633` and the agent-governance registry/active references were updated so `pnpm agents:check` and `pnpm test:gates` (41/41) pass. Historical EP-04 records preserve the former `product-ux-reviewer` identity.
 - **Founder/design acceptance required (UX-01):** mobile tables below 768px use horizontally scrolling named, keyboard-focusable regions (`role="region" tabIndex=0`) rather than stacked rows required by `VISUAL-IDENTITY.md`; Control Portal has an existing documented table-scroll pattern. Exception or stacked-row implementation is a founder/design-system decision.
 - **Founder acceptance required (architecture):** engineering category/severity/status enums remain duplicated across domain, adapter, Zod contracts, SQL constraints and `scripts/lib/cyclonedx.mjs` (`UNRESOLVED-01`); no shared `packages/shared` engineering enum module. Consolidation deferred or accepted.
 - **Founder approval required:** `documents/Context/ARCHITECTURE.md` edit (eleven modules, `engineering` schema ownership and layout) was made in this task and needs approval with completion.
