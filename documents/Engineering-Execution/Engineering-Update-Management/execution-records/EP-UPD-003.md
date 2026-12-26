@@ -6,8 +6,8 @@
 | **Programme** | Engineering Update Management — Phase 1 operationalisation |
 | **Execution date** | 26 December 2026 |
 | **Executed by** | Main agent (Engineering Lead / Primary Developer) |
-| **Final revision** | Branch `feat/ep-upd-003-staging-sbom-import` at `1e85245`; merged to `staging` via PR (merge commit recorded after merge); staging workflow execution follows completion approval |
-| **Current / final status** | `COMPLETED` — implementation, independent reviews and checks complete; founder completion approval recorded 26 December 2026 |
+| **Final revision** | Branch `feat/ep-upd-003-staging-sbom-import` at `38617d1`; merged to `staging` via PR #383 at `7c2f4f5`; staging import workflow run `51991639097` succeeded |
+| **Current / final status** | `COMPLETED` — implementation, independent reviews, checks, merge and first staging SBOM import verified 26 December 2026 |
 | **Founder approval status** | **APPROVED** 26 December 2026 (`FOUNDER-EP-UPD-003-2026-12-26`) — completion approved; implementation direction "good now let move forward" 26 December 2026 |
 
 ## 1. Implementation summary
@@ -63,12 +63,14 @@ Adds a manual staging operational workflow only; no permission, retention, produ
 | Agent governance | `pnpm agents:check` | Pass — 10 specialists, 5 AGL documents |
 | Docs governance | `pnpm docs:check` | Pass — 5 phase plans, 159 identifiers |
 | Syft offline hardening | pinned Syft with `--network none` + `SYFT_CHECK_FOR_APP_UPDATE=false` locally | Pass — CycloneDX JSON generated (823471 bytes) with only expected directory-source warning |
+| Staging manual SBOM import | `gh workflow run deploy-fly-staging.yml --ref staging -f import_sbom=true` (run `51991639097`, commit `7c2f4f5`) | Pass — `verify-pr` and `deploy` skipped; `import-sbom` success: `verify-backend-target` OK `staging`/`hkswhaltyqfqkgswukfs`; `verify-worker-role` OK `hivorr_worker_login.hkswhaltyqfqkgswukfs`; offline pinned Syft succeeded; `engineering-sbom-import: OK — import=01a2b3ad-2d16-7bdd-9b53-76ea479684fc components=584`; artifact `engineering-staging-sbom-7c2f4f5...` uploaded |
+| Push staging deployment | PR #383 merge run `51991623057` | Pass — normal push deploy path succeeded alongside import-only dispatch |
 
-Workflow execution on staging is pending founder completion approval and merge; not run locally.
+Workflow executed on staging; production remains untouched. Definer-role/forced-RLS precondition is empirically passed on staging by the successful import above.
 
 ## 7. Git status
 
-Branch `feat/ep-upd-003-staging-sbom-import`, based on `staging` at `8296473`; initial implementation committed; no push/PR/merge.
+Merged to `staging` via PR #383 (`7c2f4f5`); local `staging` clean and synced with `origin/staging`. Staging SBOM import workflow `51991639097` completed successfully.
 
 ## 8. Initial independent specialist reports
 
@@ -123,9 +125,9 @@ Developer-focused checks pass on `193ac59`, and independent reviews are complete
 
 ## 13. Outstanding issues
 
-- Founder completion approved 26 December 2026; merge and staging workflow dispatch follow in the implementation session.
-- Manual staging workflow execution pending merge/dispatch; staging environment configuration and RLS definer precondition to verify on first run.
-- Production SBOM import and retention periods remain separately authorised.
+- Founder completion approved 26 December 2026; merged via PR #383 and first staging import verified (`import=01a2b3ad-2d16-7bdd-9b53-76ea479684fc`, `components=584`).
+- Staging environment `WORKER_DATABASE_URL` (`hivorr_worker_login.hkswhaltyqfqkgswukfs`) and `SUPABASE_PROJECT_REF` (`hkswhaltyqfqkgswukfs`) verified by the successful run; staging definer execution under forced RLS empirically passed.
+- Production SBOM import and retention periods remain separately authorised. Start the staging worker if live source health/advisory population is desired.
 - Pre-existing staging deploy-path `verify-backend-target` gap (EP-04-066) separate follow-up.
 
 ## 14. Founder approval and completion
@@ -135,4 +137,4 @@ Developer-focused checks pass on `193ac59`, and independent reviews are complete
 | Founder approval status | **APPROVED — 26 December 2026** (`FOUNDER-EP-UPD-003-2026-12-26`) |
 | Approval scope | Staging operationalisation of Phase 1 SBOM import and recorded accepted residuals/preconditions |
 | Task status | `COMPLETED` |
-| Next authorised action | Merge and dispatch the staging SBOM import workflow; Phase 2 remains separately authorised |
+| Next authorised action | Start staging worker for live source sync; Phase 2 or further work only under separate founder authorisation |
