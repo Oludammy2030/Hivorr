@@ -4,7 +4,7 @@
 |---|---|
 | **Runbook** | `documents/Engineering-Execution/G4-001-RUNTIME-RLS-REMEDIATION-RUNBOOK.md` |
 | **Task** | `G4-001` — Runtime database role RLS remediation (Option A) |
-| **Status** | **Executed on staging 2026-12-26 — evidence pending specialist review/founder confirmation** |
+| **Status** | **Executed on staging 2026-12-26 — provisioning migration, direct probes, worker separation and recovery rehearsal complete; focused specialist re-review/founder confirmation pending** |
 | **Scope** | Staging runtime Postgres login roles and runtime connection secret path; no production change |
 | **Prepared** | 2026-12-26 |
 | **Executed** | 2026-12-26 — see `documents/Engineering-Execution/G4-001-RUNTIME-RLS-REMEDIATION-EXECUTION.md` |
@@ -141,29 +141,24 @@ already reserved/used in staging.
 
 ### 4.1 Create/verify constrained role(s)
 
-Perform through the approved managed-Postgres/Supabase role administration path or migrator
-credential from the secure secret environment. Example SQL shape (role name/credential supplied
-from secret manager; never commit password):
+Use the reviewed, idempotent, password-free migration
+`supabase/migrations/20261226000500_roles_create_constrained_logins.sql` through the normal migrator
+path. It creates/converges `hivorr_api_login` and `hivorr_worker_login` with
+`LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOREPLICATION` and grants only
+`hivorr_api → hivorr_api_login` and `hivorr_worker → hivorr_worker_login`. Passwords are never in
+migration/repository files.
 
-```sql
--- Example shape only; exact role names/membership confirmed from preflight.
-create role hivorr_api_login login nosuperuser nocreatedb nocreaterole noinherit nobypassrls;
-grant hivorr_api to hivorr_api_login;
--- Worker, only if separate constrained worker role is needed:
--- create role hivorr_worker_login login nosuperuser nocreatedb nocreaterole noinherit nobypassrls;
--- grant hivorr_worker to hivorr_worker_login;
-```
+The migration uses a transaction-scoped advisory lock and only rewrites role attributes when they
+do not already match, so concurrent test/database replays and existing staging roles converge
+without race failures. The normal CI `database migrations` job applies it from an empty database,
+verifies idempotency, and asserts the attributes, memberships and inherited privileges.
 
-Security notes:
-- Do not grant superuser/`BYPASSRLS`/`CREATEDB`/`CREATEROLE`/object ownership.
-- Set the login password only through the provider/secret manager protected channel; never place
-  it in a shell command visible to process listings/logs or in repository/evidence. If SQL tooling
-  requires a password statement, the credential must be supplied through an approved secure prompt
-  and not recorded/replayed.
-- Verify membership model: `NOINHERIT` with explicit `SET ROLE` may not suit applications; choose
-  the least-privilege configuration validated by tests/privacy boundary. Do not grant membership
-  in migrator/admin/privileged roles.
-- If existing grants depend on `hivorr_api` membership, verify after creation with §5.1 probes.
+Set each login password only through the provider/protected secret-manager channel after the
+migration. Do not grant superuser/`BYPASSRLS`/`CREATEDB`/`CREATEROLE`/object ownership, and do not
+grant membership in migrator/admin/privileged roles.
+
+- Verify membership model: `INHERIT` is required so the login receives the existing group role's
+  grants without `SET ROLE`; the direct probes (§5.1) check that `SET ROLE` to other roles is denied.
 - If preflight finds missing grants for existing policies or `hivorr_api` role itself, stop and
   scope a reviewed migration; do not silently broaden permissions.
 
@@ -216,23 +211,71 @@ Run and record actual output/exit status:
 - Record exact release SHA, run window/id, pass/fail/note/limit counts and artifact hashes; never
   include raw secrets or real personal data.
 
-## 6. Rollback procedure
+## 6. Recovery and rollback procedure
 
 Rollback is required on any unexpected failure (API/worker startup, auth/RLS denial of legitimate
 flows, worker/outbox/scan failure, security regression) or if verification cannot complete inside
 the window.
 
+### 6.1 Credential recovery / rotation (verified on staging 2026-12-26)
+
+Use when a constrained runtime credential is compromised, lost, or needs recovery; this is the
+approved rollback/recovery path and never restores a `BYPASSRLS` runtime role.
+
 1. Stop further changes and record failure evidence (sanitized).
-2. Restore the prior staging runtime secret value(s) from the secure rollback store through the
-   approved pipeline/secret path; redeploy/restart staging to restore the prior working connection.
-3. Verify `/api/v1/health/ready` (`ready`, `configuration: ok`, `database: ok`) and run smoke/api
-   check; confirm prior role identity.
-4. Revoke/disable newly created login role if not in use (`alter role ... nologin`) or disable its
-   password/credential through provider path; verify no active sessions/credential remains.
-5. Do **not** re-enable `BYPASSRLS` silently as a rollback shortcut. If rollback returns to the
-   prior bypassing credential, record that `G4-001` remains open/partial and investigate before
-   retry; any compensating-control path requires explicit founder decision.
-6. Record rollback time, reason, restored health/digest, role/session checks and follow-up tasks.
+2. Connect with the staging admin/migrator credential held in the approved vault/GitHub secret
+   (`MIGRATOR_DATABASE_URL`, Session Pooler URL; `postgres` break-glass role). Never place the
+   password or URL in shell history, logs, repository or chat. Generate new strong random passwords
+   for `hivorr_api_login` and `hivorr_worker_login` inside the secure environment.
+3. Rotate via the approved admin path:
+   ```sql
+   alter role hivorr_api_login password '<generated-in-secure-tool>';
+   alter role hivorr_worker_login password '<generated-in-secure-tool>';
+   ```
+   Never print or echo the password or resulting connection string.
+4. Update staging environment secrets through the approved GitHub environment path:
+   `DATABASE_URL` = API login URL (`hivorr_api_login.<staging-project-ref>` on Session Pooler),
+   `WORKER_DATABASE_URL` = worker login URL (`hivorr_worker_login.<staging-project-ref>` on Session
+   Pooler). Do not place `MIGRATOR_DATABASE_URL` on Fly and do not inject the API URL into the
+   worker.
+5. Trigger the normal staging deployment workflow so API/worker restart with the new secrets and
+   staging migrations re-verify. Do not hand-edit machines.
+6. Verify `/api/v1/health/ready` (`ready`, `configuration: ok`, `database: ok`, expected release
+   SHA), deploy smoke/worker start and worker reconciliation; verify actual `current_user` and
+   `rolbypassrls=false` using the sanitized probes.
+7. If the exchange happens through the Supabase Session Pooler, allow a short propagation window
+   and verify through the deployment/health path: in the 2026-12-26 rehearsal, the immediate
+   in-script connection after `ALTER ROLE` failed with `password authentication failed`, while the
+   subsequent staging deployment (`51995295427`) with the same rotated secrets succeeded (API
+   health ready/database ok, worker started). Do not roll back the rotation on that transient
+   symptom; retry verification or deploy.
+8. Record rotation time, reason, secret-name update timestamps only, deployment run/digest,
+   restored health and role checks.
+
+### 6.2 Role disablement (if a login role must be disabled)
+
+1. After replacing the runtime credential or during containment, `alter role <login> nologin` (or
+   remove its password through the provider path) via the admin credential; terminate active
+   sessions for that role if needed.
+2. Confirm no runtime secret points at the disabled login, then deploy the replacement through the
+   normal staging path.
+3. Do **not** re-enable `BYPASSRLS` silently as a rollback shortcut. If returning to a prior
+   bypassing credential, record that `G4-001` remains open/partial and investigate before retry;
+   any compensating-control path requires explicit founder decision.
+
+### 6.3 Verified rehearsal record
+
+- Rehearsal rotation was executed through a temporary, unmerged workflow (PR #389, run
+  `51995110267`): it connected as `postgres`, rotated both login passwords, and updated staging
+  GitHub secrets `DATABASE_URL` (timestamp `2026-12-26T19:11:40Z`) and `WORKER_DATABASE_URL`
+  (`19:11:41Z`). The workflow's immediate self-verification connection failed with
+  `password authentication failed for user "hivorr_api_login"`.
+- A subsequent normal staging deployment run `51995295427` on release `187c11ad…` using those
+  updated secrets succeeded (migration plan/apply/history, deploy API/worker, smoke), and health
+  reported ready/config/database ok; this confirmed the rotated credentials and recovery path work.
+- Temporary rehearsal workflow PR #389 was closed without merge, its branch deleted, repository
+  secret `G4_SECRET_WRITER` deleted, and helper files/in-container scripts removed (see execution
+  record cleanup attestation). No `BYPASSRLS` runtime role was restored.
 
 ## 7. Evidence and closure updates
 
@@ -249,11 +292,16 @@ is authorised) and update G4 register/closure/evidence index:
   confirmation; `C19` remains Partial until recorded per governing closure rules. Do not relabel
   `C19` Met or claim production/G4/secure/compliant status.
 
-## 8. Open items before execution
+## 8. Execution checklist
 
-- [ ] Confirm exact staging runtime role names and whether API/worker share credentials.
-- [ ] Confirm target constrained login role naming and membership/inheritance choice.
-- [ ] Confirm role/secret owner, staging window and rollback contact.
-- [ ] Confirm whether any missing grant requires a reviewed migration before switch.
-- [ ] Obtain execution go-ahead and, if required, advisory consultations; schedule specialist
-      post-change reviews.
+- [x] Confirm exact staging runtime role names (`hivorr_api_login`, `hivorr_worker_login`) and
+      distinct API/worker credentials.
+- [x] Confirm constrained login role naming and membership/inheritance (`LOGIN INHERIT`,
+      `NOBYPASSRLS`, single group membership).
+- [x] Confirm role/secret owner, staging window and rollback/break-glass custody.
+- [x] Confirm no missing grant requires a schema migration; reviewed role-provisioning migration
+      `20261226000500_roles_create_constrained_logins.sql` applied via staging deployment.
+- [x] Obtain execution go-ahead and complete direct probes, worker separation and credential
+      recovery rehearsal.
+- [ ] Focused specialist re-review and founder completion confirmation; final combined staging E2E
+      on the post-remediation digest before marking `G4-001` closed / updating `C19`.

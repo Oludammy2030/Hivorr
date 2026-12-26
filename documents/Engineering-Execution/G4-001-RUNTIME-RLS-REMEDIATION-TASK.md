@@ -186,13 +186,13 @@ prior founder approval reference.
 
 | Field | Value |
 |---|---|
-| **Status** | `REQUIRES_REVIEW` — Option A executed on staging; constrained runtime roles verified; E2E 233 PASS / 0 FAIL on `bcf67fe…`; specialist reviews and founder completion confirmation pending |
+| **Status** | `REQUIRES_REVIEW` — Option A executed on staging 2026-12-26; constrained runtime roles, direct probes, worker separation, credential recovery rehearsal and role provisioning migration complete; initial specialist reviews completed with conditions/FAIL findings and remediation implemented; final combined staging E2E and focused re-review pending |
 | **Execution date** | 2026-12-26 |
 | **Execution record** | `documents/Engineering-Execution/G4-001-RUNTIME-RLS-REMEDIATION-EXECUTION.md` |
-| **Specialist review completion** | Not yet requested/completed; required before completion |
-| **Specialist verdicts** | Pending |
-| **Conditions / dispositions** | None yet |
+| **Specialist review completion** | Initial review round completed; focused re-review of remediation pending |
+| **Specialist verdicts** | Initial: `code-reviewer` FAIL, `database-reviewer` FAIL, `devops-platform-engineer` FAIL; `architecture-reviewer`/`security-auditor`/`test-reviewer` PASS WITH CONDITIONS; focused re-review pending |
+| **Conditions / dispositions** | Remediation implemented: direct runtime probes and login-role tests (PR #382), worker credential separation (PR #387), recovery/rollback rehearsal and runbook (runbook §6), reviewed password-free role provisioning migration (PR #390), cleanup attestation; focused re-review pending |
 | **Accepted residual risks** | None; `C19`/`G4-001` remain open pending review/confirmation |
 | **Founder approval** | Option A + task/runbook preparation approved 2026-12-26 (`approved`); execution go-ahead 2026-12-26 (`execute G4-00`); completion confirmation pending |
-| **Blocked by** | Specialist reviews before `COMPLETED`/closure; no implementation blocker |
+| **Blocked by** | Final combined staging E2E, focused specialist re-review and founder confirmation before `COMPLETED`/closure |
 | **Notes** | Runbook: `documents/Engineering-Execution/G4-001-RUNTIME-RLS-REMEDIATION-RUNBOOK.md`; execution evidence: `documents/Engineering-Execution/G4-001-RUNTIME-RLS-REMEDIATION-EXECUTION.md`; register: `documents/Engineering-Execution/G4-PRE-PRODUCTION-REMEDIATION-REGISTER.md` |
