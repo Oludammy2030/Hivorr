@@ -141,7 +141,7 @@ export interface EngineeringDecisionEvidence {
 export type EngineeringDecisionAction =
   | "engineering.update_decision"
   | "engineering.risk_acceptance"
-export type EngineeringDecisionStatus = "pending" | "approved" | "rejected" | "cancelled"
+export type EngineeringDecisionStatus = "pending" | "approved" | "rejected"
 
 export interface EngineeringDecisionView {
   readonly id: string

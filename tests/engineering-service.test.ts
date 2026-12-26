@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 
+import { ApiError } from "../server/src/common/errors"
 import { engineeringOverviewResponse } from "../server/src/contracts/schemas"
 import type { DatabaseService } from "../server/src/db/database.service"
 import { EngineeringService } from "../server/src/modules/engineering"
@@ -260,5 +261,271 @@ describe("EngineeringService.overview", () => {
     })
     expect(result.decisions[0].evidence.advisory?.fixedVersion).toBe("2.0.0")
     expect(engineeringOverviewResponse.parse(result)).toBeTruthy()
+  })
+})
+
+const context = {
+  audience: "control",
+  environment: "staging",
+  ip: "127.0.0.1",
+  userAgent: "vitest",
+  correlationId: "engineering-decision-test",
+} as const
+
+function decisionHarness(
+  outcome: {
+    readonly rows?: unknown[]
+    readonly error?: { readonly code: string; readonly message: string }
+  } = {},
+) {
+  const calls: { readonly sql: string; readonly params: readonly unknown[] | undefined }[] = []
+  const query = vi.fn(async (sql: string, params?: readonly unknown[]) => {
+    calls.push({ sql, params })
+    if (sql.includes("insert into platform.audit_log")) return { rows: [] }
+    if (outcome.error) {
+      throw Object.assign(new Error(outcome.error.message), { code: outcome.error.code })
+    }
+    return { rows: outcome.rows ?? [] }
+  })
+  const database = {
+    withTransaction: vi.fn(
+      async (
+        _options: unknown,
+        work: (transaction: {
+          query: typeof query
+          client: { query: typeof query }
+        }) => Promise<unknown>,
+      ) => work({ query, client: { query } }),
+    ),
+  } as unknown as DatabaseService
+  return { service: new EngineeringService(database), calls, query }
+}
+
+describe("EngineeringService decision workflow", () => {
+  it("passes the advisory code server-side and audits a decision request", async () => {
+    const row = decisionRows()[0]
+    const { service, calls } = decisionHarness({ rows: [row] })
+    const result = await service.requestDecision({
+      accountId: "a1",
+      userId: "u1",
+      actionType: "engineering.risk_acceptance",
+      componentId: "c1",
+      installedVersion: "1.0.0",
+      advisoryCode: "GHSA-active",
+      rationale: "Temporary acceptance pending remediation",
+      context,
+    })
+
+    expect(result).toMatchObject({
+      reference: "APR-TEST12345",
+      actionType: "engineering.risk_acceptance",
+      advisoryCode: "GHSA-active",
+      status: "pending",
+    })
+    expect(calls[0].sql).toContain("from engineering.request_decision($1, $2, $3, $4, $5, $6, $7)")
+    expect(calls[0].params).toEqual([
+      "u1",
+      "engineering.risk_acceptance",
+      "c1",
+      "1.0.0",
+      null,
+      "GHSA-active",
+      "Temporary acceptance pending remediation",
+    ])
+    const audit = calls.find((call) => call.sql.includes("insert into platform.audit_log"))
+    expect(audit?.params?.[1]).toBe("u1")
+    expect(audit?.params?.[4]).toBe("engineering.decision_requested")
+    expect(audit?.params?.[5]).toBe("engineering_component")
+    expect(audit?.params?.[6]).toBe("c1")
+    expect(JSON.parse(String(audit?.params?.[8]))).toMatchObject({
+      decisionId: "d1",
+      approvalRequestId: "ar1",
+      reference: "APR-TEST12345",
+      advisoryCode: "GHSA-active",
+    })
+    expect(audit?.params?.[13]).toBe("Temporary acceptance pending remediation")
+    expect(audit?.params?.[15]).toBe("admin.engineering.request")
+  })
+
+  it("returns the decided row without a read lookup and audits approval or rejection", async () => {
+    for (const outcome of ["approve", "reject"] as const) {
+      const row = {
+        ...decisionRows()[0],
+        status: outcome === "approve" ? "approved" : "rejected",
+        decided_at: "2026-12-26T01:00:00.000Z",
+        decider_name: "Approver",
+        decision_reason: `Reviewed and ${outcome === "approve" ? "accepted" : "rejected"} after review`,
+      }
+      const { service, calls } = decisionHarness({ rows: [row] })
+      const result = await service.decideDecision({
+        accountId: "a1",
+        userId: "approver-1",
+        approvalRequestId: "ar1",
+        decision: outcome,
+        reason: row.decision_reason,
+        context,
+      })
+
+      expect(result).toMatchObject({
+        reference: "APR-TEST12345",
+        status: outcome === "approve" ? "approved" : "rejected",
+        deciderName: "Approver",
+      })
+      expect(calls[0].sql).toContain("from engineering.decide_decision($1, $2, $3, $4)")
+      expect(calls[0].params).toEqual(["approver-1", "ar1", outcome, row.decision_reason])
+      expect(calls.some((call) => call.sql.includes("engineering.get_decision"))).toBe(false)
+      const audit = calls.find((call) => call.sql.includes("insert into platform.audit_log"))
+      expect(audit?.params?.[4]).toBe(
+        outcome === "approve" ? "engineering.decision_approved" : "engineering.decision_rejected",
+      )
+      expect(audit?.params?.[6]).toBe("c1")
+      expect(audit?.params?.[15]).toBe("admin.engineering.decide")
+    }
+  })
+
+  it("maps database refusals and validation failures to stable API errors", async () => {
+    const cases: readonly {
+      readonly input: { readonly code: string; readonly message: string }
+      readonly code: string
+      readonly status: number
+      readonly message: string
+    }[] = [
+      {
+        input: { code: "42501", message: "approval_self_decision_forbidden" },
+        code: "FORBIDDEN",
+        status: 403,
+        message: "cannot decide your own",
+      },
+      {
+        input: { code: "42501", message: "engineering_decision_request_forbidden" },
+        code: "FORBIDDEN",
+        status: 403,
+        message: "request engineering decisions",
+      },
+      {
+        input: { code: "42501", message: "approval_action_permission_required" },
+        code: "FORBIDDEN",
+        status: 403,
+        message: "decide this engineering decision",
+      },
+      {
+        input: { code: "P0002", message: "engineering_decision_advisory_not_found" },
+        code: "NOT_FOUND",
+        status: 404,
+        message: "advisory was not found",
+      },
+      {
+        input: { code: "P0002", message: "engineering_decision_component_not_found" },
+        code: "NOT_FOUND",
+        status: 404,
+        message: "component was not found",
+      },
+      {
+        input: { code: "P0002", message: "approval_not_found" },
+        code: "NOT_FOUND",
+        status: 404,
+        message: "request was not found",
+      },
+      {
+        input: { code: "23505", message: "engineering_decision_pending" },
+        code: "CONFLICT",
+        status: 409,
+        message: "pending engineering decision already exists",
+      },
+      {
+        input: { code: "23514", message: "approval_already_decided" },
+        code: "CONFLICT",
+        status: 409,
+        message: "already been decided",
+      },
+      {
+        input: { code: "23514", message: "engineering_decision_immutable" },
+        code: "CONFLICT",
+        status: 409,
+        message: "no longer pending",
+      },
+      {
+        input: { code: "22023", message: "engineering_decision_advisory_withdrawn" },
+        code: "VALIDATION_FAILED",
+        status: 400,
+        message: "withdrawn advisory",
+      },
+      {
+        input: { code: "22023", message: "engineering_decision_advisory_not_linked" },
+        code: "VALIDATION_FAILED",
+        status: 400,
+        message: "not linked to the current installed component version",
+      },
+      {
+        input: { code: "22023", message: "engineering_decision_version_not_current" },
+        code: "VALIDATION_FAILED",
+        status: 400,
+        message: "installed version is not current",
+      },
+      {
+        input: { code: "22023", message: "engineering_decision_target_version_required" },
+        code: "VALIDATION_FAILED",
+        status: 400,
+        message: "target version is required",
+      },
+      {
+        input: { code: "22023", message: "engineering_decision_target_not_allowed" },
+        code: "VALIDATION_FAILED",
+        status: 400,
+        message: "target version is not allowed",
+      },
+      {
+        input: { code: "22023", message: "engineering_decision_advisory_required" },
+        code: "VALIDATION_FAILED",
+        status: 400,
+        message: "advisory is required",
+      },
+      {
+        input: { code: "22023", message: "engineering_decision_rationale_required" },
+        code: "VALIDATION_FAILED",
+        status: 400,
+        message: "rationale of at least five characters",
+      },
+      {
+        input: { code: "22023", message: "engineering_decision_action_unsupported" },
+        code: "VALIDATION_FAILED",
+        status: 400,
+        message: "action is not supported",
+      },
+      {
+        input: { code: "22P02", message: "invalid input syntax for type uuid" },
+        code: "VALIDATION_FAILED",
+        status: 400,
+        message: "id is not valid",
+      },
+    ]
+
+    for (const testCase of cases) {
+      const { service, calls } = decisionHarness({ error: testCase.input })
+      let failure: unknown
+      try {
+        await service.requestDecision({
+          accountId: "a1",
+          userId: "u1",
+          actionType: "engineering.risk_acceptance",
+          componentId: "c1",
+          installedVersion: "1.0.0",
+          advisoryCode: "GHSA-active",
+          rationale: "Temporary acceptance pending remediation",
+          context,
+        })
+      } catch (error) {
+        failure = error
+      }
+      expect(failure, String((testCase.input as { message?: string }).message)).toBeInstanceOf(
+        ApiError,
+      )
+      expect(failure).toMatchObject({
+        code: testCase.code,
+        statusCode: testCase.status,
+      })
+      expect((failure as ApiError).message).toContain(testCase.message)
+      expect(calls.some((call) => call.sql.includes("insert into platform.audit_log"))).toBe(false)
+    }
   })
 })

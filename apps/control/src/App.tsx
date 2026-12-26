@@ -3925,7 +3925,7 @@ function Dashboard({ session, onSignOut, signingOut }: DashboardProps) {
         )}
 
         {knownPath && section === "engineering" && canReadEngineering && (
-          <EngineeringUpdatePage capabilities={capabilities} />
+          <EngineeringUpdatePage capabilities={capabilities} currentUserId={session.userId} />
         )}
       </main>
     </div>

@@ -95,32 +95,32 @@ export class EngineeringController {
   @Post("decisions")
   @HttpCode(201)
   async requestDecision(@Body() body: unknown, @Req() request: FastifyRequest) {
-    const input = parseBody(createEngineeringDecisionRequest, body)
     const { context, identity } = await this.authorize(request, "admin.engineering.request")
+    const input = parseBody(createEngineeringDecisionRequest, body)
     return this.engineering.requestDecision({
       ...identity,
       actionType: input.actionType,
       componentId: input.componentId,
       installedVersion: input.installedVersion,
       targetVersion: input.targetVersion,
-      advisoryId: input.advisoryId,
+      advisoryCode: input.advisoryCode,
       rationale: input.rationale,
       context,
     })
   }
 
-  @Post("decisions/:id/decide")
+  @Post("decisions/:approvalRequestId/decide")
   @HttpCode(200)
   async decideDecision(
-    @Param("id") id: string,
+    @Param("approvalRequestId") approvalRequestId: string,
     @Body() body: unknown,
     @Req() request: FastifyRequest,
   ) {
-    const input = parseBody(decideEngineeringDecisionRequest, body)
     const { context, identity } = await this.authorize(request, "admin.engineering.decide")
+    const input = parseBody(decideEngineeringDecisionRequest, body)
     return this.engineering.decideDecision({
       ...identity,
-      approvalRequestId: id,
+      approvalRequestId,
       decision: input.decision,
       reason: input.reason,
       context,

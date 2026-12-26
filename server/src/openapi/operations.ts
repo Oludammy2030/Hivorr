@@ -6287,11 +6287,11 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
   {
     id: "decideEngineeringDecision",
     method: "post",
-    path: "/v1/control/engineering/decisions/{id}/decide",
+    path: "/v1/control/engineering/decisions/{approvalRequestId}/decide",
     summary: "Approve or reject an engineering decision request",
     tag: "audit",
     audience: ["control"],
-    pathParams: ["id"],
+    pathParams: ["approvalRequestId"],
     request: {
       schema: decideEngineeringDecisionRequest,
       description: "Decision and reason; the approver must be a different administrator",

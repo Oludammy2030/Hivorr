@@ -547,7 +547,7 @@ export interface EngineeringDecisionView {
   readonly targetVersion: string | null
   readonly advisoryId: string | null
   readonly advisoryCode: string | null
-  readonly status: "pending" | "approved" | "rejected" | "cancelled"
+  readonly status: "pending" | "approved" | "rejected"
   readonly rationale: string
   readonly requesterUserId: string
   readonly requesterName: string | null
@@ -564,7 +564,7 @@ export interface EngineeringDecisionInput {
   readonly componentId: string
   readonly installedVersion: string
   readonly targetVersion?: string
-  readonly advisoryId?: string
+  readonly advisoryCode?: string
   readonly rationale: string
 }
 

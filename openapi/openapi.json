@@ -216251,8 +216251,7 @@
                             "enum": [
                               "pending",
                               "approved",
-                              "rejected",
-                              "cancelled"
+                              "rejected"
                             ]
                           },
                           "rationale": {
@@ -217232,7 +217231,7 @@
                     "minLength": 1,
                     "maxLength": 200
                   },
-                  "advisoryId": {
+                  "advisoryCode": {
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 200
@@ -217313,8 +217312,7 @@
                       "enum": [
                         "pending",
                         "approved",
-                        "rejected",
-                        "cancelled"
+                        "rejected"
                       ]
                     },
                     "rationale": {
@@ -218061,7 +218059,7 @@
         }
       }
     },
-    "/v1/control/engineering/decisions/{id}/decide": {
+    "/v1/control/engineering/decisions/{approvalRequestId}/decide": {
       "post": {
         "operationId": "decideEngineeringDecision",
         "summary": "Approve or reject an engineering decision request",
@@ -218085,7 +218083,7 @@
         ],
         "parameters": [
           {
-            "name": "id",
+            "name": "approvalRequestId",
             "in": "path",
             "required": true,
             "schema": {
@@ -218182,8 +218180,7 @@
                       "enum": [
                         "pending",
                         "approved",
-                        "rejected",
-                        "cancelled"
+                        "rejected"
                       ]
                     },
                     "rationale": {
@@ -225011,8 +225008,7 @@
             "enum": [
               "pending",
               "approved",
-              "rejected",
-              "cancelled"
+              "rejected"
             ]
           },
           "rationale": {
@@ -225581,8 +225577,7 @@
                   "enum": [
                     "pending",
                     "approved",
-                    "rejected",
-                    "cancelled"
+                    "rejected"
                   ]
                 },
                 "rationale": {

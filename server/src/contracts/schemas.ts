@@ -1966,7 +1966,7 @@ export const engineeringDecisionViewResponse = z.object({
   targetVersion: z.string().nullable(),
   advisoryId: z.string().nullable(),
   advisoryCode: z.string().nullable(),
-  status: z.enum(["pending", "approved", "rejected", "cancelled"]),
+  status: z.enum(["pending", "approved", "rejected"]),
   rationale: z.string(),
   requesterUserId: z.string(),
   requesterName: z.string().nullable(),
@@ -1983,7 +1983,7 @@ export const createEngineeringDecisionRequest = z.strictObject({
   componentId: z.string().uuid(),
   installedVersion: z.string().min(1).max(200),
   targetVersion: z.string().min(1).max(200).optional(),
-  advisoryId: z.string().min(1).max(200).optional(),
+  advisoryCode: z.string().min(1).max(200).optional(),
   rationale: z.string().min(5).max(2000),
 })
 

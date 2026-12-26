@@ -42,7 +42,7 @@ create table engineering.decisions (
   evidence jsonb not null default '{}'::jsonb
     check (jsonb_typeof(evidence) = 'object' and octet_length(evidence::text) <= 65536),
   status text not null default 'pending'
-    check (status in ('pending', 'approved', 'rejected', 'cancelled')),
+    check (status in ('pending', 'approved', 'rejected')),
   requested_by uuid not null references identity.users (id) on delete restrict,
   requested_at timestamptz not null default now(),
   requester_name text,
@@ -56,7 +56,10 @@ create table engineering.decisions (
     (status = 'pending' and decided_by is null and decided_at is null and decision_reason is null)
     or (status in ('approved', 'rejected') and decided_by is not null
         and decided_at is not null and decision_reason is not null)
-    or status = 'cancelled'
+  ),
+  check (
+    (action_type = 'engineering.update_decision' and target_version is not null)
+    or (action_type = 'engineering.risk_acceptance' and advisory_id is not null)
   )
 );
 
@@ -82,6 +85,70 @@ create policy decisions_select_api on engineering.decisions
   using (admin.actor_holds_platform_permission(platform.current_user_id(), 'admin.engineering.read'));
 
 grant select on engineering.decisions to hivorr_api;
+
+-- Definer/migration-owner policies under forced RLS for all engineering tables
+-- reached by the security-definer functions. Never granted to API/worker/readonly.
+create policy components_definer_all on engineering.components
+  for all to hivorr_migrator, postgres using (true) with check (true);
+create policy sbom_imports_definer_all on engineering.sbom_imports
+  for all to hivorr_migrator, postgres using (true) with check (true);
+create policy installations_definer_all on engineering.installations
+  for all to hivorr_migrator, postgres using (true) with check (true);
+create policy advisories_definer_all on engineering.advisories
+  for all to hivorr_migrator, postgres using (true) with check (true);
+create policy component_advisories_definer_all on engineering.component_advisories
+  for all to hivorr_migrator, postgres using (true) with check (true);
+create policy releases_definer_all on engineering.releases
+  for all to hivorr_migrator, postgres using (true) with check (true);
+create policy source_states_definer_all on engineering.source_states
+  for all to hivorr_migrator, postgres using (true) with check (true);
+create policy source_sync_runs_definer_all on engineering.source_sync_runs
+  for all to hivorr_migrator, postgres using (true) with check (true);
+create policy job_leases_definer_all on engineering.job_leases
+  for all to hivorr_migrator, postgres using (true) with check (true);
+create policy decisions_definer_all on engineering.decisions
+  for all to hivorr_migrator, postgres using (true) with check (true);
+
+create function engineering.guard_decisions()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if tg_op = 'DELETE' then
+    raise exception 'engineering_decision_immutable' using errcode = '42501';
+  end if;
+
+  if old.id is distinct from new.id
+     or old.approval_request_id is distinct from new.approval_request_id
+     or old.approval_reference is distinct from new.approval_reference
+     or old.action_type is distinct from new.action_type
+     or old.component_id is distinct from new.component_id
+     or old.installed_version is distinct from new.installed_version
+     or old.target_version is distinct from new.target_version
+     or old.advisory_id is distinct from new.advisory_id
+     or old.rationale is distinct from new.rationale
+     or old.evidence is distinct from new.evidence
+     or old.requested_by is distinct from new.requested_by
+     or old.requested_at is distinct from new.requested_at
+     or old.requester_name is distinct from new.requester_name
+     or old.requester_email is distinct from new.requester_email then
+    raise exception 'engineering_decision_immutable' using errcode = '22023';
+  end if;
+
+  if old.status <> 'pending' then
+    raise exception 'engineering_decision_already_decided' using errcode = '23514';
+  end if;
+
+  return new;
+end;
+$$;
+
+revoke all on function engineering.guard_decisions() from public;
+
+create trigger engineering_decisions_guard
+  before update or delete on engineering.decisions
+  for each row execute function engineering.guard_decisions();
 
 create function engineering.get_decision(
   p_actor_user_id uuid,
@@ -256,9 +323,8 @@ $$;
 comment on function admin.create_engineering_approval_request(uuid, text, uuid, text) is
   'Creates the admin approval request and step for an engineering decision; the engineering module owns the decision record and evidence.';
 
-revoke all on function admin.create_engineering_approval_request(uuid, text, uuid, text) from public;
-grant execute on function admin.create_engineering_approval_request(uuid, text, uuid, text)
-  to hivorr_api;
+revoke all on function admin.create_engineering_approval_request(uuid, text, uuid, text)
+  from public, hivorr_api;
 
 create function engineering.request_decision(
   p_actor_user_id uuid,
@@ -307,16 +373,22 @@ declare
   v_target text := nullif(btrim(coalesce(p_target_version, '')), '');
   v_advisory_code text := nullif(btrim(coalesce(p_advisory_code, '')), '');
   v_advisory_id uuid;
+  v_advisory_withdrawn_at timestamptz;
+  v_advisory_match_status text;
   v_evidence jsonb;
 begin
-  select r.approval_request_id, r.reference, r.requester_name, r.requester_email
-    into v_request_id, v_reference, v_requester_name, v_requester_email
-    from admin.create_engineering_approval_request(
-      p_actor_user_id,
-      p_action_type,
-      p_component_id,
-      p_rationale
-    ) r;
+  if not admin.actor_holds_platform_permission(p_actor_user_id, 'admin.engineering.request') then
+    raise exception 'engineering_decision_request_forbidden' using errcode = '42501';
+  end if;
+
+  if p_action_type is null
+     or p_action_type not in ('engineering.update_decision', 'engineering.risk_acceptance') then
+    raise exception 'engineering_decision_action_unsupported' using errcode = '22023';
+  end if;
+
+  if p_rationale is null or length(btrim(p_rationale)) not between 5 and 2000 then
+    raise exception 'engineering_decision_rationale_required' using errcode = '22023';
+  end if;
 
   select * into v_component from engineering.components c where c.id = p_component_id;
   if v_component.id is null then
@@ -340,12 +412,17 @@ begin
     if v_target is null or length(v_target) not between 1 and 200 then
       raise exception 'engineering_decision_target_version_required' using errcode = '22023';
     end if;
-  elsif v_target is not null and length(v_target) not between 1 and 200 then
-    raise exception 'engineering_decision_version_invalid' using errcode = '22023';
+  elsif v_target is not null then
+    raise exception 'engineering_decision_target_not_allowed' using errcode = '22023';
   end if;
 
-  if v_advisory_code is not null then
-    select a.id into v_advisory_id
+  if v_advisory_code is null then
+    if p_action_type = 'engineering.risk_acceptance' then
+      raise exception 'engineering_decision_advisory_required' using errcode = '22023';
+    end if;
+  else
+    select a.id, a.withdrawn_at
+      into v_advisory_id, v_advisory_withdrawn_at
       from engineering.advisories a
      where a.advisory_id = v_advisory_code
      order by a.id
@@ -353,8 +430,23 @@ begin
     if v_advisory_id is null then
       raise exception 'engineering_decision_advisory_not_found' using errcode = 'P0002';
     end if;
-  elsif p_action_type = 'engineering.risk_acceptance' then
-    raise exception 'engineering_decision_advisory_required' using errcode = '22023';
+
+    if v_advisory_withdrawn_at is not null then
+      raise exception 'engineering_decision_advisory_withdrawn' using errcode = '22023';
+    end if;
+
+    select ca.match_status
+      into v_advisory_match_status
+      from engineering.component_advisories ca
+     where ca.component_id = p_component_id
+       and ca.advisory_id = v_advisory_id
+       and ca.installed_version = v_installed;
+    if v_advisory_match_status is null then
+      raise exception 'engineering_decision_advisory_not_linked' using errcode = '22023';
+    end if;
+    if v_advisory_match_status = 'withdrawn' then
+      raise exception 'engineering_decision_advisory_withdrawn' using errcode = '22023';
+    end if;
   end if;
 
   if exists (
@@ -421,6 +513,15 @@ begin
     ),
     'capturedAt', now()
   );
+
+  select r.approval_request_id, r.reference, r.requester_name, r.requester_email
+    into v_request_id, v_reference, v_requester_name, v_requester_email
+    from admin.create_engineering_approval_request(
+      p_actor_user_id,
+      p_action_type,
+      p_component_id,
+      p_rationale
+    ) r;
 
   insert into engineering.decisions
     (id, approval_request_id, approval_reference, action_type, component_id,
@@ -494,12 +595,22 @@ begin
       p_reason
     );
 
-  return query select * from engineering.get_decision(p_actor_user_id, p_approval_request_id);
+  return query
+    select d.id, d.approval_request_id, d.approval_reference, d.action_type,
+           d.component_id, c.name, c.component_key, d.installed_version,
+           d.target_version, d.advisory_id, a.advisory_id, d.status,
+           d.rationale, d.requested_by, d.requester_name,
+           d.requester_email, d.requested_at, d.decided_at,
+           d.decider_name, d.decision_reason, d.evidence
+      from engineering.decisions d
+      join engineering.components c on c.id = d.component_id
+      left join engineering.advisories a on a.id = d.advisory_id
+     where d.approval_request_id = p_approval_request_id;
 end;
 $$;
 
 comment on function engineering.decide_decision(uuid, uuid, text, text) is
-  'Delegates to the existing admin approval engine and returns the updated engineering decision; requires approval and engineering decision permissions.';
+  'Delegates to the existing admin approval engine and returns the updated engineering decision without requiring engineering read authority; requires approval and engineering decision permissions.';
 
 revoke all on function engineering.decide_decision(uuid, uuid, text, text) from public;
 grant execute on function engineering.decide_decision(uuid, uuid, text, text) to hivorr_api;
@@ -531,6 +642,7 @@ set search_path = ''
 as $$
 declare
   v_request admin.approval_requests%rowtype;
+  v_action_type text;
   v_step_id uuid;
   v_outcome text;
   v_lane_case_id uuid;
@@ -541,6 +653,15 @@ declare
 begin
   if not admin.actor_holds_platform_permission(p_actor_user_id, 'admin.approval.decide') then
     raise exception 'approval_decide_forbidden' using errcode = '42501';
+  end if;
+
+  select ar.action_type into v_action_type
+    from admin.approval_requests ar
+   where ar.id = p_request_id;
+
+  if v_action_type in ('engineering.update_decision', 'engineering.risk_acceptance')
+     and not admin.actor_holds_platform_permission(p_actor_user_id, 'admin.engineering.decide') then
+    raise exception 'approval_action_permission_required' using errcode = '42501';
   end if;
 
   if p_decision is null or p_decision not in ('approve', 'reject') then
@@ -598,6 +719,10 @@ begin
       values (v_request.target_id::uuid, 'decision_rejected', p_actor_user_id,
               'Decision rejected: ' || btrim(p_reason));
     elsif v_request.action_type in ('engineering.update_decision', 'engineering.risk_acceptance') then
+      if not admin.actor_holds_platform_permission(p_actor_user_id, 'admin.engineering.decide') then
+        raise exception 'approval_action_permission_required' using errcode = '42501';
+      end if;
+
       update engineering.decisions d
          set status = 'rejected',
              decided_by = p_actor_user_id,
@@ -638,7 +763,7 @@ begin
 
       insert into admin.case_events (case_id, event_type, actor_user_id, summary)
       values (v_request.target_id::uuid, 'decision_recorded', p_actor_user_id,
-              'Decision recorded: ' || coalesce(v_outcome, 'n/a'));
+              'Decision recorded: ' || coalesce(v_outcome, '—'));
     elsif v_request.action_type = 'verification_override' then
       if not admin.actor_holds_platform_permission(p_actor_user_id, 'admin.verification.review') then
         raise exception 'approval_action_permission_required' using errcode = '42501';

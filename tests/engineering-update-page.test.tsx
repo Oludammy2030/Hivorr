@@ -164,16 +164,65 @@ describe("EngineeringUpdatePage truthfulness", () => {
     expect(html).not.toContain(">Approve</button>")
   })
 
-  it("shows decide actions only with engineering decision capability", () => {
-    const html = renderToStaticMarkup(
+  it("requires both approval and engineering decision capabilities to decide", () => {
+    const engineeringOnly = renderToStaticMarkup(
       <EngineeringUpdatePage
         initialData={overview}
         initialTab="decisions"
         capabilities={["admin.engineering.read", "admin.engineering.decide"]}
       />,
     )
-    expect(html).toContain(">Approve</button>")
-    expect(html).toContain(">Reject</button>")
-    expect(html).toContain("does not include engineering decision request")
+    expect(engineeringOnly).not.toContain(">Approve</button>")
+    expect(engineeringOnly).not.toContain(">Reject</button>")
+
+    const approvalOnly = renderToStaticMarkup(
+      <EngineeringUpdatePage
+        initialData={overview}
+        initialTab="decisions"
+        capabilities={["admin.engineering.read", "admin.approval.decide"]}
+      />,
+    )
+    expect(approvalOnly).not.toContain(">Approve</button>")
+
+    const both = renderToStaticMarkup(
+      <EngineeringUpdatePage
+        initialData={overview}
+        initialTab="decisions"
+        capabilities={[
+          "admin.engineering.read",
+          "admin.approval.decide",
+          "admin.engineering.decide",
+        ]}
+      />,
+    )
+    expect(both).toContain(">Approve</button>")
+    expect(both).toContain(">Reject</button>")
+    expect(both).toContain("does not include engineering decision request")
+    expect(both).toContain('aria-label="Approve APR-TEST12345"')
+    expect(both).toContain('aria-label="Reject APR-TEST12345"')
+  })
+
+  it("prevents the requester from deciding their own request and discloses limits", () => {
+    const html = renderToStaticMarkup(
+      <EngineeringUpdatePage
+        initialData={overview}
+        initialTab="decisions"
+        currentUserId="u1"
+        capabilities={[
+          "admin.engineering.read",
+          "admin.engineering.request",
+          "admin.approval.decide",
+          "admin.engineering.decide",
+        ]}
+      />,
+    )
+    expect(html).toContain("Your request - another approver must decide")
+    expect(html).not.toContain('aria-label="Approve APR-TEST12345"')
+    expect(html).toContain("Shows up to 200 decisions")
+    expect(html).toContain("Complete the required fields to enable the request")
+    expect(html).toContain("Only current SBOM installations are listed")
+    expect(html).toContain("5 to 2000 characters")
+    expect(html).toContain("Raw evidence JSON for APR-TEST12345")
+    expect(html).toContain("withdrawn")
   })
 })

@@ -200,7 +200,7 @@ describe("EngineeringController.overview", () => {
       actionType: "engineering.risk_acceptance",
       componentId: "01900000-0000-7000-8000-000000000001",
       installedVersion: "1.0.0",
-      advisoryId: "GHSA-active",
+      advisoryCode: "GHSA-active",
       rationale: "Temporary acceptance pending remediation",
     }
     const denied = harness({ permissions: ["admin.engineering.read"] })
@@ -208,6 +208,10 @@ describe("EngineeringController.overview", () => {
       code: "FORBIDDEN",
       statusCode: 403,
     })
+    expect(denied.serviceRequest).not.toHaveBeenCalled()
+    await expect(
+      denied.controller.requestDecision({ invalid: true }, request()),
+    ).rejects.toMatchObject({ code: "FORBIDDEN", statusCode: 403 })
     expect(denied.serviceRequest).not.toHaveBeenCalled()
 
     const allowed = harness({
@@ -221,7 +225,7 @@ describe("EngineeringController.overview", () => {
         actionType: "engineering.risk_acceptance",
         componentId: "01900000-0000-7000-8000-000000000001",
         installedVersion: "1.0.0",
-        advisoryId: "GHSA-active",
+        advisoryCode: "GHSA-active",
         rationale: "Temporary acceptance pending remediation",
       }),
     )
@@ -234,6 +238,10 @@ describe("EngineeringController.overview", () => {
       code: "FORBIDDEN",
       statusCode: 403,
     })
+    expect(denied.serviceDecide).not.toHaveBeenCalled()
+    await expect(
+      denied.controller.decideDecision("ar1", { invalid: true }, request()),
+    ).rejects.toMatchObject({ code: "FORBIDDEN", statusCode: 403 })
     expect(denied.serviceDecide).not.toHaveBeenCalled()
 
     const allowed = harness({ permissions: ["admin.engineering.decide"] })

@@ -241,11 +241,21 @@ function mapDecisionError(error: unknown): never {
         "FORBIDDEN",
         message.includes("self_decision")
           ? "You cannot decide your own engineering decision request."
-          : "You do not have permission to request or decide engineering decisions.",
+          : message.includes("request")
+            ? "You do not have permission to request engineering decisions."
+            : "You do not have permission to decide this engineering decision.",
         403,
       )
     case "P0002":
-      throw new ApiError("NOT_FOUND", "The component, advisory or request was not found.", 404)
+      throw new ApiError(
+        "NOT_FOUND",
+        message.includes("advisory_not_found")
+          ? "The advisory was not found."
+          : message.includes("component_not_found")
+            ? "The component was not found."
+            : "The engineering decision request was not found.",
+        404,
+      )
     case "23505":
       throw new ApiError(
         "CONFLICT",
@@ -253,13 +263,33 @@ function mapDecisionError(error: unknown): never {
         409,
       )
     case "23514":
-      throw new ApiError("CONFLICT", "The engineering decision has already been decided.", 409)
-    case "22023":
       throw new ApiError(
-        "VALIDATION_FAILED",
-        "The engineering decision request is not valid for this action or target.",
-        400,
+        "CONFLICT",
+        message.includes("already_decided")
+          ? "The engineering decision has already been decided."
+          : "The engineering decision is no longer pending.",
+        409,
       )
+    case "22023": {
+      const text = message.includes("advisory_withdrawn")
+        ? "A withdrawn advisory cannot be accepted as a risk."
+        : message.includes("advisory_not_linked")
+          ? "The advisory is not linked to the current installed component version."
+          : message.includes("version_not_current")
+            ? "The installed version is not current for this component."
+            : message.includes("target_version_required")
+              ? "A target version is required for an update decision."
+              : message.includes("target_not_allowed")
+                ? "A target version is not allowed for a risk acceptance."
+                : message.includes("advisory_required")
+                  ? "An advisory is required for a risk acceptance."
+                  : message.includes("rationale")
+                    ? "A rationale of at least five characters is required."
+                    : message.includes("action_unsupported")
+                      ? "The engineering decision action is not supported."
+                      : "The engineering decision request is not valid for this action or target."
+      throw new ApiError("VALIDATION_FAILED", text, 400)
+    }
     case "22P02":
       throw new ApiError("VALIDATION_FAILED", "The request or target id is not valid.", 400)
     default:
@@ -491,7 +521,7 @@ export class EngineeringService {
     componentId: string
     installedVersion: string
     targetVersion?: string
-    advisoryId?: string
+    advisoryCode?: string
     rationale: string
     context: RequestContext
   }): Promise<EngineeringDecisionView> {
@@ -507,7 +537,7 @@ export class EngineeringService {
               input.componentId,
               input.installedVersion,
               input.targetVersion ?? null,
-              input.advisoryId ?? null,
+              input.advisoryCode ?? null,
               input.rationale,
             ],
           )
