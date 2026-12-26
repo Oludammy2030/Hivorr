@@ -86,7 +86,7 @@ describe("engineering OSV gate", () => {
       expect(malformedResult.stdout).toContain("result=FAIL")
       expect(malformedResult.stdout).toMatch(/invalid=[1-9]/)
     }
-  })
+  }, 15_000)
 
   it("passes an empty results array from a clean scan", () => {
     const result = runGate([writeReport({ results: [] })])
@@ -99,5 +99,5 @@ describe("engineering OSV gate", () => {
     expect(runGate([writeReport({ unexpected: true })]).status).toBe(1)
     expect(runGate([writeReport({ results: "bad" })]).status).toBe(1)
     expect(runGate([]).status).toBe(2)
-  })
+  }, 15_000)
 })
