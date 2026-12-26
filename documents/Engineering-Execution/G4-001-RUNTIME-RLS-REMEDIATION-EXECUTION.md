@@ -6,7 +6,7 @@
 | **Register item** | `G4-001` / `C19` / `M-10` in `G4-PRE-PRODUCTION-REMEDIATION-REGISTER.md` |
 | **Execution date** | 2026-12-26 |
 | **Executed by** | AI implementation agent under founder approvals `approved` (Option A + preparation) and `execute G4-00` (2026-12-26) |
-| **Current status** | `REQUIRES_REVIEW` — staging implementation, direct runtime RLS probes, credential rotation and verification complete; initial specialist reviews completed with conditions/FAIL findings; remediation and focused re-review pending; `G4-001`/`C19` not marked closed; no production/G4/EP-05 approval |
+| **Current status** | `REQUIRES_REVIEW` — staging implementation, direct runtime RLS probes, credential rotation, worker credential separation and verification complete; initial specialist reviews completed with conditions/FAIL findings; focused re-review pending; `G4-001`/`C19` not marked closed; no production/G4/EP-05 approval |
 | **Final verified staging release** | E2E: `bcf67fe89a889ae1b14534b033f1c07b15775734`; direct probes observed on `829647325d660687aaf22c2bfa86335783c6fe3f` |
 | **Final staging E2E** | **233 PASS / 0 FAIL / 3 NOTE / 1 LIMIT** + seed **8 PASS / 0 FAIL** (`runId my4noe3z-jiyq`) |
 | **Direct PostgreSQL probes** | API **21 PASS / 0 FAIL** (`2026-12-26T18:24:51.996Z`); worker **13 PASS / 0 FAIL** (`2026-12-26T18:23:18.856Z`) |
@@ -22,7 +22,8 @@
 4. **Final verification on `bcf67fe…`:** API runtime `current_user = hivorr_api_login` (`rolbypassrls=false`, non-superuser, non-owner); worker runtime `current_user = hivorr_worker_login` (`rolbypassrls=false`, non-superuser, non-owner); health `ready`, `configuration: ok`, `database: ok`; fresh staging E2E run17 passed **233 PASS / 0 FAIL / 3 NOTE / 1 LIMIT** + seed **8 PASS / 0 FAIL**; worker returned to idle `0`.
 5. **Direct PostgreSQL runtime RLS probes (added `scripts/verify-g4-001-rls.mjs`):** executed inside staging containers using actual runtime logins without `SET ROLE`; API **21 PASS / 0 FAIL**, worker **13 PASS / 0 FAIL** (see §3.4). `scripts/test-db-migrations.mjs` updated to accept optional constrained `hivorr_api_login`/`hivorr_worker_login` roles while retaining five NOLOGIN group-role assertions; CI run `51989565555` passed (all checks including `database migrations` job running `pnpm test:db`, migrations apply/verify, identity/tier/governance/EP-04 integration and worker tests; unit/contract/policy 234 files / 2009 passed + 29 contract tests). Changes published in PR #382 (commit `5194348`).
 6. **Credential rotation:** founder rotated the staging `postgres` password and updated staging `MIGRATOR_DATABASE_URL` to the Supabase Session Pooler URL; verified by successful staging deployment workflow `51986589740` (migration plan/apply/history/deploy/smoke PASS; health ready/config/database ok).
-7. **Still open:** initial specialist reviews completed with conditions/FAIL findings (see §6); remediation of those findings and focused re-review pending; `G4-001`/`C19` remain open/pending (not relabelled fixed or Met); no production/G4 approval; no EP-05 opening; visual baseline not re-run; dual-control control-host outcome remains disclosed E2E limitation.
+7. **Worker credential separation:** PR #387 (`422791a`, merged `187c11ad541d96b6a894857ddb0cebf6e946500f`) changed config/workflow so staging worker requires `WORKER_DATABASE_URL`, rejects a mismatched API `DATABASE_URL`, and receives only the worker-role credential; deploy workflow `51993640322` succeeded. Staging env verification: API has `DATABASE_URL=hivorr_api_login` only; worker has both DB env vars pointing to `hivorr_worker_login` (no API login credential); worker started with evidenceScan/reconciliation/etc and reconciliation completed. CI run `51992910536` all checks passed after a transient GHCR pull retry. See §3.6.
+8. **Still open:** initial specialist reviews completed with conditions/FAIL findings (see §6); remaining remediation and focused re-review pending; `G4-001`/`C19` remain open/pending (not relabelled fixed or Met); no production/G4 approval; no EP-05 opening; visual baseline not re-run; dual-control control-host outcome remains disclosed E2E limitation; full staging E2E not re-run after worker credential separation (CI integration suites, deployment smoke, worker startup/reconciliation and direct probes passed).
 
 ## 2. Changes and external state
 
@@ -31,7 +32,8 @@
 - **Staging Fly apps:** deployed via normal staging workflow with those secrets; API/worker restarted; worker scaled idle `0` after verification.
 - **Repository:** this execution record, task/runbook status/evidence updates and register status update on docs branch; direct probe script/test updates and constrained-login role assertions in `scripts/verify-g4-001-rls.mjs` and `scripts/test-db-migrations.mjs` on PR #382 commit `5194348` (no application/schema changes).
 - **Staging workflow runs:** `51974555030` (manual deploy under approved secrets; success), `51977778573` (concurrent staging deploy for `bcf67fe…`, automatic; success), `51986098407` (failed at migration preflight due direct DB host in MIGRATOR URL; no migration/deploy changes), `51986589740` (manual deploy under rotated MIGRATOR credential; success), plus final release health at `2026-12-26T17:10:48.964Z`.
-- **CI run:** PR #382 CI `51989565555` — all checks passed (database migrations, typecheck, lint/format, unit/contract/policy, visual regression, build, security/secret scan, seeded gates).
+- **CI run (probes):** PR #382 CI `51989565555` — all checks passed (database migrations, typecheck, lint/format, unit/contract/policy, visual regression, build, security/secret scan, seeded gates).
+- **CI run (worker credential separation):** PR #387 CI `51992910536` — all checks passed after retrying a transient `ghcr.io` layer pull EOF in the secret/dependency scan job (no first-run functional failure). Staging deployment run `51993640322` succeeded; merged commit `187c11ad541d96b6a894857ddb0cebf6e946500f`.
 
 ## 3. Staging verification evidence
 
@@ -86,6 +88,16 @@ Script: `scripts/verify-g4-001-rls.mjs` (PR #382 commit `5194348`). Executed ins
 - `lint and format check`, `typecheck`, `secret and dependency scan`, `seeded-failure gate proofs`, `openapi diff`, `visual regression`, `build`, and `ci-complete` all PASS;
 - `unit, contract and policy tests` job PASS (234 test files / 2009 tests passed with 41 files / 253 skipped in local DB-less mode; contract tests 29 passed).
 
+### 3.6 Worker credential separation verification
+
+- **Workflow/config:** `.github/workflows/deploy-fly-staging.yml` now requires `WORKER_DATABASE_URL`, runs `scripts/verify-worker-database-role.mjs` in preflight, rejects missing/mismatched worker URL, and sets staging worker secrets to the worker URL only (`DATABASE_URL="$worker_db"` and `WORKER_DATABASE_URL="$worker_db"`; API URL not injected). `server/src/config.ts` requires `WORKER_DATABASE_URL` for worker in staging/production, rejects a differing `DATABASE_URL` on the worker, and ignores `DATABASE_URL` fallback for deployed worker; `config/configuration-contract.json` and tests updated.
+- **Staging deploy:** workflow `51993640322` on merge `187c11ad541d96b6a894857ddb0cebf6e946500f` succeeded; API health `ready`/config/database ok.
+- **Environment verification (sanitized):**
+  - API container: `DATABASE_URL` username `hivorr_api_login.hkswhaltyqfqkgswukfs`; `WORKER_DATABASE_URL` UNSET (`artifacts/e2e/g4-001-worker-separation-api-envmeta.txt`, SHA-256 `f5ea17f6a6f8f7c09828ea520a631fec56ae7f8f15c84d582de9e7f16047cc18`).
+  - Worker container: both `DATABASE_URL` and `WORKER_DATABASE_URL` usernames `hivorr_worker_login.hkswhaltyqfqkgswukfs`; no API login URL (`artifacts/e2e/g4-001-worker-separation-worker-envmeta.txt`, SHA-256 `04e8eafe8977bef96a7aeba4041e7b8995f36d11b302c94232c59f06b2edd3e5`).
+- **Worker runtime:** worker started (`worker.started`) with `evidenceScan:true`, `reconciliation:true`, `servicesRelease:true`, `autoRelease:true`, `engineeringMonitor:true`, `notifications:true`; reconciliation completed matched; worker returned to idle `0`.
+- **Limitation:** full staging E2E was not re-run after worker credential separation; CI `database migrations` job passed EP-04/worker integration suites, deploy smoke passed, and worker startup/reconciliation succeeded. Full staging E2E remains to be refreshed on the final combined digest.
+
 ## 4. Artifact hashes (gitignored raw evidence)
 
 | Local artifact | SHA-256 |
@@ -100,6 +112,8 @@ Script: `scripts/verify-g4-001-rls.mjs` (PR #382 commit `5194348`). Executed ins
 | `artifacts/e2e/ep04-seed-run17-local.log` | `622adef5377aca9b0aeee3e5dcd29788f19eb90569333326f3da69b46e1ad306` |
 | `artifacts/e2e/g4-001-direct-api-probe.txt` (21 PASS / 0 FAIL) | `a756f70d49a1965eefe71336479b06d46dfc655c1162f6fe53c1691dc18451e6` |
 | `artifacts/e2e/g4-001-direct-worker-probe.txt` (13 PASS / 0 FAIL) | `c6131d87fcf46c77b3869cd80565a2bedf17eb2a7ee9ac56c00f2db7794c7f7c` |
+| `artifacts/e2e/g4-001-worker-separation-api-envmeta.txt` | `f5ea17f6a6f8f7c09828ea520a631fec56ae7f8f15c84d582de9e7f16047cc18` |
+| `artifacts/e2e/g4-001-worker-separation-worker-envmeta.txt` | `04e8eafe8977bef96a7aeba4041e7b8995f36d11b302c94232c59f06b2edd3e5` |
 
 No passwords, connection strings, tokens or real personal data appear in this record or artifacts listed above. Raw artifacts are gitignored and not committed.
 
@@ -113,10 +127,11 @@ No passwords, connection strings, tokens or real personal data appear in this re
 
 ## 6. Remaining requirements before `COMPLETED`/closure
 
-- [ ] **Focused/second specialist re-review** of corrected evidence and remediation changes; initial reviews completed (`code-reviewer` FAIL, `database-reviewer` FAIL, `devops-platform-engineer` FAIL, `architecture-reviewer`/`security-auditor`/`test-reviewer` PASS WITH CONDITIONS). No unresolved `BLOCKING`/`CRITICAL`/`HIGH` before closure.
-- [ ] **Worker credential separation:** deploy workflow still injects API `DATABASE_URL` into worker alongside `WORKER_DATABASE_URL`; make worker receive only worker credential, fail closed if missing/mismatched, update config/tests, re-verify worker.
+- [x] **Direct runtime RLS probes and repository test evidence** completed: API 21/0, worker 13/0; PR #382 CI passed `test:db`/integration suites.
+- [x] **Worker credential separation** completed and verified on staging via PR #387 (worker receives only worker role credential; API URL absent from worker).
 - [ ] **Recovery/rollback:** document and verify constrained-role credential recovery/rehearsal (or founder-approved disposition); confirm break-glass credential storage and access controls.
 - [ ] **Provisioning reproducibility:** add reviewed migration/bootstrap/IaC for login-role attributes/memberships (no passwords), update schema/role tests; correct successful role-creation provenance (first attempt created roles then failed URL verification; captured apply artifact was second permission-denied alter).
 - [ ] **Cleanup and evidence completeness:** record formal cleanup attestation for temporary URL/seed files, include remaining artifacts/run metadata, ensure staging-safe probe/test checks remain valid under concurrent deploy drift.
-- [ ] **Founder confirmation** that `G4-001` may be marked closed/resolved and `C19` status updated accordingly; `G4-001` register state currently `EVIDENCE PENDING`, and `C19` remains accepted **Partial** until recorded per governing closure rules.
+- [ ] **Final combined staging E2E** on the eventual post-remediation staging digest (worker credential separation was verified by CI/deploy/startup but not full E2E).
+- [ ] **Focused specialist re-review** and founder confirmation before marking `G4-001` closed or changing `C19` (currently accepted **Partial**; register `EVIDENCE PENDING`).
 - [ ] Do not claim production/G4 approval, EP-05 opening, secure/compliant/certified status or independent assurance.
