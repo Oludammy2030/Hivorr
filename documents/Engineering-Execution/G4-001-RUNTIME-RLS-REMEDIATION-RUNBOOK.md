@@ -4,9 +4,10 @@
 |---|---|
 | **Runbook** | `documents/Engineering-Execution/G4-001-RUNTIME-RLS-REMEDIATION-RUNBOOK.md` |
 | **Task** | `G4-001` — Runtime database role RLS remediation (Option A) |
-| **Status** | **Prepared — staging execution only; not yet executed** |
+| **Status** | **Executed on staging 2026-12-26 — evidence pending specialist review/founder confirmation** |
 | **Scope** | Staging runtime Postgres login roles and runtime connection secret path; no production change |
 | **Prepared** | 2026-12-26 |
+| **Executed** | 2026-12-26 — see `documents/Engineering-Execution/G4-001-RUNTIME-RLS-REMEDIATION-EXECUTION.md` |
 | **Owner** | Architect (role design) + DevOps/platform (secret/deploy window) + Founder (go-ahead) |
 | **Related** | `G4-001-RUNTIME-RLS-REMEDIATION-TASK.md`; `G4-PRE-PRODUCTION-REMEDIATION-REGISTER.md`; `STAGING_PROVISIONING.md` §5.1; `BACKEND_ENVIRONMENT_SETUP.md`; `SECRET_MANAGEMENT.md` |
 

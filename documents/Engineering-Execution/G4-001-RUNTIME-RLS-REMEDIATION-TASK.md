@@ -9,7 +9,8 @@
 | **Priority** | Critical |
 | **GOV-09 class** | `[REVIEW]` — high-risk database privilege/RLS, deployment and security change; no agent self-approval |
 | **Risk level** | High-risk (authorisation/data boundary, database roles/secret operations, staging deployment) |
-| **Status** | `PENDING` — Option A direction approved 2026-12-26 and task/runbook prepared; **implementation not started**; separate execution go-ahead and staging window required |
+| **Status** | `REQUIRES_REVIEW` — Option A executed on staging 2026-12-26; constrained runtime roles verified and staging E2E passed 233/0; independent specialist reviews and founder completion confirmation pending |
+| **Created** | 2026-12-26 |
 | **Governing references** | `documents/Engineering-Execution/G4-PRE-PRODUCTION-REMEDIATION-REGISTER.md`; `G4-REMEDIATION-EXECUTION-BRIEF.md`; `G4-001-RUNTIME-RLS-REMEDIATION-RUNBOOK.md`; `documents/Context/Database-Migration-and-Supabase-Data-API-Rules.md`; `documents/Context/ENGINEERING_SECURITY_AND_TECHNICAL_STANDARDS.md` §19; `documents/Context/OWASP_APPLICATION_SECURITY_STANDARD.md`; `documents/Engineering-Execution/STAGING_PROVISIONING.md`; `documents/Engineering-Execution/BACKEND_ENVIRONMENT_SETUP.md`; `EP-04-G5-CLOSURE.md` |
 
 > **Founder direction recorded (2026-12-26):** explicit founder written instruction
@@ -185,13 +186,13 @@ prior founder approval reference.
 
 | Field | Value |
 |---|---|
-| **Status** | `PENDING` — Option A approved; task/runbook prepared; implementation not started |
-| **Execution date** | — |
-| **Execution record** | — (to be created when execution is authorised) |
-| **Specialist review completion** | Not requested; required before completion |
+| **Status** | `REQUIRES_REVIEW` — Option A executed on staging; constrained runtime roles verified; E2E 233 PASS / 0 FAIL on `bcf67fe…`; specialist reviews and founder completion confirmation pending |
+| **Execution date** | 2026-12-26 |
+| **Execution record** | `documents/Engineering-Execution/G4-001-RUNTIME-RLS-REMEDIATION-EXECUTION.md` |
+| **Specialist review completion** | Not yet requested/completed; required before completion |
 | **Specialist verdicts** | Pending |
 | **Conditions / dispositions** | None yet |
-| **Accepted residual risks** | None; `C19`/`G4-001` remain open |
-| **Founder approval** | Option A direction + task/runbook preparation approved 2026-12-26 (`approved`); execution go-ahead/window/owner pending |
-| **Blocked by** | Execution go-ahead, credential/role owner and staging window |
-| **Notes** | Runbook: `documents/Engineering-Execution/G4-001-RUNTIME-RLS-REMEDIATION-RUNBOOK.md`; register: `documents/Engineering-Execution/G4-PRE-PRODUCTION-REMEDIATION-REGISTER.md` |
+| **Accepted residual risks** | None; `C19`/`G4-001` remain open pending review/confirmation |
+| **Founder approval** | Option A + task/runbook preparation approved 2026-12-26 (`approved`); execution go-ahead 2026-12-26 (`execute G4-00`); completion confirmation pending |
+| **Blocked by** | Specialist reviews before `COMPLETED`/closure; no implementation blocker |
+| **Notes** | Runbook: `documents/Engineering-Execution/G4-001-RUNTIME-RLS-REMEDIATION-RUNBOOK.md`; execution evidence: `documents/Engineering-Execution/G4-001-RUNTIME-RLS-REMEDIATION-EXECUTION.md`; register: `documents/Engineering-Execution/G4-PRE-PRODUCTION-REMEDIATION-REGISTER.md` |
