@@ -1,0 +1,125 @@
+# G4 Pre-Production Remediation Register
+
+| Field | Value |
+|---|---|
+| **Document** | `documents/Engineering-Execution/G4-PRE-PRODUCTION-REMEDIATION-REGISTER.md` |
+| **Status** | **Draft / open register** — founder-approved preparation; **no item is closed, accepted, waived or approved by this register**, and this is **not** a G4 production-release approval |
+| **Date opened** | 2026-12-26 |
+| **Trigger** | EP-04 closed through G5 (`EP-04-063`) and post-closure staging re-verification recorded |
+| **Owner** | Founder / Architect (remediation owners per item); AI agents may implement only after separate task authorisation |
+| **Scope** | Cross-phase pre-production/G4 conditions carried from EP-04 G5 closure, EP-04-062 review, inherited EP-03/EP-02 carry-overs, and production-readiness evidence |
+| **Governing references** | `EP-04-063` closure/review; `ENGINEERING_SECURITY_AND_TECHNICAL_STANDARDS.md`; `OWASP_APPLICATION_SECURITY_STANDARD.md`; `Database-Migration-and-Supabase-Data-API-Rules.md`; `BRANCH_PROTECTION.md`; `Control-Portal/PRODUCTION-READINESS.md`; `Control-Portal/PRODUCTION-DECISIONS.md`; `Control-Portal/PRODUCTION-RELEASES.md` |
+
+> **Non-claims.** This register does not approve production/G4, open EP-05, resolve R1/R2
+> legal/counsel questions, establish independent assurance, or claim any item fixed. It is a
+> tracking document only and makes no application/schema/infrastructure/production change.
+
+---
+
+## 1. Status vocabulary and use
+
+| State | Meaning |
+|---|---|
+| `OPEN` | Recorded condition; remediation/decision not yet evidenced |
+| `IN REMEDIATION` | A separately authorised task is implementing a fix; not yet verified |
+| `EVIDENCE PENDING` | Fix claimed but verification/evidence is incomplete |
+| `ACCEPTED RESIDUAL` | Explicit founder risk acceptance recorded with scope/expiry/conditions (not "fixed") |
+| `CLOSED — VERIFIED` | Evidence satisfies the condition and is reviewed; residual scope (if any) explicitly recorded |
+
+Rules:
+1. No item is marked `CLOSED — VERIFIED` or `ACCEPTED RESIDUAL` by an agent alone; founder
+   acceptance is recorded only from explicit written founder instruction.
+2. A partial criterion is never relabelled as met because a register row was edited.
+3. Remediation code/migration/configuration work starts only after separate task scoping/approval
+   under the governing protocol; this register does not authorise implementation by itself.
+4. Evidence must be reproducible (tests/probes/run IDs/digests) and must not contain secrets or
+   real personal data.
+
+## 2. Current baseline
+
+- **EP-04:** `Closed` through G5 on staging evidence; `C24` **Met**; tally **22 Met / 2 Partial
+  (`C18`, `C19`) / 0 Not applicable / 0 Unmet**; `C18`/`C19` accepted as partial with conditions
+  carried before production/G4. EP-05 is **not opened**.
+- **Closure evidence:** staging release `1ef2cf92497ce12b170ced3daf060b93943cf8e6` (EP-04-060).
+- **Post-closure verification:** fresh E2E on staging `1206c205deb8df478f70f2be6386681633badb63`
+  passed **233 PASS / 0 FAIL / 3 NOTE / 1 LIMIT** + seed **8 PASS / 0 FAIL**; PR CI `51962169362`
+  ran and passed `EP-04 commerce integration` (`pnpm test:integration:ep04`). See
+  `documents/Engineering-Execution/Engineering-Phase-Records/EP-04/evidence/EP-04-063-post-closure-staging-verification.md`.
+  The `EP-04-062` remediation is committed/deployed; the earlier “uncommitted/not deployed, no
+  fresh staging E2E/CI” condition is closed for that scope.
+- **Staging drift:** unrelated merges continue to advance staging after verification (e.g.
+  `f567f37…` after `1206c205…`); any G4 decision must identify the exact candidate digest and
+  refresh verification for that digest.
+- **Production/G4:** separate founder decision; not approved or requested by this register.
+  Production-readiness status in older Control-Portal documents must be re-verified against
+  current release/config evidence before being relied on.
+
+## 3. EP-04 carried conditions (from closure §1.1/§4 and EP-04-062 review)
+
+| ID | Source / item | State | Risk / condition | Required evidence or decision | Owner | Next action |
+|---|---|---|---|---|---|---|
+| **G4-001** | `C19` / `M-10` runtime RLS | `OPEN` | Staging API runtime DB role has `rolbypassrls = true`; RLS not enforced at runtime despite forced RLS/policies/grants/probes under `hivorr_api`; service participant filters are second line only. | Remove `BYPASSRLS`/use constrained runtime role, or record founder-approved compensating control with scope/conditions; re-run RLS allow/deny probes and staging non-party checks. | Architect / Database | Decide remediation vs approved control; scope separate task if remediation. |
+| **G4-002** | `C18` / `M-01` audit coverage | `OPEN` | EP-04 mutations inspected emit in-transaction audit and key flows/tests assert rows, but EP-02 audit catalogue/coverage excludes `market.*`/`errands.*`/`logistics.*` and shape enforcement skips undeclared actions; missing-event coverage not proven for every EP-04 namespace. | Extend audit catalogue declarations and bidirectional coverage/shape enforcement, or record founder-approved compensating control; add coverage regression test. | Platform/audit + module owners | Scope catalogue/coverage remediation and tests. |
+| **G4-003** | `M-02` partial-refund earnings | `OPEN` | Dual-control `PARTIAL_REFUND` payouts credited to seller/rider wallets are omitted from earnings/analytics `status = 'released'` queries; reporting understatement (no money loss). | Define/implement representation and tests, or explicit founder acceptance before production/G4. | Architect / Founder | Decide fix scope/test or residual disposition. |
+| **G4-004** | `M-06` dispatch context binding | `OPEN` | `market.order_dispatch_context` and `errands.errand_dispatch_context` require only any authenticated account for arbitrary request UUIDs. | Bind to participant/assigned-provider/dispatch relationship or worker-safe projection; add deny probes. | Market/Errands/Logistics + Database | Scope definer binding + probes. |
+| **G4-005** | `M-07` logistics helper binding | `OPEN` | Logistics provider/offer helpers lack caller-context/role binding (`public_dispatch_provider_profiles`, `public_active_assignment_provider_ids`, `public_context_active_assignment`, API-role expiry/cancel functions). | Restrict to worker/participant eligibility; add non-provider/non-worker deny probes. | Logistics + Database | Scope definer binding + probes. |
+| **G4-006** | `M-08` rating reveal binding | `OPEN` | Rating reveal functions accept null/foreign context and return raw rating rows to API-role callers (`DB-EP04-07`). | Bind to participant/counterparty or dedicated worker function returning only transitioned identifiers; add outsider/null probes. | Market/Errands + Database | Scope definer binding + probes. |
+| **G4-007** | `M-09` module-schema definer convention | `OPEN` | Module-schema `SECURITY DEFINER` functions conflict with Database Rules §7.4/§11.5; mitigations are pinned `search_path`, revoked PUBLIC, API-only grants, definer-only policies and Data API disabled. | Record formal deviation/ruling or migrate helpers to `private`; reference `AR-EP04-060-04`. | Architect / Founder | Decide formal deviation vs migration. |
+| **G4-008** | Low residuals `L-01`, `L-02`, `L-04`–`L-08` | `OPEN` (accepted/carried at G5 as disclosed) | Rider earnings page-summary label; `getRiderRatingStats` caller param trust; `test:gates` proof-scope wording; POD code column-grant hardening; finance↔admin coupling; worker placeholder DI; auto-release denial audit noise. | Fix or record explicit G4 residual acceptance with owner/condition; none is an unmitigated high. | Owners in `EP-04-062-REVIEW.md` §3 | Confirm fix vs accepted-residual disposition. |
+
+Refer to `documents/Engineering-Execution/Engineering-Phase-Records/EP-04/EP-04-062-REVIEW.md`
+and `EP-04-G5-CLOSURE.md` §1.1/§4 for full wording; this table does not broaden or narrow the
+recorded conditions.
+
+## 4. Inherited cross-phase carry-overs and assurance limits
+
+| ID | Item | State | Required decision/evidence | Owner |
+|---|---|---|---|---|
+| **G4-009** | EP-03 `C18`/`C19` accepted partial, EP-03 `M-01`–`M-11`/`L-01`–`L-13`; EP-02 `M-02` per-process rate limiter, `M-03` public webhook limit, `EP-02-044`; provisional naira caps/unselected verification vendor | `OPEN` / carried | Review each inherited item against current code/config; fix or record explicit founder acceptance with scope/conditions before production/G4. Do not treat EP-04 closure as fixing them. | Architect / Founder |
+| **G4-010** | Expired `EX-20` `picomatch` dev-only acceptance (`M-07`, EP-03) | `OPEN` — verify current status | Confirm current dependency/exemption status in the latest security record/branch; do not rely on this register for legal/security closure. | Architect / Security |
+| **G4-011** | R1/R2 legal/counsel questions: retention numeric periods (`G0-08` retain-and-hold interim), KYC/AML applicability (`G0-09`), consumer-protection terms, Mapbox cross-border/lawful basis, SMS vendor approval | `OPEN` — `[OPEN]` | Founder/counsel decisions recorded with scope; no legal/compliance sufficiency claim until then. | Founder with counsel |
+| **G4-012** | Independent assurance limitation `D-072-01`; no independent human/external review or VAPT/penetration test | `OPEN` — decision required | Founder decides whether to commission independent review/VAPT or record explicit risk acceptance/limitation before production/G4; do not claim independent assurance meanwhile. | Founder |
+| **G4-013** | Visual regression on later deployed digest | `OPEN` / evidence gap | `EP-04-054`/`EP-04-060` visual evidence (237/237 byte-identical) is at `1ef2cf9…`; post-closure E2E on `1206c205…` did not re-run visual regression. Refresh/record visual evidence for the G4 candidate digest. | Architect / QA |
+| **G4-014** | Current production state and G4 release evidence | `OPEN` — inventory refresh required | Re-verify current `PRODUCTION-READINESS.md`, `PRODUCTION-DECISIONS.md`, `PRODUCTION-RELEASES.md`, release pipeline, configuration and secrets status against evidence; do not rely on historical document snapshots. | Architect / DevOps / Founder |
+| **G4-015** | Production readiness evidence gaps identified in the Control-Portal readiness plan (to be re-verified): restore drill, vulnerability/dependency triage, build-once release manifest/candidate evidence, named reviewer / single-reviewer exception (`DEP-14`), rollback rehearsal (`DEP-24`), production configuration/monitoring/error sink, legal hold/retention implementation, branch-protection compensating controls | `OPEN` — some may be complete; verify | Produce current evidence or recorded founder decision for each applicable G4 gate before production release; no release candidate approval in this register. | Founder / Architect / DevOps |
+
+## 5. Recommended sequence
+
+1. **Security/data-boundary wave:** resolve or expressly disposition `G4-001` (runtime RLS role)
+   and `G4-004`–`G4-007` (definer binding/convention), then `G4-002` (audit coverage).
+   - These are the highest-leverage platform trust-boundary items carried into production/G4.
+2. **Reporting/data-correctness wave:** `G4-003` and `G4-008`; confirm whether to fix or record
+   explicit accepted residuals.
+3. **Assurance/legal wave (parallel start):** open R1/R2 counsel decisions (`G4-011`), decide
+   independent review/VAPT (`G4-012`), and refresh visual evidence (`G4-013`).
+4. **G4 release-evidence wave:** refresh production inventory (`G4-014`) and produce/verify
+   `G4-015` evidence (restore drill, vulnerability triage, release manifest, reviewer exception,
+   rollback rehearsal, configuration/monitoring, retention, branch-protection controls).
+5. **Founder G4 decision:** only after the above evidence/dispositions are recorded; production
+   release remains a separate founder-approved gate, and EP-05 remains not opened until its entry
+   conditions are met.
+
+Suggested first scoped task: **`G4-001` runtime-role RLS remediation decision + verification plan**,
+because `C19` is an inherited platform-wide runtime control gap and affects every later production
+data-boundary claim. `G4-002` audit coverage and `G4-004`–`G4-007` definer binding are the next
+candidates and can be scoped separately so changes remain reviewable.
+
+## 6. Immediate actions / open decisions
+
+- [ ] Founder/architect confirm priority/owner for `G4-001` and decide remediation vs compensating
+      control.
+- [ ] Scope `G4-004`–`G4-007` definer-binding fixes and deny probes (or record formal decision).
+- [ ] Scope `G4-002` audit catalogue/coverage enforcement.
+- [ ] Decide `G4-003` and `G4-008` fix vs explicit residual acceptance.
+- [ ] Start R1/R2 counsel track (`G4-011`) and decide independent review/VAPT position (`G4-012`).
+- [ ] Refresh visual evidence (`G4-013`) for the eventual G4 candidate digest.
+- [ ] Refresh production/G4 evidence inventory (`G4-014`, `G4-015`) before any release candidate
+      approval.
+- [ ] Do not mark any item `CLOSED — VERIFIED` without linked evidence/review; do not mark any item
+      `ACCEPTED RESIDUAL` without explicit founder written instruction.
+
+## 7. Change log
+
+| Version | Date | Change | Status |
+|---|---|---|---|
+| 0.1 | 2026-12-26 | Initial draft register opened from EP-04 G5 closure/review carry-overs and production-readiness references; all items open/carried; no approvals or production/G4/EP-05 action | Draft — no G4 approval |
