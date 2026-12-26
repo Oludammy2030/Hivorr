@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from "vitest"
 
 import { ApiError } from "../server/src/common/errors"
-import { engineeringOverviewResponse } from "../server/src/contracts/schemas"
+import {
+  createEngineeringDecisionRequest,
+  engineeringOverviewResponse,
+} from "../server/src/contracts/schemas"
 import type { DatabaseService } from "../server/src/db/database.service"
 import { EngineeringService } from "../server/src/modules/engineering"
 
@@ -451,6 +454,12 @@ describe("EngineeringService decision workflow", () => {
         message: "withdrawn advisory",
       },
       {
+        input: { code: "22023", message: "engineering_decision_advisory_match_unknown" },
+        code: "VALIDATION_FAILED",
+        status: 400,
+        message: "match state is unknown",
+      },
+      {
         input: { code: "22023", message: "engineering_decision_advisory_not_linked" },
         code: "VALIDATION_FAILED",
         status: 400,
@@ -527,5 +536,104 @@ describe("EngineeringService decision workflow", () => {
       expect((failure as ApiError).message).toContain(testCase.message)
       expect(calls.some((call) => call.sql.includes("insert into platform.audit_log"))).toBe(false)
     }
+  })
+
+  it("maps decideDecision failures and passes unmapped errors through", async () => {
+    const cases: readonly {
+      readonly input: { readonly code: string; readonly message: string }
+      readonly code: string
+      readonly status: number
+      readonly message: string
+    }[] = [
+      {
+        input: { code: "42501", message: "approval_self_decision_forbidden" },
+        code: "FORBIDDEN",
+        status: 403,
+        message: "cannot decide your own",
+      },
+      {
+        input: { code: "23514", message: "approval_already_decided" },
+        code: "CONFLICT",
+        status: 409,
+        message: "already been decided",
+      },
+      {
+        input: { code: "P0002", message: "engineering_decision_missing" },
+        code: "NOT_FOUND",
+        status: 404,
+        message: "request was not found",
+      },
+      {
+        input: { code: "22023", message: "engineering_decision_action_unsupported" },
+        code: "VALIDATION_FAILED",
+        status: 400,
+        message: "action is not supported",
+      },
+    ]
+
+    for (const testCase of cases) {
+      const { service, calls } = decisionHarness({ error: testCase.input })
+      let failure: unknown
+      try {
+        await service.decideDecision({
+          accountId: "a1",
+          userId: "approver-1",
+          approvalRequestId: "ar1",
+          decision: "approve",
+          reason: "Reviewed and accepted after review",
+          context,
+        })
+      } catch (error) {
+        failure = error
+      }
+      expect(failure).toBeInstanceOf(ApiError)
+      expect(failure).toMatchObject({ code: testCase.code, statusCode: testCase.status })
+      expect((failure as ApiError).message).toContain(testCase.message)
+      expect(calls.some((call) => call.sql.includes("insert into platform.audit_log"))).toBe(false)
+    }
+
+    const { service } = decisionHarness({
+      error: { code: "XX000", message: "unexpected database failure" },
+    })
+    let passthrough: unknown
+    try {
+      await service.decideDecision({
+        accountId: "a1",
+        userId: "approver-1",
+        approvalRequestId: "ar1",
+        decision: "reject",
+        reason: "Reviewed and rejected after review",
+        context,
+      })
+    } catch (error) {
+      passthrough = error
+    }
+    expect(passthrough).toBeInstanceOf(Error)
+    expect(passthrough).not.toBeInstanceOf(ApiError)
+    expect((passthrough as Error).message).toBe("unexpected database failure")
+  })
+})
+
+describe("engineering decision request contract", () => {
+  const valid = {
+    actionType: "engineering.risk_acceptance" as const,
+    componentId: "01900000-0000-7000-8000-000000000001",
+    installedVersion: "1.0.0",
+    advisoryCode: "GHSA-active",
+    rationale: "Temporary acceptance pending remediation",
+  }
+
+  it("accepts advisoryCode and rejects legacy or client-supplied evidence fields", () => {
+    expect(createEngineeringDecisionRequest.safeParse(valid).success).toBe(true)
+    expect(
+      createEngineeringDecisionRequest.safeParse({
+        ...valid,
+        advisoryCode: undefined,
+        advisoryId: "GHSA-active",
+      }).success,
+    ).toBe(false)
+    expect(
+      createEngineeringDecisionRequest.safeParse({ ...valid, evidence: { forged: true } }).success,
+    ).toBe(false)
   })
 })

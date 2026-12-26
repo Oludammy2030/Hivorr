@@ -53,13 +53,15 @@ create table engineering.decisions (
   decision_reason text
     check (decision_reason is null or length(btrim(decision_reason)) between 5 and 2000),
   check (
-    (status = 'pending' and decided_by is null and decided_at is null and decision_reason is null)
+    (status = 'pending' and decided_by is null and decided_at is null
+      and decision_reason is null and decider_name is null)
     or (status in ('approved', 'rejected') and decided_by is not null
         and decided_at is not null and decision_reason is not null)
   ),
   check (
     (action_type = 'engineering.update_decision' and target_version is not null)
-    or (action_type = 'engineering.risk_acceptance' and advisory_id is not null)
+    or (action_type = 'engineering.risk_acceptance'
+        and advisory_id is not null and target_version is null)
   )
 );
 
@@ -149,6 +151,10 @@ revoke all on function engineering.guard_decisions() from public;
 create trigger engineering_decisions_guard
   before update or delete on engineering.decisions
   for each row execute function engineering.guard_decisions();
+
+create trigger engineering_decisions_no_truncate
+  before truncate on engineering.decisions
+  for each statement execute function platform.reject_append_only_mutation();
 
 create function engineering.get_decision(
   p_actor_user_id uuid,
@@ -299,6 +305,10 @@ begin
     raise exception 'engineering_decision_rationale_required' using errcode = '22023';
   end if;
 
+  if not exists (select 1 from engineering.components c where c.id = p_component_id) then
+    raise exception 'engineering_decision_component_not_found' using errcode = 'P0002';
+  end if;
+
   select u.display_name, u.email
     into v_requester_name, v_requester_email
     from identity.users u
@@ -447,6 +457,9 @@ begin
     if v_advisory_match_status = 'withdrawn' then
       raise exception 'engineering_decision_advisory_withdrawn' using errcode = '22023';
     end if;
+    if v_advisory_match_status <> 'affected' then
+      raise exception 'engineering_decision_advisory_match_unknown' using errcode = '22023';
+    end if;
   end if;
 
   if exists (
@@ -586,7 +599,22 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  v_action_type text;
 begin
+  if not admin.actor_holds_platform_permission(p_actor_user_id, 'admin.approval.decide') then
+    raise exception 'approval_decide_forbidden' using errcode = '42501';
+  end if;
+
+  select ar.action_type into v_action_type
+    from admin.approval_requests ar
+   where ar.id = p_approval_request_id;
+
+  if v_action_type is null
+     or v_action_type not in ('engineering.update_decision', 'engineering.risk_acceptance') then
+    raise exception 'engineering_decision_action_unsupported' using errcode = '22023';
+  end if;
+
   perform 1
     from admin.decide_approval(
       p_actor_user_id,

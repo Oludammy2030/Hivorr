@@ -273,21 +273,23 @@ function mapDecisionError(error: unknown): never {
     case "22023": {
       const text = message.includes("advisory_withdrawn")
         ? "A withdrawn advisory cannot be accepted as a risk."
-        : message.includes("advisory_not_linked")
-          ? "The advisory is not linked to the current installed component version."
-          : message.includes("version_not_current")
-            ? "The installed version is not current for this component."
-            : message.includes("target_version_required")
-              ? "A target version is required for an update decision."
-              : message.includes("target_not_allowed")
-                ? "A target version is not allowed for a risk acceptance."
-                : message.includes("advisory_required")
-                  ? "An advisory is required for a risk acceptance."
-                  : message.includes("rationale")
-                    ? "A rationale of at least five characters is required."
-                    : message.includes("action_unsupported")
-                      ? "The engineering decision action is not supported."
-                      : "The engineering decision request is not valid for this action or target."
+        : message.includes("advisory_match_unknown")
+          ? "The advisory match state is unknown and cannot be accepted as a risk."
+          : message.includes("advisory_not_linked")
+            ? "The advisory is not linked to the current installed component version."
+            : message.includes("version_not_current")
+              ? "The installed version is not current for this component."
+              : message.includes("target_version_required")
+                ? "A target version is required for an update decision."
+                : message.includes("target_not_allowed")
+                  ? "A target version is not allowed for a risk acceptance."
+                  : message.includes("advisory_required")
+                    ? "An advisory is required for a risk acceptance."
+                    : message.includes("rationale")
+                      ? "A rationale of at least five characters is required."
+                      : message.includes("action_unsupported")
+                        ? "The engineering decision action is not supported."
+                        : "The engineering decision request is not valid for this action or target."
       throw new ApiError("VALIDATION_FAILED", text, 400)
     }
     case "22P02":

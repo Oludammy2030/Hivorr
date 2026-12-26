@@ -1916,8 +1916,8 @@ engineering | decisions | decisions_approval_reference_check | c | CHECK (length
 engineering | decisions | decisions_approval_reference_key | u | UNIQUE (approval_reference)
 engineering | decisions | decisions_approval_request_id_fkey | f | FOREIGN KEY (approval_request_id) REFERENCES admin.approval_requests(id) ON DELETE RESTRICT
 engineering | decisions | decisions_approval_request_id_key | u | UNIQUE (approval_request_id)
-engineering | decisions | decisions_check | c | CHECK (status = 'pending'::text AND decided_by IS NULL AND decided_at IS NULL AND decision_reason IS NULL OR (status = ANY (ARRAY['approved'::text, 'rejected'::text])) AND decided_by IS NOT NULL AND decided_at IS NOT NULL AND decision_reason IS NOT NULL)
-engineering | decisions | decisions_check1 | c | CHECK (action_type = 'engineering.update_decision'::text AND target_version IS NOT NULL OR action_type = 'engineering.risk_acceptance'::text AND advisory_id IS NOT NULL)
+engineering | decisions | decisions_check | c | CHECK (status = 'pending'::text AND decided_by IS NULL AND decided_at IS NULL AND decision_reason IS NULL AND decider_name IS NULL OR (status = ANY (ARRAY['approved'::text, 'rejected'::text])) AND decided_by IS NOT NULL AND decided_at IS NOT NULL AND decision_reason IS NOT NULL)
+engineering | decisions | decisions_check1 | c | CHECK (action_type = 'engineering.update_decision'::text AND target_version IS NOT NULL OR action_type = 'engineering.risk_acceptance'::text AND advisory_id IS NOT NULL AND target_version IS NULL)
 engineering | decisions | decisions_component_id_fkey | f | FOREIGN KEY (component_id) REFERENCES engineering.components(id) ON DELETE RESTRICT
 engineering | decisions | decisions_decided_by_fkey | f | FOREIGN KEY (decided_by) REFERENCES identity.users(id) ON DELETE RESTRICT
 engineering | decisions | decisions_decision_reason_check | c | CHECK (decision_reason IS NULL OR length(btrim(decision_reason)) >= 5 AND length(btrim(decision_reason)) <= 2000)

@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
 
-import { api, errorMessage, type EngineeringDecisionView, type EngineeringOverview } from "./api"
+import {
+  api,
+  errorMessage,
+  type EngineeringAdvisoryView,
+  type EngineeringComponentView,
+  type EngineeringDecisionView,
+  type EngineeringOverview,
+} from "./api"
 import { formatTime } from "./format"
 
 type EngineeringTab = "overview" | "inventory" | "advisories" | "decisions" | "health"
@@ -74,10 +81,31 @@ function decisionStatusTone(status: string): string {
   return "chip"
 }
 
+export function activeDecisionAdvisories(
+  advisories: readonly EngineeringAdvisoryView[],
+  target: Pick<EngineeringComponentView, "name" | "installedVersion"> | null,
+): EngineeringAdvisoryView[] {
+  if (!target || target.installedVersion === null) return []
+  return Array.from(
+    new Map(
+      advisories
+        .filter(
+          (advisory) =>
+            advisory.withdrawnAt === null &&
+            advisory.matchStatus !== "withdrawn" &&
+            advisory.componentName === target.name &&
+            advisory.installedVersion === target.installedVersion,
+        )
+        .map((advisory) => [advisory.advisoryId, advisory]),
+    ).values(),
+  )
+}
+
 export interface EngineeringUpdatePageProps {
   readonly initialData?: EngineeringOverview
   readonly initialTab?: EngineeringTab
   readonly capabilities?: readonly string[]
+  readonly permissions?: readonly string[]
   readonly currentUserId?: string
 }
 
@@ -85,6 +113,7 @@ export function EngineeringUpdatePage({
   initialData,
   initialTab = "overview",
   capabilities = [],
+  permissions = [],
   currentUserId,
 }: EngineeringUpdatePageProps = {}) {
   const [tab, setTab] = useState<EngineeringTab>(initialTab)
@@ -113,16 +142,31 @@ export function EngineeringUpdatePage({
   const [decideError, setDecideError] = useState<string | undefined>()
   const [decisionActingId, setDecisionActingId] = useState<string | null>(null)
   const focusTabHeading = useRef(false)
+  const decideReasonRef = useRef<HTMLTextAreaElement | null>(null)
+  const decideReturnFocusRef = useRef<HTMLElement | null>(null)
+  const restoreDecideFocusRef = useRef(false)
   const canRequestDecision = capabilities.includes("admin.engineering.request")
   const canDecideDecision =
-    capabilities.includes("admin.approval.decide") &&
-    capabilities.includes("admin.engineering.decide")
+    capabilities.includes("admin.engineering.decide") &&
+    permissions.includes("admin.approval.decide")
 
   useEffect(() => {
     if (!focusTabHeading.current) return
     focusTabHeading.current = false
     document.getElementById(TAB_HEADING_IDS[tab])?.focus()
   }, [tab])
+
+  useEffect(() => {
+    if (decideTarget) {
+      decideReasonRef.current?.focus()
+      return
+    }
+    if (!restoreDecideFocusRef.current) return
+    restoreDecideFocusRef.current = false
+    const target = decideReturnFocusRef.current
+    if (target?.isConnected) target.focus()
+    else document.getElementById("engineering-decisions-title")?.focus()
+  }, [decideTarget])
 
   function changeTab(next: EngineeringTab, moveFocus = false) {
     if (moveFocus) focusTabHeading.current = true
@@ -201,14 +245,22 @@ export function EngineeringUpdatePage({
     }
   }
 
-  function beginDecide(decision: EngineeringDecisionView, outcome: "approve" | "reject") {
+  function beginDecide(
+    decision: EngineeringDecisionView,
+    outcome: "approve" | "reject",
+    trigger: HTMLElement,
+  ) {
+    decideReturnFocusRef.current = trigger
+    restoreDecideFocusRef.current = false
     setDecideTarget({ decisionId: decision.id, outcome })
     setDecideReason("")
     setDecideError(undefined)
     setDecisionNotice(undefined)
   }
 
-  function cancelDecide() {
+  function cancelDecide(restoreFocus = true) {
+    restoreDecideFocusRef.current = restoreFocus
+    if (!restoreFocus) decideReturnFocusRef.current = null
     setDecideTarget(null)
     setDecideReason("")
     setDecideError(undefined)
@@ -236,7 +288,7 @@ export function EngineeringUpdatePage({
       setDecisionNotice(
         `Decision ${updated.reference} is ${updated.status}. This is a governance record only; no installation or deployment is performed.`,
       )
-      cancelDecide()
+      cancelDecide(false)
       load()
     } catch (value) {
       setDecideError(errorMessage(value))
@@ -310,21 +362,10 @@ export function EngineeringUpdatePage({
     decisionTargets.find(
       (item) => `${item.componentId}|${item.installedVersion}` === decisionTarget,
     ) ?? null
-  const decisionAdvisories = selectedDecisionTarget
-    ? Array.from(
-        new Map(
-          (data?.advisories ?? [])
-            .filter(
-              (advisory) =>
-                advisory.withdrawnAt === null &&
-                advisory.matchStatus !== "withdrawn" &&
-                advisory.componentName === selectedDecisionTarget.name &&
-                advisory.installedVersion === selectedDecisionTarget.installedVersion,
-            )
-            .map((advisory) => [advisory.advisoryId, advisory]),
-        ).values(),
-      )
-    : []
+  const decisionAdvisories = activeDecisionAdvisories(
+    data?.advisories ?? [],
+    selectedDecisionTarget,
+  )
   const decisions = data?.decisions ?? []
   const decisionRequestReady = Boolean(
     decisionTarget &&
@@ -702,11 +743,9 @@ export function EngineeringUpdatePage({
             deployment or changes GitHub release authority; production promotion remains a separate
             founder-controlled workflow.
           </p>
-          {decisionNotice && (
-            <p className="muted" role="status">
-              {decisionNotice}
-            </p>
-          )}
+          <p className="muted" role="status">
+            {decisionNotice ?? ""}
+          </p>
           {decisionError && (
             <p className="error" role="alert">
               {decisionError}
@@ -864,9 +903,16 @@ export function EngineeringUpdatePage({
             </p>
           )}
 
+          {!canDecideDecision && (
+            <p className="muted">
+              Deciding a request requires both approval and engineering decision permissions; your
+              role can view decisions only.
+            </p>
+          )}
+
           <p className="muted">
-            Shows up to 200 decisions, pending first. Decision records and their evidence snapshots
-            are retained with the engineering records.
+            Shows up to 200 decisions, pending first; older decisions beyond 200 are not listed.
+            Decision records and their evidence snapshots are retained with the engineering records.
           </p>
 
           {decisions.length === 0 ? (
@@ -996,6 +1042,7 @@ export function EngineeringUpdatePage({
                               <label className="filter-field">
                                 <span>Decision reason (required)</span>
                                 <textarea
+                                  ref={decideReasonRef}
                                   className="search-input"
                                   rows={2}
                                   required
@@ -1003,11 +1050,21 @@ export function EngineeringUpdatePage({
                                   maxLength={2000}
                                   value={decideReason}
                                   aria-label={`Decision reason for ${decision.reference}`}
+                                  aria-invalid={decideError ? true : undefined}
+                                  aria-describedby={
+                                    decideError
+                                      ? `decision-confirm-error-${decision.id}`
+                                      : undefined
+                                  }
                                   onChange={(event) => setDecideReason(event.target.value)}
                                 />
                               </label>
                               {decideError && (
-                                <p className="error" role="alert">
+                                <p
+                                  id={`decision-confirm-error-${decision.id}`}
+                                  className="error"
+                                  role="alert"
+                                >
                                   {decideError}
                                 </p>
                               )}
@@ -1030,7 +1087,7 @@ export function EngineeringUpdatePage({
                                   type="button"
                                   className="button button-quiet button-small engineering-touch"
                                   disabled={decisionActingId !== null}
-                                  onClick={cancelDecide}
+                                  onClick={() => cancelDecide()}
                                 >
                                   Cancel
                                 </button>
@@ -1043,7 +1100,9 @@ export function EngineeringUpdatePage({
                                 className="button button-small engineering-touch"
                                 disabled={decisionActingId !== null}
                                 aria-label={`Approve ${decision.reference}`}
-                                onClick={() => beginDecide(decision, "approve")}
+                                onClick={(event) =>
+                                  beginDecide(decision, "approve", event.currentTarget)
+                                }
                               >
                                 Approve
                               </button>{" "}
@@ -1052,7 +1111,9 @@ export function EngineeringUpdatePage({
                                 className="button button-quiet button-small engineering-touch"
                                 disabled={decisionActingId !== null}
                                 aria-label={`Reject ${decision.reference}`}
-                                onClick={() => beginDecide(decision, "reject")}
+                                onClick={(event) =>
+                                  beginDecide(decision, "reject", event.currentTarget)
+                                }
                               >
                                 Reject
                               </button>

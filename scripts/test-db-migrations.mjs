@@ -14378,7 +14378,7 @@ try {
       category: "framework",
     },
   ])
-  async function expectEngineeringDbError(sql, params, expectedCode, label) {
+  async function expectEngineeringDbError(sql, params, expectedCode, label, expectedMessage) {
     await testClient.query("savepoint expected_engineering_error")
     let failure
     try {
@@ -14392,8 +14392,11 @@ try {
       await testClient.query("release savepoint expected_engineering_error")
     }
     assert(
-      failure?.code === expectedCode,
-      `${label}: expected SQLSTATE ${expectedCode}, got ${failure?.code ?? "no error"}`,
+      failure?.code === expectedCode &&
+        (expectedMessage === undefined || String(failure?.message).includes(expectedMessage)),
+      `${label}: expected SQLSTATE ${expectedCode}${
+        expectedMessage ? ` containing ${expectedMessage}` : ""
+      }, got ${failure?.code ?? "no error"} (${failure?.message ?? "no message"})`,
     )
   }
   await testClient.query("begin")
@@ -14578,6 +14581,28 @@ try {
        values ($1, $2, '2.0.0')`,
       [exampleId.rows[0].id, withdrawnAdvisory.rows[0].id],
     )
+    const matchWithdrawnAdvisory = await testClient.query(
+      `insert into engineering.advisories (source, advisory_id, summary, severity)
+       values ('osv', 'GHSA-test-match-withdrawn', 'Match-withdrawn advisory', 'high')
+       returning id`,
+    )
+    await testClient.query(
+      `insert into engineering.component_advisories
+         (component_id, advisory_id, installed_version, match_status)
+       values ($1, $2, '2.0.0', 'withdrawn')`,
+      [exampleId.rows[0].id, matchWithdrawnAdvisory.rows[0].id],
+    )
+    const matchUnknownAdvisory = await testClient.query(
+      `insert into engineering.advisories (source, advisory_id, summary, severity)
+       values ('osv', 'GHSA-test-match-unknown', 'Match-unknown advisory', 'high')
+       returning id`,
+    )
+    await testClient.query(
+      `insert into engineering.component_advisories
+         (component_id, advisory_id, installed_version, match_status)
+       values ($1, $2, '2.0.0', 'unknown')`,
+      [exampleId.rows[0].id, matchUnknownAdvisory.rows[0].id],
+    )
 
     const decisionApprover = await testClient.query(
       "insert into identity.users (account_id, email, display_name) values ($1, 'decision-approver@example.test', 'Decision Approver') returning id",
@@ -14602,6 +14627,16 @@ try {
        values ($1, 'admin.approval.read', 'platform'),
               ($1, 'admin.approval.decide', 'platform')`,
       [approvalOnlyApproverId],
+    )
+    const engineeringOnlyApprover = await testClient.query(
+      "insert into identity.users (account_id, email, display_name) values ($1, 'engineering-only@example.test', 'Engineering Only') returning id",
+      [snapshotAccount.rows[0].id],
+    )
+    const engineeringOnlyApproverId = engineeringOnlyApprover.rows[0].id
+    await testClient.query(
+      `insert into admin.permission_grants (user_id, permission_key, scope_type)
+       values ($1, 'admin.engineering.decide', 'platform')`,
+      [engineeringOnlyApproverId],
     )
     const blindApprover = await testClient.query(
       "insert into identity.users (account_id, email, display_name) values ($1, 'blind-approver@example.test', 'Blind Approver') returning id",
@@ -14704,6 +14739,27 @@ try {
       [actorId, exampleId.rows[0].id],
       "22023",
       "a withdrawn advisory is refused for risk acceptance",
+      "engineering_decision_advisory_withdrawn",
+    )
+    await expectEngineeringDbError(
+      `select * from engineering.request_decision(
+         $1, 'engineering.risk_acceptance', $2, '2.0.0', null,
+         'GHSA-test-match-withdrawn', 'Withdrawn advisory match must be refused'
+       )`,
+      [actorId, exampleId.rows[0].id],
+      "22023",
+      "a withdrawn advisory match is refused for risk acceptance",
+      "engineering_decision_advisory_withdrawn",
+    )
+    await expectEngineeringDbError(
+      `select * from engineering.request_decision(
+         $1, 'engineering.risk_acceptance', $2, '2.0.0', null,
+         'GHSA-test-match-unknown', 'Unknown advisory match must be refused'
+       )`,
+      [actorId, exampleId.rows[0].id],
+      "22023",
+      "an unknown advisory match is refused for risk acceptance",
+      "engineering_decision_advisory_match_unknown",
     )
     await expectEngineeringDbError(
       `select * from engineering.request_decision(
@@ -14752,6 +14808,39 @@ try {
       "engineering decision request captures a bounded evidence snapshot and requester snapshot",
     )
     await expectEngineeringDbError(
+      `select * from engineering.request_decision(
+         $1, 'engineering.risk_acceptance', $2, '2.0.0', null,
+         'GHSA-test-current', 'Duplicate pending risk acceptance must be refused'
+       )`,
+      [actorId, exampleId.rows[0].id],
+      "23505",
+      "a duplicate pending risk acceptance is refused",
+      "engineering_decision_pending",
+    )
+    const nonEngineeringRequest = await testClient.query(
+      `insert into admin.approval_requests
+         (reference, action_type, target_type, target_id, risk_level,
+          requester_user_id, reason)
+       values ('APR-NONENG-TEST', 'case.decision', 'case',
+               '00000000-0000-7000-8000-000000000123', 'high', $1,
+               'Non-engineering request must not pass through engineering decide')
+       returning id`,
+      [actorId],
+    )
+    await expectEngineeringDbError(
+      "select * from engineering.decide_decision($1, $2, 'approve', 'Unauthorised non-engineering attempt')",
+      [outsider.rows[0].id, nonEngineeringRequest.rows[0].id],
+      "42501",
+      "base approval permission is checked before engineering action scoping",
+    )
+    await expectEngineeringDbError(
+      "select * from engineering.decide_decision($1, $2, 'approve', 'Non-engineering requests must be refused')",
+      [decisionApproverId, nonEngineeringRequest.rows[0].id],
+      "22023",
+      "decide_decision refuses non-engineering approval requests",
+      "engineering_decision_action_unsupported",
+    )
+    await expectEngineeringDbError(
       "select * from engineering.decide_decision($1, $2, 'approve', 'Self approval attempt')",
       [actorId, requestedDecision.approval_request_id],
       "42501",
@@ -14787,6 +14876,18 @@ try {
       "42501",
       "authorization precedes reason validation on the reject path",
     )
+    await expectEngineeringDbError(
+      "select * from engineering.decide_decision($1, $2, 'approve', 'Engineering authority without approval permission')",
+      [engineeringOnlyApproverId, requestedDecision.approval_request_id],
+      "42501",
+      "approval requires admin.approval.decide even with engineering decision permission",
+    )
+    await expectEngineeringDbError(
+      "select * from engineering.decide_decision($1, $2, 'reject', 'Engineering authority without approval permission')",
+      [engineeringOnlyApproverId, requestedDecision.approval_request_id],
+      "42501",
+      "rejection requires admin.approval.decide even with engineering decision permission",
+    )
     const decidedDecision = await testClient.query(
       "select * from engineering.decide_decision($1, $2, 'approve', 'Reviewed and accepted for staging only')",
       [decisionApproverId, requestedDecision.approval_request_id],
@@ -14799,6 +14900,18 @@ try {
         decidedDecision.rows[0]?.requester_email === "snapshot@example.test" &&
         decidedDecision.rows[0]?.evidence?.advisory?.id === "GHSA-test-current",
       "a different authorised approver records the engineering decision with snapshots and evidence",
+    )
+    const approvedSync = await testClient.query(
+      `select ar.status as request_status, s.status as step_status
+         from admin.approval_requests ar
+         join admin.approval_steps s on s.request_id = ar.id
+        where ar.id = $1`,
+      [requestedDecision.approval_request_id],
+    )
+    assert(
+      approvedSync.rows[0]?.request_status === "approved" &&
+        approvedSync.rows[0]?.step_status === "approved",
+      "approving an engineering decision synchronises the approval request and step status",
     )
     await expectEngineeringDbError(
       "select * from engineering.get_decision($1, $2)",
@@ -14846,6 +14959,19 @@ try {
         pendingUpdate.rows[0]?.advisory_id === null,
       "an update decision request records its target version and pending status",
     )
+    const pendingFirstList = await testClient.query(
+      "select * from engineering.list_decisions($1)",
+      [actorId],
+    )
+    assert(
+      pendingFirstList.rows[0]?.id === pendingUpdate.rows[0].id &&
+        pendingFirstList.rows[0]?.status === "pending" &&
+        pendingFirstList.rows.length <= 200 &&
+        pendingFirstList.rows.some(
+          (row) => row.id === requestedDecision.id && row.status === "approved",
+        ),
+      "decision list is pending-first, bounded to 200 and includes approved history",
+    )
     await expectEngineeringDbError(
       `select * from engineering.request_decision(
          $1, 'engineering.update_decision', $2, '2.0.0', '2.1.0',
@@ -14854,6 +14980,7 @@ try {
       [actorId, exampleId.rows[0].id],
       "23505",
       "a duplicate pending decision for the same target is refused",
+      "engineering_decision_pending",
     )
     const rejectedUpdate = await testClient.query(
       "select * from engineering.decide_decision($1, $2, 'reject', 'Rejected until staging rollout is scheduled')",
@@ -14931,6 +15058,50 @@ try {
       [requestedDecision.id],
       "42501",
       "the database trigger prevents deleting decision records",
+    )
+    await expectEngineeringDbError(
+      "truncate engineering.decisions",
+      [],
+      "P0001",
+      "the statement trigger prevents truncating decision records",
+      "append-only",
+    )
+
+    const oversizedApproval = await testClient.query(
+      `insert into admin.approval_requests
+         (reference, action_type, target_type, target_id, risk_level,
+          requester_user_id, reason)
+       values ('APR-OVERSIZE-TEST', 'engineering.update_decision',
+               'engineering_component', $1::text, 'high', $2,
+               'Test direct evidence bound and action-specific table check')
+       returning id`,
+      [exampleId.rows[0].id, actorId],
+    )
+    await expectEngineeringDbError(
+      `insert into engineering.decisions
+         (approval_request_id, approval_reference, action_type, component_id,
+          installed_version, target_version, rationale, evidence, requested_by)
+       values ($1, 'APR-OVERSIZE-TEST', 'engineering.update_decision', $2,
+               '2.0.0', '2.1.0', 'Oversized evidence must fail the table bound',
+               jsonb_build_object('blob', repeat('x', 70000)), $3)`,
+      [oversizedApproval.rows[0].id, exampleId.rows[0].id, actorId],
+      "23514",
+      "evidence larger than 64 KB is refused by the table check",
+      "decisions_evidence_check",
+    )
+    await expectEngineeringDbError(
+      `insert into engineering.decisions
+         (approval_request_id, approval_reference, action_type, component_id,
+          installed_version, target_version, advisory_id, rationale, evidence,
+          requested_by)
+       values ($1, 'APR-OVERSIZE-TEST', 'engineering.risk_acceptance', $2,
+               '2.0.0', '2.1.0', $3,
+               'Risk acceptance with a table target must fail the action check',
+               '{}'::jsonb, $4)`,
+      [oversizedApproval.rows[0].id, exampleId.rows[0].id, currentAdvisory.rows[0].id, actorId],
+      "23514",
+      "the table check forbids a target version on a risk acceptance",
+      "decisions_check1",
     )
 
     await testClient.query("savepoint decision_api_write_negative")
