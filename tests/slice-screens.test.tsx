@@ -11,7 +11,14 @@ import {
   SignInScreen,
   VerifyEmailScreen,
 } from "../src/features/identity/screens"
-import { ActivitySwitcher } from "../src/features/profile/activity-switcher"
+import {
+  ACTIVITY_DESTINATIONS,
+  ActivitySwitcher,
+  AI_CONCIERGE_NAME,
+  activityActionForState,
+  greetingFor,
+  timeOfDayGreeting,
+} from "../src/features/profile/activity-switcher"
 
 const client = {
   session: async () => {
@@ -71,10 +78,107 @@ describe("recovery screens", () => {
 })
 
 describe("activity switcher", () => {
-  it("renders the six activities while the request is pending", () => {
+  it("greets the user with a time-based greeting and no invented name", () => {
+    expect(timeOfDayGreeting(new Date(2026, 0, 1, 8, 0))).toBe("Good morning")
+    expect(timeOfDayGreeting(new Date(2026, 0, 1, 12, 0))).toBe("Good afternoon")
+    expect(timeOfDayGreeting(new Date(2026, 0, 1, 16, 59))).toBe("Good afternoon")
+    expect(timeOfDayGreeting(new Date(2026, 0, 1, 17, 0))).toBe("Good evening")
+    expect(greetingFor(new Date(2026, 0, 1, 9, 0), "Prince")).toBe("Good morning, Prince")
+    expect(greetingFor(new Date(2026, 0, 1, 9, 0), null)).toBe("Good morning")
+    expect(greetingFor(new Date(2026, 0, 1, 9, 0), "   ")).toBe("Good morning")
+  })
+
+  it("renders exactly the six approved activities and their destinations", () => {
     const html = render("/activities", <ActivitySwitcher />)
-    expect(html).toContain("How do you want to use Hivorr today?")
+    expect(html).toContain("What would you like to do today?")
     expect(html).toContain("One account")
     expect(html).toContain("Loading your activities")
+    const titles = [
+      "I Want to Buy",
+      "I Want to Hire",
+      "Send an Errand",
+      "I Want to Sell",
+      "I Want to Offer My Services",
+      "I Want to Provide Logistics",
+    ]
+    const cards = html.match(
+      /aria-label="(?:I Want to Buy|I Want to Hire|Send an Errand|I Want to Sell|I Want to Offer My Services|I Want to Provide Logistics)"/g,
+    )
+    expect(cards).toHaveLength(6)
+    for (const title of titles) expect(html).toContain(title)
+    expect(html).not.toContain("Start earning")
+    expect(ACTIVITY_DESTINATIONS).toEqual({
+      "market.buy": "/explore/market",
+      "services.hire": "/explore/hire",
+      "errands.request": "/explore/errands",
+      "market.sell": "/earn/sell",
+      "services.offer": "/earn/services",
+      "logistics.provide": "/earn/logistics",
+    })
+  })
+
+  it("places the AI Concierge section below the cards and marks it coming soon", () => {
+    const html = render("/activities", <ActivitySwitcher />)
+    const lastCard = html.lastIndexOf("I Want to Provide Logistics")
+    const concierge = html.indexOf(`Talk to ${AI_CONCIERGE_NAME}`)
+    expect(lastCard).toBeGreaterThan(-1)
+    expect(concierge).toBeGreaterThan(lastCard)
+    expect(html).toContain("Not sure what to do?")
+    expect(html).toContain(`${AI_CONCIERGE_NAME} — Coming soon`)
+    expect(html).toContain("Describe what you need…")
+    expect(html).not.toContain("Ivoria")
+    expect(html).toContain('aria-label="Voice input with AI Concierge — coming soon"')
+    expect(html).toContain(`aria-label="Send message to ${AI_CONCIERGE_NAME}"`)
+  })
+
+  it("uses only the authenticated account name and shows each activity state", () => {
+    const queryClient = createQueryClient()
+    queryClient.setQueryData(["session"], {
+      sessionId: "session-1",
+      accountId: "account-1",
+      userId: "user-1",
+      email: "prince@example.com",
+      audience: "app",
+      environment: "staging",
+      expiresAt: "2027-01-01T00:00:00.000Z",
+      idleExpiresAt: "2027-01-01T00:00:00.000Z",
+      account: {
+        id: "account-1",
+        email: "prince@example.com",
+        displayName: "Prince",
+        status: "ACTIVE",
+      },
+      activities: [],
+      capabilities: [],
+    })
+    queryClient.setQueryData(
+      ["activities"],
+      [
+        { id: "market.buy", state: "ACTIVE" },
+        { id: "services.hire", state: "RESTRICTED" },
+        { id: "errands.request", state: "SUSPENDED" },
+        { id: "market.sell", state: "ACTIVE" },
+        { id: "services.offer", state: "ACTIVE" },
+        { id: "logistics.provide", state: "ACTIVE" },
+      ],
+    )
+    const html = renderToStaticMarkup(
+      <StaticRouter location="/activities">
+        <AppProviders client={client} queryClient={queryClient}>
+          <ActivitySwitcher />
+        </AppProviders>
+      </StaticRouter>,
+    )
+    expect(html).toMatch(/Good (morning|afternoon|evening), Prince/)
+    expect(html).toContain("I Want to Buy — active")
+    expect(html).toContain("I Want to Hire — restricted")
+    expect(html).toContain("Send an Errand — suspended")
+  })
+
+  it("routes active activities directly and sends other states through activation", () => {
+    expect(activityActionForState("ACTIVE")).toBe("navigate")
+    expect(activityActionForState("RESTRICTED")).toBe("activate")
+    expect(activityActionForState("SUSPENDED")).toBe("activate")
+    expect(activityActionForState(undefined)).toBe("activate")
   })
 })

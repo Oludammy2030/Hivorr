@@ -135,15 +135,12 @@ try {
   await page.getByLabel("Email").fill(email)
   await page.getByLabel("Password").fill(password)
   await page.getByRole("button", { name: "Sign In" }).click()
-  await page.getByText("How do you want to use Hivorr today?").waitFor({ timeout: 20_000 })
+  await page.getByText("What would you like to do today?").waitFor({ timeout: 20_000 })
   check(true, "the new account signs in and reaches the activity switcher")
 
   await page.getByRole("button", { name: /I Want to Hire/ }).click()
-  await page
-    .getByText(/is now active|already active|permission|session expired/i)
-    .first()
-    .waitFor({ timeout: 20_000 })
-  check(true, "an activity activates")
+  await page.waitForURL("**/explore/hire", { timeout: 20_000 })
+  check(true, "an activity activates and opens its dashboard")
 
   // --- the tier_0 deny branches --------------------------------------------
   await page.evaluate(() => {
