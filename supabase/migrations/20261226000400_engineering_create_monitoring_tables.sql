@@ -151,6 +151,7 @@ create table engineering.source_states (
   last_success_at timestamptz,
   last_error_code text,
   consecutive_failures integer not null default 0 check (consecutive_failures >= 0),
+  cycle_has_failures boolean not null default false,
   target_cursor text check (target_cursor is null or length(target_cursor) between 1 and 500),
   updated_at timestamptz not null default now()
 );

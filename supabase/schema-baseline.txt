@@ -162,7 +162,7 @@ services | review_responses
 services | reviews
 services | service_listings
 
-## columns (1484)
+## columns (1485)
 admin | access_denials | id | uuid | uuid | NO | platform.uuidv7()
 admin | access_denials | user_id | uuid | uuid | NO | -
 admin | access_denials | permission_key | text | text | NO | -
@@ -588,6 +588,7 @@ engineering | source_states | last_attempt_at | timestamp with time zone | times
 engineering | source_states | last_success_at | timestamp with time zone | timestamptz | YES | -
 engineering | source_states | last_error_code | text | text | YES | -
 engineering | source_states | consecutive_failures | integer | int4 | NO | 0
+engineering | source_states | cycle_has_failures | boolean | bool | NO | false
 engineering | source_states | target_cursor | text | text | YES | -
 engineering | source_states | updated_at | timestamp with time zone | timestamptz | NO | now()
 engineering | source_sync_runs | id | uuid | uuid | NO | platform.uuidv7()

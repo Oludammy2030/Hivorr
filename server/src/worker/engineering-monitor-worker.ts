@@ -11,6 +11,7 @@ import type {
   EngineeringJobKey,
   EngineeringMonitorRepository,
   EngineeringSourceKey,
+  EngineeringTargetPage,
   EngineeringWatchTarget,
 } from "./engineering-monitor-repository"
 
@@ -27,7 +28,13 @@ export interface EngineeringMonitorOptions {
   readonly retryDelayMs?: number
   readonly runDeadlineMs?: number
   readonly targetBatchSize?: number
+  readonly continuationDelayMs?: number
   readonly logger: EngineeringMonitorLogger
+}
+
+interface SourceRunResult {
+  readonly records: number
+  readonly cycleComplete: boolean
 }
 
 const DEFAULT_ADVISORY_INTERVAL_MS = 4 * 60 * 60 * 1000
@@ -35,6 +42,7 @@ const DEFAULT_RELEASE_INTERVAL_MS = 24 * 60 * 60 * 1000
 const DEFAULT_RETRY_DELAY_MS = 15 * 60 * 1000
 const DEFAULT_RUN_DEADLINE_MS = 20 * 60 * 1000
 const DEFAULT_TARGET_BATCH_SIZE = 200
+const DEFAULT_CONTINUATION_DELAY_MS = 60 * 1000
 
 function errorCode(error: unknown): string {
   if (error instanceof EngineeringSourceError) return error.code
@@ -56,6 +64,7 @@ export class EngineeringMonitorWorker {
   private readonly retryDelayMs: number
   private readonly runDeadlineMs: number
   private readonly targetBatchSize: number
+  private readonly continuationDelayMs: number
   private inFlight: Promise<void> | undefined
   private stopped = true
 
@@ -67,7 +76,14 @@ export class EngineeringMonitorWorker {
     this.releaseIntervalMs = options.releaseIntervalMs ?? DEFAULT_RELEASE_INTERVAL_MS
     this.retryDelayMs = options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS
     this.runDeadlineMs = options.runDeadlineMs ?? DEFAULT_RUN_DEADLINE_MS
-    this.targetBatchSize = Math.max(1, options.targetBatchSize ?? DEFAULT_TARGET_BATCH_SIZE)
+    this.targetBatchSize = Math.max(
+      1,
+      Math.min(1_000, options.targetBatchSize ?? DEFAULT_TARGET_BATCH_SIZE),
+    )
+    this.continuationDelayMs = Math.max(
+      1_000,
+      options.continuationDelayMs ?? DEFAULT_CONTINUATION_DELAY_MS,
+    )
   }
 
   start(): void {
@@ -111,26 +127,25 @@ export class EngineeringMonitorWorker {
       })
   }
 
-  private async nextTargets(
-    source: EngineeringSourceKey,
-  ): Promise<readonly EngineeringWatchTarget[]> {
+  private async nextTargets(source: EngineeringSourceKey): Promise<EngineeringTargetPage> {
     const cursor = await this.repository.getSourceCursor(source)
-    let targets = await this.repository.listTargets("npm", cursor, this.targetBatchSize)
-    if (cursor !== null && targets.length === 0) {
+    const page = await this.repository.listTargets("npm", cursor, this.targetBatchSize)
+    if (cursor !== null && page.targets.length === 0) {
       await this.repository.setSourceCursor(source, null)
-      targets = await this.repository.listTargets("npm", null, this.targetBatchSize)
+      return this.repository.listTargets("npm", null, this.targetBatchSize)
     }
-    return targets
+    return page
   }
 
   private nextCursor(
     targets: readonly EngineeringWatchTarget[],
     attempted: ReadonlySet<string>,
+    hasMore: boolean,
   ): string | null | undefined {
     const attemptedTargets = targets.filter((target) => attempted.has(target.targetKey))
     if (attemptedTargets.length === 0) return undefined
-    if (attemptedTargets.length === targets.length && targets.length < this.targetBatchSize) {
-      return null
+    if (attemptedTargets.length === targets.length) {
+      return hasMore ? attemptedTargets[attemptedTargets.length - 1].targetKey : null
     }
     return attemptedTargets[attemptedTargets.length - 1].targetKey
   }
@@ -138,8 +153,9 @@ export class EngineeringMonitorWorker {
   async runOnce(): Promise<void> {
     if (await this.repository.claimJob("osv_advisories")) {
       await this.runSource("osv_advisories", "osv", this.advisoryIntervalMs, async (deadlineAt) => {
-        const targets = await this.nextTargets("osv")
-        if (targets.length === 0) return 0
+        const page = await this.nextTargets("osv")
+        const targets = page.targets
+        if (targets.length === 0) return { records: 0, cycleComplete: true }
         const osvTargets: readonly OsvWatchTarget[] = targets.map((target) => ({
           componentId: target.componentId,
           name: target.name,
@@ -162,7 +178,7 @@ export class EngineeringMonitorWorker {
             matchesByKey.get(target.targetKey) ?? [],
           )
         }
-        const cursor = this.nextCursor(targets, new Set(result.attemptedTargetKeys))
+        const cursor = this.nextCursor(targets, new Set(result.attemptedTargetKeys), page.hasMore)
         if (cursor !== undefined) await this.repository.setSourceCursor("osv", cursor)
         if (result.failures.length > 0) {
           const code = result.failures.some(
@@ -182,7 +198,7 @@ export class EngineeringMonitorWorker {
           })
           throw new EngineeringSourceError(code, "Some OSV targets failed.", records)
         }
-        return records
+        return { records, cycleComplete: cursor === null }
       })
     }
 
@@ -192,8 +208,9 @@ export class EngineeringMonitorWorker {
         "npm_registry",
         this.releaseIntervalMs,
         async (deadlineAt) => {
-          const targets = await this.nextTargets("npm_registry")
-          if (targets.length === 0) return 0
+          const page = await this.nextTargets("npm_registry")
+          const targets = page.targets
+          if (targets.length === 0) return { records: 0, cycleComplete: true }
           const npmTargets: readonly NpmWatchTarget[] = targets.map((target) => ({
             componentId: target.componentId,
             name: target.name,
@@ -208,7 +225,7 @@ export class EngineeringMonitorWorker {
               .filter((target) => attemptedNames.has(target.name))
               .map((target) => target.targetKey),
           )
-          const next = this.nextCursor(targets, attemptedKeys)
+          const next = this.nextCursor(targets, attemptedKeys, page.hasMore)
           if (next !== undefined) await this.repository.setSourceCursor("npm_registry", next)
           if (result.failures.length > 0) {
             const code = result.failures.some(
@@ -231,7 +248,7 @@ export class EngineeringMonitorWorker {
               result.releases.length,
             )
           }
-          return result.releases.length
+          return { records: result.releases.length, cycleComplete: next === null }
         },
       )
     }
@@ -241,29 +258,33 @@ export class EngineeringMonitorWorker {
     jobKey: EngineeringJobKey,
     source: EngineeringSourceKey,
     intervalMs: number,
-    work: (deadlineAt: number) => Promise<number>,
+    work: (deadlineAt: number) => Promise<SourceRunResult>,
   ): Promise<void> {
     let runId: string | undefined
     const deadlineAt = Date.now() + this.runDeadlineMs
     try {
       runId = await this.repository.beginRun(source)
-      const records = await work(deadlineAt)
-      if (runId) await this.repository.finishRun(runId, "succeeded", records, null)
-      const owned = await this.repository.completeJob(
-        jobKey,
-        "succeeded",
-        new Date(Date.now() + intervalMs),
-        null,
+      const result = await work(deadlineAt)
+      if (runId) await this.repository.finishRun(runId, "succeeded", result.records, null)
+      const nextRunAt = new Date(
+        Date.now() +
+          (result.cycleComplete ? intervalMs : Math.min(intervalMs, this.continuationDelayMs)),
       )
+      const owned = await this.repository.completeJob(jobKey, "succeeded", nextRunAt, null)
       if (!owned) {
         this.options.logger.warn({ message: "engineering.lease_lost", source })
         return
       }
-      await this.repository.recordSourceSuccess(source)
+      if (result.cycleComplete) {
+        await this.repository.recordSourceSuccess(source)
+      } else {
+        await this.repository.recordSourceProgress(source)
+      }
       this.options.logger.info({
         message: "engineering.source_sync_succeeded",
         source,
-        records,
+        records: result.records,
+        cycleComplete: result.cycleComplete,
       })
     } catch (error) {
       const code = errorCode(error)

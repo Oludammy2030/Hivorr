@@ -1056,3 +1056,45 @@ h1 {
     grid-template-columns: 1fr;
   }
 }
+
+/* Engineering Update Management read-only surface */
+.engineering-tab {
+  min-height: 44px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.engineering-tab:disabled {
+  cursor: not-allowed;
+}
+
+.engineering-touch {
+  min-height: 44px;
+}
+
+.engineering-toolbar {
+  align-items: flex-end;
+}
+
+.engineering-toolbar .search-input,
+.engineering-toolbar .filter-select {
+  min-height: 44px;
+}
+
+.filter-field {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 150px;
+  min-width: 150px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.table-readonly tbody tr {
+  cursor: default;
+}
+
+.table-readonly tbody tr:hover {
+  background: transparent;
+}

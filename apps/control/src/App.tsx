@@ -3886,7 +3886,16 @@ function Dashboard({ session, onSignOut, signingOut }: DashboardProps) {
           </section>
         )}
 
-        {knownPath && section === "engineering" && !canReadEngineering && (
+        {knownPath && section === "engineering" && own === null && (
+          <section className="panel">
+            <h2>Engineering Update Management</h2>
+            <p className="muted" role="status">
+              Checking governance authority...
+            </p>
+          </section>
+        )}
+
+        {knownPath && section === "engineering" && own !== null && !canReadEngineering && (
           <section className="panel">
             <h2>Engineering Update Management</h2>
             <p className="muted">

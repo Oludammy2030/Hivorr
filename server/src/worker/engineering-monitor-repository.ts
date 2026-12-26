@@ -9,6 +9,11 @@ export interface EngineeringWatchTarget {
   readonly targetKey: string
 }
 
+export interface EngineeringTargetPage {
+  readonly targets: readonly EngineeringWatchTarget[]
+  readonly hasMore: boolean
+}
+
 export type EngineeringSourceKey = "osv" | "npm_registry"
 export type EngineeringJobKey = "osv_advisories" | "npm_registry_releases"
 
@@ -115,18 +120,44 @@ export class EngineeringMonitorRepository {
     )
   }
 
+  async recordSourceProgress(source: EngineeringSourceKey): Promise<void> {
+    await this.pool.query(
+      `insert into engineering.source_states
+         (source, status, last_attempt_at, last_success_at, updated_at)
+       values ($1, 'healthy', now(), now(), now())
+       on conflict (source) do update
+         set last_attempt_at = now(),
+             last_success_at = now(),
+             updated_at = now()`,
+      [source],
+    )
+  }
+
   async recordSourceSuccess(source: EngineeringSourceKey): Promise<void> {
     await this.pool.query(
       `insert into engineering.source_states
          (source, status, last_attempt_at, last_success_at, last_error_code,
-          consecutive_failures, updated_at)
-       values ($1, 'healthy', now(), now(), null, 0, now())
+          consecutive_failures, cycle_has_failures, updated_at)
+       values ($1, 'healthy', now(), now(), null, 0, false, now())
        on conflict (source) do update
-         set status = 'healthy',
+         set status = case
+               when engineering.source_states.cycle_has_failures
+                 then engineering.source_states.status
+               else 'healthy'
+             end,
              last_attempt_at = now(),
              last_success_at = now(),
-             last_error_code = null,
-             consecutive_failures = 0,
+             last_error_code = case
+               when engineering.source_states.cycle_has_failures
+                 then engineering.source_states.last_error_code
+               else null
+             end,
+             consecutive_failures = case
+               when engineering.source_states.cycle_has_failures
+                 then engineering.source_states.consecutive_failures
+               else 0
+             end,
+             cycle_has_failures = false,
              updated_at = now()`,
       [source],
     )
@@ -135,8 +166,9 @@ export class EngineeringMonitorRepository {
   async recordSourceFailure(source: EngineeringSourceKey, errorCode: string): Promise<void> {
     await this.pool.query(
       `insert into engineering.source_states
-         (source, status, last_attempt_at, last_error_code, consecutive_failures, updated_at)
-       values ($1, 'degraded', now(), $2, 1, now())
+         (source, status, last_attempt_at, last_error_code, consecutive_failures,
+          cycle_has_failures, updated_at)
+       values ($1, 'degraded', now(), $2, 1, true, now())
        on conflict (source) do update
          set status = case
                when engineering.source_states.consecutive_failures + 1 >= 2 then 'failed'
@@ -145,6 +177,7 @@ export class EngineeringMonitorRepository {
              last_attempt_at = now(),
              last_error_code = $2,
              consecutive_failures = engineering.source_states.consecutive_failures + 1,
+             cycle_has_failures = true,
              updated_at = now()`,
       [source, errorCode.slice(0, 80)],
     )
@@ -172,7 +205,7 @@ export class EngineeringMonitorRepository {
     ecosystem: string,
     afterKey: string | null = null,
     limit = 200,
-  ): Promise<readonly EngineeringWatchTarget[]> {
+  ): Promise<EngineeringTargetPage> {
     const bounded = Math.max(1, Math.min(1_000, Math.trunc(limit)))
     const result = await this.pool.query<TargetRow>(
       `with targets as (
@@ -189,14 +222,18 @@ export class EngineeringMonitorRepository {
         where ($2::text is null or target_key > $2)
         order by target_key
         limit $3`,
-      [ecosystem, afterKey, bounded],
+      [ecosystem, afterKey, bounded + 1],
     )
-    return result.rows.map((row) => ({
-      componentId: row.component_id,
-      name: row.name,
-      version: row.version,
-      targetKey: row.target_key,
-    }))
+    const rows = result.rows.slice(0, bounded)
+    return {
+      targets: rows.map((row) => ({
+        componentId: row.component_id,
+        name: row.name,
+        version: row.version,
+        targetKey: row.target_key,
+      })),
+      hasMore: result.rows.length > bounded,
+    }
   }
 
   async replaceMatches(

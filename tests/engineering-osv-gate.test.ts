@@ -88,10 +88,16 @@ describe("engineering OSV gate", () => {
     }
   })
 
-  it("fails when scanner output is missing, empty or malformed", () => {
+  it("passes an empty results array from a clean scan", () => {
+    const result = runGate([writeReport({ results: [] })])
+    expect(result.status).toBe(0)
+    expect(result.stdout).toContain("groups=0 high_or_critical=0 invalid=0 result=PASS")
+  })
+
+  it("fails when scanner output is missing or malformed", () => {
     expect(runGate([writeReport("not json")]).status).toBe(1)
     expect(runGate([writeReport({ unexpected: true })]).status).toBe(1)
-    expect(runGate([writeReport({ results: [] })]).status).toBe(1)
+    expect(runGate([writeReport({ results: "bad" })]).status).toBe(1)
     expect(runGate([]).status).toBe(2)
   })
 })

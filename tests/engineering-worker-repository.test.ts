@@ -87,8 +87,9 @@ suite("EngineeringMonitorRepository database integration", () => {
     if (!pool || !adminPool) return
     await adminPool.query(
       `truncate engineering.component_advisories, engineering.advisories,
-                engineering.releases, engineering.installations, engineering.components,
-                engineering.source_sync_runs, engineering.source_states restart identity cascade`,
+                engineering.releases, engineering.installations, engineering.sbom_imports,
+                engineering.components, engineering.source_sync_runs,
+                engineering.source_states restart identity cascade`,
     )
     await adminPool.query(
       `update engineering.job_leases
@@ -165,13 +166,16 @@ suite("EngineeringMonitorRepository database integration", () => {
     await repoA.setSourceCursor("osv", null)
 
     const first = await repoA.listTargets("npm", null, 1)
-    expect(first).toHaveLength(1)
-    expect(first[0]).toMatchObject({ componentId: alpha, name: "alpha", version: "1.0.0" })
-    expect(first[0].targetKey).toBe(`alpha|1.0.0|${alpha}`)
-    const second = await repoA.listTargets("npm", first[0].targetKey, 1)
-    expect(second).toHaveLength(1)
-    expect(second[0]).toMatchObject({ componentId: beta, name: "beta", version: "2.0.0" })
-    expect(await repoA.listTargets("npm", second[0].targetKey, 1)).toEqual([])
+    expect(first.hasMore).toBe(true)
+    expect(first.targets).toHaveLength(1)
+    expect(first.targets[0]).toMatchObject({ componentId: alpha, name: "alpha", version: "1.0.0" })
+    expect(first.targets[0].targetKey).toBe(`alpha|1.0.0|${alpha}`)
+    const second = await repoA.listTargets("npm", first.targets[0].targetKey, 1)
+    expect(second.hasMore).toBe(false)
+    expect(second.targets).toHaveLength(1)
+    expect(second.targets[0]).toMatchObject({ componentId: beta, name: "beta", version: "2.0.0" })
+    const third = await repoA.listTargets("npm", second.targets[0].targetKey, 1)
+    expect(third).toEqual({ targets: [], hasMore: false })
   })
 
   it("escalates source failures, resets on success and reaps stale running runs", async () => {
@@ -188,21 +192,43 @@ suite("EngineeringMonitorRepository database integration", () => {
     })
     await repoA.recordSourceFailure("osv", "osv_detail_failed")
     state = await adminPool.query(
-      "select status, consecutive_failures, last_error_code from engineering.source_states where source = 'osv'",
+      "select status, consecutive_failures, last_error_code, cycle_has_failures from engineering.source_states where source = 'osv'",
     )
     expect(state.rows[0]).toEqual({
       status: "failed",
       consecutive_failures: 2,
       last_error_code: "osv_detail_failed",
+      cycle_has_failures: true,
+    })
+    await repoA.recordSourceProgress("osv")
+    state = await adminPool.query(
+      "select status, consecutive_failures, last_error_code, cycle_has_failures from engineering.source_states where source = 'osv'",
+    )
+    expect(state.rows[0]).toEqual({
+      status: "failed",
+      consecutive_failures: 2,
+      last_error_code: "osv_detail_failed",
+      cycle_has_failures: true,
     })
     await repoA.recordSourceSuccess("osv")
     state = await adminPool.query(
-      "select status, consecutive_failures, last_error_code from engineering.source_states where source = 'osv'",
+      "select status, consecutive_failures, last_error_code, cycle_has_failures from engineering.source_states where source = 'osv'",
+    )
+    expect(state.rows[0]).toEqual({
+      status: "failed",
+      consecutive_failures: 2,
+      last_error_code: "osv_detail_failed",
+      cycle_has_failures: false,
+    })
+    await repoA.recordSourceSuccess("osv")
+    state = await adminPool.query(
+      "select status, consecutive_failures, last_error_code, cycle_has_failures from engineering.source_states where source = 'osv'",
     )
     expect(state.rows[0]).toEqual({
       status: "healthy",
       consecutive_failures: 0,
       last_error_code: null,
+      cycle_has_failures: false,
     })
 
     await adminPool.query(

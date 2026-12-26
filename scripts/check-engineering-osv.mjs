@@ -19,12 +19,7 @@ try {
   console.error("engineering-osv-gate: scanner report is missing or invalid")
   process.exit(1)
 }
-if (
-  !report ||
-  typeof report !== "object" ||
-  !Array.isArray(report.results) ||
-  report.results.length === 0
-) {
+if (!report || typeof report !== "object" || !Array.isArray(report.results)) {
   console.error("engineering-osv-gate: scanner report has an unexpected shape")
   process.exit(1)
 }

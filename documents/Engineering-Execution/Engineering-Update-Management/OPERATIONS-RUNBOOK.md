@@ -16,9 +16,15 @@ Each run processes at most 200 watched targets ordered by a stable
 Within a batch, OSV `querybatch` requests are chunked to 100 targets per request.
 A run that reaches its 20-minute deadline stops, records
 `source_deadline_exceeded`, and keeps the cursor at the last attempted target;
-the next run resumes after it. When a full cycle reaches the end, the cursor
-resets to the start. Failed targets keep their previous observations and are
-retried on the following cycle rather than blocking later targets.
+the next run resumes after it. A clean batch that does not finish a full cycle is
+continued after about one minute (`continuationDelayMs`); the normal 4-hour/24-hour
+interval is used only once a completed cycle finishes. When the last page fits
+within one batch, the cursor is cleared immediately.
+
+Failed targets keep their previous observations and retry on the following full
+cycle rather than blocking later targets. While a cycle has outstanding failures,
+clean later batches keep the source health at degraded/failed (`cycle_has_failures`);
+it resets to healthy only after a later complete cycle finishes without failures.
 
 ## Importing an SBOM
 
@@ -36,8 +42,8 @@ WORKER_DATABASE_URL=... pnpm engineering:sbom-import \
   `component_advisories` rows are retained (no automatic deletion); the read models only include
   matches for current installations. `last_seen_at` is preserved on deactivation.
 - Multiple versions of the same package may be current when the SBOM resolves them concurrently.
-- The original `imported_by` and `spec_version` of an idempotent import are retained; a re-import
-  updates `imported_at` and `component_count`.
+- The original `imported_by` of an idempotent import is retained; a re-import updates `imported_at`,
+  `spec_version` and `component_count`.
 - `engineering.import_sbom` is a `SECURITY DEFINER` function owned by the migration role. As with
   the other definer functions, confirm in each deployed environment that this role can operate
   under the forced-RLS tables before using the importer.
@@ -76,6 +82,8 @@ All four images are digest-pinned in `.github/workflows/ci.yml`:
   90-day retention; uploaded even when a later security step fails.
 - `ghcr.io/google/osv-scanner:v2.8.1` — lockfile scan; High/Critical or malformed/unknown severity
   or malformed report containers fail; Medium findings are reported but do not fail the OSV gate.
+  A clean scan returns `{"results":[]}` and passes. The CI step rejects scanner operational exit
+  codes other than 0/1.
 - `ghcr.io/gitleaks/gitleaks:v8.30.1` — working-tree secret scan using `.gitleaks.toml`; the
   allowlist names only the 13 tracked test/document files with synthetic generic/Stripe fixtures.
   Those named files are exempt for those two rules, so review changes to them carefully. Untracked

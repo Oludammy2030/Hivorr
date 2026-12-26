@@ -113,8 +113,6 @@ export function normalizeCycloneDxSbom(document) {
       repositoryUrl: repositoryUrlOf(component),
     })
   }
-  if (!Array.isArray(document.components))
-    throw new SbomParseError("engineering_sbom_components_invalid")
   return {
     format: "cyclonedx-json",
     specVersion,

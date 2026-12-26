@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { api, errorMessage, type EngineeringOverview } from "./api"
 import { formatTime } from "./format"
@@ -11,6 +11,13 @@ const TABS: readonly { readonly id: EngineeringTab; readonly label: string }[] =
   { id: "advisories", label: "Security advisories" },
   { id: "health", label: "Monitoring health" },
 ]
+
+const TAB_HEADING_IDS: Readonly<Record<EngineeringTab, string>> = {
+  overview: "engineering-update-title",
+  inventory: "engineering-inventory-title",
+  advisories: "engineering-advisories-title",
+  health: "engineering-source-health-title",
+}
 
 const LABELS: Readonly<Record<string, string>> = {
   approaching_eol: "Approaching end of life",
@@ -71,6 +78,25 @@ export function EngineeringUpdatePage({
   const [updateFilter, setUpdateFilter] = useState("all")
   const [criticalityFilter, setCriticalityFilter] = useState("all")
   const [environmentFilter, setEnvironmentFilter] = useState("all")
+  const focusTabHeading = useRef(false)
+
+  useEffect(() => {
+    if (!focusTabHeading.current) return
+    focusTabHeading.current = false
+    document.getElementById(TAB_HEADING_IDS[tab])?.focus()
+  }, [tab])
+
+  function changeTab(next: EngineeringTab, moveFocus = false) {
+    if (moveFocus) focusTabHeading.current = true
+    setTab(next)
+  }
+
+  function clearFilters() {
+    setInventoryQuery("")
+    setUpdateFilter("all")
+    setCriticalityFilter("all")
+    setEnvironmentFilter("all")
+  }
 
   function load() {
     setLoading(true)
@@ -126,6 +152,11 @@ export function EngineeringUpdatePage({
   const hasCompletedAdvisorySync =
     data?.sources.some((source) => source.source === "osv" && source.lastSuccessAt !== null) ??
     false
+  const filtersActive =
+    inventoryQuery.trim() !== "" ||
+    updateFilter !== "all" ||
+    criticalityFilter !== "all" ||
+    environmentFilter !== "all"
 
   return (
     <div className="dash-stack">
@@ -133,11 +164,13 @@ export function EngineeringUpdatePage({
         <div className="panel-head">
           <div>
             <p className="eyebrow">Engineering governance - Phase 1</p>
-            <h2 id="engineering-update-title">Phase 1 monitoring snapshot</h2>
+            <h2 id="engineering-update-title" tabIndex={-1}>
+              Phase 1 monitoring snapshot
+            </h2>
           </div>
           <button
             type="button"
-            className="button button-quiet button-small"
+            className="button button-quiet button-small engineering-touch"
             onClick={load}
             disabled={loading}
           >
@@ -155,8 +188,12 @@ export function EngineeringUpdatePage({
               type="button"
               aria-pressed={tab === entry.id}
               disabled={!data}
-              className={tab === entry.id ? "access-tab is-active" : "access-tab"}
-              onClick={() => setTab(entry.id)}
+              className={
+                tab === entry.id
+                  ? "access-tab engineering-tab is-active"
+                  : "access-tab engineering-tab"
+              }
+              onClick={() => changeTab(entry.id)}
             >
               {entry.label}
             </button>
@@ -186,7 +223,7 @@ export function EngineeringUpdatePage({
                 type="button"
                 className="ops-card"
                 style={{ textAlign: "left", font: "inherit" }}
-                onClick={() => setTab("inventory")}
+                onClick={() => changeTab("inventory", true)}
               >
                 <span className="ops-label">Components monitored</span>
                 <strong className="ops-value">{data.summary.totalComponents}</strong>
@@ -198,7 +235,7 @@ export function EngineeringUpdatePage({
                 type="button"
                 className="ops-card"
                 style={{ textAlign: "left", font: "inherit" }}
-                onClick={() => setTab("inventory")}
+                onClick={() => changeTab("inventory", true)}
               >
                 <span className="ops-label">Updates observed</span>
                 <strong className="ops-value">{data.summary.componentsWithUpdates}</strong>
@@ -210,7 +247,7 @@ export function EngineeringUpdatePage({
                 type="button"
                 className="ops-card"
                 style={{ textAlign: "left", font: "inherit" }}
-                onClick={() => setTab("advisories")}
+                onClick={() => changeTab("advisories", true)}
               >
                 <span className="ops-label">Components with advisories</span>
                 <strong className="ops-value">{data.summary.componentsWithAdvisories}</strong>
@@ -222,7 +259,7 @@ export function EngineeringUpdatePage({
                 type="button"
                 className="ops-card"
                 style={{ textAlign: "left", font: "inherit" }}
-                onClick={() => setTab("health")}
+                onClick={() => changeTab("health", true)}
               >
                 <span className="ops-label">Unhealthy sources</span>
                 <strong className="ops-value">{data.summary.unhealthySources}</strong>
@@ -255,67 +292,96 @@ export function EngineeringUpdatePage({
 
       {data && tab === "inventory" && (
         <section className="panel" aria-labelledby="engineering-inventory-title">
-          <h2 id="engineering-inventory-title">Software inventory</h2>
+          <h2 id="engineering-inventory-title" tabIndex={-1}>
+            Software inventory
+          </h2>
           {components.length === 0 ? (
             <p className="muted">
               No SBOM has been imported yet. Import a CycloneDX SBOM to populate inventory.
             </p>
           ) : (
             <>
-              <div className="user-toolbar">
-                <input
-                  className="search-input"
-                  aria-label="Search components"
-                  placeholder="Search name or component key"
-                  value={inventoryQuery}
-                  onChange={(event) => setInventoryQuery(event.target.value)}
-                />
-                <select
-                  className="filter-select"
-                  aria-label="Filter by update state"
-                  value={updateFilter}
-                  onChange={(event) => setUpdateFilter(event.target.value)}
-                >
-                  <option value="all">All update states</option>
-                  <option value="available">Update observed</option>
-                  <option value="up_to_date">Up to date</option>
-                  <option value="unknown">Unknown</option>
-                </select>
-                <select
-                  className="filter-select"
-                  aria-label="Filter by criticality"
-                  value={criticalityFilter}
-                  onChange={(event) => setCriticalityFilter(event.target.value)}
-                >
-                  <option value="all">All criticality</option>
-                  <option value="critical">Critical</option>
-                  <option value="high">High</option>
-                  <option value="medium">Medium</option>
-                  <option value="low">Low</option>
-                  <option value="unknown">Unknown</option>
-                </select>
-                <select
-                  className="filter-select"
-                  aria-label="Filter by environment"
-                  value={environmentFilter}
-                  onChange={(event) => setEnvironmentFilter(event.target.value)}
-                >
-                  <option value="all">All environments</option>
-                  {environments.map((environment) => (
-                    <option key={environment} value={environment ?? ""}>
-                      {environment}
-                    </option>
-                  ))}
-                </select>
+              <div className="user-toolbar engineering-toolbar">
+                <label className="filter-field">
+                  <span>Search</span>
+                  <input
+                    className="search-input"
+                    placeholder="Search name or component key"
+                    value={inventoryQuery}
+                    onChange={(event) => setInventoryQuery(event.target.value)}
+                  />
+                </label>
+                <label className="filter-field">
+                  <span>Update state</span>
+                  <select
+                    className="filter-select"
+                    value={updateFilter}
+                    onChange={(event) => setUpdateFilter(event.target.value)}
+                  >
+                    <option value="all">All update states</option>
+                    <option value="available">Update observed</option>
+                    <option value="up_to_date">Up to date</option>
+                    <option value="unknown">Unknown</option>
+                  </select>
+                </label>
+                <label className="filter-field">
+                  <span>Criticality</span>
+                  <select
+                    className="filter-select"
+                    value={criticalityFilter}
+                    onChange={(event) => setCriticalityFilter(event.target.value)}
+                  >
+                    <option value="all">All criticality</option>
+                    <option value="critical">Critical</option>
+                    <option value="high">High</option>
+                    <option value="medium">Medium</option>
+                    <option value="low">Low</option>
+                    <option value="unknown">Unknown</option>
+                  </select>
+                </label>
+                <label className="filter-field">
+                  <span>Environment</span>
+                  <select
+                    className="filter-select"
+                    value={environmentFilter}
+                    onChange={(event) => setEnvironmentFilter(event.target.value)}
+                  >
+                    <option value="all">All environments</option>
+                    {environments.map((environment) => (
+                      <option key={environment} value={environment ?? ""}>
+                        {environment}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {filtersActive && (
+                  <button
+                    type="button"
+                    className="button button-quiet button-small engineering-touch"
+                    onClick={clearFilters}
+                  >
+                    Clear filters
+                  </button>
+                )}
               </div>
-              <p className="muted">
+              <p className="muted" role="status">
                 Showing {filteredComponents.length} of {components.length} inventory rows.
               </p>
               {filteredComponents.length === 0 ? (
-                <p className="muted">No components match these filters.</p>
+                <p className="muted" role="status">
+                  No components match these filters.
+                </p>
               ) : (
-                <div className="table-wrap">
-                  <table className="table">
+                <div
+                  className="table-wrap"
+                  role="region"
+                  aria-label="Software inventory table"
+                  tabIndex={0}
+                >
+                  <table
+                    className="table table-readonly"
+                    aria-labelledby="engineering-inventory-title"
+                  >
                     <thead>
                       <tr>
                         <th scope="col">Component</th>
@@ -373,7 +439,9 @@ export function EngineeringUpdatePage({
 
       {data && tab === "advisories" && (
         <section className="panel" aria-labelledby="engineering-advisories-title">
-          <h2 id="engineering-advisories-title">Security advisory observations</h2>
+          <h2 id="engineering-advisories-title" tabIndex={-1}>
+            Security advisory observations
+          </h2>
           <p className="muted">
             Raw official-source matches, not a prioritised risk finding. Withdrawn advisories remain
             visible so source lag is not mistaken for an active vulnerability.
@@ -392,8 +460,16 @@ export function EngineeringUpdatePage({
                   observations.
                 </p>
               )}
-              <div className="table-wrap">
-                <table className="table">
+              <div
+                className="table-wrap"
+                role="region"
+                aria-label="Security advisory observations table"
+                tabIndex={0}
+              >
+                <table
+                  className="table table-readonly"
+                  aria-labelledby="engineering-advisories-title"
+                >
                   <thead>
                     <tr>
                       <th scope="col">Advisory</th>
@@ -421,7 +497,7 @@ export function EngineeringUpdatePage({
                         <td>
                           <span
                             className={
-                              advisory.matchStatus === "withdrawn" ? "chip" : "chip chip-danger"
+                              advisory.matchStatus === "affected" ? "chip chip-danger" : "chip"
                             }
                           >
                             {displayValue(advisory.matchStatus)}
@@ -442,12 +518,22 @@ export function EngineeringUpdatePage({
       {data && tab === "health" && (
         <>
           <section className="panel" aria-labelledby="engineering-source-health-title">
-            <h2 id="engineering-source-health-title">Source health</h2>
+            <h2 id="engineering-source-health-title" tabIndex={-1}>
+              Source health
+            </h2>
             {data.sources.length === 0 ? (
               <p className="muted">No source sync has run yet.</p>
             ) : (
-              <div className="table-wrap">
-                <table className="table" aria-labelledby="engineering-source-health-title">
+              <div
+                className="table-wrap"
+                role="region"
+                aria-label="Source health table"
+                tabIndex={0}
+              >
+                <table
+                  className="table table-readonly"
+                  aria-labelledby="engineering-source-health-title"
+                >
                   <thead>
                     <tr>
                       <th scope="col">Source</th>
@@ -484,8 +570,13 @@ export function EngineeringUpdatePage({
             {data.recentRuns.length === 0 ? (
               <p className="muted">No source sync runs are recorded.</p>
             ) : (
-              <div className="table-wrap">
-                <table className="table" aria-labelledby="engineering-runs-title">
+              <div
+                className="table-wrap"
+                role="region"
+                aria-label="Recent source runs table"
+                tabIndex={0}
+              >
+                <table className="table table-readonly" aria-labelledby="engineering-runs-title">
                   <thead>
                     <tr>
                       <th scope="col">Source</th>
@@ -520,8 +611,8 @@ export function EngineeringUpdatePage({
             {data.leases.length === 0 ? (
               <p className="muted">No monitoring job has run yet.</p>
             ) : (
-              <div className="table-wrap">
-                <table className="table" aria-labelledby="engineering-leases-title">
+              <div className="table-wrap" role="region" aria-label="Job leases table" tabIndex={0}>
+                <table className="table table-readonly" aria-labelledby="engineering-leases-title">
                   <thead>
                     <tr>
                       <th scope="col">Job</th>
