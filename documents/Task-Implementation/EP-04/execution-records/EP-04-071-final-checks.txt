@@ -1,0 +1,137 @@
+EP-04-071 final-tree developer checks (raw/summarized command evidence)
+Timestamp: 2026-12-26T06:00:42+01:00
+Branch: staging
+HEAD: ce2536ee54a98e13193eb41543d365869729650e
+Task: EP-04-071 — Agent Governance Layer static validation tooling and CI
+
+### pnpm agents:check
+> @figma/my-make-file@0.0.1 agents:check C:\Project\Hivorr
+> node scripts/check-agent-governance.mjs
+
+agent governance: PASS (10 specialists, 5 AGL documents; registry/frontmatter/permissions/evidence aligned)
+EXIT: 0
+(Read-only static checks of ten expected agent files, registry classes/paths/approval refs, SHA-256/length alignment, strict frontmatter mode/steps/permission baseline, duplicate/unknown key rejection, symlink rejection, approval/evidence artifacts and Founder-approved AGL Status-row baseline metadata; no file writes, shell/agent/network execution or auto-fix.)
+
+### pnpm test:gates
+Command: `pnpm test:gates` (node scripts/test-ci-gates.mjs)
+Result: PASS — 41/41 proof(s) passed; EXIT 0
+New agent-governance seeded proofs (all PASS):
+- agent governance accepts the approved baseline
+- agent governance blocks agent file hash drift
+- agent governance blocks a missing registered specialist
+- agent governance blocks an unregistered specialist file
+- agent governance blocks permission widening
+- agent governance blocks duplicate frontmatter permission blocks
+- agent governance blocks missing AGL baseline approval metadata
+- agent governance blocks draft AGL status row
+All 33 pre-existing gate proofs also passed.
+
+### pnpm docs:check
+> @figma/my-make-file@0.0.1 docs:check C:\Project\Hivorr
+> node scripts/check-work-packages.mjs
+
+work-package governance: PASS (5 phase plans, 159 allocated identifiers)
+EXIT: 0
+(Scope: work-package identifier allocation only; does not validate agent permissions, registry hashes, frontmatter, evidence fields or tracker/overview consistency.)
+
+### pnpm format:check
+> @figma/my-make-file@0.0.1 format:check C:\Project\Hivorr
+> node scripts/format-check.mjs
+
+format:check: OK — 557 changed file(s) formatted
+EXIT: 0
+(New/modified JS scoped to scripts/check-agent-governance.mjs and scripts/test-ci-gates.mjs; existing concurrent changed files preserved.)
+
+### pnpm lint
+> @figma/my-make-file@0.0.1 lint C:\Project\Hivorr
+> node scripts/lint.mjs
+
+lint: OK — 20 known baseline violation(s), 0 new; 0 stale
+EXIT: 0
+
+### pnpm typecheck
+> @figma/my-make-file@0.0.1 typecheck C:\Project\Hivorr
+> tsc --noEmit
+
+EXIT: 0 (no output)
+
+### pnpm lint:boundaries
+> @figma/my-make-file@0.0.1 lint:boundaries C:\Project\Hivorr
+> node scripts/lint-boundaries.mjs
+
+lint:boundaries: OK - 364 workspace source file(s), 161 frontend source file(s) and 10 server module(s) checked
+EXIT: 0
+
+### pnpm security:secrets
+> @figma/my-make-file@0.0.1 security:secrets C:\Project\Hivorr
+> node scripts/secret-scan.mjs
+
+secret-scan: clean (1321 file(s) scanned)
+EXIT: 0
+
+### git diff --check -- "documents/Engineering-Execution/Engineering-Phase-Plan/EP-04*"
+Result: no output; EXIT: 0
+
+### SHA-256 hashes and lengths
+scripts/check-agent-governance.mjs — 16754 bytes — 39ACC00D4A02D9339C409AF0C39045B7D52972E1A952EA938A89DEBA7070D432
+scripts/test-ci-gates.mjs — 31950 bytes — F99736101EB9E43EDA83B1504547129C8183442587B5EAD258911229161ACED0
+package.json — 8882 bytes — D7177F55DE8DF746515EF0B84F6DA77DC156E90D352C6DE43A01ABD49B588077
+.github/workflows/ci.yml — 15537 bytes — A02128A8D0BAE7FCD33BC50119224AB6C2CB8884A3E599FDDE308FF8BB2521BC
+documents/Engineering-Execution/Agent-Governance-Layer/README.md — 8457 bytes — D8699291B75744B368D21C56545CCF1D86EE2618E8D055EA2F6FC4C72EB250C4
+documents/Engineering-Execution/Agent-Governance-Layer/AGENT_GOVERNANCE_LAYER.md — 28389 bytes — 99E17EE06C3F59898EFE7A344B95ED8B96A2A02C9DC2E7E286786B468F43AD0D
+documents/Engineering-Execution/Agent-Governance-Layer/SPECIALIST_REGISTRY.md — 18199 bytes — 89F950200BAD8000E56674912773F35979EAF0E14CC2D555D7F2821F272FB21A
+documents/Engineering-Execution/Agent-Governance-Layer/SPECIALIST_ROUTING_AND_OVERLAP.md — 15274 bytes — 7A94FF42F898C7D7FFC067BE74ED1231F1BD40BF01BDD61C0A5BA4CB13B5575B
+documents/Engineering-Execution/Agent-Governance-Layer/EVIDENCE_AND_APPROVAL_MODEL.md — 11917 bytes — 4E11CDB8C6DA02063E0A085F7DA91E9E08FEB0B00368B2E929A71FC485DCE9FA
+
+Ten existing agent files (unchanged from EP-04-070 baseline):
+ai-systems-reviewer.md | 5BDDFDFA828F1374F899B7171EE77CFAB371F4D85089C98C921EB9FEEB98B991 | 33023
+architecture-reviewer.md | C76A69811478A095D4FC039720220C61DE1081BE45F37C4930FDF3250D6D9F5A | 6936
+business-domain-reviewer.md | B89F5F7A23DBA46DE0344F8426DF521756415C0A72E9847D4FB43166BFEE8654 | 47726
+code-reviewer.md | 0C22D8100BD9D3078202F4BA4638446DB90AE74778D1632D13F0FCCC39078994 | 6287
+database-reviewer.md | 21CF5D85BE9DA0AD712DFA33C7C262803D031CD2A6EAA0472ADF5A3835B0D848 | 16879
+devops-platform-engineer.md | 779F420B09BAF6DDFF314AFF3CEEC6F13C260BCB93420C63D8E16B7C8038E160 | 17428
+financial-systems-reviewer.md | E658EFF826884CE615B89768927099A80DC0E40C24A9AE4BF1FE7474CBE01252 | 16571
+product-ux-reviewer.md | CEC86D40F1E77071520D4E78E0BDB03A611C0AB59033BA2568443FB5B7F51113 | 44389
+security-auditor.md | E021C06F214FD115CCCB66CF2751495803C91CA66D626171F44270B45B96723A | 17954
+test-reviewer.md | 4D17F99910BCC609E71670A5288BF4E1EE5B48D98165D8F11C3C847E65068920 | 6182
+
+### git status --short --untracked-files=all (task/protected-scope)
+ M .github/workflows/ci.yml
+A  .opencode/agents/ai-systems-reviewer.md
+A  .opencode/agents/architecture-reviewer.md
+A  .opencode/agents/business-domain-reviewer.md
+A  .opencode/agents/code-reviewer.md
+A  .opencode/agents/database-reviewer.md
+A  .opencode/agents/devops-platform-engineer.md
+A  .opencode/agents/financial-systems-reviewer.md
+A  .opencode/agents/product-ux-reviewer.md
+A  .opencode/agents/security-auditor.md
+A  .opencode/agents/test-reviewer.md
+A  documents/Engineering-Execution/Agent-Governance-Layer/AGENT_GOVERNANCE_LAYER.md
+A  documents/Engineering-Execution/Agent-Governance-Layer/EVIDENCE_AND_APPROVAL_MODEL.md
+A  documents/Engineering-Execution/Agent-Governance-Layer/README.md
+A  documents/Engineering-Execution/Agent-Governance-Layer/SPECIALIST_REGISTRY.md
+A  documents/Engineering-Execution/Agent-Governance-Layer/SPECIALIST_ROUTING_AND_OVERLAP.md
+A  documents/Engineering-Execution/Engineering-Execution-Structure/SEQUENTIAL_PHASE_EXECUTION_PROTOCOL.md
+ M "documents/Engineering-Execution/Engineering-Phase-Plan/EP-04 \342\200\224 Three-Party Commerce Orchestration Engine.md"
+A  documents/Task-Implementation/EP-04/execution-records/EP-04-064.md
+A  documents/Task-Implementation/EP-04/execution-records/EP-04-065.md
+A  documents/Task-Implementation/EP-04/execution-records/EP-04-066.md
+A  documents/Task-Implementation/EP-04/execution-records/EP-04-067.md
+A  documents/Task-Implementation/EP-04/execution-records/EP-04-068.md
+A  documents/Task-Implementation/EP-04/execution-records/EP-04-069.md
+A  documents/Task-Implementation/EP-04/execution-records/EP-04-070-final-checks.txt
+A  documents/Task-Implementation/EP-04/execution-records/EP-04-070.md
+ M package.json
+ M scripts/test-ci-gates.mjs
+?? documents/Task-Implementation/EP-04/PHASE_EXECUTION_TRACKER.md
+?? documents/Task-Implementation/EP-04/PHASE_OVERVIEW.md
+?? documents/Task-Implementation/EP-04/execution-records/EP-04-071-final-checks.txt
+?? documents/Task-Implementation/EP-04/execution-records/EP-04-071.md
+?? "documents/Task-Implementation/EP-04/tasks/EP-04-071 \342\200\224 Agent Governance Layer static validation tooling and CI.md"
+?? scripts/check-agent-governance.mjs
+
+Note: Founder direction 2026-12-26 authorised staging the required untracked baseline/governance/evidence inputs (ten unchanged `.opencode/agents/*.md`, five AGL docs, Protocol v1.1, EP-04-064–070 execution records and EP-04-070-final-checks.txt) with `git add` so they are tracked in the index for the next commit; no commit/push performed; contents/hashes unchanged. `.github/workflows/ci.yml` and `package.json` contain preserved concurrent external changes plus EP-04-071-specific entries; `scripts/test-ci-gates.mjs` similarly retains concurrent changes and adds EP-04-071 proofs. `EP-04-071-final-checks.txt` itself was created immediately after this status snapshot; `scripts/check-agent-governance.mjs`, EP-04-071 records/task doc and tracker/overview remain untracked pending founder commit alongside the staged baseline inputs.
+
+### Point-in-time note
+Checks ran 2026-12-26T06:00:42+01:00 after implementation plus initial-review remediation (strict frontmatter duplicate/unknown-key and duplicate permission-block checks, symlink rejection, redacted errors, Status-row marker check, duplicate-permissions proof, draft-status proof, overview count fix, and founder-authorised staging of required baseline inputs). No existing `.opencode/agents/*.md` content, Protocol v1.1, `AGENTS.md`, engineering/OWASP standards, governance templates, application source, dependencies beyond the package script entry, infrastructure, database or production configuration changed; ten agent hashes unchanged. Subsequent record-only synchronization of specialist reviews/remediation/founder approval is administrative; any future change to validator/scripts/CI/AGL documents/agents/evidence requires re-running affected checks and updating preserved evidence. Concurrent external changes/`EP-04-054` state remain preserved and not attributed to EP-04-071.

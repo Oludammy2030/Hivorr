@@ -165,7 +165,7 @@ No existing `.opencode/agents/*.md`, Protocol v1.1, `AGENTS.md`, standards, OWAS
 
 | Field | Value |
 |---|---|
-| **Status** | `IN_PROGRESS` — task allocated Stage H; task document and initial execution record prepared before implementation; validator/tests/CI/AGL document updates and independent reviews pending |
+| **Status** | `REQUIRES_REVIEW` — Stage H task allocated; read-only static validator `scripts/check-agent-governance.mjs` implemented with `--root` fixture support; `pnpm agents:check` and `verify` wiring added; CI lint-job step added; six seeded fail-before/pass-after validator proofs added to `scripts/test-ci-gates.mjs`; five AGL documents updated to Founder-approved baseline status/version with `AGL-D07` validation/tooling notes and `AGL-D05`/`AGL-D09` still deferred/unchanged; final-tree checks PASS (`EP-04-071-final-checks.txt`; agents:check, test:gates 39/39, docs:check 159 IDs, format:check, lint 20 baseline/0 new/0 stale, typecheck, boundaries, secret scan; plan diff-check clean); ten agent hashes unchanged; no existing agent/Protocol/AGENTS/standards/templates/application changes; six-specialist initial independent reviews, remediation, second/final confirmation and founder approval pending |
 | **Execution date** | 2026-12-26 |
 | **Execution record** | `documents/Task-Implementation/EP-04/execution-records/EP-04-071.md` |
 | **Specialist review completion** | `code-reviewer`, `architecture-reviewer`, `security-auditor`, `test-reviewer`, `devops-platform-engineer`, `ai-systems-reviewer`: selected; initial reviews pending |
