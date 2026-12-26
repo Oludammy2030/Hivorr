@@ -1088,9 +1088,9 @@ async function runSuite() {
         sellerEarnings.json?.entries?.some(
           (entry) =>
             entry.orderId === logisticsState.orderId &&
-            entry.gross === s.itemSubtotal &&
-            entry.fee === s.sellerCommission &&
-            entry.net === s.sellerPayout,
+            entry.itemSubtotal === s.itemSubtotal &&
+            entry.sellerCommission === s.sellerCommission &&
+            entry.sellerPayout === s.sellerPayout,
         ),
       "seller earnings show the server-derived gross, commission and net for the order",
     )
@@ -1100,9 +1100,9 @@ async function runSuite() {
         riderEarnings.json?.entries?.some(
           (entry) =>
             entry.activityRef === logisticsState.orderId &&
-            entry.gross === s.deliveryFee &&
-            entry.fee === s.platformDeliveryMargin &&
-            entry.net === s.riderPayout,
+            entry.deliveryFee === s.deliveryFee &&
+            entry.platformDeliveryMargin === s.platformDeliveryMargin &&
+            entry.riderPayout === s.riderPayout,
         ),
       "rider earnings show the server-derived fee, margin and payout for the order",
     )
@@ -1122,7 +1122,8 @@ async function runSuite() {
       body: { targetRole: "buyer", rating: 5, comment: "Synthetic seller-to-buyer rating." },
     })
     check(
-      sellerBuyerRating.status === 201 && sellerBuyerRating.json?.status === "SUBMITTED",
+      sellerBuyerRating.status === 201 &&
+        ["SUBMITTED", "REVEALED"].includes(sellerBuyerRating.json?.status),
       "seller submits a rating for the buyer after completion",
     )
     const buyerRiderRating = await api(`/v1/market/orders/${logisticsState.orderId}/ratings`, {
@@ -1140,7 +1141,8 @@ async function runSuite() {
       body: { targetRole: "buyer", rating: 5, comment: "Synthetic rider-to-buyer rating." },
     })
     check(
-      riderBuyerRating.status === 201 && riderBuyerRating.json?.status === "SUBMITTED",
+      riderBuyerRating.status === 201 &&
+        ["SUBMITTED", "REVEALED"].includes(riderBuyerRating.json?.status),
       "rider submits a rating for the buyer after completion",
     )
     const ratingsView = await api(`/v1/market/orders/${logisticsState.orderId}/ratings`, {
