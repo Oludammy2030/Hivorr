@@ -1978,14 +1978,48 @@ export const engineeringDecisionViewResponse = z.object({
   evidence: engineeringDecisionEvidenceSchema,
 })
 
-export const createEngineeringDecisionRequest = z.strictObject({
-  actionType: z.enum(["engineering.update_decision", "engineering.risk_acceptance"]),
-  componentId: z.string().uuid(),
-  installedVersion: z.string().min(1).max(200),
-  targetVersion: z.string().min(1).max(200).optional(),
-  advisoryCode: z.string().min(1).max(200).optional(),
-  rationale: z.string().min(5).max(2000),
-})
+export const createEngineeringDecisionRequest = z
+  .strictObject({
+    actionType: z.enum(["engineering.update_decision", "engineering.risk_acceptance"]),
+    componentId: z.string().uuid(),
+    installedVersion: z.string().min(1).max(200),
+    targetVersion: z.string().min(1).max(200).optional(),
+    advisoryCode: z.string().min(1).max(200).optional(),
+    rationale: z.string().min(5).max(2000),
+  })
+  .superRefine((value, context) => {
+    if (value.actionType === "engineering.update_decision") {
+      if (value.targetVersion === undefined) {
+        context.addIssue({
+          code: "custom",
+          path: ["targetVersion"],
+          message: "A target version is required for an update decision.",
+        })
+      }
+      if (value.advisoryCode !== undefined) {
+        context.addIssue({
+          code: "custom",
+          path: ["advisoryCode"],
+          message: "An advisory cannot be attached to an update decision.",
+        })
+      }
+    } else {
+      if (value.advisoryCode === undefined) {
+        context.addIssue({
+          code: "custom",
+          path: ["advisoryCode"],
+          message: "An advisory is required for a risk acceptance.",
+        })
+      }
+      if (value.targetVersion !== undefined) {
+        context.addIssue({
+          code: "custom",
+          path: ["targetVersion"],
+          message: "A target version is not allowed for a risk acceptance.",
+        })
+      }
+    }
+  })
 
 export const decideEngineeringDecisionRequest = z.strictObject({
   decision: z.enum(["approve", "reject"]),

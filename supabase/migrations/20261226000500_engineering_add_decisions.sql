@@ -52,14 +52,15 @@ create table engineering.decisions (
   decider_name text,
   decision_reason text
     check (decision_reason is null or length(btrim(decision_reason)) between 5 and 2000),
-  check (
+  constraint decisions_status_shape_check check (
     (status = 'pending' and decided_by is null and decided_at is null
       and decision_reason is null and decider_name is null)
     or (status in ('approved', 'rejected') and decided_by is not null
         and decided_at is not null and decision_reason is not null)
   ),
-  check (
-    (action_type = 'engineering.update_decision' and target_version is not null)
+  constraint decisions_action_target_check check (
+    (action_type = 'engineering.update_decision'
+      and target_version is not null and advisory_id is null)
     or (action_type = 'engineering.risk_acceptance'
         and advisory_id is not null and target_version is null)
   )
@@ -152,9 +153,22 @@ create trigger engineering_decisions_guard
   before update or delete on engineering.decisions
   for each row execute function engineering.guard_decisions();
 
+create function engineering.reject_decision_truncate()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  raise exception 'engineering.decisions is append-only and cannot be truncated'
+    using errcode = 'P0001';
+end;
+$$;
+
+revoke all on function engineering.reject_decision_truncate() from public;
+
 create trigger engineering_decisions_no_truncate
   before truncate on engineering.decisions
-  for each statement execute function platform.reject_append_only_mutation();
+  for each statement execute function engineering.reject_decision_truncate();
 
 create function engineering.get_decision(
   p_actor_user_id uuid,
@@ -426,10 +440,12 @@ begin
     raise exception 'engineering_decision_target_not_allowed' using errcode = '22023';
   end if;
 
-  if v_advisory_code is null then
-    if p_action_type = 'engineering.risk_acceptance' then
-      raise exception 'engineering_decision_advisory_required' using errcode = '22023';
+  if p_action_type = 'engineering.update_decision' then
+    if v_advisory_code is not null then
+      raise exception 'engineering_decision_advisory_not_allowed' using errcode = '22023';
     end if;
+  elsif v_advisory_code is null then
+    raise exception 'engineering_decision_advisory_required' using errcode = '22023';
   else
     select a.id, a.withdrawn_at
       into v_advisory_id, v_advisory_withdrawn_at
@@ -610,8 +626,11 @@ begin
     from admin.approval_requests ar
    where ar.id = p_approval_request_id;
 
-  if v_action_type is null
-     or v_action_type not in ('engineering.update_decision', 'engineering.risk_acceptance') then
+  if v_action_type is null then
+    raise exception 'approval_not_found' using errcode = 'P0002';
+  end if;
+
+  if v_action_type not in ('engineering.update_decision', 'engineering.risk_acceptance') then
     raise exception 'engineering_decision_action_unsupported' using errcode = '22023';
   end if;
 

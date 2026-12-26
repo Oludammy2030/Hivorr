@@ -442,10 +442,22 @@ describe("EngineeringService decision workflow", () => {
         message: "already been decided",
       },
       {
-        input: { code: "23514", message: "engineering_decision_immutable" },
+        input: { code: "23514", message: "decisions_evidence_check" },
         code: "CONFLICT",
         status: 409,
-        message: "no longer pending",
+        message: "data integrity check",
+      },
+      {
+        input: { code: "22023", message: "engineering_decision_immutable" },
+        code: "VALIDATION_FAILED",
+        status: 400,
+        message: "record cannot be changed",
+      },
+      {
+        input: { code: "22023", message: "engineering_decision_advisory_not_allowed" },
+        code: "VALIDATION_FAILED",
+        status: 400,
+        message: "cannot be attached to an update decision",
       },
       {
         input: { code: "22023", message: "engineering_decision_advisory_withdrawn" },
@@ -634,6 +646,29 @@ describe("engineering decision request contract", () => {
     ).toBe(false)
     expect(
       createEngineeringDecisionRequest.safeParse({ ...valid, evidence: { forged: true } }).success,
+    ).toBe(false)
+  })
+
+  it("enforces action-specific target and advisory fields", () => {
+    const update = {
+      ...valid,
+      actionType: "engineering.update_decision" as const,
+      targetVersion: "2.0.0",
+      advisoryCode: undefined,
+    }
+    expect(createEngineeringDecisionRequest.safeParse(update).success).toBe(true)
+    expect(
+      createEngineeringDecisionRequest.safeParse({ ...update, targetVersion: undefined }).success,
+    ).toBe(false)
+    expect(
+      createEngineeringDecisionRequest.safeParse({ ...update, advisoryCode: "GHSA-active" })
+        .success,
+    ).toBe(false)
+    expect(
+      createEngineeringDecisionRequest.safeParse({ ...valid, advisoryCode: undefined }).success,
+    ).toBe(false)
+    expect(
+      createEngineeringDecisionRequest.safeParse({ ...valid, targetVersion: "2.0.0" }).success,
     ).toBe(false)
   })
 })

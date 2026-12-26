@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest"
 import type { EngineeringOverview } from "../apps/control/src/api"
 import {
   activeDecisionAdvisories,
+  decisionConfirmLabel,
   EngineeringUpdatePage,
 } from "../apps/control/src/EngineeringUpdatePage"
 
@@ -262,11 +263,17 @@ describe("EngineeringUpdatePage truthfulness", () => {
       advisoryId: "GHSA-other-component",
       componentName: "other",
     }
+    const unknownMatch = {
+      ...active,
+      id: "ca-unknown-match",
+      advisoryId: "GHSA-unknown-match",
+      matchStatus: "unknown",
+    }
     const target = { name: "example", installedVersion: "workspace:*" }
 
     expect(
       activeDecisionAdvisories(
-        [withdrawn, active, withdrawnMatch, oldVersion, otherComponent],
+        [withdrawn, active, withdrawnMatch, oldVersion, otherComponent, unknownMatch],
         target,
       ).map((advisory) => advisory.advisoryId),
     ).toEqual(["GHSA-active"])
@@ -274,5 +281,10 @@ describe("EngineeringUpdatePage truthfulness", () => {
     expect(
       activeDecisionAdvisories([active], { name: "other", installedVersion: "1.0.0" }),
     ).toEqual([])
+  })
+
+  it("aligns confirm decision accessible names with their visible labels", () => {
+    expect(decisionConfirmLabel("approve", "APR-TEST12345")).toBe("Confirm approval APR-TEST12345")
+    expect(decisionConfirmLabel("reject", "APR-TEST12345")).toBe("Confirm rejection APR-TEST12345")
   })
 })

@@ -1910,14 +1910,13 @@ engineering | components | components_notes_check | c | CHECK (notes IS NULL OR 
 engineering | components | components_owner_name_check | c | CHECK (length(btrim(owner_name)) >= 1 AND length(btrim(owner_name)) <= 200)
 engineering | components | components_pkey | p | PRIMARY KEY (id)
 engineering | components | components_repository_url_check | c | CHECK (repository_url IS NULL OR repository_url ~ '^https://'::text)
+engineering | decisions | decisions_action_target_check | c | CHECK (action_type = 'engineering.update_decision'::text AND target_version IS NOT NULL AND advisory_id IS NULL OR action_type = 'engineering.risk_acceptance'::text AND advisory_id IS NOT NULL AND target_version IS NULL)
 engineering | decisions | decisions_action_type_check | c | CHECK (action_type = ANY (ARRAY['engineering.update_decision'::text, 'engineering.risk_acceptance'::text]))
 engineering | decisions | decisions_advisory_id_fkey | f | FOREIGN KEY (advisory_id) REFERENCES engineering.advisories(id) ON DELETE RESTRICT
 engineering | decisions | decisions_approval_reference_check | c | CHECK (length(btrim(approval_reference)) >= 5 AND length(btrim(approval_reference)) <= 40)
 engineering | decisions | decisions_approval_reference_key | u | UNIQUE (approval_reference)
 engineering | decisions | decisions_approval_request_id_fkey | f | FOREIGN KEY (approval_request_id) REFERENCES admin.approval_requests(id) ON DELETE RESTRICT
 engineering | decisions | decisions_approval_request_id_key | u | UNIQUE (approval_request_id)
-engineering | decisions | decisions_check | c | CHECK (status = 'pending'::text AND decided_by IS NULL AND decided_at IS NULL AND decision_reason IS NULL AND decider_name IS NULL OR (status = ANY (ARRAY['approved'::text, 'rejected'::text])) AND decided_by IS NOT NULL AND decided_at IS NOT NULL AND decision_reason IS NOT NULL)
-engineering | decisions | decisions_check1 | c | CHECK (action_type = 'engineering.update_decision'::text AND target_version IS NOT NULL OR action_type = 'engineering.risk_acceptance'::text AND advisory_id IS NOT NULL AND target_version IS NULL)
 engineering | decisions | decisions_component_id_fkey | f | FOREIGN KEY (component_id) REFERENCES engineering.components(id) ON DELETE RESTRICT
 engineering | decisions | decisions_decided_by_fkey | f | FOREIGN KEY (decided_by) REFERENCES identity.users(id) ON DELETE RESTRICT
 engineering | decisions | decisions_decision_reason_check | c | CHECK (decision_reason IS NULL OR length(btrim(decision_reason)) >= 5 AND length(btrim(decision_reason)) <= 2000)
@@ -1927,6 +1926,7 @@ engineering | decisions | decisions_pkey | p | PRIMARY KEY (id)
 engineering | decisions | decisions_rationale_check | c | CHECK (length(btrim(rationale)) >= 5 AND length(btrim(rationale)) <= 2000)
 engineering | decisions | decisions_requested_by_fkey | f | FOREIGN KEY (requested_by) REFERENCES identity.users(id) ON DELETE RESTRICT
 engineering | decisions | decisions_status_check | c | CHECK (status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text]))
+engineering | decisions | decisions_status_shape_check | c | CHECK (status = 'pending'::text AND decided_by IS NULL AND decided_at IS NULL AND decision_reason IS NULL AND decider_name IS NULL OR (status = ANY (ARRAY['approved'::text, 'rejected'::text])) AND decided_by IS NOT NULL AND decided_at IS NOT NULL AND decision_reason IS NOT NULL)
 engineering | decisions | decisions_target_version_check | c | CHECK (target_version IS NULL OR length(btrim(target_version)) >= 1 AND length(btrim(target_version)) <= 200)
 engineering | installations | installations_component_id_environment_version_source_key | u | UNIQUE (component_id, environment, version, source)
 engineering | installations | installations_component_id_fkey | f | FOREIGN KEY (component_id) REFERENCES engineering.components(id) ON DELETE RESTRICT
@@ -5122,7 +5122,7 @@ services | service_listings | postgres | TRIGGER | YES
 services | service_listings | postgres | TRUNCATE | YES
 services | service_listings | postgres | UPDATE | YES
 
-## functions (323)
+## functions (324)
 admin | accept_staff_invite | p_token_hash text, p_password_hash text, p_display_name text | true | v | search_path=""
 admin | activity_has_open_dispute | p_activity_id text, p_activity_ref uuid | true | s | search_path=""
 admin | actor_has_platform_permission | p_permission text | true | s | search_path=""
@@ -5218,6 +5218,7 @@ engineering | get_decision | p_actor_user_id uuid, p_approval_request_id uuid | 
 engineering | guard_decisions |  | false | v | search_path=""
 engineering | import_sbom | p_environment text, p_release_sha text, p_source_ref text, p_sbom_format text, p_spec_version text, p_sbom_digest text, p_imported_by text, p_components jsonb | true | v | search_path=""
 engineering | list_decisions | p_actor_user_id uuid | true | s | search_path=""
+engineering | reject_decision_truncate |  | false | v | search_path=""
 engineering | request_decision | p_actor_user_id uuid, p_action_type text, p_component_id uuid, p_installed_version text, p_target_version text, p_advisory_code text, p_rationale text | true | v | search_path=""
 errands | assign_errand_provider | p_errand_id uuid, p_provider_account_id uuid | true | v | search_path=""
 errands | errand_dispatch_context | p_errand_id uuid | true | s | search_path=""

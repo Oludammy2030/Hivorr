@@ -14603,6 +14603,13 @@ try {
        values ($1, $2, '2.0.0', 'unknown')`,
       [exampleId.rows[0].id, matchUnknownAdvisory.rows[0].id],
     )
+    await testClient.query(
+      `insert into engineering.releases
+         (component_id, source, version, channel, is_latest, release_url, notes_url)
+       values ($1, 'npm_registry', '2.9.0', 'stable', true,
+               'https://www.npmjs.com/package/example/v/2.9.0', null)`,
+      [exampleId.rows[0].id],
+    )
 
     const decisionApprover = await testClient.query(
       "insert into identity.users (account_id, email, display_name) values ($1, 'decision-approver@example.test', 'Decision Approver') returning id",
@@ -14697,6 +14704,16 @@ try {
     )
     await expectEngineeringDbError(
       `select * from engineering.request_decision(
+         $1, 'engineering.update_decision', $2, '2.0.0', '2.1.0',
+         'GHSA-test-current', 'Update decision with a forbidden advisory'
+       )`,
+      [actorId, exampleId.rows[0].id],
+      "22023",
+      "an update decision refuses an advisory code",
+      "engineering_decision_advisory_not_allowed",
+    )
+    await expectEngineeringDbError(
+      `select * from engineering.request_decision(
          $1, 'engineering.risk_acceptance', $2, '2.0.0', '2.1.0',
          'GHSA-test-current', 'Risk acceptance with a forbidden target version'
        )`,
@@ -14769,6 +14786,17 @@ try {
       [actorId],
       "P0002",
       "a missing component is refused as not found",
+      "engineering_decision_component_not_found",
+    )
+    await expectEngineeringDbError(
+      `select * from admin.create_engineering_approval_request(
+         $1, 'engineering.update_decision', '00000000-0000-7000-8000-000000000999',
+         'Owner helper must refuse a missing component'
+       )`,
+      [actorId],
+      "P0002",
+      "the owner-only approval helper validates component existence",
+      "engineering_decision_component_not_found",
     )
     await expectEngineeringDbError(
       `select * from engineering.request_decision(
@@ -14802,10 +14830,15 @@ try {
         requestedDecision?.reference?.startsWith("APR-") &&
         requestedDecision?.evidence?.component?.name === "example" &&
         requestedDecision?.evidence?.installed?.version === "2.0.0" &&
+        Array.isArray(requestedDecision?.evidence?.installed?.environments) &&
+        requestedDecision.evidence.installed.environments.includes("production") &&
+        requestedDecision.evidence.installed.environments.includes("staging") &&
+        requestedDecision?.evidence?.latestRelease?.version === "2.9.0" &&
+        requestedDecision?.evidence?.latestRelease?.channel === "stable" &&
         requestedDecision?.evidence?.advisory?.id === "GHSA-test-current" &&
         requestedDecision?.requester_name === "Snapshot Actor" &&
         requestedDecision?.requester_email === "snapshot@example.test",
-      "engineering decision request captures a bounded evidence snapshot and requester snapshot",
+      "engineering decision request captures environments, latest release, advisory and requester snapshots",
     )
     await expectEngineeringDbError(
       `select * from engineering.request_decision(
@@ -14839,6 +14872,13 @@ try {
       "22023",
       "decide_decision refuses non-engineering approval requests",
       "engineering_decision_action_unsupported",
+    )
+    await expectEngineeringDbError(
+      "select * from engineering.decide_decision($1, '00000000-0000-7000-8000-000000000998', 'approve', 'Absent request must be refused')",
+      [decisionApproverId],
+      "P0002",
+      "decide_decision returns not found for an absent approval request",
+      "approval_not_found",
     )
     await expectEngineeringDbError(
       "select * from engineering.decide_decision($1, $2, 'approve', 'Self approval attempt')",
@@ -14987,7 +15027,10 @@ try {
       [decisionApproverId, pendingUpdate.rows[0].approval_request_id],
     )
     const rejectedApproval = await testClient.query(
-      "select status from admin.approval_requests where id = $1",
+      `select ar.status as request_status, s.status as step_status
+         from admin.approval_requests ar
+         join admin.approval_steps s on s.request_id = ar.id
+        where ar.id = $1`,
       [pendingUpdate.rows[0].approval_request_id],
     )
     assert(
@@ -14995,8 +15038,9 @@ try {
         rejectedUpdate.rows[0]?.decider_name === "Decision Approver" &&
         rejectedUpdate.rows[0]?.decision_reason === "Rejected until staging rollout is scheduled" &&
         rejectedUpdate.rows[0]?.evidence?.component?.name === "example" &&
-        rejectedApproval.rows[0]?.status === "rejected",
-      "rejecting an engineering decision synchronises the approval request, decider and evidence",
+        rejectedApproval.rows[0]?.request_status === "rejected" &&
+        rejectedApproval.rows[0]?.step_status === "rejected",
+      "rejecting an engineering decision synchronises the approval request, step, decider and evidence",
     )
     await expectEngineeringDbError(
       "select * from engineering.decide_decision($1, $2, 'approve', 'Already rejected decision must be refused')",
@@ -15064,7 +15108,7 @@ try {
       [],
       "P0001",
       "the statement trigger prevents truncating decision records",
-      "append-only",
+      "engineering.decisions is append-only",
     )
 
     const oversizedApproval = await testClient.query(
@@ -15101,7 +15145,34 @@ try {
       [oversizedApproval.rows[0].id, exampleId.rows[0].id, currentAdvisory.rows[0].id, actorId],
       "23514",
       "the table check forbids a target version on a risk acceptance",
-      "decisions_check1",
+      "decisions_action_target_check",
+    )
+    await expectEngineeringDbError(
+      `insert into engineering.decisions
+         (approval_request_id, approval_reference, action_type, component_id,
+          installed_version, target_version, advisory_id, rationale, evidence,
+          requested_by)
+       values ($1, 'APR-OVERSIZE-TEST', 'engineering.update_decision', $2,
+               '2.0.0', '2.1.0', $3,
+               'Update decision with a table advisory must fail the action check',
+               '{}'::jsonb, $4)`,
+      [oversizedApproval.rows[0].id, exampleId.rows[0].id, currentAdvisory.rows[0].id, actorId],
+      "23514",
+      "the table check forbids an advisory on an update decision",
+      "decisions_action_target_check",
+    )
+    await expectEngineeringDbError(
+      `insert into engineering.decisions
+         (approval_request_id, approval_reference, action_type, component_id,
+          installed_version, target_version, rationale, evidence, requested_by,
+          decider_name)
+       values ($1, 'APR-OVERSIZE-TEST', 'engineering.update_decision', $2,
+               '2.0.0', '2.1.0', 'Pending row with a decider must fail the status check',
+               '{}'::jsonb, $3, 'Forged Decider')`,
+      [oversizedApproval.rows[0].id, exampleId.rows[0].id, actorId],
+      "23514",
+      "the table check forbids a decider snapshot on a pending decision",
+      "decisions_status_shape_check",
     )
 
     await testClient.query("savepoint decision_api_write_negative")
@@ -15182,6 +15253,40 @@ try {
     assert(
       engineeringApiDecisionsAllowed.rows[0]?.count === 3,
       "API role with platform engineering-read permission sees bounded decision rows",
+    )
+
+    await testClient.query(
+      `insert into admin.approval_requests
+         (reference, action_type, target_type, target_id, risk_level,
+          requester_user_id, reason)
+       select 'APR-CAP-' || lpad(n::text, 3, '0'), 'engineering.update_decision',
+              'engineering_component', $1::text, 'high', $2,
+              'Cap test request ' || n
+         from generate_series(1, 205) as n`,
+      [exampleId.rows[0].id, actorId],
+    )
+    await testClient.query(
+      `insert into engineering.decisions
+         (approval_request_id, approval_reference, action_type, component_id,
+          installed_version, target_version, rationale, evidence, status,
+          requested_by, decided_by, decided_at, decider_name, decision_reason)
+       select ar.id, ar.reference, 'engineering.update_decision', $1,
+              '2.0.0', '9.' || v.n::text || '.0',
+              'Cap test approved decision ' || v.n, '{}'::jsonb, 'approved',
+              $2, $2, now(), 'Cap Test Decider', 'Cap test approval reason'
+         from admin.approval_requests ar
+         cross join lateral (
+           select regexp_replace(ar.reference, '^APR-CAP-', '')::int as n
+         ) v
+        where ar.reference like 'APR-CAP-%'`,
+      [exampleId.rows[0].id, actorId],
+    )
+    const cappedDecisions = await testClient.query("select * from engineering.list_decisions($1)", [
+      actorId,
+    ])
+    assert(
+      cappedDecisions.rowCount === 200,
+      `engineering list_decisions caps results at 200 (got ${cappedDecisions.rowCount})`,
     )
     await testClient.query("rollback")
   } catch (error) {

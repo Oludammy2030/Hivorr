@@ -92,13 +92,17 @@ export function activeDecisionAdvisories(
         .filter(
           (advisory) =>
             advisory.withdrawnAt === null &&
-            advisory.matchStatus !== "withdrawn" &&
+            advisory.matchStatus === "affected" &&
             advisory.componentName === target.name &&
             advisory.installedVersion === target.installedVersion,
         )
         .map((advisory) => [advisory.advisoryId, advisory]),
     ).values(),
   )
+}
+
+export function decisionConfirmLabel(outcome: "approve" | "reject", reference: string): string {
+  return `${outcome === "approve" ? "Confirm approval" : "Confirm rejection"} ${reference}`
 }
 
 export interface EngineeringUpdatePageProps {
@@ -258,9 +262,9 @@ export function EngineeringUpdatePage({
     setDecisionNotice(undefined)
   }
 
-  function cancelDecide(restoreFocus = true) {
-    restoreDecideFocusRef.current = restoreFocus
-    if (!restoreFocus) decideReturnFocusRef.current = null
+  function closeDecide(focusTarget: "trigger" | "heading" | "none" = "trigger") {
+    restoreDecideFocusRef.current = focusTarget !== "none"
+    if (focusTarget === "heading") decideReturnFocusRef.current = null
     setDecideTarget(null)
     setDecideReason("")
     setDecideError(undefined)
@@ -288,7 +292,7 @@ export function EngineeringUpdatePage({
       setDecisionNotice(
         `Decision ${updated.reference} is ${updated.status}. This is a governance record only; no installation or deployment is performed.`,
       )
-      cancelDecide(false)
+      closeDecide("heading")
       load()
     } catch (value) {
       setDecideError(errorMessage(value))
@@ -367,6 +371,21 @@ export function EngineeringUpdatePage({
     selectedDecisionTarget,
   )
   const decisions = data?.decisions ?? []
+  function targetEnvironments(component: EngineeringComponentView): string {
+    const values = Array.from(
+      new Set(
+        components
+          .filter(
+            (item) =>
+              item.componentId === component.componentId &&
+              item.installedVersion === component.installedVersion,
+          )
+          .map((item) => item.environment)
+          .filter((environment): environment is string => environment !== null),
+      ),
+    )
+    return values.length > 0 ? ` (${values.join(", ")})` : ""
+  }
   const decisionRequestReady = Boolean(
     decisionTarget &&
     selectedDecisionTarget &&
@@ -809,7 +828,7 @@ export function EngineeringUpdatePage({
                           value={`${component.componentId}|${component.installedVersion}`}
                         >
                           {component.name} {component.installedVersion}
-                          {component.environment ? ` (${component.environment})` : ""}
+                          {targetEnvironments(component)}
                         </option>
                       ))}
                     </select>
@@ -857,7 +876,7 @@ export function EngineeringUpdatePage({
                           ? "Choose a current installation first."
                           : decisionAdvisories.length === 0
                             ? "No active advisory is observed for this component and version; a risk acceptance cannot be requested."
-                            : "Withdrawn advisories are excluded. The advisory must match the current installed version."}
+                            : "Withdrawn and unknown-match advisories are excluded. The advisory must be affected and match the current installed version."}
                       </span>
                     </label>
                   )}
@@ -905,8 +924,8 @@ export function EngineeringUpdatePage({
 
           {!canDecideDecision && (
             <p className="muted">
-              Deciding a request requires both approval and engineering decision permissions; your
-              role can view decisions only.
+              Deciding a request requires both approval and engineering decision permissions; you
+              cannot approve or reject requests.
             </p>
           )}
 
@@ -1049,7 +1068,7 @@ export function EngineeringUpdatePage({
                                   minLength={5}
                                   maxLength={2000}
                                   value={decideReason}
-                                  aria-label={`Decision reason for ${decision.reference}`}
+                                  aria-label={`Decision reason (required) for ${decision.reference}`}
                                   aria-invalid={decideError ? true : undefined}
                                   aria-describedby={
                                     decideError
@@ -1075,7 +1094,10 @@ export function EngineeringUpdatePage({
                                   disabled={
                                     decisionActingId !== null || decideReason.trim().length < 5
                                   }
-                                  aria-label={`Confirm ${decideTarget.outcome} ${decision.reference}`}
+                                  aria-label={decisionConfirmLabel(
+                                    decideTarget.outcome,
+                                    decision.reference,
+                                  )}
                                 >
                                   {decisionActingId === decision.id
                                     ? "Recording..."
@@ -1087,7 +1109,7 @@ export function EngineeringUpdatePage({
                                   type="button"
                                   className="button button-quiet button-small engineering-touch"
                                   disabled={decisionActingId !== null}
-                                  onClick={() => cancelDecide()}
+                                  onClick={() => closeDecide()}
                                 >
                                   Cancel
                                 </button>
