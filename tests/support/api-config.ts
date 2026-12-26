@@ -14,7 +14,10 @@ import type { ApiConfig } from "../../server/src/config"
  * The values are obviously fake and never leave the process. No real key,
  * account or secret is used here.
  */
-export const testProviderConfig: Pick<ApiConfig, "vfd" | "paystack" | "payout" | "storage"> = {
+export const testProviderConfig: Pick<
+  ApiConfig,
+  "vfd" | "paystack" | "payout" | "storage" | "mapbox" | "dispatch" | "podConfirmation"
+> = {
   vfd: {
     mode: "test",
     consumerKey: "test-consumer-key",
@@ -43,5 +46,19 @@ export const testProviderConfig: Pick<ApiConfig, "vfd" | "paystack" | "payout" |
     secretAccessKey: undefined,
     bucket: undefined,
     endpoint: undefined,
+  },
+  mapbox: {
+    accessToken: undefined,
+    baseUrl: "https://api.mapbox.test",
+    requestTimeoutMs: 1_000,
+    maxRetries: 0,
+  },
+  dispatch: {
+    radiusMetres: 5_000,
+    offerTtlSeconds: 60,
+  },
+  podConfirmation: {
+    key: undefined,
+    keyId: "v1",
   },
 }

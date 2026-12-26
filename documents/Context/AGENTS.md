@@ -10,6 +10,22 @@
 > **Application security update — 6 November 2026:** §0, §1, §4A and §6 now point at
 > `OWASP_APPLICATION_SECURITY_STANDARD.md`, the AfriNova-wide OWASP baseline applied through the
 > Hivorr standards. §4A is mandatory for every change in its stated scope.
+> **Sequential execution and review update — approved 25 December 2026:**
+> §3, §6 and the required-reading list now point at
+> `documents/Engineering-Execution/Engineering-Execution-Structure/SEQUENTIAL_PHASE_EXECUTION_PROTOCOL.md`.
+> Every implementation task requires independent review by the read-only `code-reviewer` subagent,
+> finding remediation, a mandatory second review after corrections and recorded founder approval before
+> a task may be marked `COMPLETED`. Existing EES gates, standards, `GOV-09` classes, human reviewer
+> requirements and production release authority are unchanged.
+> **Four-specialist governance integration — approved 25 December 2026:**
+> the protocol's v1.1 (approval reference `FOUNDER-HIVORR-GOVERNANCE-FOUR-AGENT-INTEGRATION-2026-12-25`)
+> integrates the four existing registered read-only specialists (`code-reviewer`, `security-auditor`,
+> `architecture-reviewer`, `test-reviewer`) into the full task lifecycle with risk-based selection,
+> standardized findings/verdicts, security-auditor ongoing research governance and main-agent
+> coordination duties. It applies to tasks started after v1.1 approval; tasks already in progress
+> under v1.0 remain governed by v1.0 unless the founder directs otherwise. Existing EES gates,
+> standards, `GOV-09` classes, human reviewer requirements, specialist permissions and production
+> release authority are unchanged.
 
 ---
 
@@ -66,6 +82,11 @@ unless the user requests otherwise. In order of concern:
   applied through the engineering standards; mandatory when a change is in its stated scope (§4A).
 - `VISUAL-IDENTITY.md` — the written visual reference derived from the prototype.
 
+The mandatory task execution and review workflow is the governance companion
+`documents/Engineering-Execution/Engineering-Execution-Structure/SEQUENTIAL_PHASE_EXECUTION_PROTOCOL.md`
+(v1.1 four-specialist integration approved 25 December 2026). It supplements the approved documents
+above and does not alter their gates, classes or approvers.
+
 `guidelines/Guidelines.md` is a pointer to these documents and holds no rules of its own.
 
 ---
@@ -86,7 +107,10 @@ Read, in this order:
 4. `documents/Context/OWASP_APPLICATION_SECURITY_STANDARD.md` — the AfriNova-wide OWASP baseline,
    mandatory for any change in the scope listed in §4A.
 5. This document — AI working rules, visual preservation, and vocabulary.
-6. The prototype in `src/app/` — the reference implementation of the intended experience.
+6. `documents/Engineering-Execution/Engineering-Execution-Structure/SEQUENTIAL_PHASE_EXECUTION_PROTOCOL.md`
+   — mandatory sequential task execution, independent specialist review, remediation, second review
+   and founder approval (v1.1 four-specialist integration approved 25 December 2026).
+7. The prototype in `src/app/` — the reference implementation of the intended experience.
 
 ---
 
@@ -100,6 +124,7 @@ Read, in this order:
 | **Visual identity** | **The prototype** |
 | **Engineering, security and quality standards** | **`documents/Context/ENGINEERING_SECURITY_AND_TECHNICAL_STANDARDS.md`** |
 | **Application security baseline (AfriNova-wide)** | **`documents/Context/OWASP_APPLICATION_SECURITY_STANDARD.md`**, applied through the engineering standards; the stricter control governs a difference |
+| **Sequential task execution, independent specialist review and task approval (v1.1 four-specialist integration approved 25 December 2026)** | **`documents/Engineering-Execution/Engineering-Execution-Structure/SEQUENTIAL_PHASE_EXECUTION_PROTOCOL.md`**, subordinate to the EES, standards and the approved documents above |
 | **AI working rules, visual preservation, vocabulary** | **This document** |
 | **Database mechanics, migrations, grants, RLS** | **`documents/Context/Database-Migration-and-Supabase-Data-API-Rules.md`** |
 | **Stack, language, styling** | **Decided — the prototype's stack: React 18 + Vite 6 + TypeScript + Tailwind CSS 4** |
@@ -342,6 +367,27 @@ Going forward:
   impact note in standards §19.3. Classify every requirement you rely on as R1–R5 (§19.2); never
   present a recommendation as a legal, regulatory or VFD requirement; produce the evidence and update
   the traceability record (§19.8, §19.11). The detailed rules live in the standards, not here.
+- **Sequential task execution and mandatory review (v1.1 four-specialist integration approved
+  25 December 2026).** Execute one authorised task at a time under
+  `documents/Engineering-Execution/Engineering-Execution-Structure/SEQUENTIAL_PHASE_EXECUTION_PROTOCOL.md`.
+  Every implementation task requires independent review by the registered read-only `code-reviewer`
+  subagent (mandatory), remediation of confirmed findings, a mandatory second review after
+  corrections, a final verification gate and recorded founder approval before a task may be marked
+  `COMPLETED`. The main agent remains Engineering Lead, Primary Developer and Team Coordinator: it
+  selects the required specialists risk-based under protocol §17 (including `security-auditor`,
+  `architecture-reviewer` and `test-reviewer` where required), records selection rationale, delegates
+  independent review assignments, evaluates reports, investigates disagreements through evidence,
+  requests relevant-specialist second reviews, performs final verification and presents results to
+  the founder. Version 1.1 does not create new agents or weaken any specialist's read-only
+  permissions (`edit: deny`, `shell: ask`). Any omission of a matrix-required specialist requires
+  prior explicit founder approval with a recorded risk assessment; unresolved
+  `BLOCKING`/`CRITICAL`/`HIGH` findings prevent completion and cannot be founder-accepted; founder
+  acceptance is limited to `MEDIUM` findings and non-blocking conditions. The main agent
+  must not approve its own implementation, claim it independently reviewed its own work, suppress
+  specialist findings or self-authorise completion. A specialist verdict is scoped review evidence,
+  not founder approval or approval of the entire system; AI review does not replace required
+  human/architect approvals, independent human security assessment, penetration testing or
+  compliance verification.
 
 ---
 
@@ -475,6 +521,17 @@ A UI task is complete only when:
 9. Application security: where the change falls in §4A, the applicable
    `OWASP_APPLICATION_SECURITY_STANDARD.md` requirements are satisfied or an approved deviation is
    recorded, and the §4A report fields are complete.
+10. Governed completion: the approved sequential task protocol has been followed, every required
+    independent specialist review and any required second review are recorded with revision-bound
+    scoped verdicts, no unresolved `BLOCKING`/`CRITICAL`/`HIGH` findings remain (these cannot be
+    founder-accepted), `MEDIUM` findings are corrected or founder-accepted with rationale/residual
+    risk, `LOW`/`INFORMATIONAL` findings are recorded, confirmed defect corrections include
+    fail-before/pass-after regression-test evidence (or a recorded founder-approved deviation), the
+    execution record and tracker reflect specialist selection, verdicts, condition dispositions and
+    evidence, and founder approval is recorded before the task is marked `COMPLETED`.
+    (Protocol v1.1, including the specialist-specific fields, was approved 25 December 2026 and
+    applies to tasks started after approval; tasks already in progress under v1.0 remain governed by
+    v1.0 unless the founder directs otherwise.)
 
 ---
 

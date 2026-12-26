@@ -947,6 +947,23 @@ check("agent governance blocks permission widening", () => {
   )
 })
 
+check("agent governance blocks duplicate frontmatter permission blocks", () => {
+  const fixture = agentGovernanceFixture("agent-governance-duplicate-permissions")
+  const agentFile = path.join(fixture, ".opencode", "agents", "code-reviewer.md")
+  const content = readFileSync(agentFile, "utf8")
+  const closing = content.indexOf("\n---", 4)
+  writeFileSync(
+    agentFile,
+    `${content.slice(0, closing)}\npermissions:\n  - action: edit\n    resource: "*"\n    effect: allow\n${content.slice(closing)}`,
+  )
+  const result = nodeRun("scripts/check-agent-governance.mjs", ["--root", fixture])
+  expectExit(result, 1, "duplicate permission block")
+  assert(
+    result.stderr.includes("duplicate frontmatter key"),
+    "duplicate permission proof did not report the duplicate key",
+  )
+})
+
 check("agent governance blocks missing AGL baseline approval metadata", () => {
   const fixture = agentGovernanceFixture("agent-governance-approval")
   const readme = path.join(
@@ -965,6 +982,30 @@ check("agent governance blocks missing AGL baseline approval metadata", () => {
   assert(
     result.stderr.includes("baseline approval reference"),
     "approval metadata proof did not report the missing approval reference",
+  )
+})
+
+check("agent governance blocks draft AGL status row", () => {
+  const fixture = agentGovernanceFixture("agent-governance-draft-status")
+  const readme = path.join(
+    fixture,
+    "documents",
+    "Engineering-Execution",
+    "Agent-Governance-Layer",
+    "README.md",
+  )
+  writeFileSync(
+    readme,
+    readFileSync(readme, "utf8").replace(
+      "**FOUNDER-APPROVED BASELINE —",
+      "**DRAFT — proposed; not approved;",
+    ),
+  )
+  const result = nodeRun("scripts/check-agent-governance.mjs", ["--root", fixture])
+  expectExit(result, 1, "draft status row")
+  assert(
+    result.stderr.includes("Status row missing Founder-approved baseline marker"),
+    "status-row proof did not report the missing baseline status marker",
   )
 })
 

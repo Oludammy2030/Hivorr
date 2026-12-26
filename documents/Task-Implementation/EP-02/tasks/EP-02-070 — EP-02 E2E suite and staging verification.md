@@ -129,8 +129,20 @@ Planned tests; no run is claimed until the execution record records the result.
 | Field | Value |
 |---|---|
 | **Status** | `COMPLETED` (control-review leg complete 2026-12-20; VFD certification leg retired by founder decision 2026-12-20; `C16` met) |
-| **Execution date** | 2026-12-05, re-run 2026-12-16, re-run and control review 2026-12-20 |
+| **Execution date** | 2026-12-05, re-run 2026-12-16, re-run and control review 2026-12-20; refresh-loop code-review follow-up 2026-12-25 |
 | **Execution record** | `documents/Task-Implementation/EP-02/execution-records/EP-02-070.md` |
 | **Blocked by** | None. The control-review leg is complete: `admin@hivorr.com` signed in through Cloudflare Access + TOTP and approved six fresh cases from the real portal on 2026-12-20 (§5e). VFD was retired by the founder decision of 2026-12-20, so the VFD certification leg is not applicable. The exit gate's deposit sub-check remains a documented `NOTE` because the founder-held `PAYSTACK_SECRET_KEY_TEST` is not in CI; the deposit path itself was proven end to end in the record §5b. |
-| **Notes** | The runnable exit gate passes on the deployed staging digest `00b4383` (2026-12-20: 12 `PASS` lines, 6/6 lanes submitted, database ok, digest read from `/v1/health/ready`); the earlier run on `e9df5b3` passed twice. The gate found and forced fixes for the CSP block (#198), the dropped `docKind` (#199), the ClamAV OOM at 2 GB, the worker-before-engine startup ordering and the retry backoff (migration `20261205000100`). The `b670959` run exposed a blocking `SUBMITTED`/`UNDER_REVIEW` review-decision defect, fixed in `20261220000100`; the `00b4383` gate then produced six fresh cases and the founder's six portal approvals were verified (six `approved`/`DECIDED` reviews, six `UNDER_REVIEW -> APPROVED` decisions, submissions and lane cases `APPROVED`, tier `tier_1`, six `verification.approved` audit rows). The deposit path is proven end to end (§5b). VFD was retired by the founder decision of 2026-12-20 (recorded in `EP-02-ENTRY-RECORD.md` §4B.5 and `EP-02-VFD-RETIREMENT-IMPACT-NOTE.md`); no VFD certification exists or is required. |
+| **Notes** | The runnable exit gate passes on the deployed staging digest `00b4383` (2026-12-20: 12 `PASS` lines, 6/6 lanes submitted, database ok, digest read from `/v1/health/ready`); the earlier run on `e9df5b3` passed twice. The gate found and forced fixes for the CSP block (#198), the dropped `docKind` (#199), the ClamAV OOM at 2 GB, the worker-before-engine startup ordering and the retry backoff (migration `20261205000100`). The `b670959` run exposed a blocking `SUBMITTED`/`UNDER_REVIEW` review-decision defect, fixed in `20261220000100`; the `00b4383` gate then produced six fresh cases and the founder's six portal approvals were verified (six `approved`/`DECIDED` reviews, six `UNDER_REVIEW -> APPROVED` decisions, submissions and lane cases `APPROVED`, tier `tier_1`, six `verification.approved` audit rows). The deposit path is proven end to end (§5b). VFD was retired by the founder decision of 2026-12-20 (recorded in `EP-02-ENTRY-RECORD.md` §4B.5 and `EP-02-VFD-RETIREMENT-IMPACT-NOTE.md`); no VFD certification exists or is required. Follow-up code review 2026-12-25: F-01 (Medium, single-flight microtask race) and F-02 (Low, synchronous loader throw) are **`COMPLETED`** after correction in `refresh-loop.ts`, four new regression tests, test/typecheck/lint evidence, and an independent read-only `code-reviewer` verdict of **PASS** (execution record §4a.1). |
+
+### 13.1 Follow-up code-review findings — 2026-12-25
+
+| Finding | Severity | Status | Record |
+|---|---|---|---|
+| F-01 — single-flight microtask race can bypass serialization | Medium | **`COMPLETED`** | `execution-records/EP-02-070.md` §4a.1 |
+| F-02 — synchronous loader throw escapes as a synchronous exception | Low | **`COMPLETED`** | `execution-records/EP-02-070.md` §4a.1 |
+
+The follow-up modified only `src/features/profile/verification/refresh-loop.ts` and
+`tests/verification-refresh-loop.test.ts`; the implementation and reviewer reports, including the
+10/10 targeted test result, original-implementation failure check, typecheck/lint results, and the
+reviewer's scoped **PASS**, are preserved in `execution-records/EP-02-070.md` §4a.1.
 

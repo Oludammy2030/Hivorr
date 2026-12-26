@@ -51,7 +51,7 @@ Verify EP-02's G5 closure evidence and record every EP-03 entry decision and G0 
 | R-07 | Every decision is recorded with its owning register, owner, state and blocking effect; no decision is invented, defaulted or attributed to an agent. | EES §5.6; `AGENTS.md` §4A; standards §19.2 |
 | R-08 | Inherited EP-02 carry-overs are carried forward explicitly; none is assumed fixed. | EP-02 closure §4–§5 |
 | R-09 | Phase status is `Ready` only when every entry condition is evidenced; otherwise `Not started` / `BLOCKED` with named owners and closure evidence. | EP-03 plan §1; EES §7.1, §9.1 |
-| R-10 | All 26 EP-03 task documents exist, trace to the phase plan, carry a DoD, and pass `pnpm docs:check`; no application code or schema changes. | Protocol §2–§4; EES §8.1 |
+| R-10 | All 26 EP-03 task documents exist, trace to the phase plan, carry a DoD, and pass `pnpm docs:check`; no application code or schema changes. | Protocol §3; EES §8.1 |
 
 ## 5. Dependencies
 
