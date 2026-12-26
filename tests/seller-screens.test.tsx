@@ -51,6 +51,7 @@ import {
   SellerProfileView,
   SellerStoreDialog,
   SellerTaxonomyFields,
+  buildStorePickupAddress,
   analyticsPeriodBounds,
   attachProductMediaFiles,
   attributeFormFromProduct,
@@ -1497,7 +1498,90 @@ describe("Seller Profile", () => {
     expect(dialog).toContain("Create your seller store")
     expect(dialog).toContain("Store name *")
     expect(dialog).toContain("Store category")
+    expect(dialog).toContain("Pickup address *")
+    expect(dialog).toContain("Pickup city *")
+    expect(dialog).toContain("Pickup state *")
+    expect(dialog).toContain("Pickup country *")
+    expect(dialog).toContain("Pickup postal code")
+    expect(dialog).toContain('value="NG"')
+    expect(dialog).toContain(
+      "Your pickup address is used only to calculate delivery fees. It is never shown on public storefront views, receipts or request pools.",
+    )
     expect(dialog).toContain("Create store")
+
+    const editDialog = renderWithQuery(
+      "/earn/sell/profile",
+      <SellerStoreDialog
+        store={{
+          id: STORE_ID,
+          ownerAccountId: ACCOUNT_ID,
+          businessId: null,
+          name: "Zuri Craft House",
+          description: "Homeware from Lagos",
+          categoryId: null,
+          status: "ACTIVE",
+          pickupAddress: {
+            addressLine1: "18 Admiralty Way",
+            addressLine2: "Suite 4",
+            city: "Lagos",
+            state: "Lagos",
+            country: "NG",
+            postalCode: "106104",
+          },
+          createdAt: "2026-01-01T00:00:00.000Z",
+          updatedAt: "2026-01-01T00:00:00.000Z",
+        }}
+        registry={taxonomy()}
+        onClose={noop}
+        onSaved={noop}
+      />,
+    )
+    expect(editDialog).toContain('value="18 Admiralty Way"')
+    expect(editDialog).toContain('value="Suite 4"')
+    expect(editDialog).toContain('value="106104"')
+    expect(editDialog).toContain("Save store")
+  })
+
+  it("validates and builds the seller pickup address payload", () => {
+    expect(
+      buildStorePickupAddress({
+        addressLine1: " 18 Admiralty Way ",
+        addressLine2: " Suite 4 ",
+        city: " Lagos ",
+        state: " Lagos ",
+        country: "ng",
+        postalCode: " 106104 ",
+      }),
+    ).toEqual({
+      pickupAddress: {
+        addressLine1: "18 Admiralty Way",
+        addressLine2: "Suite 4",
+        city: "Lagos",
+        state: "Lagos",
+        country: "NG",
+        postalCode: "106104",
+      },
+    })
+    expect(
+      buildStorePickupAddress({
+        addressLine1: "x",
+        addressLine2: "",
+        city: "Lagos",
+        state: "Lagos",
+        country: "NG",
+        postalCode: "",
+      }).error,
+    ).toContain("pickup address")
+    expect(
+      buildStorePickupAddress({
+        addressLine1: "18 Admiralty Way",
+        addressLine2: "",
+        city: "Lagos",
+        state: "Lagos",
+        country: "N1",
+        postalCode: "",
+      }).error,
+    ).toContain("two-letter country code")
   })
 })
 

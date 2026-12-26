@@ -5,6 +5,8 @@ import {
   distanceKmFromMetres,
   minimalDeliveryGeocodingQuery,
   minimalPickupGeocodingQuery,
+  normaliseDeliveryAddress,
+  normaliseStorePickupAddress,
 } from "./domain/orders"
 import { MarketValidationError } from "./domain/catalogue"
 import type { GeoService } from "../platform"
@@ -63,8 +65,10 @@ export class GeoMarketDistanceProvider implements MarketDistanceProvider {
     let originQuery: string
     let destinationQuery: string
     try {
-      originQuery = minimalPickupGeocodingQuery(input.pickupAddress)
-      destinationQuery = minimalDeliveryGeocodingQuery(input.deliveryAddress)
+      originQuery = minimalPickupGeocodingQuery(normaliseStorePickupAddress(input.pickupAddress))
+      destinationQuery = minimalDeliveryGeocodingQuery(
+        normaliseDeliveryAddress(input.deliveryAddress),
+      )
     } catch (error) {
       if (error instanceof MarketValidationError) throw distanceUnavailable()
       throw error

@@ -41,6 +41,7 @@ const accountsPath = path.resolve(
 )
 const outPath = path.resolve(flag("--out", path.join("artifacts", "e2e", "ep04-staging-run.json")))
 const expectEnvironment = flag("--expect-environment", "staging")
+const expectReleaseSha = flag("--expect-release-sha", process.env.E2E_EXPECT_RELEASE_SHA ?? "")
 const prepareOnly = args.includes("--prepare")
 const edgeSecret = process.env.E2E_EDGE_SECRET
 const edgeHost = process.env.E2E_EDGE_HOST ?? "staging.hivorr.com"
@@ -347,10 +348,17 @@ async function runSuite() {
     )
   }
   run.runId = runId
+  requireCheck(
+    /^[0-9a-f]{40}$/.test(expectReleaseSha),
+    "--expect-release-sha must name the exact 40-hex staging release SHA",
+  )
 
   const ready = await api("/v1/health/ready")
   requireCheck(
-    ready.status === 200 && ready.json?.status === "ready" && ready.json?.checks?.database === "ok",
+    ready.status === 200 &&
+      ready.json?.status === "ready" &&
+      ready.json?.checks?.database === "ok" &&
+      ready.json?.checks?.configuration === "ok",
     `staging readiness is ready (release ${ready.json?.releaseSha ?? "missing"}, database ${ready.json?.checks?.database ?? "missing"}, configuration ${ready.json?.checks?.configuration ?? "missing"})`,
   )
   requireCheck(
@@ -361,6 +369,11 @@ async function runSuite() {
     typeof ready.json.releaseSha === "string" && /^[0-9a-f]{40}$/.test(ready.json.releaseSha),
     "staging readiness reports the deployed release digest",
   )
+  requireCheck(
+    ready.json.releaseSha === expectReleaseSha,
+    `staging readiness matches expected candidate release ${expectReleaseSha}`,
+  )
+  run.expectedReleaseSha = expectReleaseSha
   run.digest = {
     releaseSha: ready.json.releaseSha,
     environment: ready.json.environment,
@@ -466,6 +479,7 @@ async function runSuite() {
     submittedErrandId: null,
     disputeId: null,
     threadId: null,
+    errandThreadId: null,
     providerProfileId: null,
   }
 
@@ -1041,16 +1055,17 @@ async function runSuite() {
       `order settlement statement shows escrow in, seller payout, rider payout and platform fee (${statusSummary(settlement)})`,
     )
     const s = settlement.json
-    check(
+    const orderSplitHolds =
       minorUnits(s.sellerPayout) + minorUnits(s.riderPayout) + minorUnits(s.platformFee) ===
         minorUnits(s.buyerPayment) &&
-        minorUnits(s.itemSubtotal) + minorUnits(s.deliveryFee) === minorUnits(s.buyerPayment) &&
-        minorUnits(s.sellerPayout) + minorUnits(s.sellerCommission) ===
-          minorUnits(s.itemSubtotal) &&
-        minorUnits(s.riderPayout) + minorUnits(s.platformDeliveryMargin) ===
-          minorUnits(s.deliveryFee) &&
-        minorUnits(s.platformFee) ===
-          minorUnits(s.sellerCommission) + minorUnits(s.platformDeliveryMargin),
+      minorUnits(s.itemSubtotal) + minorUnits(s.deliveryFee) === minorUnits(s.buyerPayment) &&
+      minorUnits(s.sellerPayout) + minorUnits(s.sellerCommission) === minorUnits(s.itemSubtotal) &&
+      minorUnits(s.riderPayout) + minorUnits(s.platformDeliveryMargin) ===
+        minorUnits(s.deliveryFee) &&
+      minorUnits(s.platformFee) ===
+        minorUnits(s.sellerCommission) + minorUnits(s.platformDeliveryMargin)
+    check(
+      orderSplitHolds,
       "split invariant holds for the order settlement (buyerPayment = sellerPayout + riderPayout + platformFee)",
     )
     run.splitInvariants.push({
@@ -1065,7 +1080,7 @@ async function runSuite() {
       riderPayout: s.riderPayout,
       platformDeliveryMargin: s.platformDeliveryMargin,
       platformFee: s.platformFee,
-      holds: true,
+      holds: orderSplitHolds,
     })
     run.reconciliation = {
       settlementId: s.id,
@@ -1534,10 +1549,13 @@ async function runSuite() {
     const deliveredErrand = await api(`/v1/errands/${logisticsState.errandId}/lifecycle`, {
       cookie: requester.cookie,
     })
+    const autoReleaseMs = Date.parse(deliveredErrand.json?.releaseEligibility?.autoReleaseAt ?? "")
     check(
       deliveredErrand.status === 200 &&
         deliveredErrand.json?.status === "DELIVERED" &&
-        typeof deliveredErrand.json?.releaseEligibility?.autoReleaseAt === "string",
+        Number.isFinite(autoReleaseMs) &&
+        autoReleaseMs - Date.now() >= 47 * 60 * 60 * 1000 &&
+        autoReleaseMs - Date.now() <= 49 * 60 * 60 * 1000,
       "errand lifecycle shows DELIVERED with the server 48-hour auto-release timestamp",
     )
 
@@ -1567,12 +1585,14 @@ async function runSuite() {
       `errand settlement statement shows escrow in, rider payout and platform fee with zero seller leg (${statusSummary(settlement)})`,
     )
     const s = settlement.json
-    check(
+    const errandSplitHolds =
       minorUnits(s.riderPayout) + minorUnits(s.platformFee) === minorUnits(s.buyerPayment) &&
-        minorUnits(s.buyerPayment) === minorUnits(s.quotedFeeAmount ?? s.deliveryFee) &&
-        minorUnits(s.riderPayout) + minorUnits(s.platformDeliveryMargin) ===
-          minorUnits(s.deliveryFee) &&
-        minorUnits(s.platformFee) === minorUnits(s.platformDeliveryMargin),
+      minorUnits(s.buyerPayment) === minorUnits(s.deliveryFee) &&
+      minorUnits(s.riderPayout) + minorUnits(s.platformDeliveryMargin) ===
+        minorUnits(s.deliveryFee) &&
+      minorUnits(s.platformFee) === minorUnits(s.platformDeliveryMargin)
+    check(
+      errandSplitHolds,
       "split invariant holds for the errand settlement (buyerPayment = riderPayout + platformFee)",
     )
     run.splitInvariants.push({
@@ -1585,7 +1605,7 @@ async function runSuite() {
       platformDeliveryMargin: s.platformDeliveryMargin,
       platformFee: s.platformFee,
       sellerPayout: s.sellerPayout,
-      holds: true,
+      holds: errandSplitHolds,
     })
 
     const requesterRiderRating = await api(`/v1/errands/${logisticsState.errandId}/ratings`, {
@@ -1610,6 +1630,36 @@ async function runSuite() {
           (rating) => rating.id === riderRequesterRating.json?.id && rating.status === "REVEALED",
         ),
       "double-blind errand ratings reveal after requester and rider both submit",
+    )
+
+    const errandThread = await api("/v1/messaging/threads", {
+      method: "POST",
+      cookie: requester.cookie,
+      body: { contextType: "errand", contextId: logisticsState.errandId },
+    })
+    requireCheck(
+      errandThread.status === 201 && Boolean(errandThread.json?.id),
+      `requester opens an errand-scoped message thread (${statusSummary(errandThread)})`,
+    )
+    logisticsState.errandThreadId = errandThread.json.id
+    const errandMessage = await api(`/v1/messaging/threads/${errandThread.json.id}/messages`, {
+      method: "POST",
+      cookie: requester.cookie,
+      headers: { "Idempotency-Key": randomUUID() },
+      body: { body: "Synthetic staging errand thread message from requester." },
+    })
+    check(errandMessage.status === 201, "requester sends an errand thread message")
+    const errandThreadMessages = await api(
+      `/v1/messaging/threads/${errandThread.json.id}/messages`,
+      {
+        cookie: rider.cookie,
+      },
+    )
+    check(
+      errandThreadMessages.status === 200 &&
+        Array.isArray(errandThreadMessages.json) &&
+        errandThreadMessages.json.some((item) => item.id === errandMessage.json?.id),
+      "assigned rider reads the errand thread messages",
     )
   })
 
@@ -1643,13 +1693,45 @@ async function runSuite() {
       "requester cancels an unfunded errand draft with refundRoute NOT_REQUIRED",
     )
 
-    // Funded pre-dispatch cancellation on the seeded submitted errand fixture.
-    // Staging geo unavailability is disclosed: the errand's server quote values
-    // were seeded consistently with the effective synthetic fee configuration
-    // (5.000 km, 700.0000 NGN fee, 560.0000 rider payout); funding, cancellation,
-    // refund posting and wallet/ledger reads below are all real deployed API calls.
-    const refundErrandId = seed.fixtures?.refundErrandId
-    requireCheck(Boolean(refundErrandId), "seeded pre-dispatch refund errand fixture exists")
+    // Funded pre-dispatch cancellation fully through the deployed product API:
+    // create a fresh errand, review its server quote, submit, fund and cancel.
+    const refundErrand = await api("/v1/errands", {
+      method: "POST",
+      cookie: requester.cookie,
+      body: {
+        title: `EP04 ${runId} refresh refund errand`,
+        description: "Synthetic staging E2E API-driven pre-dispatch refund errand.",
+        pickupAddress: PICKUP_ADDRESS,
+        dropoffAddress: DROPOFF_ADDRESS,
+        weightKg: "1.500",
+      },
+    })
+    requireCheck(
+      refundErrand.status === 201 && Boolean(refundErrand.json?.id),
+      `requester creates an errand for API-driven pre-dispatch refund (${statusSummary(refundErrand)})`,
+    )
+    const refundErrandId = refundErrand.json.id
+    const refundReview = await api(`/v1/errands/${refundErrandId}/review`, {
+      cookie: requester.cookie,
+    })
+    requireCheck(
+      refundReview.status === 200 &&
+        minorUnits(refundReview.json?.quotedFeeAmount ?? "0") > 0n &&
+        minorUnits(refundReview.json?.quotedRiderPayout ?? "0") > 0n,
+      `requester reviews the API-created refund errand quote (${statusSummary(refundReview)})`,
+    )
+    const refundSubmit = await api(`/v1/errands/${refundErrandId}/submit`, {
+      method: "POST",
+      cookie: requester.cookie,
+      body: {},
+    })
+    requireCheck(
+      refundSubmit.status === 200 &&
+        refundSubmit.json?.status === "SUBMITTED" &&
+        refundSubmit.json?.quotedFeeAmount === refundReview.json.quotedFeeAmount,
+      `requester submits the API-created refund errand (${statusSummary(refundSubmit)})`,
+    )
+    const expectedRefundFee = refundReview.json.quotedFeeAmount
     const balanceBefore = await api("/v1/wallet/balance", { cookie: requester.cookie })
     const availableBefore = balanceBefore.json?.find((entry) => entry.currency === "NGN")?.available
     requireCheck(
@@ -1666,10 +1748,10 @@ async function runSuite() {
       refundFunded.status === 201 &&
         refundFunded.json?.status === "funded" &&
         refundFunded.json?.escrowState === "held" &&
-        refundFunded.json?.escrowIn === seed.fixtures.quote.deliveryFee &&
-        refundFunded.json?.held === seed.fixtures.quote.deliveryFee &&
+        refundFunded.json?.escrowIn === expectedRefundFee &&
+        refundFunded.json?.held === expectedRefundFee &&
         refundFunded.json?.released === "0.0000",
-      `requester funds the seeded pre-dispatch errand into held escrow (${statusSummary(refundFunded)})`,
+      `requester funds the API-created pre-dispatch errand into held escrow (${statusSummary(refundFunded)})`,
     )
     const fee = refundFunded.json.escrowIn
     const balanceWhileHeld = await api("/v1/wallet/balance", { cookie: requester.cookie })
@@ -1747,11 +1829,43 @@ async function runSuite() {
       "refund replay does not double-post a second refund entry",
     )
 
-    // Post-assignment cancellation is refused and routes to the dispute flow on
-    // the seeded assigned errand fixture (funding/open/dispute reads/evidence
-    // are real deployed API calls; escrow remains locked while disputed).
-    const disputeErrandId = seed.fixtures?.disputeErrandId
-    requireCheck(Boolean(disputeErrandId), "seeded assigned errand fixture exists")
+    // Post-assignment cancellation is refused and routes to the dispute flow.
+    // Create, review, submit, fund, dispatch and accept a fresh errand entirely
+    // through the deployed API before opening the dispute.
+    const disputeErrandCreate = await api("/v1/errands", {
+      method: "POST",
+      cookie: requester.cookie,
+      body: {
+        title: `EP04 ${runId} refresh dispute errand`,
+        description: "Synthetic staging E2E API-driven post-assignment dispute errand.",
+        pickupAddress: PICKUP_ADDRESS,
+        dropoffAddress: DROPOFF_ADDRESS,
+        weightKg: "1.500",
+      },
+    })
+    requireCheck(
+      disputeErrandCreate.status === 201 && Boolean(disputeErrandCreate.json?.id),
+      `requester creates an errand for API-driven post-assignment dispute (${statusSummary(disputeErrandCreate)})`,
+    )
+    const disputeErrandId = disputeErrandCreate.json.id
+    const disputeReview = await api(`/v1/errands/${disputeErrandId}/review`, {
+      cookie: requester.cookie,
+    })
+    requireCheck(
+      disputeReview.status === 200 && minorUnits(disputeReview.json?.quotedFeeAmount ?? "0") > 0n,
+      `requester reviews the API-created dispute errand quote (${statusSummary(disputeReview)})`,
+    )
+    const disputeSubmit = await api(`/v1/errands/${disputeErrandId}/submit`, {
+      method: "POST",
+      cookie: requester.cookie,
+      body: {},
+    })
+    requireCheck(
+      disputeSubmit.status === 200 &&
+        disputeSubmit.json?.status === "SUBMITTED" &&
+        disputeSubmit.json?.quotedFeeAmount === disputeReview.json.quotedFeeAmount,
+      `requester submits the API-created dispute errand (${statusSummary(disputeSubmit)})`,
+    )
     const disputeFunding = await api(`/v1/errands/${disputeErrandId}/fund`, {
       method: "POST",
       cookie: requester.cookie,
@@ -1762,9 +1876,49 @@ async function runSuite() {
       disputeFunding.status === 201 &&
         disputeFunding.json?.status === "funded" &&
         disputeFunding.json?.escrowState === "held" &&
-        disputeFunding.json?.escrowIn === seed.fixtures.quote.deliveryFee &&
-        disputeFunding.json?.held === seed.fixtures.quote.deliveryFee,
-      `requester funds the seeded assigned errand for the dispute path (${statusSummary(disputeFunding)})`,
+        disputeFunding.json?.escrowIn === disputeReview.json.quotedFeeAmount &&
+        disputeFunding.json?.held === disputeReview.json.quotedFeeAmount,
+      `requester funds the API-created dispute errand into held escrow (${statusSummary(disputeFunding)})`,
+    )
+    const disputeDispatch = await api("/v1/logistics/dispatch", {
+      method: "POST",
+      cookie: requester.cookie,
+      body: { contextType: "errand", contextId: disputeErrandId },
+    })
+    requireCheck(
+      disputeDispatch.status === 200 &&
+        disputeDispatch.json?.rankedCount >= 1 &&
+        disputeDispatch.json?.offeredCount >= 1,
+      `requester broadcasts the API-created dispute errand (${statusSummary(disputeDispatch)})`,
+    )
+    const disputeAssignments = await api("/v1/logistics/assignments?status=OFFERED&limit=50", {
+      cookie: rider.cookie,
+    })
+    const disputeOffer = (
+      Array.isArray(disputeAssignments.json)
+        ? disputeAssignments.json
+        : disputeAssignments.json?.data
+    )?.find(
+      (item) =>
+        item.contextType === "errand" &&
+        item.contextId === disputeErrandId &&
+        item.status === "OFFERED",
+    )
+    requireCheck(
+      disputeAssignments.status === 200 && Boolean(disputeOffer),
+      "approved rider sees the API-created dispute errand offer",
+    )
+    const disputeAccept = await api(`/v1/logistics/assignments/${disputeOffer.id}/accept`, {
+      method: "POST",
+      cookie: rider.cookie,
+      headers: { "Idempotency-Key": randomUUID() },
+      body: {},
+    })
+    requireCheck(
+      disputeAccept.status === 200 &&
+        disputeAccept.json?.status === "ACCEPTED" &&
+        disputeAccept.json?.providerAccountId === accounts.rider.accountId,
+      `approved rider accepts the API-created dispute errand assignment (${statusSummary(disputeAccept)})`,
     )
     const disputedFee = disputeFunding.json.escrowIn
     const cancelAfterAssign = await api(`/v1/errands/${disputeErrandId}/cancel`, {
@@ -1922,10 +2076,10 @@ async function runSuite() {
 
   // --- Deny branches --------------------------------------------------------
   await runSection("Deny branches", async () => {
-    // Unapproved seller cannot publish or earn. The store and a separate
-    // published fixture product/order were seeded because checkout/dispatch
-    // cannot run while geo is unavailable; the API capability gates are still
-    // the deployed endpoints.
+    // Unapproved seller cannot publish or earn. The unapproved store, product
+    // and paid order fixture were inserted directly by the audited staging
+    // seed because the unapproved seller cannot legitimately publish or receive
+    // an order; the deny assertions below call the deployed API gates.
     const unapprovedStoreRead = await api("/v1/market/stores/mine", {
       cookie: unapprovedSeller.cookie,
     })
@@ -2058,7 +2212,7 @@ async function runSuite() {
     })
     check(
       unapprovedRiderWithdraw.status === 403 &&
-        ["PAYEE_NOT_ELIGIBLE", "KYC_REQUIRED"].includes(errorCode(unapprovedRiderWithdraw)),
+        errorCode(unapprovedRiderWithdraw) === "PAYEE_NOT_ELIGIBLE",
       `unapproved rider cannot withdraw earnings (403 ${errorCode(unapprovedRiderWithdraw)})`,
     )
     run.deny.unapprovedRider = {
@@ -2129,19 +2283,26 @@ async function runSuite() {
     // Non-party read denials.
     const nonPartyChecks = []
     if (logisticsState.storeId) {
-      nonPartyChecks.push(
-        [
-          "store",
-          `/v1/market/stores/${logisticsState.storeId}`,
-          "non-party cannot read another seller's store",
-        ],
-        [
-          "storeCatalogue",
-          `/v1/market/catalogue/stores/${logisticsState.storeId}`,
-          "public storefront projection is readable without private owner fields",
-          200,
-        ],
+      nonPartyChecks.push([
+        "store",
+        `/v1/market/stores/${logisticsState.storeId}`,
+        "non-party cannot read another seller's store",
+      ])
+      const publicStore = await api(`/v1/market/catalogue/stores/${logisticsState.storeId}`, {
+        cookie: outsider.cookie,
+      })
+      const publicStoreKeys = Object.keys(publicStore.json ?? {}).sort()
+      check(
+        publicStore.status === 200 &&
+          publicStoreKeys.every((key) =>
+            ["id", "name", "description", "categoryId"].includes(key),
+          ) &&
+          !("pickupAddress" in (publicStore.json ?? {})) &&
+          !("ownerAccountId" in (publicStore.json ?? {})) &&
+          !("businessId" in (publicStore.json ?? {})),
+        "public storefront projection is readable without pickup/private owner fields",
       )
+      run.deny.storeCatalogue = publicStore.status
     }
     if (logisticsState.productId) {
       nonPartyChecks.push([
@@ -2187,12 +2348,16 @@ async function runSuite() {
           `/v1/errands/${logisticsState.errandId}/ratings`,
           "non-party cannot read errand ratings",
         ],
-        [
-          "errandMessages",
-          `/v1/messaging/threads/${randomUUID()}/messages`,
-          "non-party cannot read order/errand-scoped messages",
-        ],
       )
+      requireCheck(
+        Boolean(logisticsState.errandThreadId),
+        "errand message thread exists before non-party message deny checks",
+      )
+      nonPartyChecks.push([
+        "errandMessages",
+        `/v1/messaging/threads/${logisticsState.errandThreadId}/messages`,
+        "non-party cannot read an existing errand message thread",
+      ])
     }
     if (logisticsState.orderId) {
       nonPartyChecks.push(
@@ -2232,6 +2397,15 @@ async function runSuite() {
           "non-party cannot read order ratings",
         ],
       )
+      requireCheck(
+        Boolean(logisticsState.threadId),
+        "order message thread exists before non-party message deny checks",
+      )
+      nonPartyChecks.push([
+        "orderMessages",
+        `/v1/messaging/threads/${logisticsState.threadId}/messages`,
+        "non-party cannot read an existing order message thread",
+      ])
     }
     if (logisticsState.assignmentId) {
       nonPartyChecks.push([
@@ -2271,10 +2445,14 @@ async function runSuite() {
         "non-party cannot read a commerce dispute",
       ])
     }
+    requireCheck(
+      Boolean(logisticsState.errandId),
+      "errand exists before non-party thread deny check",
+    )
     const outsiderThread = await api("/v1/messaging/threads", {
       method: "POST",
       cookie: outsider.cookie,
-      body: { contextType: "errand", contextId: logisticsState.errandId ?? randomUUID() },
+      body: { contextType: "errand", contextId: logisticsState.errandId },
     })
     check(
       outsiderThread.status === 404,
@@ -2284,6 +2462,23 @@ async function runSuite() {
       const response = await api(pathname, { cookie: outsider.cookie })
       check(response.status === expected, message)
       run.deny[key] = response.status
+    }
+    for (const [key, threadId] of [
+      ["orderMessagePost", logisticsState.threadId],
+      ["errandMessagePost", logisticsState.errandThreadId],
+    ]) {
+      if (!threadId) continue
+      const deniedPost = await api(`/v1/messaging/threads/${threadId}/messages`, {
+        method: "POST",
+        cookie: outsider.cookie,
+        headers: { "Idempotency-Key": randomUUID() },
+        body: { body: "Synthetic non-party message attempt." },
+      })
+      check(
+        deniedPost.status === 404,
+        `non-party cannot post to an existing ${key === "orderMessagePost" ? "order" : "errand"} message thread`,
+      )
+      run.deny[key] = deniedPost.status
     }
 
     // Client authority and forged field rejection.
@@ -2306,11 +2501,6 @@ async function runSuite() {
           "PATCH",
         ],
       )
-      const ownCart = await api("/v1/market/cart/items", {
-        method: "POST",
-        cookie: seller.cookie,
-        body: { productId: logisticsState.productId, quantity: 1 },
-      })
       // Seller lacks Buy activity unless activated; activate then retry.
       const sellerBuyActivation = await activate(
         seller.cookie,
@@ -2324,13 +2514,12 @@ async function runSuite() {
       })
       check(
         sellerBuyActivation.status === 200 &&
-          (ownCartAfter.status === 403 || ownCart.status === 403) &&
-          errorCode(ownCartAfter.status === 403 ? ownCartAfter : ownCart) ===
-            "SELF_DEALING_FORBIDDEN",
+          ownCartAfter.status === 403 &&
+          errorCode(ownCartAfter) === "SELF_DEALING_FORBIDDEN",
         "seller cannot add its own product to its cart (403 SELF_DEALING_FORBIDDEN)",
       )
       run.deny.selfDealing = {
-        ownProductCart: errorCode(ownCartAfter.status === 403 ? ownCartAfter : ownCart),
+        ownProductCart: errorCode(ownCartAfter),
         seededDatabaseSelfAssignmentRejected: seed.fixtures?.selfAssignmentRejected === true,
       }
       check(

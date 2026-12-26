@@ -3168,7 +3168,7 @@ services | review_responses | true | true
 services | reviews | true | true
 services | service_listings | true | true
 
-## policies (338)
+## policies (339)
 admin | access_denials | access_denials_select_own | PERMISSIVE | {hivorr_api} | SELECT | (user_id = platform.current_user_id()) | -
 admin | approval_decisions | approval_decisions_definer_insert | PERMISSIVE | {hivorr_migrator,postgres} | INSERT | - | true
 admin | approval_decisions | approval_decisions_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
@@ -3395,6 +3395,7 @@ market | products | products_update | PERMISSIVE | {public} | UPDATE | (seller_a
 market | seller_commission_configurations | seller_commission_configurations_definer_insert | PERMISSIVE | {hivorr_migrator,postgres} | INSERT | - | true
 market | seller_commission_configurations | seller_commission_configurations_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
 market | seller_commission_configurations | seller_commission_configurations_select | PERMISSIVE | {public} | SELECT | (platform.current_account_id() IS NOT NULL) | -
+market | store_pickup_locations | store_pickup_locations_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
 market | store_pickup_locations | store_pickup_locations_insert | PERMISSIVE | {public} | INSERT | - | (EXISTS ( SELECT 1 FROM market.stores s WHERE ((s.id = store_pickup_locations.store_id) AND (s.owner_account_id = platform.current_account_id()))))
 market | store_pickup_locations | store_pickup_locations_select | PERMISSIVE | {public} | SELECT | (EXISTS ( SELECT 1 FROM market.stores s WHERE ((s.id = store_pickup_locations.store_id) AND (s.owner_account_id = platform.current_account_id())))) | -
 market | store_pickup_locations | store_pickup_locations_update | PERMISSIVE | {public} | UPDATE | (EXISTS ( SELECT 1 FROM market.stores s WHERE ((s.id = store_pickup_locations.store_id) AND (s.owner_account_id = platform.current_account_id())))) | (EXISTS ( SELECT 1 FROM market.stores s WHERE ((s.id = store_pickup_locations.store_id) AND (s.owner_account_id = platform.current_account_id()))))

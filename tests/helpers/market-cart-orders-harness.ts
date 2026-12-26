@@ -220,6 +220,12 @@ export interface CartOrdersHarnessOptions {
   readonly commissionConfigurations?: readonly CommissionConfigRow[]
   readonly distanceProvider?: MarketDistanceProvider
   readonly distanceKm?: string
+  readonly pickupAddress?: {
+    readonly address_line1: string
+    readonly city: string
+    readonly state: string
+    readonly country: string
+  }
   readonly now?: Date
 }
 
@@ -453,6 +459,11 @@ export function createCartOrdersHarness(options: CartOrdersHarnessOptions = {}) 
         if (normalized.startsWith("insert")) return { rows: [], rowCount: 0 }
         const cart = activeCartFor(values[0])
         return { rows: cart ? [cartRow(cart)] : [], rowCount: cart ? 1 : 0 }
+      }
+      if (normalized.includes("from market.store_pickup_address($1)")) {
+        const row =
+          String(values[0]) === STORE_ID && options.pickupAddress ? options.pickupAddress : null
+        return { rows: row ? [{ ...row }] : [], rowCount: row ? 1 : 0 }
       }
       if (normalized.startsWith("insert into market.carts")) {
         inserts.push({ text, values })

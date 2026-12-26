@@ -57,6 +57,7 @@ export {
   SellerProfileScreen,
   SellerProfileView,
   SellerStoreDialog,
+  buildStorePickupAddress,
   type SellerProfileViewProps,
 } from "./profile-screen"
 export { SellerTaxonomyFields } from "./forms"

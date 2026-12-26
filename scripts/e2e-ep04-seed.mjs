@@ -25,9 +25,13 @@
 // It never prints secrets or passwords and writes no real personal data.
 //
 // Usage (on the staging API machine, after `e2e-ep04.mjs --prepare`):
-//   node scripts/e2e-ep04-seed.mjs --accounts /app/ep04-accounts.json
-//   node scripts/e2e-ep04-seed.mjs --accounts artifacts/e2e/ep04-accounts.json \
-//     --api-base http://127.0.0.1:3000/v1   # local verification
+//   HIVORR_ENV=staging node scripts/e2e-ep04-seed.mjs \
+//     --confirm-staging --accounts /app/ep04-accounts.json
+//
+// The script refuses to run without HIVORR_ENV=staging, --confirm-staging,
+// an allowlisted https://staging.hivorr.com base/api-base and synthetic
+// @example.test account emails. It is idempotent for an already-seeded
+// accounts file and never writes the synthetic account password to output.
 
 import { createHash } from "node:crypto"
 import { readFileSync, writeFileSync } from "node:fs"
@@ -47,20 +51,58 @@ const accounts = JSON.parse(readFileSync(accountsPath, "utf8"))
 const base = flag("--base", accounts.base ?? "https://staging.hivorr.com").replace(/\/+$/, "")
 const apiBase = flag("--api-base", accounts.apiBase ?? `${base}/api`).replace(/\/+$/, "")
 const adminEmail = flag("--admin-email", "admin@hivorr.com").toLowerCase()
-const environment = process.env.HIVORR_ENV ?? "staging"
-const edgeSecret = process.env.E2E_EDGE_SECRET
-const edgeHost = process.env.E2E_EDGE_HOST ?? "staging.hivorr.com"
+const environment = process.env.HIVORR_ENV
 const floatAmount = "50000.0000"
 const runId = accounts.runId
 const databaseUrl = process.env.DATABASE_URL
+const confirmStaging = args.includes("--confirm-staging")
+const allowedTargets = new Set(["staging.hivorr.com"])
+
+function hostOf(value) {
+  try {
+    return new URL(value).hostname.toLowerCase()
+  } catch {
+    return ""
+  }
+}
 
 if (!databaseUrl) {
   console.error("e2e-ep04-seed: DATABASE_URL is required")
   process.exit(2)
 }
+if (environment !== "staging" || !confirmStaging) {
+  console.error(
+    "e2e-ep04-seed: refusing privileged synthetic writes unless HIVORR_ENV=staging and --confirm-staging is passed",
+  )
+  process.exit(2)
+}
+if (
+  !allowedTargets.has(hostOf(base)) ||
+  !allowedTargets.has(hostOf(apiBase)) ||
+  new URL(base).protocol !== "https:" ||
+  new URL(apiBase).protocol !== "https:"
+) {
+  console.error(
+    "e2e-ep04-seed: refusing non-staging target host; only https://staging.hivorr.com is allowed",
+  )
+  process.exit(2)
+}
 if (!runId || !accounts.accounts) {
   console.error("e2e-ep04-seed: accounts file is missing runId/accounts")
   process.exit(2)
+}
+for (const [role, account] of Object.entries(accounts.accounts)) {
+  if (
+    typeof account?.email !== "string" ||
+    !/^e2e-ep04-[a-z0-9-]+@example\.test$/.test(account.email)
+  ) {
+    console.error(`e2e-ep04-seed: refusing non-synthetic account email for role ${role}`)
+    process.exit(2)
+  }
+}
+if (accounts.seed?.seededAt) {
+  console.log("e2e-ep04-seed: already seeded for this runId; leaving existing state unchanged")
+  process.exit(0)
 }
 
 const failures = []
@@ -71,58 +113,6 @@ function check(condition, message) {
     console.error(`FAIL  ${message}`)
   }
   return Boolean(condition)
-}
-
-async function api(pathname, options = {}) {
-  const response = await fetch(`${apiBase}${pathname}`, {
-    method: options.method ?? "GET",
-    headers: {
-      origin: base,
-      ...(edgeSecret
-        ? { "x-hivorr-edge-secret": edgeSecret, "x-hivorr-origin-host": edgeHost }
-        : {}),
-      ...(options.body === undefined ? {} : { "content-type": "application/json" }),
-      ...(options.cookie ? { cookie: options.cookie } : {}),
-      ...(options.headers ?? {}),
-    },
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
-    signal: AbortSignal.timeout(60_000),
-  })
-  const text = await response.text()
-  let json = null
-  try {
-    json = JSON.parse(text)
-  } catch {
-    json = null
-  }
-  return {
-    status: response.status,
-    json,
-    text,
-    cookies: response.headers.getSetCookie?.() ?? [],
-  }
-}
-
-async function signIn(email, password) {
-  const signedIn = await api("/v1/auth/sign-in", {
-    method: "POST",
-    body: { email, password },
-  })
-  if (signedIn.status !== 200) {
-    throw new Error(`sign-in for ${email} returned ${signedIn.status}`)
-  }
-  return signedIn.cookies.map((value) => value.split(";")[0]).join("; ")
-}
-
-async function activate(cookie, activityId) {
-  const result = await api(`/v1/activities/${encodeURIComponent(activityId)}/activate`, {
-    method: "POST",
-    cookie,
-  })
-  if (result.status !== 200) {
-    throw new Error(`activity ${activityId} activation returned ${result.status}`)
-  }
-  return result.json
 }
 
 const client = new Client({ connectionString: databaseUrl })
@@ -648,97 +638,6 @@ try {
 
   await client.query("commit")
 
-  // Geo-independent errand lifecycle fixtures created through the real
-  // product API, then advanced only in the minimum way the staging geo
-  // blocker prevents (server-computed quote values consistent with the
-  // effective synthetic fee configuration: 5.000 km, 700.0000 NGN fee,
-  // 560.0000 NGN rider payout at 8000 bps).
-  const requesterCookie = await signIn(accounts.accounts.requester.email, accounts.password)
-  await activate(requesterCookie, "errands.request")
-  const errandBody = (title) => ({
-    title,
-    description: "Synthetic EP-04 staging seed errand.",
-    pickupAddress: {
-      recipientName: "EP04 Synthetic Sender",
-      phone: "+2348000000001",
-      addressLine1: "2 Synthetic Pickup Road",
-      city: "Lagos",
-      state: "Lagos",
-      country: "NG",
-    },
-    dropoffAddress: {
-      recipientName: "EP04 Synthetic Recipient",
-      phone: "+2348000000002",
-      addressLine1: "3 Synthetic Dropoff Avenue",
-      city: "Lagos",
-      state: "Lagos",
-      country: "NG",
-    },
-    weightKg: "1.500",
-  })
-
-  const refundDraft = await api("/v1/errands", {
-    method: "POST",
-    cookie: requesterCookie,
-    body: errandBody(`EP04 ${runId} seeded refund errand`),
-  })
-  if (refundDraft.status !== 201 || !refundDraft.json?.id) {
-    throw new Error(`refund errand draft create returned ${refundDraft.status}`)
-  }
-  const refundErrandId = refundDraft.json.id
-  const refundSubmitted = await client.query(
-    `update errands.errand_requests
-        set status = 'SUBMITTED',
-            distance_km = 5.000,
-            quoted_fee_amount = 700.0000,
-            quoted_rider_payout = 560.0000,
-            submitted_at = now(),
-            updated_at = now()
-      where id = $1 and status = 'DRAFT'
-      returning id, status`,
-    [refundErrandId],
-  )
-  if (refundSubmitted.rows[0]?.status !== "SUBMITTED") {
-    throw new Error("seeded refund errand did not reach SUBMITTED")
-  }
-
-  const disputeDraft = await api("/v1/errands", {
-    method: "POST",
-    cookie: requesterCookie,
-    body: errandBody(`EP04 ${runId} seeded dispute errand`),
-  })
-  if (disputeDraft.status !== 201 || !disputeDraft.json?.id) {
-    throw new Error(`dispute errand draft create returned ${disputeDraft.status}`)
-  }
-  const disputeErrandId = disputeDraft.json.id
-  const disputeSubmitted = await client.query(
-    `update errands.errand_requests
-        set status = 'SUBMITTED',
-            distance_km = 5.000,
-            quoted_fee_amount = 700.0000,
-            quoted_rider_payout = 560.0000,
-            submitted_at = now(),
-            updated_at = now()
-      where id = $1 and status = 'DRAFT'
-      returning id, status`,
-    [disputeErrandId],
-  )
-  if (disputeSubmitted.rows[0]?.status !== "SUBMITTED") {
-    throw new Error("seeded dispute errand did not reach SUBMITTED")
-  }
-  const disputeAssigned = await client.query(
-    `update errands.errand_requests
-        set status = 'ASSIGNED',
-            assigned_provider_account_id = $2,
-            updated_at = now()
-      where id = $1 and status = 'SUBMITTED'
-      returning id, status, assigned_provider_account_id`,
-    [disputeErrandId, ids.rider],
-  )
-  if (disputeAssigned.rows[0]?.status !== "ASSIGNED") {
-    throw new Error("seeded dispute errand did not reach ASSIGNED")
-  }
-
   await client.query(
     `insert into platform.audit_log
        (actor_type, actor_id, actor_audience, environment, action, target_type, target_id,
@@ -749,15 +648,12 @@ try {
       ids.unapprovedSeller,
       JSON.stringify({
         runId,
-        purpose: "EP-04 staging E2E synthetic deny/refund/dispute precondition fixtures",
+        purpose: "EP-04 staging E2E synthetic deny-path precondition fixtures",
         unapprovedStoreId,
         unapprovedFixtureProductId,
         unapprovedSellerOrderId,
         unapprovedRiderAssignmentId,
         selfAssignmentRejected,
-        refundErrandId,
-        disputeErrandId,
-        quote: { distanceKm: "5.000", deliveryFee: "700.0000", riderPayout: "560.0000" },
       }),
     ],
   )
@@ -785,42 +681,40 @@ try {
       unapprovedSellerOrderId,
       unapprovedRiderAssignmentId,
       selfAssignmentRejected,
-      refundErrandId,
-      disputeErrandId,
-      quote: { distanceKm: "5.000", deliveryFee: "700.0000", riderPayout: "560.0000" },
     },
   }
 
   accounts.seed = seeded
+  delete accounts.password
   writeFileSync(outPath, `${JSON.stringify(accounts, null, 2)}\n`)
 
-  check(true, `seeded verification lanes (${approvedLanes.join(", ")})`)
+  check(approvedLanes.length === 7, `seeded verification lanes (${approvedLanes.join(", ")})`)
   check(
-    true,
+    Object.keys(payoutAccounts).length === 5,
     `seeded verified synthetic payout destinations for ${Object.keys(payoutAccounts).length} payees`,
   )
   check(
-    true,
+    Boolean(taxonomy.categoryId),
     `seeded synthetic product taxonomy category ${taxonomy.categoryId}${taxonomySeeded ? " (new rows)" : ""}`,
   )
   check(
-    true,
+    Boolean(deliveryFee.id) && deliveryFee.riderShareBps === 8000,
     `seeded NGN delivery fee configuration ${deliveryFee.id} (${deliveryFee.riderShareBps} bps rider share)`,
   )
   check(
-    true,
+    Boolean(sellerCommission.id),
     `seeded NGN seller commission configuration ${sellerCommission.id} (${sellerCommission.sellerCommissionBps} bps)`,
   )
   check(
-    true,
+    Boolean(unapprovedSellerOrderId) && Boolean(unapprovedRiderAssignmentId),
     `seeded deny order ${unapprovedSellerOrderId} and unapproved-rider assignment ${unapprovedRiderAssignmentId}`,
   )
-  check(true, "database rejected a self-assignment offer (provider = requester)")
+  check(selfAssignmentRejected, "database rejected a self-assignment offer (provider = requester)")
   check(
-    true,
-    `prepared refund errand ${refundErrandId} and assigned dispute errand ${disputeErrandId}`,
+    Object.keys(floats).length === 2 &&
+      Object.values(floats).every((entry) => Boolean(entry.journalEntryId)),
+    `seeded buyer/requester synthetic float (${floatAmount} NGN each)`,
   )
-  check(true, `seeded buyer/requester synthetic float (${floatAmount} NGN each)`)
 } catch (error) {
   await client.query("rollback").catch(() => undefined)
   failures.push(error instanceof Error ? error.message : String(error))
