@@ -36,6 +36,7 @@ import { formatTime } from "./format"
 import { NAV_GROUPS, canSee, isKnownPath, sectionFromPath, sectionTitle } from "./routes"
 import { StaffPage } from "./StaffPage"
 import { TaxonomyPage } from "./TaxonomyPage"
+import { OverviewPage } from "./OverviewPage"
 import { PaymentsPage } from "./PaymentsPage"
 import { VerificationDetailPanel, type VerificationEvidencePreview } from "./VerificationDetail"
 
@@ -1783,107 +1784,114 @@ function Dashboard({ session, onSignOut, signingOut }: DashboardProps) {
         )}
 
         {knownPath && section === "overview" && (
-          <div className="dash-grid">
-            <section className="panel">
-              <h2>Session</h2>
-              <dl className="details">
-                <div>
-                  <dt>Email</dt>
-                  <dd>{session.email}</dd>
-                </div>
-                <div>
-                  <dt>Environment</dt>
-                  <dd>{session.environment}</dd>
-                </div>
-                <div>
-                  <dt>Expires</dt>
-                  <dd>{formatTime(session.expiresAt)}</dd>
-                </div>
-                <div>
-                  <dt>Idle expires</dt>
-                  <dd>{formatTime(session.idleExpiresAt)}</dd>
-                </div>
-              </dl>
-            </section>
+          <div className="dash-stack">
+            <OverviewPage capabilities={capabilities} />
+            <div className="dash-grid">
+              <section className="panel">
+                <h2>Session</h2>
+                <dl className="details">
+                  <div>
+                    <dt>Email</dt>
+                    <dd>{session.email}</dd>
+                  </div>
+                  <div>
+                    <dt>Environment</dt>
+                    <dd>{session.environment}</dd>
+                  </div>
+                  <div>
+                    <dt>Expires</dt>
+                    <dd>{formatTime(session.expiresAt)}</dd>
+                  </div>
+                  <div>
+                    <dt>Idle expires</dt>
+                    <dd>{formatTime(session.idleExpiresAt)}</dd>
+                  </div>
+                </dl>
+              </section>
 
-            <section className="panel">
-              <div className="panel-head">
-                <h2>What you can do</h2>
-                <span className="muted">{own ? `${own.capabilities.length} allowed` : "—"}</span>
-              </div>
-              {own === null && <p className="muted">Loading…</p>}
-              {own && own.capabilities.length === 0 && (
-                <p className="muted">
-                  No capabilities yet. The first administrator grant must be bootstrapped out of
-                  band.
-                </p>
-              )}
-              {own && own.capabilities.length > 0 && (
-                <details className="overview-details">
-                  <summary title="Expand the full list">
-                    <span className="overview-summary">
-                      {own.capabilities.map(capabilityLabel).join(" · ")}
-                    </span>
-                  </summary>
-                  <ul className="overview-list">
-                    {own.capabilities.map((capability) => (
-                      <li key={capability}>
-                        <span>{capabilityLabel(capability)}</span>
-                        <span className="mono muted">{capability}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              )}
-            </section>
-
-            <section className="panel">
-              <div className="panel-head">
-                <h2>Your grants</h2>
-                <span className="muted">{own ? `${activeOwnGrants.length} active` : "—"}</span>
-              </div>
-              {own === null && <p className="muted">Loading…</p>}
-              {own && activeOwnGrants.length === 0 && <p className="muted">No active grants.</p>}
-              {own && activeOwnGrants.length > 0 && (
-                <details className="overview-details">
-                  <summary title="Expand the full list">
-                    <span className="overview-summary">
-                      {activeOwnGrants
-                        .map(
-                          (grant) =>
-                            `${grantTypeLabel(grant.grantType)} · ${capabilityLabel(grant.scope)}`,
-                        )
-                        .join(" · ")}
-                    </span>
-                  </summary>
-                  <ul className="overview-list">
-                    {activeOwnGrants.map((grant) => (
-                      <li key={grant.id}>
-                        <span>{capabilityLabel(grant.scope)}</span>
-                        <span className="mono muted">
-                          {grant.grantType} · {grant.scope}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              )}
-            </section>
-
-            {canReadGrants && (
               <section className="panel">
                 <div className="panel-head">
-                  <h2>Grant administration</h2>
+                  <h2>What you can do</h2>
+                  <span className="muted">{own ? `${own.capabilities.length} allowed` : "—"}</span>
                 </div>
-                <p className="muted">
-                  Grants are filed by department and reached from the people they apply to. This is
-                  the universal entry point when you can read grants but not the user directory.
-                </p>
-                <Link className="button button-quiet button-small button-link" to="/access/grants">
-                  Open grants
-                </Link>
+                {own === null && <p className="muted">Loading…</p>}
+                {own && own.capabilities.length === 0 && (
+                  <p className="muted">
+                    No capabilities yet. The first administrator grant must be bootstrapped out of
+                    band.
+                  </p>
+                )}
+                {own && own.capabilities.length > 0 && (
+                  <details className="overview-details">
+                    <summary title="Expand the full list">
+                      <span className="overview-summary">
+                        {own.capabilities.map(capabilityLabel).join(" · ")}
+                      </span>
+                    </summary>
+                    <ul className="overview-list">
+                      {own.capabilities.map((capability) => (
+                        <li key={capability}>
+                          <span>{capabilityLabel(capability)}</span>
+                          <span className="mono muted">{capability}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
               </section>
-            )}
+
+              <section className="panel">
+                <div className="panel-head">
+                  <h2>Your grants</h2>
+                  <span className="muted">{own ? `${activeOwnGrants.length} active` : "—"}</span>
+                </div>
+                {own === null && <p className="muted">Loading…</p>}
+                {own && activeOwnGrants.length === 0 && <p className="muted">No active grants.</p>}
+                {own && activeOwnGrants.length > 0 && (
+                  <details className="overview-details">
+                    <summary title="Expand the full list">
+                      <span className="overview-summary">
+                        {activeOwnGrants
+                          .map(
+                            (grant) =>
+                              `${grantTypeLabel(grant.grantType)} · ${capabilityLabel(grant.scope)}`,
+                          )
+                          .join(" · ")}
+                      </span>
+                    </summary>
+                    <ul className="overview-list">
+                      {activeOwnGrants.map((grant) => (
+                        <li key={grant.id}>
+                          <span>{capabilityLabel(grant.scope)}</span>
+                          <span className="mono muted">
+                            {grant.grantType} · {grant.scope}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+              </section>
+
+              {canReadGrants && (
+                <section className="panel">
+                  <div className="panel-head">
+                    <h2>Grant administration</h2>
+                  </div>
+                  <p className="muted">
+                    Grants are filed by department and reached from the people they apply to. This
+                    is the universal entry point when you can read grants but not the user
+                    directory.
+                  </p>
+                  <Link
+                    className="button button-quiet button-small button-link"
+                    to="/access/grants"
+                  >
+                    Open grants
+                  </Link>
+                </section>
+              )}
+            </div>
           </div>
         )}
 
