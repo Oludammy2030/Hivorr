@@ -3892,9 +3892,6 @@ function Dashboard({ session, onSignOut, signingOut }: DashboardProps) {
             <h2>Engineering Update Management</h2>
             {error ? (
               <>
-                <p className="error" role="alert">
-                  {error}
-                </p>
                 <p className="muted">
                   Governance authority could not be loaded. Engineering access is not granted until
                   it succeeds.
