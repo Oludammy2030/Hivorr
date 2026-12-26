@@ -22,6 +22,7 @@ import {
   moneyLabel,
   radiusTokens,
   shadowTokens,
+  useBreakpoint,
 } from "@hivorr/design"
 import type { PublicProduct, TaxonomyNode } from "@hivorr/shared"
 
@@ -116,7 +117,10 @@ export function MarketProductCard({
   readonly storeName?: string
   readonly compact?: boolean
 }) {
+  const { isMobile } = useBreakpoint()
   const hasMedia = product.mediaKeys.length > 0
+  const clampTitle = compact || isMobile
+  const wrapStoreName = isMobile && !compact
   return (
     <Link
       to={`/explore/market/products/${product.id}`}
@@ -174,10 +178,10 @@ export function MarketProductCard({
             color: colorTokens.ink,
             overflow: "hidden",
             textOverflow: "ellipsis",
-            display: compact ? "-webkit-box" : "block",
-            WebkitLineClamp: compact ? 2 : undefined,
-            WebkitBoxOrient: compact ? "vertical" : undefined,
-            whiteSpace: compact ? "normal" : "nowrap",
+            display: clampTitle ? "-webkit-box" : "block",
+            WebkitLineClamp: clampTitle ? 2 : undefined,
+            WebkitBoxOrient: clampTitle ? "vertical" : undefined,
+            whiteSpace: clampTitle ? "normal" : "nowrap",
             margin: 0,
           }}
         >
@@ -208,9 +212,10 @@ export function MarketProductCard({
               minWidth: 0,
               fontSize: compact ? 9 : 11,
               color: colorTokens.mutedText,
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
+              overflow: wrapStoreName ? "visible" : "hidden",
+              textOverflow: wrapStoreName ? undefined : "ellipsis",
+              whiteSpace: wrapStoreName ? "normal" : "nowrap",
+              overflowWrap: wrapStoreName ? "anywhere" : undefined,
             }}
           >
             {storeName ?? "Local Market store"}
@@ -312,17 +317,19 @@ export function MarketStatTile({
   readonly color?: string
   readonly background?: string
 }) {
+  const { isMobile } = useBreakpoint()
   return (
     <div
       style={{
         background: colorTokens.surface,
         border: `1px solid ${colorTokens.border}`,
         borderRadius: 16,
-        padding: 16,
+        padding: isMobile ? 14 : 16,
         boxShadow: shadowTokens.rest,
         display: "flex",
-        alignItems: "center",
-        gap: 12,
+        flexDirection: isMobile ? "column" : "row",
+        alignItems: isMobile ? "flex-start" : "center",
+        gap: isMobile ? 10 : 12,
         minWidth: 0,
       }}
     >
@@ -341,18 +348,19 @@ export function MarketStatTile({
       >
         {icon}
       </span>
-      <div style={{ minWidth: 0 }}>
+      <div style={{ minWidth: 0, width: isMobile ? "100%" : undefined }}>
         <p style={{ fontSize: 11, color: colorTokens.mutedText }}>{label}</p>
         <p
           style={{
             fontFamily: fontTokens.display,
-            fontSize: 17,
+            fontSize: isMobile ? 15 : 17,
             fontWeight: 800,
             color: colorTokens.ink,
             marginTop: 2,
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap",
+            overflow: isMobile ? "visible" : "hidden",
+            textOverflow: isMobile ? undefined : "ellipsis",
+            whiteSpace: isMobile ? "normal" : "nowrap",
+            overflowWrap: isMobile ? "anywhere" : undefined,
           }}
           title={value}
         >

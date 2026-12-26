@@ -10,6 +10,7 @@ import {
   fontTokens,
   radiusTokens,
   shadowTokens,
+  useBreakpoint,
   type ButtonProps,
   type ButtonSize,
   type ButtonVariant,
@@ -116,6 +117,9 @@ export function SellerStatTile({
   readonly tone?: SellerStatTone
 }) {
   const palette = STAT_TONES[tone]
+  const { isMobile } = useBreakpoint()
+  // Short status labels such as "Not loaded" wrap on mobile instead of being ellipsized.
+  const wrapStatus = isMobile && !/\d/.test(value)
   return (
     <div
       style={{
@@ -125,8 +129,9 @@ export function SellerStatTile({
         border: `1px solid ${colorTokens.border}`,
         boxShadow: shadowTokens.rest,
         display: "flex",
-        alignItems: "center",
-        gap: 12,
+        flexDirection: wrapStatus ? "column" : "row",
+        alignItems: wrapStatus ? "flex-start" : "center",
+        gap: wrapStatus ? 8 : 12,
         minWidth: 0,
       }}
     >
@@ -155,9 +160,10 @@ export function SellerStatTile({
             color: colorTokens.ink,
             lineHeight: 1.15,
             marginTop: 3,
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap",
+            overflow: wrapStatus ? "visible" : "hidden",
+            textOverflow: wrapStatus ? undefined : "ellipsis",
+            whiteSpace: wrapStatus ? "normal" : "nowrap",
+            overflowWrap: wrapStatus ? "anywhere" : undefined,
           }}
           title={value}
         >
