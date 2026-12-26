@@ -117,7 +117,7 @@ describe("activity switcher", () => {
     })
   })
 
-  it("places Hivorr AI immediately after the greeting and before the activity cards", () => {
+  it("places Ìmọ̀ immediately after the greeting and before the activity cards", () => {
     const html = render("/activities", <ActivitySwitcher />)
     const greeting = html.indexOf("What would you like to do today?")
     const aiHeading = html.indexOf("What can we help you accomplish?")
@@ -129,7 +129,9 @@ describe("activity switcher", () => {
       "Tell Hivorr what you need. Discover opportunities, explore products and services, connect with the right people, and get things done — all in one place.",
     )
     expect(html).toContain('placeholder="Tell Hivorr what you need..."')
-    expect(html).toContain("Hivorr AI — Your intelligent companion across the ecosystem.")
+    expect(html).toContain("Ìmọ̀ — Your personal AI assistant on Hivorr.")
+    expect(html).not.toContain("Hivorr AI")
+    expect(html).not.toContain("Your intelligent companion across the ecosystem.")
     expect(html).toContain("Coming soon")
     expect(html).not.toContain("Not sure what to do?")
     expect(html).not.toContain("Talk to AI Concierge")

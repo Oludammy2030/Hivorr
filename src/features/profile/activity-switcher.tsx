@@ -38,10 +38,9 @@ import { useSession } from "@/app/session-context"
  * Configurable display name for the AI Concierge. No permanent product name
  * has been approved, so this stays a descriptive placeholder until one is.
  */
-export const AI_CONCIERGE_NAME = "Hivorr AI"
+export const AI_CONCIERGE_NAME = "Ìmọ̀"
 
-const AI_COMING_SOON_MESSAGE =
-  "Hivorr AI is not available yet. Use the activity cards below to open a Hivorr service."
+const AI_COMING_SOON_MESSAGE = `${AI_CONCIERGE_NAME} is not available yet. Use the activity cards below to open a Hivorr service.`
 
 export type TimeGreeting = "Good morning" | "Good afternoon" | "Good evening"
 
@@ -344,7 +343,7 @@ export function ActivitySwitcher() {
             }}
           >
             <Sparkles size={12} aria-hidden="true" />
-            Hivorr AI Concierge
+            Ìmọ̀
           </Pill>
           <h1
             id="concierge-greeting"
@@ -488,7 +487,7 @@ export function ActivitySwitcher() {
             <Button
               variant="ghost"
               aria-label={`Voice input with ${AI_CONCIERGE_NAME} — coming soon`}
-              title="Voice input will be available when Hivorr AI launches"
+              title={`Voice input will be available when ${AI_CONCIERGE_NAME} launches`}
               disabled
               style={{ width: 40, height: 40, padding: 0, borderRadius: 999, flexShrink: 0 }}
             >
@@ -524,7 +523,7 @@ export function ActivitySwitcher() {
               </p>
             ) : (
               <p style={{ color: colorTokens.bodySoft, fontSize: 12, lineHeight: 1.5 }}>
-                Hivorr AI — Your intelligent companion across the ecosystem.
+                {AI_CONCIERGE_NAME} — Your personal AI assistant on Hivorr.
               </p>
             )}
             <Pill
