@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import { lazy, Suspense, type ComponentType, type ReactNode } from "react"
 import { BrowserRouter, Navigate, Route, Routes } from "react-router"
 
 import { NotFound } from "./not-found"
@@ -19,80 +19,154 @@ import {
   type SliceRouteId,
 } from "./route-manifest"
 
-import { WalletScreen } from "../features/finance"
-import {
-  ForgotPasswordScreen,
-  RegisterScreen,
-  ResetPasswordScreen,
-  SessionBootstrap,
-  SignInScreen,
-  VerifyEmailScreen,
-} from "../features/identity"
-import { ActivitySwitcher, VerificationScreen } from "../features/profile"
-import {
-  ClientApplicationsScreen,
-  ClientContractsScreen,
-  ClientDashboardScreen,
-  ClientDiscoverScreen,
-  ClientJobsScreen,
-  ClientMessagesScreen,
-  ClientPaymentsScreen,
-  ClientPostJobScreen,
-  ClientProfileScreen,
-  ProAnalysisScreen,
-  ProDashboardScreen,
-  ProDiscoverScreen,
-  ProEarningsScreen,
-  ProJobsScreen,
-  ProMessagesScreen,
-  ProProfileScreen,
-  ProfessionalContractsScreen,
-} from "../features/services"
-import {
-  MarketBrowseScreen,
-  MarketCartScreen,
-  MarketCheckoutScreen,
-  MarketHomeScreen,
-  MarketOrderConfirmationScreen,
-  MarketOrderDetailScreen,
-  MarketOrdersScreen,
-  MarketPaymentsScreen,
-  MarketProductScreen,
-  MarketProfileScreen,
-  MarketSavedScreen,
-} from "../features/market"
-import {
-  ErrandCreateScreen,
-  ErrandHistoryScreen,
-  ErrandHomeScreen,
-  ErrandPaymentsScreen,
-  ErrandProfileScreen,
-  ErrandReviewScreen,
-  ErrandTrackingDetailScreen,
-  ErrandTrackingScreen,
-} from "../features/errands"
-import {
-  SellerAddProductScreen,
-  SellerAnalyticsScreen,
-  SellerEarningsScreen,
-  SellerInventoryScreen,
-  SellerInvoicesScreen,
-  SellerOrdersScreen,
-  SellerOverviewScreen,
-  SellerProductsScreen,
-  SellerProfileScreen,
-} from "../features/market/seller"
-import {
-  LogisticsActiveScreen,
-  LogisticsAnalysisScreen,
-  LogisticsDeliveryDetailScreen,
-  LogisticsEarningsScreen,
-  LogisticsHistoryScreen,
-  LogisticsOverviewScreen,
-  LogisticsProfileScreen,
-  LogisticsProviderDetailsScreen,
-  LogisticsRequestsScreen,
-} from "../features/logistics"
+import { SessionBootstrap } from "../features/identity"
+
+function lazyNamed<M extends object, K extends keyof M>(loader: () => Promise<M>, name: K) {
+  return lazy(async () => {
+    const module = await loader()
+    const component = module[name]
+    if (typeof component !== "function") throw new Error(`Route screen ${String(name)} is missing`)
+    return { default: component as unknown as ComponentType }
+  })
+}
+
+const WalletScreen = lazyNamed(() => import("../features/finance"), "WalletScreen")
+const ForgotPasswordScreen = lazyNamed(() => import("../features/identity"), "ForgotPasswordScreen")
+const RegisterScreen = lazyNamed(() => import("../features/identity"), "RegisterScreen")
+const ResetPasswordScreen = lazyNamed(() => import("../features/identity"), "ResetPasswordScreen")
+const SignInScreen = lazyNamed(() => import("../features/identity"), "SignInScreen")
+const VerifyEmailScreen = lazyNamed(() => import("../features/identity"), "VerifyEmailScreen")
+const ActivitySwitcher = lazyNamed(() => import("../features/profile"), "ActivitySwitcher")
+const VerificationScreen = lazyNamed(() => import("../features/profile"), "VerificationScreen")
+const ClientApplicationsScreen = lazyNamed(
+  () => import("../features/services"),
+  "ClientApplicationsScreen",
+)
+const ClientContractsScreen = lazyNamed(
+  () => import("../features/services"),
+  "ClientContractsScreen",
+)
+const ClientDashboardScreen = lazyNamed(
+  () => import("../features/services"),
+  "ClientDashboardScreen",
+)
+const ClientDiscoverScreen = lazyNamed(() => import("../features/services"), "ClientDiscoverScreen")
+const ClientJobsScreen = lazyNamed(() => import("../features/services"), "ClientJobsScreen")
+const ClientMessagesScreen = lazyNamed(() => import("../features/services"), "ClientMessagesScreen")
+const ClientPaymentsScreen = lazyNamed(() => import("../features/services"), "ClientPaymentsScreen")
+const ClientPostJobScreen = lazyNamed(() => import("../features/services"), "ClientPostJobScreen")
+const ClientProfileScreen = lazyNamed(() => import("../features/services"), "ClientProfileScreen")
+const ProAnalysisScreen = lazyNamed(() => import("../features/services"), "ProAnalysisScreen")
+const ProDashboardScreen = lazyNamed(() => import("../features/services"), "ProDashboardScreen")
+const ProDiscoverScreen = lazyNamed(() => import("../features/services"), "ProDiscoverScreen")
+const ProEarningsScreen = lazyNamed(() => import("../features/services"), "ProEarningsScreen")
+const ProJobsScreen = lazyNamed(() => import("../features/services"), "ProJobsScreen")
+const ProMessagesScreen = lazyNamed(() => import("../features/services"), "ProMessagesScreen")
+const ProProfileScreen = lazyNamed(() => import("../features/services"), "ProProfileScreen")
+const ProfessionalContractsScreen = lazyNamed(
+  () => import("../features/services"),
+  "ProfessionalContractsScreen",
+)
+const MarketBrowseScreen = lazyNamed(() => import("../features/market"), "MarketBrowseScreen")
+const MarketCartScreen = lazyNamed(() => import("../features/market"), "MarketCartScreen")
+const MarketCheckoutScreen = lazyNamed(() => import("../features/market"), "MarketCheckoutScreen")
+const MarketHomeScreen = lazyNamed(() => import("../features/market"), "MarketHomeScreen")
+const MarketOrderConfirmationScreen = lazyNamed(
+  () => import("../features/market"),
+  "MarketOrderConfirmationScreen",
+)
+const MarketOrderDetailScreen = lazyNamed(
+  () => import("../features/market"),
+  "MarketOrderDetailScreen",
+)
+const MarketOrdersScreen = lazyNamed(() => import("../features/market"), "MarketOrdersScreen")
+const MarketPaymentsScreen = lazyNamed(() => import("../features/market"), "MarketPaymentsScreen")
+const MarketProductScreen = lazyNamed(() => import("../features/market"), "MarketProductScreen")
+const MarketProfileScreen = lazyNamed(() => import("../features/market"), "MarketProfileScreen")
+const MarketSavedScreen = lazyNamed(() => import("../features/market"), "MarketSavedScreen")
+const ErrandCreateScreen = lazyNamed(() => import("../features/errands"), "ErrandCreateScreen")
+const ErrandHistoryScreen = lazyNamed(() => import("../features/errands"), "ErrandHistoryScreen")
+const ErrandHomeScreen = lazyNamed(() => import("../features/errands"), "ErrandHomeScreen")
+const ErrandPaymentsScreen = lazyNamed(() => import("../features/errands"), "ErrandPaymentsScreen")
+const ErrandProfileScreen = lazyNamed(() => import("../features/errands"), "ErrandProfileScreen")
+const ErrandReviewScreen = lazyNamed(() => import("../features/errands"), "ErrandReviewScreen")
+const ErrandTrackingDetailScreen = lazyNamed(
+  () => import("../features/errands"),
+  "ErrandTrackingDetailScreen",
+)
+const ErrandTrackingScreen = lazyNamed(() => import("../features/errands"), "ErrandTrackingScreen")
+const SellerAddProductScreen = lazyNamed(
+  () => import("../features/market/seller"),
+  "SellerAddProductScreen",
+)
+const SellerAnalyticsScreen = lazyNamed(
+  () => import("../features/market/seller"),
+  "SellerAnalyticsScreen",
+)
+const SellerEarningsScreen = lazyNamed(
+  () => import("../features/market/seller"),
+  "SellerEarningsScreen",
+)
+const SellerInventoryScreen = lazyNamed(
+  () => import("../features/market/seller"),
+  "SellerInventoryScreen",
+)
+const SellerInvoicesScreen = lazyNamed(
+  () => import("../features/market/seller"),
+  "SellerInvoicesScreen",
+)
+const SellerOrdersScreen = lazyNamed(
+  () => import("../features/market/seller"),
+  "SellerOrdersScreen",
+)
+const SellerOverviewScreen = lazyNamed(
+  () => import("../features/market/seller"),
+  "SellerOverviewScreen",
+)
+const SellerProductsScreen = lazyNamed(
+  () => import("../features/market/seller"),
+  "SellerProductsScreen",
+)
+const SellerProfileScreen = lazyNamed(
+  () => import("../features/market/seller"),
+  "SellerProfileScreen",
+)
+const LogisticsActiveScreen = lazyNamed(
+  () => import("../features/logistics"),
+  "LogisticsActiveScreen",
+)
+const LogisticsAnalysisScreen = lazyNamed(
+  () => import("../features/logistics"),
+  "LogisticsAnalysisScreen",
+)
+const LogisticsDeliveryDetailScreen = lazyNamed(
+  () => import("../features/logistics"),
+  "LogisticsDeliveryDetailScreen",
+)
+const LogisticsEarningsScreen = lazyNamed(
+  () => import("../features/logistics"),
+  "LogisticsEarningsScreen",
+)
+const LogisticsHistoryScreen = lazyNamed(
+  () => import("../features/logistics"),
+  "LogisticsHistoryScreen",
+)
+const LogisticsOverviewScreen = lazyNamed(
+  () => import("../features/logistics"),
+  "LogisticsOverviewScreen",
+)
+const LogisticsProfileScreen = lazyNamed(
+  () => import("../features/logistics"),
+  "LogisticsProfileScreen",
+)
+const LogisticsProviderDetailsScreen = lazyNamed(
+  () => import("../features/logistics"),
+  "LogisticsProviderDetailsScreen",
+)
+const LogisticsRequestsScreen = lazyNamed(
+  () => import("../features/logistics"),
+  "LogisticsRequestsScreen",
+)
 
 export type SliceScreens = Readonly<
   Partial<
@@ -121,37 +195,54 @@ export type SliceScreens = Readonly<
  */
 export function SliceRoutes({ screens }: { readonly screens: SliceScreens }) {
   return (
-    <Routes>
-      {SLICE_ROUTES.map((route) => {
-        const screen = screens[route.id as SliceRouteId]
-        return screen ? <Route key={route.id} path={route.path} element={screen} /> : null
-      })}
-      {CLIENT_ROUTES.map((route) => {
-        const screen = screens[route.id]
-        return screen ? <Route key={route.id} path={route.path} element={screen} /> : null
-      })}
-      {PROFESSIONAL_ROUTES.map((route) => {
-        const screen = screens[route.id]
-        return screen ? <Route key={route.id} path={route.path} element={screen} /> : null
-      })}
-      {MARKET_ROUTES.map((route) => {
-        const screen = screens[route.id]
-        return screen ? <Route key={route.id} path={route.path} element={screen} /> : null
-      })}
-      {ERRAND_ROUTES.map((route) => {
-        const screen = screens[route.id]
-        return screen ? <Route key={route.id} path={route.path} element={screen} /> : null
-      })}
-      {SELLER_ROUTES.map((route) => {
-        const screen = screens[route.id]
-        return screen ? <Route key={route.id} path={route.path} element={screen} /> : null
-      })}
-      {LOGISTICS_ROUTES.map((route) => {
-        const screen = screens[route.id]
-        return screen ? <Route key={route.id} path={route.path} element={screen} /> : null
-      })}
-      <Route path="*" element={<NotFound />} />
-    </Routes>
+    <Suspense
+      fallback={
+        <main
+          style={{
+            minHeight: "100vh",
+            display: "grid",
+            placeItems: "center",
+            background: "var(--background)",
+          }}
+        >
+          <p role="status" style={{ color: "var(--muted-foreground)" }}>
+            Loading…
+          </p>
+        </main>
+      }
+    >
+      <Routes>
+        {SLICE_ROUTES.map((route) => {
+          const screen = screens[route.id as SliceRouteId]
+          return screen ? <Route key={route.id} path={route.path} element={screen} /> : null
+        })}
+        {CLIENT_ROUTES.map((route) => {
+          const screen = screens[route.id]
+          return screen ? <Route key={route.id} path={route.path} element={screen} /> : null
+        })}
+        {PROFESSIONAL_ROUTES.map((route) => {
+          const screen = screens[route.id]
+          return screen ? <Route key={route.id} path={route.path} element={screen} /> : null
+        })}
+        {MARKET_ROUTES.map((route) => {
+          const screen = screens[route.id]
+          return screen ? <Route key={route.id} path={route.path} element={screen} /> : null
+        })}
+        {ERRAND_ROUTES.map((route) => {
+          const screen = screens[route.id]
+          return screen ? <Route key={route.id} path={route.path} element={screen} /> : null
+        })}
+        {SELLER_ROUTES.map((route) => {
+          const screen = screens[route.id]
+          return screen ? <Route key={route.id} path={route.path} element={screen} /> : null
+        })}
+        {LOGISTICS_ROUTES.map((route) => {
+          const screen = screens[route.id]
+          return screen ? <Route key={route.id} path={route.path} element={screen} /> : null
+        })}
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </Suspense>
   )
 }
 

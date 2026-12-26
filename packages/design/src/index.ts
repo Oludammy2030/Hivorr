@@ -1,10 +1,9 @@
 /**
  * Design-system boundary for the four portal bundles.
  *
- * The prototype remains the visual authority. `src/app/App.tsx` and
- * `src/styles/theme.css` are still the source of the design language; this
- * package carries the extracted tokens and primitives for the EP-01 slice
- * (EP-01-051), guarded by visual regression.
+ * `src/styles/theme.css` is the source of the design language; this package
+ * carries the approved tokens and primitives, guarded by visual regression.
+ * The Figma prototype (`src/app/App.tsx`) was removed on 2026-12-26.
  *
  * Only primitives the slice uses belong here. The shadcn kit is not a source,
  * and a second palette, icon set, CSS-in-JS layer or component library is

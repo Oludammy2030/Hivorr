@@ -6,8 +6,9 @@ The single design-system boundary for the four application bundles.
 (`Button`, `TextField`, `Pill`) and the shared presentation primitives (`Card`, `PageHeader`,
 `SectionHeader`, `LinkButton`, `StatusPill`, `StatusFor`, `DenialNotice`, `EmptyState`,
 `TextAreaField`, `SelectField`, `InfoNote`, `SearchField`, `FinancialActionDialog`, formatting
-helpers and `useBreakpoint`). The prototype remains the visual authority:
-`src/app/App.tsx` and `src/styles/theme.css`.
+helpers and `useBreakpoint`). The approved design tokens in `src/styles/theme.css` and this
+package are the visual authority. The Figma prototype (`src/app/App.tsx`) was removed on
+2026-12-26.
 
 ## Rules
 
@@ -22,11 +23,7 @@ helpers and `useBreakpoint`). The prototype remains the visual authority:
 
 ## Evidence
 
-| Check | Command | What it proves |
-| --- | --- | --- |
-| Token discipline | `pnpm test -- tests/design-primitives.test.tsx` | No raw colour; every `var(--…)` exists in `theme.css` |
-| Primitive parity | `pnpm test:design-parity` | Each primitive matches the prototype exactly at 375 / 768 / 1280 (computed styles and pixels) |
-| Screen baseline | `pnpm visual:check` | Extracted screens do not move the approved baseline |
-
-`test:design-parity` loads `visual/primitives/`, a test-only gallery. It is not part of a production
-build.
+| Check            | Command                                                                                                                     | What it proves                                           |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| Token discipline | `pnpm test -- tests/design-primitives.test.tsx`                                                                             | No raw colour; every `var(--…)` exists in `theme.css`    |
+| Screen baseline  | `pnpm test:slice` and `pnpm visual:check -- --baseline visual/slice-baseline --current visual/slice-current --fail-on-diff` | Real app screens do not move the approved slice baseline |
