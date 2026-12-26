@@ -55,6 +55,7 @@ Adds a manual staging operational workflow only; no permission, retention, produ
 | Check | Command | Result |
 |---|---|---|
 | CI contract tests | `pnpm exec vitest run tests/ci-pipeline.test.ts tests/worker-role-check.test.ts` | Pass — 12 tests |
+| Full suite | `pnpm test` | Pass — 235 files passed / 41 skipped (276), 2012 tests passed / 253 skipped (2265) |
 | Format | `pnpm format:check` | Pass — 599 changed files |
 | Typecheck | `pnpm typecheck` | Pass |
 | Lint | `pnpm lint` | Pass — 0 baseline/new/stale |
