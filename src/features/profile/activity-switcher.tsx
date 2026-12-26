@@ -56,7 +56,7 @@ export function timeOfDayGreeting(date: Date = new Date()): TimeGreeting {
 export function greetingFor(date: Date, displayName: string | null | undefined): string {
   const greeting = timeOfDayGreeting(date)
   const name = (displayName ?? "").trim()
-  return name ? `${greeting}, ${name}` : greeting
+  return name ? `${greeting}, ${name}! 👋` : `${greeting}! 👋`
 }
 
 /** Registered dashboard destination for each approved activity (ARCHITECTURE §4.2). */
@@ -323,67 +323,6 @@ export function ActivitySwitcher() {
         }}
       >
         <section
-          aria-labelledby="concierge-greeting"
-          style={{
-            background: colorTokens.brandTint,
-            border: `1px solid ${colorTokens.border}`,
-            borderRadius: 22,
-            padding: isMobile ? 20 : 28,
-            marginBottom: isMobile ? 24 : 30,
-          }}
-        >
-          <Pill
-            tone="brand"
-            style={{
-              background: colorTokens.surface,
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 5,
-              marginBottom: 12,
-            }}
-          >
-            <Sparkles size={12} aria-hidden="true" />
-            Ìmọ̀
-          </Pill>
-          <h1
-            id="concierge-greeting"
-            style={{
-              fontFamily: fontTokens.display,
-              fontWeight: 800,
-              fontSize: isMobile ? 26 : 34,
-              color: colorTokens.ink,
-              lineHeight: 1.15,
-              letterSpacing: -0.8,
-            }}
-          >
-            {greeting}
-          </h1>
-          <p
-            style={{
-              fontFamily: fontTokens.display,
-              fontWeight: 700,
-              fontSize: isMobile ? 18 : 22,
-              color: colorTokens.ink,
-              lineHeight: 1.3,
-              marginTop: 8,
-            }}
-          >
-            What would you like to do today?
-          </p>
-          <p
-            style={{
-              fontFamily: fontTokens.body,
-              fontSize: 14,
-              lineHeight: 1.6,
-              color: colorTokens.gray,
-              marginTop: 8,
-            }}
-          >
-            One account. Many activities. Choose where you want to start.
-          </p>
-        </section>
-
-        <section
           aria-labelledby="ai-concierge-title"
           style={{
             marginBottom: isMobile ? 24 : 30,
@@ -417,7 +356,7 @@ export function ActivitySwitcher() {
                   flexWrap: "wrap",
                 }}
               >
-                <h2
+                <h1
                   id="ai-concierge-title"
                   style={{
                     fontFamily: fontTokens.display,
@@ -426,10 +365,11 @@ export function ActivitySwitcher() {
                     color: colorTokens.ink,
                     lineHeight: 1.1,
                     letterSpacing: -0.6,
+                    margin: 0,
                   }}
                 >
                   {AI_CONCIERGE_NAME}
-                </h2>
+                </h1>
                 <p
                   style={{
                     fontFamily: fontTokens.body,
@@ -442,21 +382,21 @@ export function ActivitySwitcher() {
                   Your personal AI assistant on Hivorr
                 </p>
               </div>
-              <p
-                style={{
-                  fontFamily: fontTokens.body,
-                  fontSize: 14,
-                  lineHeight: 1.55,
-                  color: colorTokens.gray,
-                  marginTop: 6,
-                }}
-              >
-                {
-                  "I'm Ìmọ̀, your personal AI assistant on Hivorr. Tell me what you're looking for or what you want to accomplish, and I'll help you explore possibilities, find the right opportunities, and navigate the Hivorr ecosystem."
-                }
-              </p>
             </div>
           </div>
+
+          <p
+            style={{
+              fontFamily: fontTokens.display,
+              fontSize: isMobile ? 18 : 20,
+              fontWeight: 800,
+              color: colorTokens.ink,
+              lineHeight: 1.3,
+              marginTop: 14,
+            }}
+          >
+            {greeting}
+          </p>
 
           <p
             style={{
@@ -465,10 +405,24 @@ export function ActivitySwitcher() {
               fontWeight: 800,
               color: colorTokens.ink,
               lineHeight: 1.3,
-              marginTop: 14,
+              marginTop: 6,
             }}
           >
             How can I help you today?
+          </p>
+
+          <p
+            style={{
+              fontFamily: fontTokens.body,
+              fontSize: 14,
+              lineHeight: 1.55,
+              color: colorTokens.gray,
+              marginTop: 6,
+            }}
+          >
+            {
+              "I'm here to help you explore opportunities, discover products and services, connect with the right people, and accomplish more across Hivorr."
+            }
           </p>
 
           <form
@@ -477,7 +431,7 @@ export function ActivitySwitcher() {
               display: "flex",
               alignItems: "center",
               gap: 8,
-              marginTop: 8,
+              marginTop: 12,
               background: colorTokens.surface,
               border: `1px solid ${colorTokens.border}`,
               borderRadius: 16,
