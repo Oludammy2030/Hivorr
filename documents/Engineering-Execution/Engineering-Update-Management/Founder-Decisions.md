@@ -22,6 +22,16 @@
 - Phase 1 includes inventory/SBOM ingestion, official-source adapters, lease-backed monitoring worker, database/RLS/grants, read-only Control Portal views and monitoring health.
 - Excluded: Telegram, approval-engine changes, staging/deployment automation, dependency upgrades, AI runtime and production release actions.
 
+## Completion approval (26 December 2026)
+
+Founder approved completion of `EP-UPD-001` and `EP-UPD-002` ("approved") following the final completion decision report; approval reference `FOUNDER-EP-UPD-2026-12-26`.
+
+- `EP-UPD-001` — **COMPLETED**: withdrawn `picomatch` advisory exception closed; regression guard retained.
+- `EP-UPD-002` — **COMPLETED**: Phase 1 engineering monitoring foundation merged to `staging` via PR #376 (`50fa5f1`) with CI artifact-permission fix via PR #378 (`d6d0a92`); staging CI and Fly deployment verified green.
+- Approved `documents/Context/ARCHITECTURE.md` eleven-module/`engineering` schema update.
+- Accepted the recorded Phase 1 items: mobile horizontal-scroll tables inside named keyboard-focusable regions (`UX-01`); engineering enum duplication deferred (`UNRESOLVED-01`); LOW residuals/limitations recorded in `execution-records/EP-UPD-002.md` §13.
+- Production SBOM import, retention periods, Phase 2 approval-engine integration, Phase 3 Telegram alerting and Phase 4 deployment/release evidence remain separately authorised future work.
+
 ## Still pending before later phases
 
 - Phase 2: approval-engine extension, evidence binding, risk-acceptance workflow, capabilities for decisions.

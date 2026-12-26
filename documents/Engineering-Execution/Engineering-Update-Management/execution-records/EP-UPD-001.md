@@ -6,9 +6,9 @@
 | **Programme** | Engineering Update Management |
 | **Execution date** | 26 December 2026 |
 | **Executed by** | Main agent (Engineering Lead / Primary Developer) |
-| **Final revision** | Branch `chore/ep-upd-001-picomatch-cleanup`: `48944d5`; regression guard added in Phase 1 branch `feat/ep-upd-002-engineering-monitoring-foundation` at `596c91e`; unchanged through final code revision `b2751e2` |
-| **Current / final status** | `REQUIRES_REVIEW` — implementation, independent reviews and verification complete; explicit founder completion approval pending |
-| **Founder approval status** | Implementation authorised by founder "approve both" on 26 December 2026; completion approval `PENDING` |
+| **Final revision** | Implementation `48944d5` on `chore/ep-upd-001-picomatch-cleanup`; regression guard added in `596c91e`; merged to `staging` via PR #376 at `50fa5f1`; later staging head `d6d0a92` after PR #378 |
+| **Current / final status** | `COMPLETED` — independent reviews passed, checks green, founder completion approval recorded 26 December 2026 |
+| **Founder approval status** | **APPROVED** 26 December 2026 (`FOUNDER-EP-UPD-2026-12-26`) — completion approved; implementation scope originally approved "approve both" on 26 December 2026 |
 
 ## 1. Implementation summary
 
@@ -81,7 +81,7 @@ The remaining non-blocking observation is that the guard checks the specific wit
 
 ## 11. Final verification gate
 
-Implementation, independent reviews and developer verification complete. No unresolved BLOCKING/CRITICAL/HIGH/MEDIUM/LOW finding remains in the EP-UPD-001 scope. Completion gate awaits explicit founder approval.
+Implementation, independent reviews and developer verification complete. PR #376 merged to `staging`; remote CI and staging deployment verified green after follow-up PR #378 (`d6d0a92`). Founder completion approval recorded 26 December 2026.
 
 ## 12. DoD verification
 
@@ -90,19 +90,19 @@ Implementation, independent reviews and developer verification complete. No unre
 | DoD-01 | Only authorised files changed | Met — `package.json`, standards document; regression guard test in Phase 1 branch |
 | DoD-02 | Audit passes without ignore; focused checks pass | Met — `pnpm security:deps` exit 0 with only pre-existing moderate findings; full suite passes |
 | DoD-03 | Independent specialist reviews recorded; no unresolved blocking findings | Met — PASS from all three specialists |
-| DoD-04 | Explicit founder completion approval recorded | **Pending** |
+| DoD-04 | Explicit founder completion approval recorded | **Met** — founder "approved" 26 December 2026 (`FOUNDER-EP-UPD-2026-12-26`) |
 
 ## 13. Outstanding issues
 
 - NVD/CVE records lag the GitHub withdrawal; recorded and not treated as active risk acceptance.
 - Downstream EP-03/EP-04 records may still mention `M-07`/EX-20; informational follow-up outside scope.
-- Completion awaits explicit founder approval.
+- No blocking or review issue remains open.
 
 ## 14. Founder approval and completion
 
 | Field | Value |
 |---|---|
-| Founder approval status | `PENDING` completion approval (implementation scope approved 26 December 2026, "approve both") |
-| Approval scope | Implementation of EP-UPD-001 only |
-| Task status | `REQUIRES_REVIEW` |
-| Next authorised action | Founder review and explicit completion decision; no push/PR without further authorisation |
+| Founder approval status | **APPROVED — 26 December 2026** (`FOUNDER-EP-UPD-2026-12-26`) |
+| Approval scope | Implementation and completion of EP-UPD-001; acceptance items recorded in the EP-UPD-002 completion decision |
+| Task status | `COMPLETED` |
+| Next authorised action | None for EP-UPD-001; future work proceeds only under separately authorised tasks |
