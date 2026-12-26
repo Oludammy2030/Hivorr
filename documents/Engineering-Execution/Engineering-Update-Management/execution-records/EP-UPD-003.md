@@ -6,9 +6,9 @@
 | **Programme** | Engineering Update Management — Phase 1 operationalisation |
 | **Execution date** | 26 December 2026 |
 | **Executed by** | Main agent (Engineering Lead / Primary Developer) |
-| **Final revision** | Branch `feat/ep-upd-003-staging-sbom-import`; initial implementation commit recorded in Git history |
-| **Current / final status** | `REQUIRES_REVIEW` — implementation and developer checks complete; independent specialist review pending |
-| **Founder approval status** | Implementation authorised by founder "good now let move forward" 26 December 2026; completion approval pending |
+| **Final revision** | Branch `feat/ep-upd-003-staging-sbom-import` at `193ac59` (implementation `94c5338`, hardening `de2ca6f`, task/test sync `193ac59`); not yet pushed/merged |
+| **Current / final status** | `REQUIRES_REVIEW` — implementation, independent reviews and developer checks complete; founder completion approval pending |
+| **Founder approval status** | Implementation direction 26 December 2026 ("good now let move forward"); completion approval `PENDING` |
 
 ## 1. Implementation summary
 
@@ -45,10 +45,10 @@ Adds a manual staging operational workflow only; no permission, retention, produ
 
 | Specialist | Required | Rationale | Assignment | Verdict |
 |---|---|---|---|---|
-| `code-reviewer` | Yes — mandatory | Implementation and scope review | `94c5338`, second review `de2ca6f` | PASS WITH CONDITIONS — conditions resolved; LOW task doc synced; operational preconditions accepted |
-| `security-auditor` | Yes | Staging isolation, secret use, least privilege, no production path | Same revisions | PASS — all prior conditions resolved |
-| `devops-platform-engineer` | Yes | Workflow trigger, container hardening, operational safety | Same revisions | PASS WITH CONDITIONS — conditions resolved; import-only dispatch skips verify-pr/ref verification and chmod 0777 accepted residuals |
-| `test-reviewer` | Yes | CI contract assertions and evidence | `94c5338` FAIL (vacuous test), `de2ca6f` | PASS WITH CONDITIONS — prior FAIL conditions resolved; LOW test/doc items addressed in final commit |
+| `code-reviewer` | Yes — mandatory | Implementation and scope review | `94c5338`, `de2ca6f`, final `193ac59` | **PASS** — all prior conditions resolved |
+| `security-auditor` | Yes | Staging isolation, secret use, least privilege, no production path | `94c5338`, `de2ca6f` | **PASS** — F-01–F-06 resolved; informational residuals only |
+| `devops-platform-engineer` | Yes | Workflow trigger, container hardening, operational safety | `94c5338`, `de2ca6f`, final `193ac59` | **PASS WITH CONDITIONS** — code conditions resolved; accepted LOW residuals and operational preconditions |
+| `test-reviewer` | Yes | CI contract assertions and evidence | `94c5338` FAIL, `de2ca6f`, final `193ac59` | **PASS** — all test conditions resolved |
 
 ## 6. Tests and checks
 
@@ -94,16 +94,22 @@ Decoupled `import-sbom` from `deploy`/`verify-pr` on import dispatch; added `ref
 | Import-only dispatch skips `verify-pr` | LOW accepted | Accepted residual: enforced `refs/heads/staging` guard; staging inventory only, no deploy/migration/production path |
 | `chmod 0777 artifacts` on ephemeral runner | LOW accepted | Matches CI baseline; container still read-only source mount, `--network none`, `--cap-drop=ALL`, `no-new-privileges` |
 
-## 10. Second independent review
-
-- `security-auditor` (`de2ca6f`): **PASS** — all F-01–F-06 resolved; remaining informational only.
-- `code-reviewer` (`de2ca6f`): PASS WITH CONDITIONS — task document sync and operational configuration acceptance items.
-- `devops-platform-engineer` (`de2ca6f`): PASS WITH CONDITIONS — C-01..C-04 resolved; LOW accepted residuals and operational config checks.
-- `test-reviewer` (`de2ca6f`): PASS WITH CONDITIONS — prior FAIL conditions resolved; LOW task-doc/test assertions addressed; staging execution remains founder-approved operational step.
+- `test-reviewer` (`de2ca6f`/`193ac59`): **PASS** — prior FAIL conditions and LOW items resolved.
+- `code-reviewer` (`193ac59`): **PASS** — no BLOCKING/CRITICAL/HIGH/MEDIUM remains; founder-owned operational steps only.
+- `devops-platform-engineer` (`193ac59`): **PASS WITH CONDITIONS** — accepted LOW residuals (import-only dispatch skips `verify-pr`, `chmod 0777` ephemeral artifact directory), operational staging configuration confirmation, and separate pre-existing deploy-path target-check follow-up.
+- `security-auditor` (`de2ca6f`): **PASS** — all conditions resolved; informational residuals only.
 
 ## 11. Final verification gate
 
-Developer-focused checks pass on the implementation; independent reviews complete with no remaining BLOCKING/CRITICAL/HIGH/MEDIUM code finding. Import-only dispatch residual and operational staging configuration checks are documented for founder acceptance. Staging workflow execution is pending merge and founder completion approval.
+Developer-focused checks pass on `193ac59`, and independent reviews are complete with no remaining BLOCKING/CRITICAL/HIGH/MEDIUM code finding. Remaining items are documented accepted residuals and staging operational preconditions. Staging workflow execution is pending merge and founder completion approval.
+
+### Accepted residuals / operational preconditions before first staging run
+
+- Import-only dispatch uses the enforced `refs/heads/staging` guard and intentionally skips `verify-pr` merged-PR verification; impact is limited to staging inventory and no deploy/migration/Fly/production path runs.
+- `chmod 0777 artifacts` on the ephemeral runner; container otherwise hardened (`--network none`, `SYFT_CHECK_FOR_APP_UPDATE=false`, `--cap-drop=ALL`, `no-new-privileges`, read-only source mount, `persist-credentials: false`, job `permissions: contents: read`).
+- Confirm staging environment `WORKER_DATABASE_URL` uses `hivorr_worker_login` and `SUPABASE_PROJECT_REF` equals `hkswhaltyqfqkgswukfs`; missing/wrong values fail closed.
+- Confirm staging migration/definer owner can execute `engineering.import_sbom` under forced RLS before first import.
+- Pre-existing separate follow-up: the normal push/deploy path in `deploy-fly-staging.yml` still lacks `verify-backend-target` (EP-04-066); import-only dispatch no longer exercises that path.
 
 ## 12. DoD verification
 
@@ -111,14 +117,15 @@ Developer-focused checks pass on the implementation; independent reviews complet
 |---|---|---|
 | DoD-01 | R-01–R06 implemented within scope | Met in branch |
 | DoD-02 | Focused CI contract tests and checks pass | Met — see §6 |
-| DoD-03 | Independent specialist reviews recorded | Pending |
+| DoD-03 | Independent specialist reviews recorded | Met — code PASS, security PASS, test PASS, devops PASS WITH CONDITIONS (accepted LOW residuals/operational preconditions) |
 | DoD-04 | Founder completion approval | Pending |
 
 ## 13. Outstanding issues
 
-- Independent reviews pending.
-- Manual staging workflow execution pending merge and founder approval.
+- Independent reviews complete; await founder completion approval and merge.
+- Manual staging workflow execution pending merge/dispatch; staging environment configuration and RLS definer precondition to confirm on first run.
 - Production SBOM import and retention periods remain separately authorised.
+- Pre-existing staging deploy-path `verify-backend-target` gap (EP-04-066) separate follow-up.
 
 ## 14. Founder approval and completion
 
