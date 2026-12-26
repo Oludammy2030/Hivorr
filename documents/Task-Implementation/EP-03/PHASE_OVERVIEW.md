@@ -238,8 +238,8 @@ Critical path: `001 → 002 → 003 → 010 → 011 → 012 → 013 → 020 → 
 - Every task has a document in `tasks/` using the standard 13-section format with its own implementation plan, DoD, acceptance criteria and test plan.
 - `EP-03-001` was the first executed task and is `COMPLETED`: the founder's 2026-12-20 entry decisions met all five entry-gate conditions and opened EP-03.
 - Each executed task has an execution record in `execution-records/`.
-- Status vocabulary: `PENDING`, `IN_PROGRESS`, `COMPLETED`, `BLOCKED`, `REQUIRES_REVIEW` (protocol §3), mapped to the EES §9.1 phase/work-package vocabulary in the entry record.
-- A task moves to `COMPLETED` only when its task-specific DoD is satisfied and validated, and an execution record exists. A status sentence is not evidence.
+- Status vocabulary: `PENDING`, `IN_PROGRESS`, `COMPLETED`, `BLOCKED`, `REQUIRES_REVIEW` (approved protocol §15 and EES §9.1 mapping, 25 December 2026).
+- A task moves to `COMPLETED` only when its task-specific DoD is satisfied and validated, its execution record exists, and—under the approved protocol—independent review, any required second review, condition disposition and explicit founder approval are recorded. A status sentence is not evidence.
 
 ---
 

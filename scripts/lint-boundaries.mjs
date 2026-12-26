@@ -41,11 +41,11 @@ const MODULES = [
 ]
 
 /**
- * Modules allowed to contain code. The remaining activity modules are
- * boundaries only: no tables, no endpoints and no implementation until their
- * owning phase. Adding code to one of them is a reviewed change to this list,
- * not an accident. `finance` joined the list in EP-02-031 and `services` in
- * EP-03-011, their owning phases.
+ * Modules allowed to contain code. All ten architecture modules now have an
+ * owning phase (identity/profile/platform/admin in EP-01/EP-02, finance in
+ * EP-02-031, services in EP-03-011, market/errands in EP-04, logistics in
+ * EP-04-015 and messaging in EP-03); the remaining guard still rejects any
+ * code placed in an unknown module folder.
  */
 const CODE_MODULES = new Set([
   "identity",
@@ -54,7 +54,10 @@ const CODE_MODULES = new Set([
   "admin",
   "finance",
   "services",
+  "market",
+  "errands",
   "messaging",
+  "logistics",
 ])
 
 const modulesRoot = path.join(root, "server", "src", "modules")
@@ -195,6 +198,40 @@ function lineOf(contents, index) {
   return contents.slice(0, index).split("\n").length
 }
 
+/** Collect static, dynamic and side-effect import/require specifiers with offsets. */
+function importSpecifiers(contents) {
+  const found = []
+  const patterns = [
+    /\bfrom\s+["']([^"']+)["']/g,
+    /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g,
+    /\brequire\s*\(\s*["']([^"']+)["']\s*\)/g,
+    /\bimport\s+["']([^"']+)["']/g,
+  ]
+  for (const pattern of patterns) {
+    let match
+    while ((match = pattern.exec(contents)) !== null) {
+      found.push({ specifier: match[1], index: match.index })
+    }
+  }
+  return found
+}
+
+/** Mapbox SDK/package specifiers are never allowed outside the integration. */
+function isMapboxPackage(specifier) {
+  return /^(?:@mapbox\/|mapbox(?:-|$))/i.test(specifier)
+}
+
+/** Resolve a relative specifier to the Mapbox integration folder. */
+function resolvesToMapboxIntegration(root, fromFile, specifier) {
+  if (!specifier.startsWith(".")) return false
+  const target = path.resolve(path.dirname(fromFile), specifier)
+  const relative = path
+    .relative(path.join(root, "server", "src", "integrations", "mapbox"), target)
+    .split(path.sep)
+    .join("/")
+  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative))
+}
+
 function isModuleIndex(absolute, module) {
   const relative = path.relative(path.join(modulesRoot, module), absolute).split(path.sep).join("/")
   return relative === "" || relative === "index" || relative === "index.ts"
@@ -252,6 +289,17 @@ if (existsSync(path.join(root, "server"))) {
         violations.push(
           `${relativeFile} - module "${module}" is a boundary only during EP-01; it may contain index.ts and nothing else`,
         )
+      }
+
+      for (const imported of importSpecifiers(contents)) {
+        if (
+          isMapboxPackage(imported.specifier) ||
+          resolvesToMapboxIntegration(root, file, imported.specifier)
+        ) {
+          violations.push(
+            `${relativeFile}:${lineOf(contents, imported.index)} - module "${module}" may not import Mapbox directly; consume the platform GeoProvider interface\n    ${imported.specifier}`,
+          )
+        }
       }
 
       for (const match of contents.matchAll(/from\s+["']([^"']+)["']/g)) {
@@ -407,10 +455,22 @@ if (existsSync(srcRoot)) {
     }
 
     for (const file of frontendFiles) {
-      const module = frontendModuleOf(file)
-      if (!module || !FRONTEND_MODULES.includes(module)) continue
       const relativeFile = path.relative(root, file).split(path.sep).join("/")
       const contents = readFileSync(file, "utf8")
+
+      for (const imported of importSpecifiers(contents)) {
+        if (
+          isMapboxPackage(imported.specifier) ||
+          resolvesToMapboxIntegration(root, file, imported.specifier)
+        ) {
+          violations.push(
+            `${relativeFile}:${lineOf(contents, imported.index)} - frontend source may not import Mapbox directly; consume the server platform geo interface\n    ${imported.specifier}`,
+          )
+        }
+      }
+
+      const module = frontendModuleOf(file)
+      if (!module || !FRONTEND_MODULES.includes(module)) continue
 
       for (const match of contents.matchAll(/from\s+["']([^"']+)["']/g)) {
         const specifier = match[1]
@@ -428,6 +488,73 @@ if (existsSync(srcRoot)) {
         violations.push(
           `${relativeFile}:${lineOf(contents, match.index ?? 0)} - feature "${module}" may not import another feature's internals ("${targetModule}"); move shared behaviour to a package (ARCHITECTURE.md §14.3, §14.4)\n    ${specifier}`,
         )
+      }
+    }
+
+    // Narrow recorded EP-04-054 exception: shared commerce presentation lives
+    // under `src/components/commerce` (separate from the dormant shadcn kit
+    // under `src/components/ui`). It may import only its own files, workspace
+    // packages/icons and the app client helpers; no feature or shell coupling.
+    const commerceRoot = path.join(srcRoot, "components", "commerce")
+    const allowedAppHelpers = new Set([
+      path.join(srcRoot, "app", "client.ts"),
+      path.join(srcRoot, "app", "expect-result.ts"),
+      path.join(srcRoot, "app", "denial-from.ts"),
+    ])
+    if (existsSync(commerceRoot)) {
+      for (const file of frontendFiles) {
+        const relativeToCommerce = path.relative(commerceRoot, file)
+        if (relativeToCommerce.startsWith("..") || path.isAbsolute(relativeToCommerce)) continue
+        const relativeFile = path.relative(root, file).split(path.sep).join("/")
+        const contents = readFileSync(file, "utf8")
+        for (const imported of importSpecifiers(contents)) {
+          const specifier = imported.specifier
+          if (!specifier.startsWith(".") && !specifier.startsWith("@/")) continue
+          const target = specifier.startsWith("@/")
+            ? path.join(srcRoot, specifier.slice(2))
+            : path.resolve(path.dirname(file), specifier)
+          const withinCommerce =
+            target === commerceRoot ||
+            (!path.relative(commerceRoot, target).startsWith("..") &&
+              !path.isAbsolute(path.relative(commerceRoot, target)))
+          const allowedHelper = [...allowedAppHelpers].some(
+            (helper) => target === helper || target === helper.replace(/\.ts$/, ""),
+          )
+          if (withinCommerce || allowedHelper) continue
+          violations.push(
+            `${relativeFile}:${lineOf(contents, imported.index)} - shared commerce presentation may import only packages, its own files and app client helpers (EP-04-054 recorded narrow exception; separate from dormant src/components/ui)\n    ${specifier}`,
+          )
+        }
+      }
+    }
+
+    // Shared commerce has a single public surface: other frontend files may
+    // import the folder index but never deep-import its internals.
+    if (existsSync(commerceRoot)) {
+      for (const file of frontendFiles) {
+        const relativeToCommerce = path.relative(commerceRoot, file)
+        if (!relativeToCommerce.startsWith("..") && !path.isAbsolute(relativeToCommerce)) continue
+        const relativeFile = path.relative(root, file).split(path.sep).join("/")
+        const contents = readFileSync(file, "utf8")
+        for (const imported of importSpecifiers(contents)) {
+          const specifier = imported.specifier
+          if (!specifier.startsWith(".") && !specifier.startsWith("@/")) continue
+          const target = specifier.startsWith("@/")
+            ? path.join(srcRoot, specifier.slice(2))
+            : path.resolve(path.dirname(file), specifier)
+          const relativeTarget = path.relative(commerceRoot, target)
+          if (relativeTarget.startsWith("..") || path.isAbsolute(relativeTarget)) continue
+          if (
+            relativeTarget === "" ||
+            relativeTarget === "index.ts" ||
+            relativeTarget === "index"
+          ) {
+            continue
+          }
+          violations.push(
+            `${relativeFile}:${lineOf(contents, imported.index)} - frontend files may not deep-import shared commerce internals; use the single public index (EP-04-054)\n    ${specifier}`,
+          )
+        }
       }
     }
   }

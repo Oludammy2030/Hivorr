@@ -115,6 +115,9 @@ export const CAPABILITY_RULES: Readonly<Record<CapabilityId, CapabilityRule>> = 
   "market.order.place": {
     audience: APP,
     activity: "market.buy",
+    // Matrix §9.3 requires KYC above threshold at placement; the capability
+    // carries the financially eligible tier floor and the finance-limit
+    // threshold is evaluated by EP-04-012 at placement time.
     kyc: true,
   },
   "market.order.cancel": { audience: APP, activity: "market.buy" },
@@ -194,27 +197,34 @@ export const CAPABILITY_RULES: Readonly<Record<CapabilityId, CapabilityRule>> = 
   "logistics.pool.browse": {
     audience: APP,
     activity: "logistics.provide",
+    // Matrix §9.3 keeps pool browse activity-only; the request-pool
+    // projection adds the server eligibility checks (identity + logistics lane
+    // + KYC) before showing dispatch data. A verified payout destination is
+    // enforced at acceptance, not pool visibility.
   },
   "logistics.assignment.accept": {
     audience: APP,
     activity: "logistics.provide",
-    verification: "logistics",
+    verifications: ["identity", "logistics"],
     kyc: true,
+    // TG-03: a provider without a verified bound payout destination cannot
+    // accept a dispatch or receive a payout.
+    requiresPayoutAccount: true,
   },
   "logistics.delivery.progress": {
     audience: APP,
     activity: "logistics.provide",
-    verification: "logistics",
+    verifications: ["identity", "logistics"],
   },
   "logistics.delivery.complete": {
     audience: APP,
     activity: "logistics.provide",
-    verification: "logistics",
+    verifications: ["identity", "logistics"],
   },
   "logistics.earnings.receive": {
     audience: APP,
     activity: "logistics.provide",
-    verification: "logistics",
+    verifications: ["identity", "logistics"],
     kyc: true,
   },
 

@@ -41,13 +41,17 @@ import path from "node:path"
 import { chromium } from "@playwright/test"
 
 import { EP03_IDS, createEp03Fixtures } from "./fixtures/ep03-visual-fixtures.mjs"
+import { EP04_CAPTURES } from "./fixtures/ep04-visual-captures.mjs"
+import { EP04_IDS, createEp04Fixtures } from "./fixtures/ep04-visual-fixtures.mjs"
 
 const WIDTHS = [375, 768, 1280]
 const PORT = 4174
 const BASE = `http://127.0.0.1:${PORT}`
 
 const ep03 = createEp03Fixtures()
+const ep04 = createEp04Fixtures()
 let activeSession = null
+let activeFixture = null
 
 const EP03_CAPTURES = [
   {
@@ -243,6 +247,7 @@ const SCREENS = [
   "verification",
   "denial",
   ...EP03_CAPTURES.map((capture) => capture.name),
+  ...EP04_CAPTURES.map((capture) => capture.name),
 ]
 
 const args = process.argv.slice(2)
@@ -476,14 +481,37 @@ async function mockApi(page) {
     const url = new URL(route.request().url())
     const pathname = url.pathname.replace(/^\/api/, "")
     const method = route.request().method()
+    let requestBody
+    try {
+      const text = route.request().postData()
+      requestBody = text ? JSON.parse(text) : undefined
+    } catch {
+      requestBody = undefined
+    }
 
     const json = (body, status = 200) =>
       route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) })
 
     if (pathname === "/v1/session") return json(activeSession ?? session())
     if (activeSession) {
-      const result = ep03.handle({ pathname, method, url })
-      if (result) return json(result.body, result.status)
+      const fixture = activeFixture === "ep04" ? ep04 : ep03
+      const result = await fixture.handle({
+        pathname,
+        method,
+        url,
+        headers: route.request().headers(),
+        body: requestBody,
+      })
+      if (result) {
+        if (result.contentType) {
+          return route.fulfill({
+            status: result.status,
+            contentType: result.contentType,
+            body: result.body,
+          })
+        }
+        return json(result.body, result.status)
+      }
     }
     if (pathname === "/v1/wallet/balance") return json(balances)
     if (pathname === "/v1/wallet/payout-accounts" && method === "GET") return json(payoutAccounts)
@@ -531,6 +559,553 @@ const DETERMINISM_CSS =
 async function open(page, pathname) {
   await page.goto(`${BASE}${pathname}`, { waitUntil: "load" })
   await page.addStyleTag({ content: DETERMINISM_CSS })
+}
+
+async function runEp04Action(page, action) {
+  if (action === "open-confirm-dialog") {
+    await page.getByRole("button", { name: "Confirm receipt", exact: true }).click()
+    await page.getByRole("dialog").waitFor({ timeout: 10_000 })
+    return
+  }
+  if (action === "confirm-order-refusal") {
+    ep04.setRefusal("order-confirm")
+    await page.getByRole("button", { name: "Confirm receipt", exact: true }).click()
+    const dialog = page.getByRole("dialog")
+    await dialog.waitFor({ timeout: 10_000 })
+    await dialog.getByRole("button", { name: "Confirm receipt", exact: true }).click()
+    await dialog.getByText("Not possible at this stage").waitFor({ timeout: 10_000 })
+    return
+  }
+  if (action === "tab-ratings") {
+    await page.getByRole("tab", { name: "Ratings & reviews", exact: true }).click()
+    return
+  }
+  if (action === "tab-disputes") {
+    await page.getByRole("tab", { name: "Disputes", exact: true }).click()
+    return
+  }
+  if (action === "seller-order-ratings") {
+    await page.getByRole("button", { name: "View", exact: true }).first().click()
+    await page.getByText("Order workspace", { exact: false }).first().waitFor({ timeout: 15_000 })
+    return
+  }
+  if (action === "seller-order-disputes") {
+    await page.getByRole("button", { name: "View", exact: true }).first().click()
+    await page.getByText("Order workspace", { exact: false }).first().waitFor({ timeout: 15_000 })
+    await page.getByRole("tab", { name: "Disputes", exact: true }).click()
+    return
+  }
+  throw new Error(`unknown EP-04 capture action: ${action}`)
+}
+
+async function runEp04InteractionChecks(page) {
+  async function rolePage(role, pathname) {
+    activeFixture = "ep04"
+    activeSession = ep04.sessionFor(role)
+    ep04.setMode(role)
+    await open(page, pathname)
+  }
+
+  async function dialogActiveInside() {
+    return page.evaluate(() => Boolean(document.activeElement?.closest('[role="dialog"]')))
+  }
+
+  async function pageOrStorageContains(value) {
+    const content = await page.content()
+    const state = await page.evaluate(() => {
+      const dump = (storage) =>
+        Array.from({ length: storage.length }, (_, index) => {
+          const key = storage.key(index)
+          return key === null ? "" : `${key}=${storage.getItem(key) ?? ""}`
+        }).join("\n")
+      return {
+        href: window.location.href,
+        local: dump(window.localStorage),
+        session: dump(window.sessionStorage),
+      }
+    })
+    return (
+      content.includes(value) ||
+      state.href.includes(value) ||
+      state.local.includes(value) ||
+      state.session.includes(value)
+    )
+  }
+
+  // Buyer order detail: recipient code discipline, reconnect resume, dialog keyboard.
+  await rolePage("buyer", `/explore/market/orders/${EP04_IDS.orderDelivered}`)
+  await page.getByText("Order workspace", { exact: false }).first().waitFor({ timeout: 20_000 })
+  await page
+    .getByText("Show confirmation code", { exact: false })
+    .first()
+    .waitFor({ timeout: 20_000 })
+  check(
+    "EP-04 confirmation code is not requested or rendered before reveal",
+    !ep04.calls().some((entry) => entry.includes("/confirmation-code")) &&
+      !(await page.locator("body").innerText()).includes(EP04_IDS.recipientConfirmationCode),
+  )
+
+  const reconnectRequestPromise = page.waitForRequest(
+    (request) =>
+      request.url().includes(`/tracking/stream/order/${EP04_IDS.orderDelivered}`) &&
+      request.url().includes("cursor="),
+    { timeout: 10_000 },
+  )
+  const reconnectResponsePromise = page.waitForResponse(
+    (response) =>
+      response.url().includes(`/tracking/stream/order/${EP04_IDS.orderDelivered}`) &&
+      response.url().includes("cursor="),
+    { timeout: 10_000 },
+  )
+  await page.getByRole("button", { name: "Reconnect stream", exact: true }).click()
+  const reconnectRequest = await reconnectRequestPromise
+  const reconnectResponse = await reconnectResponsePromise
+  const reconnectBody = await reconnectResponse.text()
+  const reconnectCursor = new URL(reconnectRequest.url()).searchParams.get("cursor")
+  const reconnectHeader = reconnectRequest.headers()["last-event-id"]
+  check(
+    "EP-04 tracking reconnect resumes from the exact last cursor and Last-Event-ID header",
+    reconnectCursor === EP04_IDS.trackingDeliveredLast &&
+      reconnectHeader === EP04_IDS.trackingDeliveredLast &&
+      reconnectBody === "" &&
+      ep04
+        .calls()
+        .some(
+          (entry) =>
+            entry.includes(
+              `/tracking/stream/order/${EP04_IDS.orderDelivered}?cursor=${EP04_IDS.trackingDeliveredLast}`,
+            ) && entry.includes(`[last-event-id=${EP04_IDS.trackingDeliveredLast}]`),
+        ),
+  )
+
+  await page.getByRole("button", { name: "Confirm receipt", exact: true }).click()
+  let dialog = page.getByRole("dialog")
+  await dialog.waitFor({ timeout: 10_000 })
+  check(
+    "EP-04 financial dialog takes focus when it opens",
+    await page.evaluate(() => Boolean(document.activeElement?.closest('[role="dialog"]'))),
+  )
+  await page.keyboard.press("Shift+Tab")
+  check(
+    "EP-04 shift-tab from the panel wraps to the last control",
+    await page.evaluate(
+      () =>
+        document.activeElement?.closest('[role="dialog"]') !== null &&
+        document.activeElement?.textContent?.trim() === "Confirm receipt",
+    ),
+  )
+  await page.keyboard.press("Tab")
+  check(
+    "EP-04 tab from the last control wraps to the first",
+    await page.evaluate(
+      () =>
+        document.activeElement?.closest('[role="dialog"]') !== null &&
+        document.activeElement?.textContent?.trim() === "Cancel",
+    ),
+  )
+  await page.keyboard.press("Shift+Tab")
+  check(
+    "EP-04 shift-tab from the first control wraps to the last",
+    await page.evaluate(
+      () =>
+        document.activeElement?.closest('[role="dialog"]') !== null &&
+        document.activeElement?.textContent?.trim() === "Confirm receipt",
+    ),
+  )
+  await page.keyboard.press("Escape")
+  await dialog.waitFor({ state: "detached", timeout: 10_000 })
+  check(
+    "EP-04 escape closes the dialog and returns focus to the opener",
+    await page.evaluate(
+      () =>
+        document.activeElement?.closest('[role="dialog"]') === null &&
+        document.activeElement?.textContent?.trim() === "Confirm receipt",
+    ),
+  )
+
+  await page.getByRole("button", { name: "Confirm receipt", exact: true }).click()
+  dialog = page.getByRole("dialog")
+  await dialog.waitFor({ timeout: 10_000 })
+  ep04.setRefusal("order-confirm")
+  ep04.setDelay(`POST /v1/market/orders/${EP04_IDS.orderDelivered}/confirm`, 700)
+  await dialog.getByRole("button", { name: "Confirm receipt", exact: true }).click()
+  await dialog.getByText("Confirming…", { exact: false }).first().waitFor({ timeout: 5_000 })
+  await page.keyboard.press("Tab")
+  const busyTabInside = await dialogActiveInside()
+  await page.keyboard.press("Shift+Tab")
+  const busyShiftInside = await dialogActiveInside()
+  await page.keyboard.press("Escape")
+  const stillOpenWhileBusy = await dialog.isVisible()
+  await dialog
+    .getByText("Not possible at this stage", { exact: false })
+    .waitFor({ timeout: 10_000 })
+  const focusAfterDenial = await dialogActiveInside()
+  check(
+    "EP-04 busy dialog keeps focus trapped and ignores Escape until the request settles",
+    busyTabInside && busyShiftInside && stillOpenWhileBusy && focusAfterDenial,
+  )
+  check(
+    "EP-04 order confirmation refusal replaces the confirm control",
+    (await dialog.getByRole("button", { name: "Confirm receipt", exact: true }).count()) === 0,
+  )
+  await dialog.getByRole("button", { name: "Close", exact: true }).click()
+  await dialog.waitFor({ state: "detached", timeout: 10_000 })
+  ep04.clearRefusal()
+  ep04.clearDelays()
+
+  await page.getByRole("button", { name: "Show confirmation code", exact: true }).click()
+  await page.getByText(EP04_IDS.recipientConfirmationCode, { exact: false }).first().waitFor({
+    timeout: 10_000,
+  })
+  check(
+    "EP-04 recipient reveals the single-use confirmation code on demand",
+    ep04.calls().some((entry) => entry.includes("/confirmation-code")) &&
+      (await page.getByText(EP04_IDS.recipientConfirmationCode, { exact: false }).count()) > 0,
+  )
+  await page.getByRole("button", { name: "Hide code", exact: true }).click()
+  check(
+    "EP-04 hiding the confirmation code removes it from the page",
+    !(await page.locator("body").innerText()).includes(EP04_IDS.recipientConfirmationCode),
+  )
+
+  await page.getByRole("button", { name: "Show confirmation code", exact: true }).click()
+  await page.getByText(EP04_IDS.recipientConfirmationCode, { exact: false }).first().waitFor({
+    timeout: 10_000,
+  })
+  await page.getByRole("tab", { name: "Ratings & reviews", exact: true }).click()
+  await page.getByText("No rating can be submitted", { exact: false }).first().waitFor({
+    timeout: 10_000,
+  })
+  await page.getByRole("tab", { name: "Tracking & delivery", exact: true }).click()
+  await page
+    .getByText("Show confirmation code", { exact: false })
+    .first()
+    .waitFor({ timeout: 10_000 })
+  check(
+    "EP-04 leaving the tracking view clears the revealed confirmation code",
+    !(await page.locator("body").innerText()).includes(EP04_IDS.recipientConfirmationCode) &&
+      (await page.getByText("Show confirmation code", { exact: false }).count()) > 0,
+  )
+
+  ep04.setRefusal("confirmation-code")
+  await page.getByRole("button", { name: "Show confirmation code", exact: true }).click()
+  await page.getByText("Temporarily unavailable", { exact: false }).first().waitFor({
+    timeout: 10_000,
+  })
+  check(
+    "EP-04 confirmation-code refusal is shown without rendering a code",
+    (await page.getByRole("alert").count()) > 0 &&
+      !(await page.locator("body").innerText()).includes(EP04_IDS.recipientConfirmationCode),
+  )
+  ep04.clearRefusal()
+
+  // Completed order disputes + ratings + one immutable response.
+  await rolePage("buyer", `/explore/market/orders/${EP04_IDS.orderCompleted}`)
+  await page.getByText("Order #INV-20482", { exact: false }).first().waitFor({ timeout: 20_000 })
+  await page.getByRole("tab", { name: "Disputes", exact: true }).click()
+  await page.getByText("Open evidence", { exact: false }).first().waitFor({ timeout: 20_000 })
+  const uploadTrigger = page.getByRole("button", {
+    name: "Upload private evidence",
+    exact: true,
+  })
+  await uploadTrigger.focus()
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  )
+  const uploadTriggerFocused = await page.evaluate(
+    () =>
+      document.activeElement?.tagName === "BUTTON" &&
+      Boolean(document.activeElement?.textContent?.includes("Upload private evidence")),
+  )
+  const fileChooserPromise = page.waitForEvent("filechooser", { timeout: 10_000 })
+  await page.keyboard.press("Space")
+  const fileChooser = await fileChooserPromise
+  check(
+    "EP-04 dispute evidence upload is a keyboard-focusable trigger that opens the file chooser",
+    uploadTriggerFocused && Boolean(fileChooser) && (await uploadTrigger.isEnabled()),
+  )
+  // Resolve the intercepted chooser without selecting a file so the host
+  // browser is not left with a pending chooser across viewport pages.
+  await fileChooser.setFiles([])
+  check(
+    "EP-04 dispute evidence signed read is not requested before the party opens CLEAN evidence",
+    !ep04.calls().some((entry) => entry.includes("/evidence/") && entry.includes("/read")) &&
+      !(await pageOrStorageContains("signed.example.test")),
+  )
+  await page.getByRole("button", { name: "Open evidence", exact: true }).click()
+  await page
+    .getByText("Signed read link issued by the server for this evidence.", { exact: false })
+    .first()
+    .waitFor({ timeout: 10_000 })
+  check(
+    "EP-04 CLEAN evidence opens through a server-issued signed read without a URL in the DOM or storage",
+    ep04.calls().some((entry) => entry.includes("/evidence/") && entry.includes("/read")) &&
+      !(await pageOrStorageContains("signed.example.test")) &&
+      !(await pageOrStorageContains("synthetic-read-token")),
+  )
+  for (const extra of page.context().pages()) {
+    if (extra !== page) await extra.close().catch(() => undefined)
+  }
+  const readCallsAfterSuccess = ep04
+    .calls()
+    .filter((entry) => entry.includes("/evidence/") && entry.includes("/read")).length
+  await page.evaluate(() => {
+    window.__hivorrOriginalOpen = window.open
+    window.open = () => null
+  })
+  await page.getByRole("button", { name: "Open evidence", exact: true }).click()
+  await page
+    .getByText("The browser blocked the private evidence tab", { exact: false })
+    .first()
+    .waitFor({ timeout: 10_000 })
+  const readCallsAfterBlocked = ep04
+    .calls()
+    .filter((entry) => entry.includes("/evidence/") && entry.includes("/read")).length
+  check(
+    "EP-04 blocked evidence popup is refused without requesting or rendering a signed URL",
+    (await page.getByRole("alert").count()) > 0 &&
+      readCallsAfterBlocked === readCallsAfterSuccess &&
+      !(await pageOrStorageContains("signed.example.test")) &&
+      !(await pageOrStorageContains("synthetic-read-token")),
+  )
+  await page.evaluate(() => {
+    window.open = window.__hivorrOriginalOpen
+  })
+
+  await page.getByRole("tab", { name: "Ratings & reviews", exact: true }).click()
+  await page.getByText("Submit a rating", { exact: false }).first().waitFor({ timeout: 20_000 })
+  const fourStarRating = page.getByRole("button", { name: "4 stars", exact: true })
+  await fourStarRating.click()
+  const fourStarPressed = (await fourStarRating.getAttribute("aria-pressed")) === "true"
+  await page.getByLabel("Comment (optional)").fill("Clear updates and careful packing.")
+  ep04.setRefusal("rating-submit")
+  await page.getByRole("button", { name: "Submit rating", exact: true }).click()
+  await page
+    .getByText("Not possible at this stage", { exact: false })
+    .first()
+    .waitFor({ timeout: 10_000 })
+  check(
+    "EP-04 rating refusal is displayed as an alert",
+    (await page.getByRole("alert").count()) > 0,
+  )
+  ep04.clearRefusal()
+  const ratingRequestPromise = page.waitForRequest(
+    (request) =>
+      request.method() === "POST" &&
+      request.url().includes(`/v1/market/orders/${EP04_IDS.orderCompleted}/ratings`),
+    { timeout: 10_000 },
+  )
+  await page.getByRole("button", { name: "Submit rating", exact: true }).click()
+  const ratingRequest = await ratingRequestPromise
+  const ratingPayload = ratingRequest.postDataJSON()
+  await page
+    .getByText("Rating submitted. Double-blind reveal timing", { exact: false })
+    .first()
+    .waitFor({ timeout: 10_000 })
+  check(
+    "EP-04 selected non-default star submits rating 4 payload and shows server-governed notice",
+    fourStarPressed &&
+      ratingPayload?.rating === 4 &&
+      ratingPayload?.targetRole === "seller" &&
+      ratingPayload?.comment === "Clear updates and careful packing." &&
+      ep04
+        .calls()
+        .some((entry) => entry === `POST /v1/market/orders/${EP04_IDS.orderCompleted}/ratings`),
+  )
+
+  await page.getByLabel("Post one response").waitFor({ timeout: 10_000 })
+  await page.getByRole("button", { name: "Post response", exact: true }).click()
+  await page.getByText("Write a response before posting.", { exact: false }).first().waitFor({
+    timeout: 10_000,
+  })
+  check(
+    "EP-04 empty rating response is refused before calling the server",
+    !ep04.calls().some((entry) => entry.includes("/response")),
+  )
+  await page.getByLabel("Post one response").fill("Thank you for the clear handoff.")
+  ep04.setRefusal("rating-response")
+  await page.getByRole("button", { name: "Post response", exact: true }).click()
+  await page
+    .getByText("Not possible in the current state", { exact: false })
+    .first()
+    .waitFor({ timeout: 10_000 })
+  check(
+    "EP-04 rating-response server refusal is displayed as an alert",
+    (await page.getByRole("alert").count()) > 0,
+  )
+  ep04.clearRefusal()
+  await page.getByRole("button", { name: "Post response", exact: true }).click()
+  await page
+    .getByText("Response posted. Responses are immutable.", { exact: false })
+    .first()
+    .waitFor({ timeout: 10_000 })
+  await page.getByText("YOUR RESPONSE", { exact: false }).first().waitFor({ timeout: 10_000 })
+  check(
+    "EP-04 posted response becomes immutable and removes the response form",
+    (await page.getByLabel("Post one response").count()) === 0 &&
+      (await page.getByText("Thank you for the clear handoff.", { exact: false }).count()) > 0,
+  )
+
+  // Errand disputes: validation bounds, server refusal, open success.
+  await rolePage("errand", `/explore/errands/${EP04_IDS.activeErrand}/tracking`)
+  await page.getByText("Track your errand", { exact: false }).first().waitFor({ timeout: 20_000 })
+  await page.getByRole("tab", { name: "Tracking & delivery", exact: true }).click()
+  await page
+    .getByText("Tracking stream ended", { exact: false })
+    .first()
+    .waitFor({ timeout: 20_000 })
+  const errandStreamCalls = ep04
+    .calls()
+    .filter((entry) =>
+      entry.startsWith(`GET /v1/logistics/tracking/stream/errand/${EP04_IDS.activeErrand}`),
+    )
+  check(
+    "EP-04 errand workspace reuses the requester's single tracking stream without a second SSE connection",
+    errandStreamCalls.length === 1 &&
+      (await page.getByText("Delivery tracking", { exact: false }).count()) > 0,
+  )
+  await page.getByRole("tab", { name: "Disputes", exact: true }).click()
+  await page
+    .getByText("No disputes recorded", { exact: false })
+    .first()
+    .waitFor({ timeout: 20_000 })
+  await page.getByRole("button", { name: "Open dispute", exact: true }).click()
+  await page.getByRole("button", { name: "Submit dispute", exact: true }).click()
+  await page
+    .getByText("Explain the issue with at least 5 characters.", { exact: false })
+    .first()
+    .waitFor({ timeout: 10_000 })
+  check(
+    "EP-04 dispute reason validation shows a refusal before calling the server",
+    !ep04.calls().some((entry) => entry === `POST /v1/errands/${EP04_IDS.activeErrand}/disputes`),
+  )
+  await page.getByLabel("Reason *").fill("x".repeat(2001))
+  await page.getByRole("button", { name: "Submit dispute", exact: true }).click()
+  await page
+    .getByText("Keep the reason within 2000 characters.", { exact: false })
+    .first()
+    .waitFor({ timeout: 10_000 })
+  check(
+    "EP-04 oversized dispute reason is refused before calling the server",
+    !ep04.calls().some((entry) => entry === `POST /v1/errands/${EP04_IDS.activeErrand}/disputes`),
+  )
+  await page.getByLabel("Reason *").fill("Parcel arrived damaged.")
+  ep04.setRefusal("dispute-open")
+  await page.getByRole("button", { name: "Submit dispute", exact: true }).click()
+  await page
+    .getByText("Not possible at this stage", { exact: false })
+    .first()
+    .waitFor({ timeout: 10_000 })
+  check(
+    "EP-04 dispute-open server refusal is displayed as an alert",
+    (await page.getByRole("alert").count()) > 0,
+  )
+  ep04.clearRefusal()
+  await page.getByRole("button", { name: "Submit dispute", exact: true }).click()
+  await page.getByText("Dispute opened.", { exact: false }).first().waitFor({ timeout: 10_000 })
+  await page
+    .getByText("Dispute DSP-NEW123456", { exact: false })
+    .first()
+    .waitFor({ timeout: 10_000 })
+  check(
+    "EP-04 party opens a dispute and the server-recorded reference replaces the form",
+    ep04.calls().some((entry) => entry === `POST /v1/errands/${EP04_IDS.activeErrand}/disputes`),
+  )
+
+  // Completed errand (escrow released) renders no open-dispute action.
+  await rolePage("errand", `/explore/errands/${EP04_IDS.completedErrand}/tracking`)
+  await page.getByText("Track your errand", { exact: false }).first().waitFor({ timeout: 20_000 })
+  await page.getByRole("tab", { name: "Disputes", exact: true }).click()
+  await page.getByText("Dispute opening is unavailable", { exact: false }).first().waitFor({
+    timeout: 20_000,
+  })
+  check(
+    "EP-04 dispute open action is hidden when server state does not permit opening",
+    (await page.getByRole("button", { name: "Open dispute", exact: true }).count()) === 0 &&
+      !ep04
+        .calls()
+        .some((entry) => entry === `POST /v1/errands/${EP04_IDS.completedErrand}/disputes`),
+  )
+
+  // Stream unavailable: confirmation code has an explicit failure state and is not derived.
+  activeFixture = "ep04"
+  activeSession = ep04.sessionFor("buyer")
+  ep04.setMode("buyer")
+  ep04.setRefusal("tracking-stream")
+  await open(page, `/explore/market/orders/${EP04_IDS.orderDelivered}`)
+  await page.getByText("Order workspace", { exact: false }).first().waitFor({ timeout: 20_000 })
+  await page
+    .getByText("Recipient confirmation code unavailable", { exact: false })
+    .first()
+    .waitFor({
+      timeout: 20_000,
+    })
+  check(
+    "EP-04 unavailable tracking stream shows an explicit confirmation-code failure state",
+    !ep04.calls().some((entry) => entry.includes("/confirmation-code")) &&
+      (await page.getByText("Show confirmation code", { exact: false }).count()) === 0,
+  )
+  ep04.clearRefusal()
+
+  // Rider delivery detail via history link: no recipient code or code endpoint call.
+  await rolePage("rider", "/earn/logistics/history")
+  await page.getByText("View details", { exact: false }).first().waitFor({ timeout: 20_000 })
+  await page.getByRole("link", { name: "View details", exact: true }).first().click()
+  await page.getByText("Order workspace", { exact: false }).first().waitFor({ timeout: 20_000 })
+  await page
+    .getByText("Tracking stream ended", { exact: false })
+    .first()
+    .waitFor({ timeout: 20_000 })
+  check(
+    "EP-04 history link reaches delivery detail and rider never requests or renders a recipient code",
+    page.url().includes(`/earn/logistics/history/${EP04_IDS.historyAssignment}`) &&
+      !ep04.calls().some((entry) => entry.includes("/confirmation-code")) &&
+      (await page.getByText("Recipient confirmation code", { exact: false }).count()) === 0,
+  )
+
+  await rolePage("rider", "/earn/logistics/active")
+  await page.getByText("Open signed proof", { exact: false }).first().waitFor({ timeout: 20_000 })
+  check(
+    "EP-04 active-delivery rider view never requests or renders a recipient confirmation code",
+    !ep04.calls().some((entry) => entry.includes("/confirmation-code")) &&
+      (await page
+        .getByText("Shown only to the buyer/requester account", { exact: false })
+        .count()) === 0 &&
+      (await page.getByText("Show confirmation code", { exact: false }).count()) === 0 &&
+      !(await page.locator("body").innerText()).includes(EP04_IDS.recipientConfirmationCode),
+  )
+
+  // Assigned provider on the requester errand route never gets recipient-code UI.
+  await rolePage("rider", `/explore/errands/${EP04_IDS.activeErrand}/tracking`)
+  await page.getByText("Track your errand", { exact: false }).first().waitFor({ timeout: 20_000 })
+  await page.getByText("Errand workspace", { exact: false }).first().waitFor({ timeout: 20_000 })
+  await page.getByRole("tab", { name: "Tracking & delivery", exact: true }).click()
+  await page
+    .getByText("Tracking stream ended", { exact: false })
+    .first()
+    .waitFor({ timeout: 20_000 })
+  check(
+    "EP-04 assigned provider errand tracking route shows no recipient confirmation-code affordance",
+    !ep04.calls().some((entry) => entry.includes("/confirmation-code")) &&
+      (await page.getByText("Recipient confirmation code", { exact: false }).count()) === 0 &&
+      (await page.getByText("Show confirmation code", { exact: false }).count()) === 0,
+  )
+
+  // Seller tracking tab is participant-only and opens no stream or code request.
+  await rolePage("seller", "/earn/sell/orders")
+  await page.getByText("INV-20482", { exact: false }).first().waitFor({ timeout: 20_000 })
+  await page.getByRole("button", { name: "View", exact: true }).first().click()
+  await page.getByText("Order workspace", { exact: false }).first().waitFor({ timeout: 20_000 })
+  await page.getByRole("tab", { name: "Tracking & delivery", exact: true }).click()
+  await page.getByText("Tracking is participant-only", { exact: false }).first().waitFor({
+    timeout: 10_000,
+  })
+  check(
+    "EP-04 seller tracking tab is participant-only and opens no stream or code request",
+    !ep04.calls().some((entry) => entry.includes("/logistics/tracking/stream")) &&
+      !ep04.calls().some((entry) => entry.includes("/confirmation-code")) &&
+      (await page.getByText("Show confirmation code", { exact: false }).count()) === 0,
+  )
 }
 
 /**
@@ -610,6 +1185,7 @@ try {
 
     await open(page, "/wallet")
     await page.getByRole("heading", { name: "Wallet" }).waitFor()
+    await page.getByText("120000.0000").first().waitFor({ timeout: 15_000 })
     check("wallet renders server figures", await page.getByText("120000.0000").first().isVisible())
     await settle(page)
     await snap(page, `wallet-${width}`)
@@ -799,7 +1375,52 @@ try {
       await snap(page, `${capture.name}-${width}`)
     }
     activeSession = null
+    activeFixture = null
     ep03.setMode("client")
+
+    // EP-04 screens and shared states (EP-04-054). Each capture switches the
+    // synthetic role/session and reloads the slice so every shell, shared
+    // workspace panel and server fixture is exercised independently.
+    for (const capture of EP04_CAPTURES) {
+      try {
+        activeFixture = "ep04"
+        activeSession = ep04.sessionFor(capture.role)
+        ep04.setMode(capture.role)
+        await open(page, capture.path)
+        await page.getByText(capture.wait, { exact: false }).first().waitFor({ timeout: 20_000 })
+        for (const action of capture.actions ?? []) {
+          await runEp04Action(page, action)
+        }
+        const waitsAfter = Array.isArray(capture.waitAfter)
+          ? capture.waitAfter
+          : capture.waitAfter
+            ? [capture.waitAfter]
+            : []
+        for (const waitAfter of waitsAfter) {
+          await page.getByText(waitAfter, { exact: false }).first().waitFor({ timeout: 20_000 })
+        }
+        if (capture.scrollTo) {
+          await page
+            .getByText(capture.scrollTo, { exact: false })
+            .first()
+            .evaluate((element) => element.scrollIntoView({ block: "start" }))
+        }
+        await settle(page)
+        await snap(page, `${capture.name}-${width}`)
+      } catch (error) {
+        throw new Error(
+          `EP-04 capture ${capture.name} (${width}px): ${error instanceof Error ? error.message : String(error)}`,
+        )
+      }
+    }
+    activeSession = null
+    activeFixture = null
+
+    await runEp04InteractionChecks(page)
+
+    ep04.setMode("buyer")
+    activeSession = null
+    activeFixture = null
 
     await page.close()
   }

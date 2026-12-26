@@ -140,6 +140,24 @@ describe("evidence scan worker — verdicts", () => {
     expect(test.sources).toEqual(["messaging"])
   })
 
+  it("records proof-of-delivery evidence through the logistics scan source", async () => {
+    const test = harness({ rows: [claimed({ source: "logistics" })] })
+
+    await test.worker.runOnce()
+
+    expect(test.records[0]).toMatchObject({ state: "CLEAN" })
+    expect(test.sources).toEqual(["logistics"])
+  })
+
+  it("records dispute evidence through the admin scan source", async () => {
+    const test = harness({ rows: [claimed({ source: "admin" })] })
+
+    await test.worker.runOnce()
+
+    expect(test.records[0]).toMatchObject({ state: "CLEAN" })
+    expect(test.sources).toEqual(["admin"])
+  })
+
   it("records an infected file with the signature", async () => {
     const test = harness({
       outcome: { kind: "infected", detail: "Eicar-Test-Signature" },

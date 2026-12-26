@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest"
 import type { Pool } from "pg"
 
-import { NOTIFICATION_EVENT_TYPES, type NotificationChannel } from "@hivorr/shared"
+import {
+  EP03_NOTIFICATION_EVENT_TYPES,
+  NOTIFICATION_EVENT_TYPES,
+  type NotificationChannel,
+} from "@hivorr/shared"
 
 import type { EmailAdapter, EmailMessage } from "../server/src/integrations/email/email.adapter"
 import {
@@ -123,6 +127,15 @@ function harness(
   const pool = {
     async query(text: string, values: readonly unknown[] = []) {
       queries.push(text)
+      if (text.includes("from messaging.notification_by_event_recipient($1, $2)")) {
+        const eventId = String(values[0])
+        const recipient = String(values[1])
+        const existing = byEventRecipient.get(`${eventId}|${recipient}`)
+        return {
+          rows: existing ? [{ ...existing, created: false }] : [],
+          rowCount: existing ? 1 : 0,
+        }
+      }
       if (text.includes("from messaging.notification_template($1, $2)")) {
         const key = String(values[0])
         const channel = String(values[1]) as NotificationChannel
@@ -130,6 +143,13 @@ function harness(
           .filter((template) => template.key === key && template.channel === channel)
           .sort((left, right) => right.version - left.version)
         return { rows: matches[0] ? [{ ...matches[0] }] : [], rowCount: matches[0] ? 1 : 0 }
+      }
+      if (text.includes("from messaging.notification_template_version($1, $2, $3)")) {
+        const key = String(values[0])
+        const version = Number(values[1])
+        const channel = String(values[2]) as NotificationChannel
+        const match = templates.get(`${key}|${channel}|${version}`)
+        return { rows: match ? [{ ...match }] : [], rowCount: match ? 1 : 0 }
       }
       if (text.includes("from messaging.ingest_notification($1")) {
         const eventId = String(values[0])
@@ -554,10 +574,74 @@ describe("notification dispatcher — versioned templates and recipient safety",
     ])
   })
 
-  it("registers handlers for every notification event type and rejects unknown event types", async () => {
+  it("keeps replay rendering pinned to the notification template version after a newer version is published", async () => {
+    const h = harness({ contacts: { [CLIENT]: { email: "client@example.test", phone: null } } })
+    h.emailAdapter.failWith = new Error("provider unavailable")
+    const outboxEvent = event("errand.submitted", { requesterAccountId: CLIENT })
+    await expect(h.dispatcher.handle(outboxEvent, handlerContext())).rejects.toThrow(
+      "notification email delivery failed",
+    )
+    const notification = [...h.notifications.values()][0]!
+    expect(notification).toMatchObject({
+      template_key: "errand.submitted",
+      template_version: 1,
+      title: "Title errand.submitted v1",
+      body: "Body errand.submitted v1",
+    })
+
+    h.templates.set("errand.submitted|in_app|2", {
+      key: "errand.submitted",
+      version: 2,
+      channel: "in_app",
+      subject: "Hello {{email}}",
+      body_template: "Body v2",
+      created_at: NOW,
+    })
+    h.templates.set("errand.submitted|email|2", {
+      key: "errand.submitted",
+      version: 2,
+      channel: "email",
+      subject: "Email errand.submitted v2",
+      body_template: "Email body v2",
+      created_at: NOW,
+    })
+    h.templates.set("errand.submitted|sms|2", {
+      key: "errand.submitted",
+      version: 2,
+      channel: "sms",
+      subject: null,
+      body_template: "SMS errand.submitted v2",
+      created_at: NOW,
+    })
+
+    h.emailAdapter.failWith = null
+    await h.dispatcher.handle({ ...outboxEvent, attempts: 1 }, handlerContext(2))
+    expect(h.notifications.size).toBe(1)
+    expect(h.notifications.get(notification.id)).toMatchObject({
+      template_key: "errand.submitted",
+      template_version: 1,
+      title: "Title errand.submitted v1",
+      body: "Body errand.submitted v1",
+    })
+    expect(h.sentEmails).toEqual([
+      expect.objectContaining({
+        to: "client@example.test",
+        subject: "Email errand.submitted v1",
+        text: "Email body errand.submitted v1",
+      }),
+    ])
+    expect(
+      [...h.attempts.values()]
+        .filter((attempt) => attempt.channel === "email")
+        .map((attempt) => `${attempt.status}:${attempt.attempt_number}`),
+    ).toEqual(["FAILED:1", "SENT:2"])
+  })
+
+  it("registers handlers for every EP-03 notification event type and rejects unknown event types", async () => {
     const h = harness()
     const handlers = registerNotificationHandlers(new OutboxHandlers(), h.dispatcher)
-    expect(handlers.types()).toEqual([...NOTIFICATION_EVENT_TYPES].sort())
+    expect(handlers.types()).toEqual([...EP03_NOTIFICATION_EVENT_TYPES].sort())
+    expect(NOTIFICATION_EVENT_TYPES).toHaveLength(53)
     expect(handlers.get("test.unknown")).toBeUndefined()
     await expect(
       h.dispatcher.handle(event("test.unknown", { recipientAccountId: CLIENT }), handlerContext()),

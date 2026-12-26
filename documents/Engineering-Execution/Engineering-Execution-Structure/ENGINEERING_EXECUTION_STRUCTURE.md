@@ -9,7 +9,7 @@
 | **Owner** | Founder (AfriNova) for phase approval, launch approval and production release. Architect for phase content, sequencing and technical gates. |
 | **Applies to** | Every human contributor and every AI coding agent that plans, builds, reviews, tests, releases or reports on Hivorr engineering work. |
 | **Supersedes** | `ENGINEERING_EXECUTION_STRUCTURE.md` version 1.0 (199 lines, supplied as an attachment, never in this repository). The attached original is not modified. |
-| **Companion documents** | `VISION.md`, `ARCHITECTURE.md`, `Unified-Account-and-Activity-Permission-Matrix.md`, `Database-Migration-and-Supabase-Data-API-Rules.md`, `ENGINEERING_SECURITY_AND_TECHNICAL_STANDARDS.md`, `VISUAL-IDENTITY.md`, `AGENTS.md`, `Business-Development-Roadmap.md` |
+| **Companion documents** | `VISION.md`, `ARCHITECTURE.md`, `Unified-Account-and-Activity-Permission-Matrix.md`, `Database-Migration-and-Supabase-Data-API-Rules.md`, `ENGINEERING_SECURITY_AND_TECHNICAL_STANDARDS.md`, `VISUAL-IDENTITY.md`, `AGENTS.md`, `Business-Development-Roadmap.md`, `SEQUENTIAL_PHASE_EXECUTION_PROTOCOL.md` |
 
 > **Status note.** Approved by the founder on **4 November 2026**, version 2.0 as written. The phase
 > sequence in §6, the gates in §7, the work-package protocol in §8, the status vocabulary in §9 and
@@ -25,6 +25,30 @@
 > audit-readiness evidence types, and §8.2 adds the audit-readiness impact field. The AR gates are
 > evidence checkpoints inside the G gates, not a second approval ladder. No phase, gate, approver or
 > work-package field's meaning changed.
+>
+> **Sequential execution governance update — approved 25 December 2026.**
+> `SEQUENTIAL_PHASE_EXECUTION_PROTOCOL.md` in this directory defines task-level sequential execution,
+> mandatory independent review by the read-only `code-reviewer` subagent, finding remediation, a
+> mandatory second review, the final verification gate and recorded founder approval before a task is
+> marked `COMPLETED`. It supplements this document. It does not change the §6 phase sequence, the §7
+> G0–G5 gates or their approvers, the §8 work-package identifier rules, or the §9 status vocabulary;
+> it records the task-tracker-to-EES status mapping in §9.1, approved by the founder on 25 December
+> 2026. Where a human/architect/second-reviewer or founder approval is required, the protocol does
+> not replace it, and AI review does not replace independent human security assessment, penetration
+> testing or compliance verification.
+>
+> **Four-specialist governance integration — approved 25 December 2026.**
+> Protocol v1.1 (Founder approval reference `FOUNDER-HIVORR-GOVERNANCE-FOUR-AGENT-INTEGRATION-2026-12-25`)
+> integrates the four existing registered read-only specialists (`code-reviewer`, `security-auditor`,
+> `architecture-reviewer`, `test-reviewer`) into the full task lifecycle with risk-based selection
+> (protocol §17), an eight-stage lifecycle (protocol §18), security-auditor research/threat-intelligence
+> governance (protocol §19) and main-agent coordination duties (protocol §20), plus standardized
+> findings classifications and specialist verdicts. It preserves the v1.0 independent review,
+> remediation, second-review, final-verification and founder-approval gates and does not create a
+> competing protocol, change any specialist permission, or alter the §6 phase sequence, §7 G0–G5 gates
+> or their approvers, §8 work-package identifier rules, or §9 status vocabulary. It applies to tasks
+> started after v1.1 approval; tasks already in progress under v1.0 remain governed by v1.0 unless the
+> founder directs otherwise.
 
 ---
 
@@ -839,6 +863,14 @@ done", no "landed".
 | `Reserved` | May never be built; nothing is built in advance. |
 | `Conditional` | A roadmap option with a named precondition; not scheduled. |
 | `Cancelled` | Abandoned; the ID is retained. |
+
+**Task-tracker vocabulary mapping — approved 25 December 2026.** The Task-Implementation trackers
+use task-level workflow labels mapped to this table—not a second status system: `PENDING` → `Not started` (or `Ready` once task entry conditions are met); `IN_PROGRESS` →
+`In build`; `REQUIRES_REVIEW` → `In review` (a `FAIL` verdict returns work to `IN_PROGRESS`);
+`BLOCKED` → `Blocked`; `COMPLETED` → `Verified` at work-package level only after DoD, independent
+reviews and founder task-completion approval. Task `COMPLETED` never implies `Released`, G4 production
+approval or G5 phase closure; `Released` remains a production status and `Reserved`/`Conditional`
+remain phase-level. The full mapping and conditions are in `SEQUENTIAL_PHASE_EXECUTION_PROTOCOL.md` §15.
 
 ### 9.2 Transitions
 

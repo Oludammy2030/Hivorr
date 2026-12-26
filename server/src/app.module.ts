@@ -5,7 +5,7 @@ import { ApiErrorFilter } from "./common/api-error.filter"
 import { AudienceGuard } from "./common/audience"
 import { ERROR_TRACKER } from "./common/error-tracker"
 import { createErrorTracker } from "./common/sentry-error-tracker"
-import { LOGGER, createLogger } from "./common/logger"
+import { LOGGER, createLogger, type Logger } from "./common/logger"
 import { API_CONFIG, type ApiConfig } from "./config"
 import { DatabaseService } from "./db/database.service"
 import { EMAIL_ADAPTER } from "./integrations/email/email.adapter"
@@ -27,6 +27,7 @@ import {
   UnconfiguredObjectStorage,
   type ObjectStorage,
 } from "./integrations/storage"
+import { DeterministicGeoProvider, MapboxGeoProvider } from "./integrations/mapbox"
 import { WalletController } from "./api/wallet.controller"
 import { VerificationLaneController } from "./api/verification-lane.controller"
 import { KycController } from "./api/kyc.controller"
@@ -34,6 +35,10 @@ import { PaymentsController } from "./api/payments.controller"
 import { PaystackWebhookController } from "./api/paystack-webhook.controller"
 import { ReconciliationController } from "./api/reconciliation.controller"
 import { FinanceTraceController } from "./api/finance-trace.controller"
+import { FinanceFeeConfigurationController } from "./api/finance-fee-configuration.controller"
+import { FinanceSplitRefundsController } from "./api/finance-split-refunds.controller"
+import { MarketEarningsController } from "./api/market-earnings.controller"
+import { LogisticsEarningsController } from "./api/logistics-earnings.controller"
 import { GrantsController } from "./modules/identity/grants/grants.controller"
 import { GrantsService } from "./modules/identity/grants/grants.service"
 import { IdentityController } from "./modules/identity/identity.controller"
@@ -68,6 +73,25 @@ import { ServicesAppointmentsController } from "./api/services-appointments.cont
 import { ServicesEscrowController } from "./api/services-escrow.controller"
 import { ServicesEarningsController } from "./api/services-earnings.controller"
 import { ServicesDisputesController } from "./api/services-disputes.controller"
+import { CommerceDisputesController } from "./api/commerce-disputes.controller"
+import { CommerceRatingsController } from "./api/commerce-ratings.controller"
+import { MarketAnalyticsController } from "./api/market-analytics.controller"
+import { LogisticsPerformanceController } from "./api/logistics-performance.controller"
+import { MarketStoresController } from "./api/market-stores.controller"
+import { MarketProductsController } from "./api/market-products.controller"
+import { MarketCatalogueController } from "./api/market-catalogue.controller"
+import { MarketCartController } from "./api/market-cart.controller"
+import { MarketOrdersController } from "./api/market-orders.controller"
+import { MarketSellerOrdersController } from "./api/market-seller-orders.controller"
+import { MarketInvoicesController } from "./api/market-invoices.controller"
+import { ErrandsController } from "./api/errands.controller"
+import { ErrandsLifecycleController } from "./api/errands-lifecycle.controller"
+import { LogisticsProviderController } from "./api/logistics-provider.controller"
+import { LogisticsPoolController } from "./api/logistics-pool.controller"
+import { LogisticsDispatchController } from "./api/logistics-dispatch.controller"
+import { LogisticsAssignmentsController } from "./api/logistics-assignments.controller"
+import { LogisticsDeliveryController } from "./api/logistics-delivery.controller"
+import { LogisticsTrackingStreamController } from "./api/logistics-tracking-stream.controller"
 import { StaffService } from "./modules/admin/staff.service"
 import { RolesService } from "./modules/admin/roles.service"
 import { DenialsService } from "./modules/admin/denials.service"
@@ -79,14 +103,19 @@ import { CasesService } from "./modules/admin/cases.service"
 import { EvidenceService } from "./modules/admin/evidence.service"
 import { VerificationService } from "./modules/admin/verification.service"
 import { DisputeService } from "./modules/admin/dispute.service"
+import { CommerceDisputeAdminService } from "./modules/admin/commerce-dispute-admin.service"
+import { CommerceDisputeService } from "./modules/admin/commerce-dispute.service"
 import { ProfileService } from "./modules/profile/profile.service"
 import { VerificationLaneService } from "./modules/profile/verification.service"
 import { VerificationEvidenceService } from "./modules/profile/verification-evidence.service"
 import { DepositEligibilityService } from "./modules/finance/deposit-eligibility.service"
 import { CollectionAccountService } from "./modules/finance/collection-account.service"
 import { DepositPostingService } from "./modules/finance/deposit-posting.service"
+import { FinanceEarningsService } from "./modules/finance/earnings.service"
 import { LedgerService } from "./modules/finance/ledger.service"
 import { EscrowService } from "./modules/finance/escrow.service"
+import { SplitSettlementService } from "./modules/finance/split-settlement.service"
+import { CancellationRefundService } from "./modules/finance/cancellation-refund.service"
 import { FinanceLimitService } from "./modules/finance/limit.service"
 import {
   PayoutAccountService,
@@ -111,7 +140,39 @@ import { ServicesAppointmentsService } from "./modules/services"
 import { ServicesEscrowService } from "./modules/services"
 import { ServicesFeesService } from "./modules/services"
 import { ServicesDisputesService } from "./modules/services"
+import {
+  MARKET_DISTANCE_PROVIDER,
+  MarketCartService,
+  MarketCatalogueService,
+  MarketCheckoutService,
+  FeeConfigService,
+  GeoMarketDistanceProvider,
+  MarketInvoicesService,
+  MarketMediaService,
+  MarketOrdersService,
+  MarketProductsService,
+  MarketAnalyticsService,
+  MarketRatingsService,
+  MarketSellerOrdersService,
+  MarketStoresService,
+} from "./modules/market"
+import { ErrandsLifecycleService, ErrandsRatingsService, ErrandsService } from "./modules/errands"
+import {
+  LogisticsAssignmentService,
+  LogisticsDeliveryEvidenceService,
+  LogisticsDeliveryService,
+  LogisticsDispatchService,
+  LogisticsProviderService,
+  LogisticsRequestPoolService,
+  LogisticsRiderPerformanceService,
+  LogisticsTrackingStreamService,
+  TRACKING_STREAM_DEFAULTS,
+  TRACKING_STREAM_NOTIFIER,
+  TRACKING_STREAM_OPTIONS,
+} from "./modules/logistics"
 import { PaymentProviderSettingsService } from "./modules/platform/payment-provider-settings.service"
+import { GEO_PROVIDER, GeoService } from "./modules/platform"
+import type { GeoProvider } from "./modules/platform"
 
 @Module({})
 export class AppModule {
@@ -151,6 +212,25 @@ export class AppModule {
         ServicesEscrowController,
         ServicesEarningsController,
         ServicesDisputesController,
+        CommerceDisputesController,
+        CommerceRatingsController,
+        MarketAnalyticsController,
+        LogisticsPerformanceController,
+        MarketStoresController,
+        MarketProductsController,
+        MarketCatalogueController,
+        MarketCartController,
+        MarketOrdersController,
+        MarketSellerOrdersController,
+        MarketInvoicesController,
+        ErrandsController,
+        ErrandsLifecycleController,
+        LogisticsProviderController,
+        LogisticsPoolController,
+        LogisticsDispatchController,
+        LogisticsAssignmentsController,
+        LogisticsDeliveryController,
+        LogisticsTrackingStreamController,
         GrantsController,
         WalletController,
         VerificationLaneController,
@@ -159,6 +239,10 @@ export class AppModule {
         PaystackWebhookController,
         ReconciliationController,
         FinanceTraceController,
+        FinanceFeeConfigurationController,
+        FinanceSplitRefundsController,
+        MarketEarningsController,
+        LogisticsEarningsController,
       ],
       providers: [
         { provide: API_CONFIG, useValue: config },
@@ -262,6 +346,25 @@ export class AppModule {
             }),
           inject: [API_CONFIG, VFD_AUTH, VFD_ACCOUNT_NAME],
         },
+        {
+          provide: GEO_PROVIDER,
+          useFactory: (apiConfig: ApiConfig, logger: Logger): GeoProvider => {
+            if (apiConfig.environment === "test") {
+              return new DeterministicGeoProvider()
+            }
+            return new MapboxGeoProvider(
+              {
+                baseUrl: apiConfig.mapbox.baseUrl,
+                accessToken: apiConfig.mapbox.accessToken,
+                requestTimeoutMs: apiConfig.mapbox.requestTimeoutMs,
+                maxRetries: apiConfig.mapbox.maxRetries,
+              },
+              { logger },
+            )
+          },
+          inject: [API_CONFIG, LOGGER],
+        },
+        GeoService,
         DatabaseService,
         IdentityService,
         ProfileService,
@@ -279,6 +382,8 @@ export class AppModule {
         EvidenceService,
         VerificationService,
         DisputeService,
+        CommerceDisputeAdminService,
+        CommerceDisputeService,
         TaxonomyAdminService,
         ServicesListingService,
         ServicesPortfolioService,
@@ -294,10 +399,43 @@ export class AppModule {
         ServicesEscrowService,
         ServicesFeesService,
         ServicesDisputesService,
+        MarketStoresService,
+        MarketProductsService,
+        MarketMediaService,
+        MarketCatalogueService,
+        MarketCartService,
+        {
+          provide: MARKET_DISTANCE_PROVIDER,
+          useFactory: (geo: GeoService) => new GeoMarketDistanceProvider(geo),
+          inject: [GeoService],
+        },
+        MarketCheckoutService,
+        FeeConfigService,
+        MarketOrdersService,
+        MarketSellerOrdersService,
+        MarketInvoicesService,
+        MarketRatingsService,
+        MarketAnalyticsService,
+        ErrandsService,
+        ErrandsLifecycleService,
+        ErrandsRatingsService,
+        LogisticsRiderPerformanceService,
+        LogisticsProviderService,
+        LogisticsRequestPoolService,
+        LogisticsDispatchService,
+        LogisticsAssignmentService,
+        LogisticsDeliveryService,
+        LogisticsDeliveryEvidenceService,
+        LogisticsTrackingStreamService,
+        { provide: TRACKING_STREAM_OPTIONS, useValue: TRACKING_STREAM_DEFAULTS },
+        { provide: TRACKING_STREAM_NOTIFIER, useExisting: LogisticsTrackingStreamService },
         PaymentProviderSettingsService,
         LedgerService,
         WalletService,
         EscrowService,
+        SplitSettlementService,
+        CancellationRefundService,
+        FinanceEarningsService,
         DepositEligibilityService,
         CollectionAccountService,
         DepositPostingService,

@@ -97,6 +97,36 @@ export const DENIALS: Readonly<Record<ApiErrorCode, DenialCopy>> = {
     explanation:
       "No approved fee configuration applies to this transaction, so nothing was posted or moved. Try again once configuration is in place.",
   },
+  GEO_PROVIDER_UNAVAILABLE: {
+    title: "Location service unavailable",
+    explanation:
+      "The mapping service could not answer the request, so nothing was dispatched or calculated. Try again once it recovers.",
+  },
+  DISPATCH_UNAVAILABLE: {
+    title: "No rider available right now",
+    explanation:
+      "No eligible provider could be offered this request. It stays open and nothing was moved.",
+  },
+  ASSIGNMENT_ALREADY_ACCEPTED: {
+    title: "Someone accepted it first",
+    explanation:
+      "Another provider took this assignment before your acceptance arrived. Nothing was moved.",
+  },
+  PAYEE_NOT_ELIGIBLE: {
+    title: "Payout eligibility needed",
+    explanation:
+      "The seller or rider is not cleared to receive earnings yet. Check verification, tier and payout details; nothing was sent.",
+  },
+  CANCELLATION_NOT_PERMITTED: {
+    title: "Cancellation is closed",
+    explanation:
+      "This order or errand has reached a stage where it can only be handled through a dispute. Nothing was cancelled.",
+  },
+  DELIVERY_STOP_OUT_OF_ORDER: {
+    title: "Complete the earlier stop first",
+    explanation:
+      "Stops must be completed in order. The earlier stop is still open, so nothing was changed.",
+  },
   NOT_FOUND: {
     title: "That could not be found",
     explanation: "It may have been removed, or it belongs to another account.",

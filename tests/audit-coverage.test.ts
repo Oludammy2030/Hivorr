@@ -46,6 +46,8 @@ const NON_ACTION_STRINGS: ReadonlySet<string> = new Set([
 const QUOTED_STRING = /"([^"\n]+)"/g
 const EP02_PREFIXES = [
   "finance.",
+  "commerce.dispute_",
+  "commerce.rating_",
   "verification.",
   "profile.verification_",
   "services.listing_",

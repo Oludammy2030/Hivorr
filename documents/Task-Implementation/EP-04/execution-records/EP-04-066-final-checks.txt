@@ -1,0 +1,183 @@
+EP-04-066 final-tree developer checks (raw/summarized command evidence)
+Timestamp: 2026-12-25T17:28:09+01:00
+Branch: staging
+HEAD: ce2536ee54a98e13193eb41543d365869729650e
+
+### pnpm docs:check
+> @figma/my-make-file@0.0.1 docs:check C:\Project\Hivorr
+> node scripts/check-work-packages.mjs
+
+work-package governance: PASS (5 phase plans, 154 allocated identifiers)
+EXIT: 0
+
+### pnpm typecheck
+> @figma/my-make-file@0.0.1 typecheck C:\Project\Hivorr
+> tsc --noEmit
+EXIT: 0 (no output)
+
+### pnpm lint
+> @figma/my-make-file@0.0.1 lint C:\Project\Hivorr
+> node scripts/lint.mjs
+
+lint: OK — 20 known baseline violation(s), 0 new; 0 stale
+EXIT: 0
+
+### git diff --check (tracked EP-04 plan file)
+Command: git diff --check -- "documents/Engineering-Execution/Engineering-Phase-Plan/EP-04*"
+Result: no output; EXIT: 0
+Note: all other EP-04-066 files are untracked, so git diff --check does not cover them; static checks and docs:check recorded above.
+
+### git status --short --untracked-files=all (task-scoped)
+?? .opencode/agents/architecture-reviewer.md
+?? .opencode/agents/code-reviewer.md
+?? .opencode/agents/database-reviewer.md
+?? .opencode/agents/devops-platform-engineer.md
+?? .opencode/agents/financial-systems-reviewer.md
+?? .opencode/agents/security-auditor.md
+?? .opencode/agents/test-reviewer.md
+?? documents/Task-Implementation/EP-04/PHASE_EXECUTION_TRACKER.md
+?? documents/Task-Implementation/EP-04/PHASE_OVERVIEW.md
+?? documents/Task-Implementation/EP-04/execution-records/EP-04-066-smoke-report-post-remediation.md
+?? documents/Task-Implementation/EP-04/execution-records/EP-04-066-smoke-tool-calls-post-remediation.txt
+?? documents/Task-Implementation/EP-04/execution-records/EP-04-066-smoke-tool-calls.txt
+?? documents/Task-Implementation/EP-04/execution-records/EP-04-066.md
+?? "documents/Task-Implementation/EP-04/tasks/EP-04-066 \342\200\224 DevOps Platform Engineer specialist agent.md"
+(also `EP-04-066-final-checks.txt` created after this status snapshot; untracked evidence file)
+
+### Concurrent external changes (not EP-04-066; preserved without attribution)
+ M .github/workflows/deploy-fly-staging.yml
+ M documents/Engineering-Execution/SECRET_MANAGEMENT.md
+Status command: git status --short -- documents/Engineering-Execution/SECRET_MANAGEMENT.md .github/workflows/deploy-fly-staging.yml .github/workflows/deploy-staging.yml scripts/cloudflare-access-policy.ps1
+
+### File hashes (SHA-256)
+779F420B09BAF6DDFF314AFF3CEEC6F13C260BCB93420C63D8E16B7C8038E160  .opencode/agents/devops-platform-engineer.md
+7631A2D7B766C576754C43987DB83D51012B17DFEE14AA3434477DE072E4ED43  documents/Engineering-Execution/SECRET_MANAGEMENT.md (concurrent external change; not EP-04-066)
+04EC49578AE2C4ED7CD7594747DA4795D596FEC0C65E2A6B781E410E74B253DD  .github/workflows/deploy-staging.yml
+29E216669C44184CEB8FA705F9F6D634B031CE544A5CEA8CC9E715F661ED6399  scripts/cloudflare-access-policy.ps1
+
+### Agent file metadata (.opencode/agents)
+architecture-reviewer.md | 6936 | 2026-12-25 13:17:05
+code-reviewer.md | 6287 | 2026-12-25 12:59:30
+database-reviewer.md | 16879 | 2026-12-25 15:31:45
+devops-platform-engineer.md | 17428 | 2026-12-25 17:06:09
+financial-systems-reviewer.md | 16571 | 2026-12-25 14:41:32
+security-auditor.md | 17954 | 2026-12-25 13:51:23
+test-reviewer.md | 6182 | 2026-12-25 13:25:35
+
+### opencode debug agents — devops-platform-engineer registration/permissions extract (raw JSON object excluding `system` body, which duplicates the hash-verified agent file)
+{
+    "id":  "devops-platform-engineer",
+    "name":  "devops-platform-engineer",
+    "description":  "Independent Hivorr DevOps, platform engineering, infrastructure and reliability specialist.",
+    "mode":  "subagent",
+    "hidden":  false,
+    "steps":  30,
+    "permissions":  [
+                        {
+                            "action":  "*",
+                            "resource":  "*",
+                            "effect":  "allow"
+                        },
+                        {
+                            "action":  "read",
+                            "resource":  "*.env",
+                            "effect":  "ask"
+                        },
+                        {
+                            "action":  "read",
+                            "resource":  "*.env.*",
+                            "effect":  "ask"
+                        },
+                        {
+                            "action":  "read",
+                            "resource":  "*.env.example",
+                            "effect":  "allow"
+                        },
+                        {
+                            "action":  "edit",
+                            "resource":  "*",
+                            "effect":  "deny"
+                        },
+                        {
+                            "action":  "shell",
+                            "resource":  "*",
+                            "effect":  "ask"
+                        },
+                        {
+                            "action":  "browser",
+                            "resource":  "*",
+                            "effect":  "deny"
+                        },
+                        {
+                            "action":  "skill",
+                            "resource":  "browser",
+                            "effect":  "deny"
+                        },
+                        {
+                            "action":  "browser",
+                            "resource":  "*",
+                            "effect":  "deny"
+                        },
+                        {
+                            "action":  "skill",
+                            "resource":  "browser",
+                            "effect":  "deny"
+                        }
+                    ]
+}
+Note: explicit browser/skill deny entries plus inherited default deny produce duplicate deny lines; no permission widening.
+
+### Post-sync final confirmation run (2026-12-25T17:38:38+01:00)
+Branch: staging
+HEAD: ce2536ee54a98e13193eb41543d365869729650e
+
+#### pnpm docs:check
+> @figma/my-make-file@0.0.1 docs:check C:\Project\Hivorr
+> node scripts/check-work-packages.mjs
+
+work-package governance: PASS (5 phase plans, 154 allocated identifiers)
+EXIT: 0
+
+#### pnpm typecheck
+> @figma/my-make-file@0.0.1 typecheck C:\Project\Hivorr
+> tsc --noEmit
+EXIT: 0 (no output)
+
+#### pnpm lint
+> @figma/my-make-file@0.0.1 lint C:\Project\Hivorr
+> node scripts/lint.mjs
+
+lint: OK — 20 known baseline violation(s), 0 new; 0 stale
+EXIT: 0
+
+#### git diff --check -- "documents/Engineering-Execution/Engineering-Phase-Plan/EP-04*"
+Result: no output; EXIT: 0
+
+#### git status --short --untracked-files=all -- ".opencode/agents" "documents/Engineering-Execution/Engineering-Phase-Plan/EP-04*" "documents/Task-Implementation/EP-04/execution-records/EP-04-066*" "documents/Task-Implementation/EP-04/tasks/EP-04-066*" "documents/Task-Implementation/EP-04/PHASE_EXECUTION_TRACKER.md" "documents/Task-Implementation/EP-04/PHASE_OVERVIEW.md"
+ M "documents/Engineering-Execution/Engineering-Phase-Plan/EP-04 \342\200\224 Three-Party Commerce Orchestration Engine.md"
+?? .opencode/agents/architecture-reviewer.md
+?? .opencode/agents/code-reviewer.md
+?? .opencode/agents/database-reviewer.md
+?? .opencode/agents/devops-platform-engineer.md
+?? .opencode/agents/financial-systems-reviewer.md
+?? .opencode/agents/security-auditor.md
+?? .opencode/agents/test-reviewer.md
+?? documents/Task-Implementation/EP-04/PHASE_EXECUTION_TRACKER.md
+?? documents/Task-Implementation/EP-04/PHASE_OVERVIEW.md
+?? documents/Task-Implementation/EP-04/execution-records/EP-04-066-final-checks.txt
+?? documents/Task-Implementation/EP-04/execution-records/EP-04-066-smoke-report-post-remediation.md
+?? documents/Task-Implementation/EP-04/execution-records/EP-04-066-smoke-tool-calls-post-remediation.txt
+?? documents/Task-Implementation/EP-04/execution-records/EP-04-066-smoke-tool-calls.txt
+?? documents/Task-Implementation/EP-04/execution-records/EP-04-066.md
+?? "documents/Task-Implementation/EP-04/tasks/EP-04-066 \342\200\224 DevOps Platform Engineer specialist agent.md"
+
+#### git status --short -- documents/Engineering-Execution/SECRET_MANAGEMENT.md .github/workflows/deploy-fly-staging.yml .github/workflows/deploy-staging.yml scripts/cloudflare-access-policy.ps1
+ M .github/workflows/deploy-fly-staging.yml
+ M documents/Engineering-Execution/SECRET_MANAGEMENT.md
+
+#### File hashes (SHA-256)
+779F420B09BAF6DDFF314AFF3CEEC6F13C260BCB93420C63D8E16B7C8038E160  .opencode/agents/devops-platform-engineer.md
+7631A2D7B766C576754C43987DB83D51012B17DFEE14AA3434477DE072E4ED43  documents/Engineering-Execution/SECRET_MANAGEMENT.md (external concurrent change; not EP-04-066)
+04EC49578AE2C4ED7CD7594747DA4795D596FEC0C65E2A6B781E410E74B253DD  .github/workflows/deploy-staging.yml
+29E216669C44184CEB8FA705F9F6D634B031CE544A5CEA8CC9E715F661ED6399  scripts/cloudflare-access-policy.ps1
+

@@ -58,13 +58,89 @@ describe("ten-module skeleton", () => {
     }
   })
 
-  it("keeps activity modules without an owning phase as boundaries with no code", () => {
+  it("exposes the errand requester domain and service", () => {
+    expect(sourceFiles(path.join(modulesRoot, "errands"))).toEqual([
+      "actor.ts",
+      "dispatch.ts",
+      "domain/errands.ts",
+      "errands.service.ts",
+      "errors.ts",
+      "etag.ts",
+      "index.ts",
+      "lifecycle.service.ts",
+      "messaging-context.ts",
+      "pool-read.ts",
+      "ratings.service.ts",
+    ])
+  })
+
+  it("exposes the logistics provider, request-pool domain and services", () => {
+    expect(sourceFiles(path.join(modulesRoot, "logistics"))).toEqual([
+      "actor.ts",
+      "assignment.service.ts",
+      "delivery-evidence.service.ts",
+      "delivery.service.ts",
+      "dispatch-evaluation.ts",
+      "dispatch-store.ts",
+      "dispatch.service.ts",
+      "domain/delivery.ts",
+      "domain/logistics.ts",
+      "errors.ts",
+      "etag.ts",
+      "index.ts",
+      "messaging-context.ts",
+      "pod-confirmation.ts",
+      "provider-visibility.ts",
+      "provider.service.ts",
+      "request-pool.service.ts",
+      "rider-performance.service.ts",
+      "tracking-cursor.ts",
+      "tracking-stream.service.ts",
+    ])
+  })
+
+  it("has no dormant activity modules left; unregistered module code is rejected by the gate", () => {
     const dormantModules = ACTIVITY_MODULES.filter(
-      (module) => module !== "finance" && module !== "services" && module !== "messaging",
+      (module) =>
+        module !== "finance" &&
+        module !== "services" &&
+        module !== "messaging" &&
+        module !== "market" &&
+        module !== "errands" &&
+        module !== "logistics",
     )
-    for (const module of dormantModules) {
-      expect(sourceFiles(path.join(modulesRoot, module)), module).toEqual(["index.ts"])
-    }
+    expect(dormantModules).toEqual([])
+  })
+
+  it("exposes the market store, product, media and catalogue services", () => {
+    expect(sourceFiles(path.join(modulesRoot, "market"))).toEqual([
+      "actor.ts",
+      "cart.service.ts",
+      "catalogue.service.ts",
+      "checkout.service.ts",
+      "delivery-distance.ts",
+      "delivery-lifecycle.ts",
+      "delivery-pool.ts",
+      "dispatch.ts",
+      "domain/catalogue.ts",
+      "domain/orders.ts",
+      "errors.ts",
+      "etag.ts",
+      "fee-config.service.ts",
+      "fulfilment.service.ts",
+      "index.ts",
+      "inventory.service.ts",
+      "invoices.service.ts",
+      "media.service.ts",
+      "merchant-analytics.service.ts",
+      "messaging-context.ts",
+      "orders.service.ts",
+      "pricing-config.ts",
+      "products.service.ts",
+      "ratings.service.ts",
+      "seller-orders.service.ts",
+      "stores.service.ts",
+    ])
   })
 
   it("exposes the services listing, job and application domains", () => {
@@ -104,6 +180,8 @@ describe("ten-module skeleton", () => {
 
   it("exposes the messaging domain and scanner seam", () => {
     expect(sourceFiles(path.join(modulesRoot, "messaging"))).toEqual([
+      "commerce-context.ts",
+      "commerce-notifications.ts",
       "domain.ts",
       "errors.ts",
       "index.ts",
@@ -115,9 +193,12 @@ describe("ten-module skeleton", () => {
 
   it("exposes the finance posting, wallet, escrow, provider and limit domains", () => {
     expect(sourceFiles(path.join(modulesRoot, "finance"))).toEqual([
+      "auto-release.service.ts",
+      "cancellation-refund.service.ts",
       "collection-account.service.ts",
       "deposit-eligibility.service.ts",
       "deposit-posting.service.ts",
+      "earnings.service.ts",
       "escrow.service.ts",
       "idempotency.ts",
       "index.ts",
@@ -135,6 +216,9 @@ describe("ten-module skeleton", () => {
       "reconciliation-report.ts",
       "reconciliation.service.ts",
       "reconciliation.ts",
+      "split-arithmetic.ts",
+      "split-release.ts",
+      "split-settlement.service.ts",
       "trace.ts",
       "wallet.service.ts",
     ])
@@ -151,17 +235,26 @@ describe("ten-module skeleton", () => {
     expect(readFileSync(path.join(modulesRoot, "identity", "index.ts"), "utf8")).toContain(
       "IdentityService",
     )
-    expect(readFileSync(path.join(modulesRoot, "platform", "index.ts"), "utf8")).toContain(
-      "appendAudit",
-    )
+    const platformIndex = readFileSync(path.join(modulesRoot, "platform", "index.ts"), "utf8")
+    expect(platformIndex).toContain("appendAudit")
+    expect(platformIndex).toContain("GeoService")
+    expect(platformIndex).toContain("GEO_PROVIDER")
+    expect(platformIndex).not.toContain("Mapbox")
   })
 
   it("has no tables in activity schemas that have not reached their owning phase", () => {
     const migrations = path.join(root, "supabase", "migrations")
-    // services reached its owning phase in EP-03-010; the remaining activity
-    // schemas stay boundary-only until their phases.
+    // finance/services/messaging/market reached their owning phases (EP-02,
+    // EP-03, EP-04-010); the remaining activity schemas stay boundary-only
+    // until their phases.
     const dormantModules = ACTIVITY_MODULES.filter(
-      (module) => module !== "finance" && module !== "services" && module !== "messaging",
+      (module) =>
+        module !== "finance" &&
+        module !== "services" &&
+        module !== "messaging" &&
+        module !== "market" &&
+        module !== "errands" &&
+        module !== "logistics",
     )
     const pattern = new RegExp(
       `create\\s+table\\s+(?:if\\s+not\\s+exists\\s+)?(?:${dormantModules.join("|")})\\.`,
@@ -183,6 +276,50 @@ describe("ten-module skeleton", () => {
       "20261118000100_finance_create_ledger_tables.sql",
       "20261123000200_finance_add_payout_requests.sql",
       "20261126000200_finance_add_collection_accounts.sql",
+      "20261223001100_finance_add_split_settlement.sql",
+      "20261224000100_finance_add_refunds_auto_release.sql",
+    ])
+  })
+
+  it("creates market tables only in the approved EP-04 migration", () => {
+    const migrations = path.join(root, "supabase", "migrations")
+    const pattern = /create\s+table\s+(?:if\s+not\s+exists\s+)?market\./i
+    const creators = readdirSync(migrations)
+      .filter((entry) => entry.endsWith(".sql"))
+      .filter((file) => pattern.test(readFileSync(path.join(migrations, file), "utf8")))
+    expect(creators).toEqual([
+      "20261221000100_market_create_tables.sql",
+      "20261221000200_market_add_product_media_uploads.sql",
+      "20261221000300_market_add_fee_configurations.sql",
+      "20261223001000_market_add_seller_fulfilment.sql",
+      "20261224000300_market_add_commerce_ratings.sql",
+      "20261226000100_market_add_store_pickup_locations.sql",
+    ])
+  })
+
+  it("creates errands tables only in the approved EP-04 migration", () => {
+    const migrations = path.join(root, "supabase", "migrations")
+    const pattern = /create\s+table\s+(?:if\s+not\s+exists\s+)?errands\./i
+    const creators = readdirSync(migrations)
+      .filter((entry) => entry.endsWith(".sql"))
+      .filter((file) => pattern.test(readFileSync(path.join(migrations, file), "utf8")))
+    expect(creators).toEqual([
+      "20261221000400_errands_create_tables.sql",
+      "20261224000300_market_add_commerce_ratings.sql",
+    ])
+  })
+
+  it("creates logistics tables only in the approved EP-04 migration", () => {
+    const migrations = path.join(root, "supabase", "migrations")
+    const pattern = /create\s+table\s+(?:if\s+not\s+exists\s+)?logistics\./i
+    const creators = readdirSync(migrations)
+      .filter((entry) => entry.endsWith(".sql"))
+      .filter((file) => pattern.test(readFileSync(path.join(migrations, file), "utf8")))
+    expect(creators).toEqual([
+      "20261223000200_logistics_create_tables.sql",
+      "20261223000700_logistics_add_assignment.sql",
+      "20261223000800_logistics_add_delivery.sql",
+      "20261225000200_logistics_add_pod_confirmation.sql",
     ])
   })
 })

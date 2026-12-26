@@ -1,6 +1,6 @@
 import type { Pool } from "pg"
 import {
-  NOTIFICATION_EVENT_TYPES,
+  EP03_NOTIFICATION_EVENT_TYPES,
   notificationEventTypeSchema,
   type NotificationChannel,
   type NotificationDeliveryStatus,
@@ -18,15 +18,18 @@ import {
 import type { OutboxEvent, OutboxHandler, OutboxHandlerContext, OutboxHandlers } from "./outbox"
 
 /**
- * Outbox consumer for EP-03 notifications (EP-03-041).
+ * Outbox consumer for EP-03 and EP-04 notifications (EP-03-041, EP-04-043).
  *
- * One outbox event may address one or two recipients. Each recipient gets one
+ * One outbox event may address one or more recipients (including a bounded
+ * server-generated provider list for dispatch offers). Each recipient gets one
  * notification row (unique by event id and recipient) and at most one delivery
  * attempt per configured channel per outbox attempt. Replays skip channels
- * already SENT; provider failures record a FAILED attempt and throw a generic
- * error so the existing outbox worker retries with exponential backoff.
- * No payload, recipient address, notification body or provider error is
- * logged or included in a thrown message.
+ * already SENT and render from the notification's pinned template version so a
+ * later template publication cannot change a notification or its retried
+ * email/SMS copy (EP-03 L-09). Provider failures record a FAILED attempt and
+ * throw a generic error so the existing outbox worker retries with exponential
+ * backoff. No payload, recipient address, notification body or provider error
+ * is logged or included in a thrown message.
  */
 export interface NotificationDispatcherOptions {
   readonly pool: Pool
@@ -131,32 +134,35 @@ export class NotificationDispatcher {
   ): Promise<Error | null> {
     const attemptNumber = Math.max(1, Math.trunc(context.attempt))
 
-    const inAppTemplate = await this.loadTemplate(eventType, "in_app")
-    if (!inAppTemplate || !inAppTemplate.subject) {
-      throw failure("notification template is missing")
-    }
-
-    let title: string
-    let body: string
-    try {
-      title = renderNotificationTemplate(inAppTemplate.subject, variables)
-      body = renderNotificationTemplate(inAppTemplate.body_template, variables)
-    } catch {
-      throw failure("notification template is missing")
-    }
-    if (title.length < 1 || title.length > 200 || body.length < 1 || body.length > 4000) {
-      throw failure("notification template is missing")
-    }
-
-    const ingested = await this.pool.query<NotificationIngestRow>(
-      `select id, event_id, event_type, recipient_account_id, template_key,
-              template_version, title, body, read_at, created_at, created
-         from messaging.ingest_notification($1, $2, $3, $4, $5, $6, $7)`,
-      [event.id, eventType, recipient, inAppTemplate.key, inAppTemplate.version, title, body],
-    )
-    const notification = ingested.rows[0]
+    let notification = await this.findExistingNotification(event.id, recipient)
     if (!notification) {
-      throw failure("notification dispatch failed")
+      const inAppTemplate = await this.loadTemplate(eventType, "in_app")
+      if (!inAppTemplate || !inAppTemplate.subject) {
+        throw failure("notification template is missing")
+      }
+
+      let title: string
+      let body: string
+      try {
+        title = renderNotificationTemplate(inAppTemplate.subject, variables)
+        body = renderNotificationTemplate(inAppTemplate.body_template, variables)
+      } catch {
+        throw failure("notification template is missing")
+      }
+      if (title.length < 1 || title.length > 200 || body.length < 1 || body.length > 4000) {
+        throw failure("notification template is missing")
+      }
+
+      const ingested = await this.pool.query<NotificationIngestRow>(
+        `select id, event_id, event_type, recipient_account_id, template_key,
+                template_version, title, body, read_at, created_at, created
+           from messaging.ingest_notification($1, $2, $3, $4, $5, $6, $7)`,
+        [event.id, eventType, recipient, inAppTemplate.key, inAppTemplate.version, title, body],
+      )
+      notification = ingested.rows[0]
+      if (!notification) {
+        throw failure("notification dispatch failed")
+      }
     }
 
     const attempts = await this.loadAttempts(notification.id)
@@ -170,16 +176,14 @@ export class NotificationDispatcher {
     }
 
     const emailError = await this.deliverEmail(
-      notification.id,
-      eventType,
+      notification,
       recipient,
       variables,
       attemptNumber,
       sentChannels,
     )
     const smsError = await this.deliverSms(
-      notification.id,
-      eventType,
+      notification,
       recipient,
       variables,
       attemptNumber,
@@ -189,8 +193,7 @@ export class NotificationDispatcher {
   }
 
   private async deliverEmail(
-    notificationId: string,
-    eventType: NotificationEventType,
+    notification: NotificationIngestRow,
     recipient: string,
     variables: Readonly<Record<string, string>>,
     attemptNumber: number,
@@ -198,10 +201,14 @@ export class NotificationDispatcher {
   ): Promise<Error | null> {
     if (sentChannels.has("email")) return null
 
-    const template = await this.loadTemplate(eventType, "email")
+    const template = await this.loadTemplateVersion(
+      notification.template_key,
+      notification.template_version,
+      "email",
+    )
     if (!template || !template.subject) {
       await this.recordAttempt(
-        notificationId,
+        notification.id,
         "email",
         attemptNumber,
         "FAILED",
@@ -218,7 +225,7 @@ export class NotificationDispatcher {
       text = renderNotificationTemplate(template.body_template, variables)
     } catch {
       await this.recordAttempt(
-        notificationId,
+        notification.id,
         "email",
         attemptNumber,
         "FAILED",
@@ -232,7 +239,7 @@ export class NotificationDispatcher {
     const to = contact?.email?.trim()
     if (!to) {
       await this.recordAttempt(
-        notificationId,
+        notification.id,
         "email",
         attemptNumber,
         "FAILED",
@@ -260,7 +267,7 @@ export class NotificationDispatcher {
       await this.emailAdapter.send({ to, subject, text, html })
     } catch {
       await this.recordAttempt(
-        notificationId,
+        notification.id,
         "email",
         attemptNumber,
         "FAILED",
@@ -270,14 +277,13 @@ export class NotificationDispatcher {
       return failure("notification email delivery failed")
     }
 
-    await this.recordAttempt(notificationId, "email", attemptNumber, "SENT", null, null)
+    await this.recordAttempt(notification.id, "email", attemptNumber, "SENT", null, null)
     sentChannels.add("email")
     return null
   }
 
   private async deliverSms(
-    notificationId: string,
-    eventType: NotificationEventType,
+    notification: NotificationIngestRow,
     recipient: string,
     variables: Readonly<Record<string, string>>,
     attemptNumber: number,
@@ -286,10 +292,14 @@ export class NotificationDispatcher {
     if (!this.smsAdapter.configured) return null
     if (sentChannels.has("sms")) return null
 
-    const template = await this.loadTemplate(eventType, "sms")
+    const template = await this.loadTemplateVersion(
+      notification.template_key,
+      notification.template_version,
+      "sms",
+    )
     if (!template) {
       await this.recordAttempt(
-        notificationId,
+        notification.id,
         "sms",
         attemptNumber,
         "FAILED",
@@ -304,7 +314,7 @@ export class NotificationDispatcher {
       body = renderNotificationTemplate(template.body_template, variables)
     } catch {
       await this.recordAttempt(
-        notificationId,
+        notification.id,
         "sms",
         attemptNumber,
         "FAILED",
@@ -318,7 +328,7 @@ export class NotificationDispatcher {
     const to = contact?.phone?.trim()
     if (!to) {
       await this.recordAttempt(
-        notificationId,
+        notification.id,
         "sms",
         attemptNumber,
         "FAILED",
@@ -332,7 +342,7 @@ export class NotificationDispatcher {
       await this.smsAdapter.send({ to, body })
     } catch {
       await this.recordAttempt(
-        notificationId,
+        notification.id,
         "sms",
         attemptNumber,
         "FAILED",
@@ -342,9 +352,22 @@ export class NotificationDispatcher {
       return failure("notification sms delivery failed")
     }
 
-    await this.recordAttempt(notificationId, "sms", attemptNumber, "SENT", null, null)
+    await this.recordAttempt(notification.id, "sms", attemptNumber, "SENT", null, null)
     sentChannels.add("sms")
     return null
+  }
+
+  private async findExistingNotification(
+    eventId: string,
+    recipient: string,
+  ): Promise<NotificationIngestRow | null> {
+    const result = await this.pool.query<NotificationIngestRow>(
+      `select id, event_id, event_type, recipient_account_id, template_key,
+              template_version, title, body, read_at, created_at, false as created
+         from messaging.notification_by_event_recipient($1, $2)`,
+      [eventId, recipient],
+    )
+    return result.rows[0] ?? null
   }
 
   private async loadTemplate(
@@ -355,6 +378,19 @@ export class NotificationDispatcher {
       `select key, version, channel, subject, body_template, created_at
          from messaging.notification_template($1, $2)`,
       [key, channel],
+    )
+    return result.rows[0] ?? null
+  }
+
+  private async loadTemplateVersion(
+    key: string,
+    version: number,
+    channel: NotificationChannel,
+  ): Promise<NotificationTemplateRow | null> {
+    const result = await this.pool.query<NotificationTemplateRow>(
+      `select key, version, channel, subject, body_template, created_at
+         from messaging.notification_template_version($1, $2, $3)`,
+      [key, version, channel],
     )
     return result.rows[0] ?? null
   }
@@ -397,13 +433,17 @@ export class NotificationDispatcher {
   }
 }
 
-/** Registers the dispatcher for every EP-03 notification event type. */
+/**
+ * Registers the dispatcher for every EP-03 notification event type.
+ * EP-04 commerce, errand, logistics, settlement and rating families are
+ * registered by their owning family handler modules.
+ */
 export function registerNotificationHandlers(
   handlers: OutboxHandlers,
   dispatcher: NotificationDispatcher,
 ): OutboxHandlers {
   const handler: OutboxHandler = (event, context) => dispatcher.handle(event, context)
-  for (const eventType of NOTIFICATION_EVENT_TYPES) {
+  for (const eventType of EP03_NOTIFICATION_EVENT_TYPES) {
     handlers.register(eventType, handler)
   }
   return handlers

@@ -1,0 +1,112 @@
+{
+  "fixtureVersion": "ep04-fee-configuration-v1",
+  "synthetic": true,
+  "notForProduction": true,
+  "syntheticLabel": "EP-04-031 STAGING TEST-MODE SYNTHETIC FEE CONFIGURATION - NOT PRODUCTION VALUES",
+  "purpose": "Labelled synthetic fixture for EP-04-031 tests and staging test-mode E2E operator seeding. It is never read as a code fallback, never seeded by a migration, and never represents founder-approved production fee values or launch dates (G0-02).",
+  "environment": "staging-test-mode-only",
+  "currency": "NGN",
+  "specification": "documents/Engineering-Execution/EP-04-DISPATCH-PRICING-SPLIT-SPECIFICATION.md",
+  "deliveryFeeConfiguration": {
+    "id": "01900000-0000-7000-8000-000000000201",
+    "currency": "NGN",
+    "baseFee": "500.0000",
+    "includedKm": "3.000",
+    "perKmFee": "100.0000",
+    "includedKg": "5.000",
+    "perKgFee": "50.0000",
+    "riderShareBps": 8000,
+    "effectiveFrom": "2026-01-01T00:00:00.000Z",
+    "effectiveTo": null,
+    "createdAt": "2026-01-01T00:00:00.000Z"
+  },
+  "sellerCommissionSchedule": [
+    {
+      "id": "01900000-0000-7000-8000-000000000211",
+      "sellerCommissionBps": 0,
+      "currency": "NGN",
+      "effectiveFrom": "2026-01-01T00:00:00.000Z",
+      "effectiveTo": "2026-07-01T00:00:00.000Z",
+      "createdAt": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "01900000-0000-7000-8000-000000000212",
+      "sellerCommissionBps": 500,
+      "currency": "NGN",
+      "effectiveFrom": "2026-07-01T00:00:00.000Z",
+      "effectiveTo": null,
+      "createdAt": "2026-07-01T00:00:00.000Z"
+    }
+  ],
+  "operatorSeeding": {
+    "method": "control-api",
+    "readEndpoint": "GET /v1/control/finance/fee-configurations",
+    "deliveryFeeEndpoint": "POST /v1/control/finance/fee-configurations/delivery-fee",
+    "sellerCommissionEndpoint": "POST /v1/control/finance/fee-configurations/seller-commission",
+    "requiresPermission": "admin.configuration.write",
+    "requiresReason": true,
+    "note": "An operator with admin.configuration.write may seed these synthetic values in staging test mode through the audited control API for E2E; production values and effective dates remain a separate founder/operations act (G0-02). Never insert this fixture as production configuration."
+  },
+  "cases": [
+    {
+      "name": "synthetic launch window uses 0 bps commission and 80/20 rider share",
+      "at": "2026-03-01T00:00:00.000Z",
+      "itemSubtotal": "10000.0000",
+      "distanceKm": "3.000",
+      "weightKg": "5.000",
+      "expected": {
+        "itemSubtotal": "10000.0000",
+        "deliveryFee": "500.0000",
+        "sellerCommissionBps": 0,
+        "sellerCommission": "0.0000",
+        "sellerPayout": "10000.0000",
+        "riderShareBps": 8000,
+        "riderPayout": "400.0000",
+        "platformDeliveryMargin": "100.0000",
+        "platformFee": "100.0000",
+        "buyerPayment": "10500.0000",
+        "currency": "NGN"
+      }
+    },
+    {
+      "name": "synthetic post-launch window switches to 500 bps and charges ceiling excess",
+      "at": "2026-07-01T00:00:00.000Z",
+      "itemSubtotal": "10000.0000",
+      "distanceKm": "4.500",
+      "weightKg": "6.200",
+      "expected": {
+        "itemSubtotal": "10000.0000",
+        "deliveryFee": "800.0000",
+        "sellerCommissionBps": 500,
+        "sellerCommission": "500.0000",
+        "sellerPayout": "9500.0000",
+        "riderShareBps": 8000,
+        "riderPayout": "640.0000",
+        "platformDeliveryMargin": "160.0000",
+        "platformFee": "660.0000",
+        "buyerPayment": "10800.0000",
+        "currency": "NGN"
+      }
+    },
+    {
+      "name": "half-open window boundary keeps the launch schedule for the final millisecond",
+      "at": "2026-06-30T23:59:59.999Z",
+      "itemSubtotal": "10000.0000",
+      "distanceKm": "3.000",
+      "weightKg": "5.000",
+      "expected": {
+        "itemSubtotal": "10000.0000",
+        "deliveryFee": "500.0000",
+        "sellerCommissionBps": 0,
+        "sellerCommission": "0.0000",
+        "sellerPayout": "10000.0000",
+        "riderShareBps": 8000,
+        "riderPayout": "400.0000",
+        "platformDeliveryMargin": "100.0000",
+        "platformFee": "100.0000",
+        "buyerPayment": "10500.0000",
+        "currency": "NGN"
+      }
+    }
+  ]
+}

@@ -97,6 +97,44 @@ const baseConfigSchema = z.object({
   PAYSTACK_SECRET_KEY_LIVE: z.string().min(1).optional(),
   PAYSTACK_DVA_BANK: z.string().min(1).max(40).default("titan-paystack"),
   /**
+   * Mapbox geo provider (EP-04-013, D-04-03, entry record §4A). The access
+   * token is optional at boot so the API/worker still start; geo calls fail
+   * closed while it is unset. It is classified secret, supplied by the
+   * deployment secret store only and never returned to clients or logs.
+   */
+  MAPBOX_ACCESS_TOKEN: z.preprocess((value) => {
+    if (typeof value !== "string") return value
+    const trimmed = value.trim()
+    return trimmed.length === 0 ? undefined : trimmed
+  }, z.string().min(1).optional()),
+  MAPBOX_BASE_URL: z
+    .string()
+    .regex(/^https:\/\/\S+$/)
+    .default("https://api.mapbox.com"),
+  MAPBOX_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(500).max(30_000).default(5_000),
+  MAPBOX_MAX_RETRIES: z.coerce.number().int().min(0).max(3).default(1),
+  /**
+   * Logistics dispatch (EP-04-020). The radius is a public, server-owned
+   * whole-metre buffer around the request location; the offer TTL is the
+   * offer expiry window in whole seconds. Client radius/TTL fields are never
+   * accepted.
+   */
+  DISPATCH_RADIUS_METRES: z.coerce.number().int().min(100).max(100_000).default(5_000),
+  DISPATCH_OFFER_TTL_SECONDS: z.coerce.number().int().min(1).max(3_600).default(120),
+  /**
+   * Proof-of-delivery confirmation-code keyed hash (EP-04-053, D-04-11).
+   * Dedicated 32-byte base64 HMAC key; required in staging/production and
+   * fail-closed elsewhere when a code must be generated or verified. Never
+   * logged, echoed in errors or returned to clients.
+   */
+  LOGISTICS_POD_CONFIRMATION_KEY: z.string().min(1).optional(),
+  LOGISTICS_POD_CONFIRMATION_KEY_ID: z
+    .string()
+    .min(1)
+    .max(40)
+    .regex(/^[a-zA-Z0-9._-]+$/)
+    .default("v1"),
+  /**
    * Private evidence storage (EP-02-012). Every value is optional so the API
    * boots without a bucket; the upload endpoint then refuses with a clear cause.
    * The secret is classified secret in the configuration contract and never
@@ -194,7 +232,13 @@ const baseConfigSchema = z.object({
  */
 export const CONFIG_ENV_KEYS: readonly string[] = Object.freeze(Object.keys(baseConfigSchema.shape))
 
-const configSchema = baseConfigSchema.superRefine((value, context) => {
+const STRICT_BASE64_32_BYTES = /^[A-Za-z0-9+/]{43}=$/
+
+function refineConfig(
+  value: z.infer<typeof baseConfigSchema>,
+  context: z.RefinementCtx,
+  role: "api" | "worker",
+): void {
   if (value.BACKEND_ENVIRONMENT && value.BACKEND_ENVIRONMENT !== value.HIVORR_ENV) {
     context.addIssue({
       code: "custom",
@@ -223,6 +267,17 @@ const configSchema = baseConfigSchema.superRefine((value, context) => {
       code: "custom",
       path: ["VFD_CONSUMER_KEY"],
       message: "VFD credentials are supplied as a key and secret pair",
+    })
+  }
+
+  if (
+    value.LOGISTICS_POD_CONFIRMATION_KEY &&
+    !isStrictBase64Key32(value.LOGISTICS_POD_CONFIRMATION_KEY)
+  ) {
+    context.addIssue({
+      code: "custom",
+      path: ["LOGISTICS_POD_CONFIRMATION_KEY"],
+      message: "LOGISTICS_POD_CONFIRMATION_KEY must be 32 bytes encoded as base64",
     })
   }
 
@@ -331,6 +386,35 @@ const configSchema = baseConfigSchema.superRefine((value, context) => {
       message: "The payout encryption and fingerprint keys must be different",
     })
   }
+
+  if (role === "api" && !value.LOGISTICS_POD_CONFIRMATION_KEY) {
+    context.addIssue({
+      code: "custom",
+      path: ["LOGISTICS_POD_CONFIRMATION_KEY"],
+      message: "LOGISTICS_POD_CONFIRMATION_KEY is required in staging and production",
+    })
+  } else if (
+    value.LOGISTICS_POD_CONFIRMATION_KEY &&
+    !isStrictBase64Key32(value.LOGISTICS_POD_CONFIRMATION_KEY)
+  ) {
+    context.addIssue({
+      code: "custom",
+      path: ["LOGISTICS_POD_CONFIRMATION_KEY"],
+      message: "LOGISTICS_POD_CONFIRMATION_KEY must be 32 bytes encoded as base64",
+    })
+  }
+  if (
+    value.LOGISTICS_POD_CONFIRMATION_KEY &&
+    (value.LOGISTICS_POD_CONFIRMATION_KEY === value.MFA_ENCRYPTION_KEY ||
+      value.LOGISTICS_POD_CONFIRMATION_KEY === value.PAYOUT_ENCRYPTION_KEY ||
+      value.LOGISTICS_POD_CONFIRMATION_KEY === value.PAYOUT_FINGERPRINT_KEY)
+  ) {
+    context.addIssue({
+      code: "custom",
+      path: ["LOGISTICS_POD_CONFIRMATION_KEY"],
+      message: "LOGISTICS_POD_CONFIRMATION_KEY must be distinct from other managed keys",
+    })
+  }
   // Production must verify the database certificate. Without the CA the driver
   // connects successfully and silently skips verification, which is worse than
   // failing to boot.
@@ -365,7 +449,14 @@ const configSchema = baseConfigSchema.superRefine((value, context) => {
         "DATABASE_URL does not belong to SUPABASE_PROJECT_REF; backend environments must not be mixed",
     })
   }
-})
+}
+
+const configSchema = baseConfigSchema.superRefine((value, context) =>
+  refineConfig(value, context, "api"),
+)
+const workerConfigSchema = baseConfigSchema.superRefine((value, context) =>
+  refineConfig(value, context, "worker"),
+)
 
 /**
  * A database URL must belong to the declared Supabase project. Supabase direct
@@ -374,6 +465,11 @@ const configSchema = baseConfigSchema.superRefine((value, context) => {
  */
 export function base64KeyLength(value: string): number {
   return Buffer.from(value, "base64").length
+}
+
+/** Strict 32-byte base64 validation shared by boot config and runtime crypto. */
+export function isStrictBase64Key32(value: string): boolean {
+  return STRICT_BASE64_32_BYTES.test(value) && Buffer.from(value, "base64").length === 32
 }
 
 export function databaseUrlMatchesProjectRef(databaseUrl: string, projectRef: string): boolean {
@@ -445,6 +541,20 @@ export interface PaystackConfig {
   readonly preferredBank: string
 }
 
+/** Mapbox geo provider. An undefined token means "not configured, fail closed". */
+export interface MapboxConfig {
+  readonly accessToken: string | undefined
+  readonly baseUrl: string
+  readonly requestTimeoutMs: number
+  readonly maxRetries: number
+}
+
+/** Server-owned logistics dispatch numeric policy (EP-04-020). */
+export interface DispatchConfig {
+  readonly radiusMetres: number
+  readonly offerTtlSeconds: number
+}
+
 export type PaymentProviderKey = "vfd" | "paystack"
 export type PaymentMode = "test" | "live"
 
@@ -491,6 +601,12 @@ export interface ReconciliationConfig {
   readonly initialDelayMs: number
 }
 
+/** Proof-of-delivery confirmation-code keyed hash (EP-04-053, D-04-11). */
+export interface PodConfirmationConfig {
+  readonly key: string | undefined
+  readonly keyId: string
+}
+
 export interface ApiConfig {
   readonly environment: DeploymentEnvironment
   readonly backendEnvironment: DeploymentEnvironment
@@ -518,6 +634,9 @@ export interface ApiConfig {
   readonly worker: WorkerConfig
   readonly vfd: VfdConfig
   readonly paystack: PaystackConfig
+  readonly mapbox: MapboxConfig
+  readonly dispatch: DispatchConfig
+  readonly podConfirmation: PodConfirmationConfig
   readonly payout: PayoutConfig
   readonly storage: StorageConfig
   readonly scanner: ScannerConfig
@@ -535,8 +654,12 @@ export class ConfigurationError extends Error {
  * Parses configuration without ever including a supplied value in the error.
  * A missing or malformed secret must not be echoed to a log or an operator.
  */
-export function parseConfig(environment: NodeJS.ProcessEnv): ApiConfig {
-  const result = configSchema.safeParse(environment)
+export function parseConfig(
+  environment: NodeJS.ProcessEnv,
+  options: { readonly role?: "api" | "worker" } = {},
+): ApiConfig {
+  const schema = options.role === "worker" ? workerConfigSchema : configSchema
+  const result = schema.safeParse(environment)
   if (!result.success) {
     const fields = result.error.issues.map((issue) => issue.path.join(".") || "config")
     throw new ConfigurationError(`Invalid API configuration: ${[...new Set(fields)].join(", ")}`)
@@ -605,6 +728,20 @@ export function parseConfig(environment: NodeJS.ProcessEnv): ApiConfig {
       secretKeyLive: value.PAYSTACK_SECRET_KEY_LIVE,
       preferredBank: value.PAYSTACK_DVA_BANK,
     },
+    mapbox: {
+      accessToken: value.MAPBOX_ACCESS_TOKEN,
+      baseUrl: value.MAPBOX_BASE_URL,
+      requestTimeoutMs: value.MAPBOX_REQUEST_TIMEOUT_MS,
+      maxRetries: value.MAPBOX_MAX_RETRIES,
+    },
+    dispatch: {
+      radiusMetres: value.DISPATCH_RADIUS_METRES,
+      offerTtlSeconds: value.DISPATCH_OFFER_TTL_SECONDS,
+    },
+    podConfirmation: {
+      key: value.LOGISTICS_POD_CONFIRMATION_KEY,
+      keyId: value.LOGISTICS_POD_CONFIRMATION_KEY_ID,
+    },
     payout: {
       encryptionKey: value.PAYOUT_ENCRYPTION_KEY,
       encryptionKeyId: value.PAYOUT_ENCRYPTION_KEY_ID,
@@ -640,6 +777,6 @@ export function parseConfig(environment: NodeJS.ProcessEnv): ApiConfig {
   }
 }
 
-export function loadConfig(): ApiConfig {
-  return parseConfig(process.env)
+export function loadConfig(options: { readonly role?: "api" | "worker" } = {}): ApiConfig {
+  return parseConfig(process.env, options)
 }

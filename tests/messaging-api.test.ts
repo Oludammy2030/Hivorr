@@ -192,7 +192,7 @@ describe("messaging controller — thread and message routes", () => {
     for (const bad of [
       {},
       { contextType: "engagement" },
-      { contextType: "order", contextId: CONTEXT_ID },
+      { contextType: "unknown", contextId: CONTEXT_ID },
       { contextType: "engagement", contextId: "not-a-uuid" },
       { contextType: "engagement", contextId: CONTEXT_ID, participantAccountId: ACCOUNT_ID },
     ]) {

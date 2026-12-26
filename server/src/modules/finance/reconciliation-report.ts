@@ -1,6 +1,8 @@
 import type { PoolClient } from "pg"
+import type { SplitSettlement } from "@hivorr/shared"
 
 import { RECONCILIATION_RUN_STATUSES, type ReconciliationRunStatus } from "./reconciliation"
+import { toSplitSettlementView, type SplitSettlementSummaryRow } from "./split-release"
 
 /**
  * Reconciliation report read model (EP-02-055).
@@ -199,4 +201,39 @@ export async function listReconciliationItems(
       resolvedAt: isoOrNull(row.resolved_at),
     })),
   }
+}
+
+export interface SplitSettlementReconciliationQuery {
+  readonly activityId?: string | null
+  readonly activityRef?: string | null
+  readonly limit?: number
+}
+
+export interface SplitSettlementReconciliationReport {
+  readonly items: readonly SplitSettlement[]
+}
+
+/**
+ * Control-level split settlement reconciliation report (EP-04-030). The
+ * database function requires `admin.report.read` and derives escrow in/held,
+ * released/refunded and seller/rider/platform payouts from the linked ledger
+ * postings. The participant statement uses the same ledger-derived query.
+ */
+export async function listSplitSettlementReconciliation(
+  client: PoolClient,
+  actorUserId: string,
+  query: SplitSettlementReconciliationQuery = {},
+): Promise<SplitSettlementReconciliationReport> {
+  const bounded = Math.max(1, Math.min(100, Math.trunc(query.limit ?? 50)))
+  const result = await client.query<SplitSettlementSummaryRow>(
+    `select activity_id, activity_ref, settlement_id, escrow_id, state, currency,
+            status, item_subtotal, delivery_fee, buyer_payment,
+            seller_commission_bps, rider_share_bps, seller_commission,
+            platform_delivery_margin, seller_payout, rider_payout, platform_fee,
+            release_trigger, funded_at, released_at, funding_entry_id,
+            release_entry_id, escrow_in, held, released, refunded
+       from finance.list_split_settlement_reconciliation($1, $2, $3::uuid, $4)`,
+    [actorUserId, query.activityId ?? null, query.activityRef ?? null, bounded],
+  )
+  return { items: result.rows.map(toSplitSettlementView) }
 }

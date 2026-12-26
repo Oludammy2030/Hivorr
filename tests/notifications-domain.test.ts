@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest"
 
-import { NOTIFICATION_EVENT_TYPES, type NotificationEventType } from "@hivorr/shared"
+import {
+  COMMERCE_NOTIFICATION_EVENT_TYPES,
+  EP03_NOTIFICATION_EVENT_TYPES,
+  NOTIFICATION_EVENT_TYPES,
+  type CommerceNotificationEventType,
+  type NotificationEventType,
+} from "@hivorr/shared"
 
 import {
   NOTIFICATION_RECIPIENT_FIELDS,
@@ -16,7 +22,180 @@ const PROFESSIONAL = "22222222-2222-4222-8222-222222222222"
 const REVIEWER = "33333333-3333-4333-8333-333333333333"
 const OUTSIDER = "44444444-4444-4444-8444-444444444444"
 
+const commercePayloads: Record<CommerceNotificationEventType, Record<string, unknown>> = {
+  "market.order_placed": {
+    buyerAccountId: CLIENT,
+    sellerAccountId: PROFESSIONAL,
+    riderAccountId: REVIEWER,
+  },
+  "market.order_paid": {
+    buyerAccountId: CLIENT,
+    sellerAccountId: PROFESSIONAL,
+    riderAccountId: REVIEWER,
+  },
+  "market.order_accepted": {
+    buyerAccountId: CLIENT,
+    sellerAccountId: PROFESSIONAL,
+    riderAccountId: REVIEWER,
+  },
+  "market.order_ready_for_dispatch": {
+    buyerAccountId: CLIENT,
+    sellerAccountId: PROFESSIONAL,
+    riderAccountId: REVIEWER,
+  },
+  "market.order_dispatched": {
+    buyerAccountId: CLIENT,
+    sellerAccountId: PROFESSIONAL,
+    riderAccountId: REVIEWER,
+  },
+  "market.order_delivered": {
+    buyerAccountId: CLIENT,
+    sellerAccountId: PROFESSIONAL,
+    riderAccountId: REVIEWER,
+  },
+  "market.order_completed": {
+    buyerAccountId: CLIENT,
+    sellerAccountId: PROFESSIONAL,
+    riderAccountId: REVIEWER,
+  },
+  "market.order_cancelled": {
+    buyerAccountId: CLIENT,
+    sellerAccountId: PROFESSIONAL,
+    riderAccountId: REVIEWER,
+  },
+  "market.invoice_issued": {
+    buyerAccountId: CLIENT,
+    sellerAccountId: PROFESSIONAL,
+    riderAccountId: REVIEWER,
+  },
+  "errand.draft_created": {
+    requesterAccountId: CLIENT,
+    assignedProviderAccountId: REVIEWER,
+  },
+  "errand.draft_updated": {
+    requesterAccountId: CLIENT,
+    assignedProviderAccountId: REVIEWER,
+  },
+  "errand.submitted": {
+    requesterAccountId: CLIENT,
+    assignedProviderAccountId: REVIEWER,
+  },
+  "errand.assigned": {
+    requesterAccountId: CLIENT,
+    assignedProviderAccountId: REVIEWER,
+  },
+  "errand.progressed": {
+    requesterAccountId: CLIENT,
+    assignedProviderAccountId: REVIEWER,
+  },
+  "errand.delivered": {
+    requesterAccountId: CLIENT,
+    assignedProviderAccountId: REVIEWER,
+  },
+  "errand.cancelled": {
+    requesterAccountId: CLIENT,
+    assignedProviderAccountId: REVIEWER,
+  },
+  "errand.completed": {
+    requesterAccountId: CLIENT,
+    assignedProviderAccountId: REVIEWER,
+  },
+  "logistics.dispatch_offered": {
+    offeredProviderAccountIds: [REVIEWER, OUTSIDER],
+    rankedProviderAccountIds: [PROFESSIONAL],
+  },
+  "logistics.assignment_accepted": {
+    requesterAccountId: CLIENT,
+    sellerAccountId: PROFESSIONAL,
+    providerAccountId: REVIEWER,
+  },
+  "logistics.assignment_started": {
+    requesterAccountId: CLIENT,
+    providerAccountId: REVIEWER,
+  },
+  "logistics.assignment_completed": {
+    requesterAccountId: CLIENT,
+    providerAccountId: REVIEWER,
+  },
+  "logistics.assignment_cancelled": {
+    requesterAccountId: CLIENT,
+    providerAccountId: REVIEWER,
+  },
+  "logistics.assignment_expired": {
+    requesterAccountId: CLIENT,
+    providerAccountId: REVIEWER,
+  },
+  "logistics.delivery_progressed": {
+    requesterAccountId: CLIENT,
+    providerAccountId: REVIEWER,
+  },
+  "logistics.delivery_completed": {
+    requesterAccountId: CLIENT,
+    providerAccountId: REVIEWER,
+  },
+  "escrow.split_funded": {
+    buyerAccountId: CLIENT,
+    sellerAccountId: PROFESSIONAL,
+    riderAccountId: REVIEWER,
+  },
+  "escrow.split_released": {
+    buyerAccountId: CLIENT,
+    sellerAccountId: PROFESSIONAL,
+    riderAccountId: REVIEWER,
+  },
+  "escrow.split_funding_denied": {
+    buyerAccountId: CLIENT,
+    sellerAccountId: PROFESSIONAL,
+    riderAccountId: REVIEWER,
+  },
+  "escrow.split_release_denied": {
+    buyerAccountId: CLIENT,
+    sellerAccountId: PROFESSIONAL,
+    riderAccountId: REVIEWER,
+  },
+  "escrow.split_refund_requested": {
+    buyerAccountId: CLIENT,
+    sellerAccountId: PROFESSIONAL,
+    riderAccountId: REVIEWER,
+  },
+  "escrow.split_refund_rejected": {
+    buyerAccountId: CLIENT,
+    sellerAccountId: PROFESSIONAL,
+    riderAccountId: REVIEWER,
+  },
+  "escrow.split_refunded": {
+    buyerAccountId: CLIENT,
+    sellerAccountId: PROFESSIONAL,
+    riderAccountId: REVIEWER,
+  },
+  "escrow.split_reversed": {
+    buyerAccountId: CLIENT,
+    sellerAccountId: PROFESSIONAL,
+    riderAccountId: REVIEWER,
+  },
+  "commerce.rating_submitted": {
+    raterAccountId: CLIENT,
+    targetAccountId: PROFESSIONAL,
+  },
+  "commerce.rating_revealed": {
+    raterAccountId: CLIENT,
+    targetAccountId: PROFESSIONAL,
+  },
+  "commerce.rating_response_posted": {
+    raterAccountId: CLIENT,
+    targetAccountId: PROFESSIONAL,
+    responderAccountId: PROFESSIONAL,
+  },
+  "commerce.rating_moderated": {
+    raterAccountId: CLIENT,
+    targetAccountId: PROFESSIONAL,
+  },
+}
+
 function payloadFor(eventType: NotificationEventType): Record<string, unknown> {
+  if (eventType in commercePayloads) {
+    return commercePayloads[eventType as CommerceNotificationEventType]
+  }
   switch (eventType) {
     case "job.application_submitted":
       return { clientAccountId: CLIENT, professionalAccountId: PROFESSIONAL }
@@ -55,13 +234,105 @@ function payloadFor(eventType: NotificationEventType): Record<string, unknown> {
 
 describe("notification recipient resolution", () => {
   it("maps every notification event type to at least one recipient", () => {
-    expect(NOTIFICATION_EVENT_TYPES).toHaveLength(16)
+    expect(EP03_NOTIFICATION_EVENT_TYPES).toHaveLength(16)
+    expect(COMMERCE_NOTIFICATION_EVENT_TYPES).toHaveLength(37)
+    expect(NOTIFICATION_EVENT_TYPES).toHaveLength(53)
+    expect(NOTIFICATION_EVENT_TYPES).toEqual([
+      ...EP03_NOTIFICATION_EVENT_TYPES,
+      ...COMMERCE_NOTIFICATION_EVENT_TYPES,
+    ])
     for (const eventType of NOTIFICATION_EVENT_TYPES) {
       expect(NOTIFICATION_RECIPIENT_FIELDS[eventType], eventType).toBeDefined()
       expect(
         resolveNotificationRecipients(eventType, payloadFor(eventType)),
         eventType,
       ).not.toEqual([])
+    }
+  })
+
+  it("derives commerce recipients per event and preserves D-04-09 double-blind rating rules", () => {
+    expect(
+      resolveNotificationRecipients("market.order_placed", commercePayloads["market.order_placed"]),
+    ).toEqual([CLIENT, PROFESSIONAL])
+    expect(
+      resolveNotificationRecipients(
+        "market.order_dispatched",
+        commercePayloads["market.order_dispatched"],
+      ),
+    ).toEqual([CLIENT, PROFESSIONAL, REVIEWER])
+    expect(
+      resolveNotificationRecipients(
+        "errand.draft_created",
+        commercePayloads["errand.draft_created"],
+      ),
+    ).toEqual([CLIENT])
+    expect(
+      resolveNotificationRecipients("errand.assigned", commercePayloads["errand.assigned"]),
+    ).toEqual([CLIENT, REVIEWER])
+    expect(
+      resolveNotificationRecipients(
+        "logistics.dispatch_offered",
+        commercePayloads["logistics.dispatch_offered"],
+      ),
+    ).toEqual([REVIEWER, OUTSIDER])
+    expect(
+      resolveNotificationRecipients(
+        "logistics.assignment_accepted",
+        commercePayloads["logistics.assignment_accepted"],
+      ),
+    ).toEqual([CLIENT, PROFESSIONAL, REVIEWER])
+    expect(
+      resolveNotificationRecipients(
+        "logistics.assignment_cancelled",
+        commercePayloads["logistics.assignment_cancelled"],
+      ),
+    ).toEqual([REVIEWER])
+    expect(
+      resolveNotificationRecipients(
+        "escrow.split_released",
+        commercePayloads["escrow.split_released"],
+      ),
+    ).toEqual([CLIENT, PROFESSIONAL, REVIEWER])
+
+    // D-04-09: submission confirms only to the rater; reveal and moderation
+    // address both parties; a response addresses the rating author.
+    expect(
+      resolveNotificationRecipients(
+        "commerce.rating_submitted",
+        commercePayloads["commerce.rating_submitted"],
+      ),
+    ).toEqual([CLIENT])
+    expect(
+      resolveNotificationRecipients(
+        "commerce.rating_revealed",
+        commercePayloads["commerce.rating_revealed"],
+      ),
+    ).toEqual([CLIENT, PROFESSIONAL])
+    expect(
+      resolveNotificationRecipients(
+        "commerce.rating_response_posted",
+        commercePayloads["commerce.rating_response_posted"],
+      ),
+    ).toEqual([CLIENT])
+    expect(
+      resolveNotificationRecipients(
+        "commerce.rating_moderated",
+        commercePayloads["commerce.rating_moderated"],
+      ),
+    ).toEqual([CLIENT, PROFESSIONAL])
+  })
+
+  it("fails closed on malformed broadcast recipient arrays", () => {
+    for (const payload of [
+      { offeredProviderAccountIds: "not-an-array" },
+      { offeredProviderAccountIds: [CLIENT, "not-a-uuid"] },
+      { offeredProviderAccountIds: [CLIENT, null] },
+      { offeredProviderAccountIds: Array.from({ length: 501 }, () => CLIENT) },
+      { rankedProviderAccountIds: [CLIENT] },
+    ]) {
+      expect(() => resolveNotificationRecipients("logistics.dispatch_offered", payload)).toThrow(
+        NotificationDomainError,
+      )
     }
   })
 

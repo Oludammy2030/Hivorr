@@ -4,10 +4,18 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router"
 import { NotFound } from "./not-found"
 import {
   CLIENT_ROUTES,
+  ERRAND_ROUTES,
+  LOGISTICS_ROUTES,
+  MARKET_ROUTES,
   PROFESSIONAL_ROUTES,
+  SELLER_ROUTES,
   SLICE_ROUTES,
   type ClientRouteId,
+  type ErrandRouteId,
+  type LogisticsRouteId,
+  type MarketRouteId,
   type ProfessionalRouteId,
+  type SellerRouteId,
   type SliceRouteId,
 } from "./route-manifest"
 
@@ -40,17 +48,76 @@ import {
   ProProfileScreen,
   ProfessionalContractsScreen,
 } from "../features/services"
+import {
+  MarketBrowseScreen,
+  MarketCartScreen,
+  MarketCheckoutScreen,
+  MarketHomeScreen,
+  MarketOrderConfirmationScreen,
+  MarketOrderDetailScreen,
+  MarketOrdersScreen,
+  MarketPaymentsScreen,
+  MarketProductScreen,
+  MarketProfileScreen,
+  MarketSavedScreen,
+} from "../features/market"
+import {
+  ErrandCreateScreen,
+  ErrandHistoryScreen,
+  ErrandHomeScreen,
+  ErrandPaymentsScreen,
+  ErrandProfileScreen,
+  ErrandReviewScreen,
+  ErrandTrackingDetailScreen,
+  ErrandTrackingScreen,
+} from "../features/errands"
+import {
+  SellerAddProductScreen,
+  SellerAnalyticsScreen,
+  SellerEarningsScreen,
+  SellerInventoryScreen,
+  SellerInvoicesScreen,
+  SellerOrdersScreen,
+  SellerOverviewScreen,
+  SellerProductsScreen,
+  SellerProfileScreen,
+} from "../features/market/seller"
+import {
+  LogisticsActiveScreen,
+  LogisticsAnalysisScreen,
+  LogisticsDeliveryDetailScreen,
+  LogisticsEarningsScreen,
+  LogisticsHistoryScreen,
+  LogisticsOverviewScreen,
+  LogisticsProfileScreen,
+  LogisticsProviderDetailsScreen,
+  LogisticsRequestsScreen,
+} from "../features/logistics"
 
 export type SliceScreens = Readonly<
-  Partial<Record<SliceRouteId | ClientRouteId | ProfessionalRouteId, ReactNode>>
+  Partial<
+    Record<
+      | SliceRouteId
+      | ClientRouteId
+      | ProfessionalRouteId
+      | MarketRouteId
+      | ErrandRouteId
+      | SellerRouteId
+      | LogisticsRouteId,
+      ReactNode
+    >
+  >
 >
 
 /**
- * The reachable route table: the EP-01 slice plus the Client (Hire) and
- * Professional (Offer services) screens registered in EP-03-050/051. A route
- * without a screen is deliberately not registered, so it resolves to the 404
- * instead of rendering a blank page. Every other approved route family is
- * absent and therefore unreachable until its own phase.
+ * The reachable route table: the EP-01 slice plus the Client (Hire),
+ * Professional (Offer services), Local Market (Buy), Errand requester,
+ * Seller (Sell) and Logistics provider (including the delivery-detail history
+ * route) screens registered in EP-03-050/051, EP-04-050, EP-04-052, EP-04-051
+ * and EP-04-053/054. A route without a screen is deliberately not registered,
+ * so it resolves to the 404 instead of rendering a blank page. Every other
+ * approved route family is absent and therefore unreachable until its own
+ * phase.
  */
 export function SliceRoutes({ screens }: { readonly screens: SliceScreens }) {
   return (
@@ -64,6 +131,22 @@ export function SliceRoutes({ screens }: { readonly screens: SliceScreens }) {
         return screen ? <Route key={route.id} path={route.path} element={screen} /> : null
       })}
       {PROFESSIONAL_ROUTES.map((route) => {
+        const screen = screens[route.id]
+        return screen ? <Route key={route.id} path={route.path} element={screen} /> : null
+      })}
+      {MARKET_ROUTES.map((route) => {
+        const screen = screens[route.id]
+        return screen ? <Route key={route.id} path={route.path} element={screen} /> : null
+      })}
+      {ERRAND_ROUTES.map((route) => {
+        const screen = screens[route.id]
+        return screen ? <Route key={route.id} path={route.path} element={screen} /> : null
+      })}
+      {SELLER_ROUTES.map((route) => {
+        const screen = screens[route.id]
+        return screen ? <Route key={route.id} path={route.path} element={screen} /> : null
+      })}
+      {LOGISTICS_ROUTES.map((route) => {
         const screen = screens[route.id]
         return screen ? <Route key={route.id} path={route.path} element={screen} /> : null
       })}
@@ -115,6 +198,43 @@ export const APP_SCREENS: SliceScreens = {
   "pro-analysis": <ProAnalysisScreen />,
   "pro-profile": <ProProfileScreen />,
   "pro-contracts": <ProfessionalContractsScreen />,
+  "market-home": <MarketHomeScreen />,
+  "market-browse": <MarketBrowseScreen />,
+  "market-saved": <MarketSavedScreen />,
+  "market-product": <MarketProductScreen />,
+  "market-cart": <MarketCartScreen />,
+  "market-checkout": <MarketCheckoutScreen />,
+  "market-order-confirmation": <MarketOrderConfirmationScreen />,
+  "market-orders": <MarketOrdersScreen />,
+  "market-order-detail": <MarketOrderDetailScreen />,
+  "market-payments": <MarketPaymentsScreen />,
+  "market-profile": <MarketProfileScreen />,
+  "errand-home": <ErrandHomeScreen />,
+  "errand-create": <ErrandCreateScreen />,
+  "errand-review": <ErrandReviewScreen />,
+  "errand-history": <ErrandHistoryScreen />,
+  "errand-tracking": <ErrandTrackingScreen />,
+  "errand-tracking-detail": <ErrandTrackingDetailScreen />,
+  "errand-payments": <ErrandPaymentsScreen />,
+  "errand-profile": <ErrandProfileScreen />,
+  "seller-home": <SellerOverviewScreen />,
+  "seller-products": <SellerProductsScreen />,
+  "seller-listing": <SellerAddProductScreen />,
+  "seller-orders": <SellerOrdersScreen />,
+  "seller-inventory": <SellerInventoryScreen />,
+  "seller-invoices": <SellerInvoicesScreen />,
+  "seller-analytics": <SellerAnalyticsScreen />,
+  "seller-earnings": <SellerEarningsScreen />,
+  "seller-profile": <SellerProfileScreen />,
+  "logistics-home": <LogisticsOverviewScreen />,
+  "logistics-requests": <LogisticsRequestsScreen />,
+  "logistics-active": <LogisticsActiveScreen />,
+  "logistics-history": <LogisticsHistoryScreen />,
+  "logistics-earnings": <LogisticsEarningsScreen />,
+  "logistics-analysis": <LogisticsAnalysisScreen />,
+  "logistics-profile": <LogisticsProfileScreen />,
+  "logistics-provider": <LogisticsProviderDetailsScreen />,
+  "logistics-delivery-detail": <LogisticsDeliveryDetailScreen />,
 }
 
 export function AppRoutes() {

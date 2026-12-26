@@ -130,6 +130,44 @@
     #16a34a 58%,
     #32b965 100%
   );
+
+  /* Local Market (Buy) gradient — prototype Market Home hero (EP-04-050).
+     Additive: exposes the prototype's existing Buy gradient; values above are
+     unchanged. */
+  --hivorr-gradient-buy: linear-gradient(
+    125deg,
+    #1d2cc9 0%,
+    #3d50f1 100%
+  );
+
+  /* Errand requester gradient — prototype Errand hero (EP-04-052).
+     Additive: exposes the prototype's existing Errand gradient; values above
+     are unchanged. */
+  --hivorr-gradient-errand: linear-gradient(
+    125deg,
+    #b9380a 0%,
+    #ea580c 55%,
+    #fb7b32 100%
+  );
+
+  /* Seller gradient — prototype Seller hero (EP-04-051). Additive: exposes the
+     prototype's existing Seller gradient; values above are unchanged. */
+  --hivorr-gradient-seller: linear-gradient(
+    125deg,
+    #5b21b6 0%,
+    #7c3aed 58%,
+    #9b66f3 100%
+  );
+
+  /* Logistics provider gradient — prototype Logistics hero (EP-04-053).
+     Additive: exposes the prototype's existing Logistics gradient, distinct
+     from the Professional (offer) gradient; values above are unchanged. */
+  --hivorr-gradient-logistics: linear-gradient(
+    125deg,
+    #0f5f5a 0%,
+    #0f766e 52%,
+    #16a34a 100%
+  );
   --hivorr-overlay: rgba(15, 22, 38, 0.46);
   /* Extracted from the financial-action dialog's existing backdrop (EP-02-062). */
   --hivorr-overlay-dialog: rgba(15, 23, 42, 0.45);

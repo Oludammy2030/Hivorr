@@ -1925,6 +1925,29 @@ recorded as an accepted risk with an owner and an expiry (§11.5).
 
 ### 10.6 Code review
 
+> **Cross-reference update — approved 25 December 2026.**
+> `documents/Engineering-Execution/Engineering-Execution-Structure/SEQUENTIAL_PHASE_EXECUTION_PROTOCOL.md`
+> makes independent review by the registered read-only `code-reviewer` subagent mandatory for every
+> implementation task, with confirmed-finding remediation, a mandatory second review after corrections
+> and recorded founder approval before a task is marked `COMPLETED`. This is an additional AI review
+> gate. It does not replace the human reviewer/approver requirements in this document (`QUA-29`,
+> `QUA-31`, `AUT-39`), architect or founder approvals, the recorded `D-072-01` limitation, or
+> independent human security assessment, penetration testing and regulatory compliance verification.
+>
+> **Four-specialist integration — approved 25 December 2026.** Protocol v1.1 (Founder approval
+> reference `FOUNDER-HIVORR-GOVERNANCE-FOUR-AGENT-INTEGRATION-2026-12-25`) integrates `code-reviewer`,
+> `security-auditor`, `architecture-reviewer` and `test-reviewer` through risk-based selection
+> (protocol §17) and standardized findings/verdicts. The security-auditor's research,
+> threat-intelligence, vulnerability-assessment and defence responsibilities (protocol §19) are
+> layered on top of the existing OWASP/standards controls; they are read-only by default, and active
+> scanning or penetration testing requires separately authorised scope, targets, testing window,
+> safeguards and explicit founder approval. AI security review does not replace professional
+> penetration testing, independent human assessment or compliance verification, and research findings
+> do not authorise implementation or dependency upgrades. Unresolved `BLOCKING`/`CRITICAL`/`HIGH`
+> findings prevent task completion and cannot be founder-accepted; founder acceptance applies only to
+> `MEDIUM` findings and non-blocking conditions. It applies to tasks started after v1.1 approval;
+> tasks already in progress under v1.0 remain governed by v1.0 unless the founder directs otherwise.
+
 **QUA-29 [STD]** No change reaches `main` without review by someone other than its author. Self-merge
 is prohibited on `main`.
 

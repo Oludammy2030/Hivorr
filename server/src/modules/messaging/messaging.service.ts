@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto"
 
 import { Inject, Injectable } from "@nestjs/common"
 import type {
+  CommerceMessageThreadContext,
   EnvironmentId,
   Message,
   MessageAttachment,
@@ -22,9 +23,12 @@ import { OBJECT_STORAGE, type ObjectStorage } from "../../integrations/storage"
 import { DisputeService } from "../admin"
 import { appendAudit, appendOutbox, claimIdempotency, completeIdempotency } from "../platform"
 import { resolveServicesMessagingContextInTransaction } from "../services"
+import { resolveCommerceMessagingContextInTransaction } from "./commerce-context"
 import {
   MessagingValidationError,
   attachmentContentDisposition,
+  isCommerceMessageContext,
+  isMessageContext,
   normaliseMessageBody,
   validateAttachmentFile,
 } from "./domain"
@@ -82,9 +86,10 @@ export interface ReadAttachmentInput extends MessagingActor {
   readonly attachmentId: string
 }
 
-/** Declared audit actions for messaging mutations (EP-03-040). */
+/** Declared audit actions for messaging mutations (EP-03-040, EP-04-042). */
 export const MESSAGING_AUDIT_ACTIONS = {
   threadCreated: "messaging.thread_created",
+  threadParticipantsSynced: "messaging.thread_participants_synced",
   messageSent: "messaging.message_sent",
   threadReadMarked: "messaging.thread_read_marked",
   attachmentUploadGranted: "messaging.attachment_upload_granted",
@@ -112,6 +117,16 @@ interface ThreadRow {
   context_id: string
   created_at: string | Date
   updated_at: string | Date
+}
+
+interface CommerceThreadSyncRow extends ThreadRow {
+  participants_changed: boolean
+  previous_participant_count: number
+  participant_count: number
+}
+
+interface ClaimCommerceThreadRow extends CommerceThreadSyncRow {
+  created: boolean
 }
 
 interface MessageRow {
@@ -213,13 +228,19 @@ export class MessagingService {
     @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
   ) {}
 
-  /** One inbox across activities: only threads the caller participates in. */
+  /**
+   * One inbox across activities: only threads the caller participates in.
+   * For commerce contexts the authoritative participant set is re-derived from
+   * the owning order/errand/delivery records on every read; stale stored
+   * participants are refreshed/removed before the thread is listed (EP-04-042,
+   * H-02).
+   */
   async listThreads(input: MessagingActor): Promise<readonly MessageThread[]> {
     try {
       return await this.database.withTransaction(
         { identity: { accountId: input.accountId, userId: input.userId } },
         async (transaction) => {
-          const result = await transaction.query<ThreadRow>(
+          const stored = await transaction.query<ThreadRow>(
             `select ${THREAD_COLUMNS}
                from messaging.threads t
                join messaging.thread_participants p on p.thread_id = t.id
@@ -228,13 +249,58 @@ export class MessagingService {
               limit 100`,
             [input.accountId],
           )
+          const commerce = await transaction.query<CommerceThreadSyncRow>(
+            `select id, context_type, context_id, created_at, updated_at,
+                    participants_changed, previous_participant_count, participant_count
+               from messaging.commerce_threads_for_current_account()`,
+          )
+          const merged = new Map<string, ThreadRow>()
+          for (const row of stored.rows) merged.set(row.id, row)
+          const commerceIds = new Set<string>()
+          for (const row of commerce.rows) {
+            const derived = await this.resolveCommerceContext(transaction, {
+              contextType: row.context_type as CommerceMessageThreadContext,
+              contextId: row.context_id,
+              accountId: input.accountId,
+            })
+            if (!derived || !derived.participants.includes(input.accountId)) {
+              merged.delete(row.id)
+              continue
+            }
+            commerceIds.add(row.id)
+            if (row.participants_changed) {
+              await this.auditParticipantSync(transaction, input, row)
+            }
+            merged.set(row.id, {
+              id: row.id,
+              context_type: row.context_type,
+              context_id: row.context_id,
+              created_at: row.created_at,
+              updated_at: row.updated_at,
+            })
+          }
+          for (const [id, row] of merged) {
+            if (isCommerceMessageContext(row.context_type) && !commerceIds.has(id)) {
+              merged.delete(id)
+            }
+          }
           const visible: ThreadRow[] = []
-          for (const row of result.rows) {
+          const ordered = [...merged.values()].sort((left, right) => {
+            const byUpdated =
+              Date.parse(toIso(right.updated_at)) - Date.parse(toIso(left.updated_at))
+            if (byUpdated !== 0) return byUpdated
+            return right.id.localeCompare(left.id)
+          })
+          for (const row of ordered) {
+            if (isCommerceMessageContext(row.context_type)) {
+              visible.push(row)
+              continue
+            }
             if (await this.isCurrentJobThreadContext(transaction, row, input.accountId)) {
               visible.push(row)
             }
           }
-          return visible.map(toThread)
+          return visible.slice(0, 100).map(toThread)
         },
       )
     } catch (error) {
@@ -244,10 +310,14 @@ export class MessagingService {
 
   /**
    * Open (or return the existing) context thread. Participants are derived
-   * server-side from the job, engagement, milestone or services dispute.
+   * server-side from the job, engagement, milestone, dispute, order, errand or
+   * delivery record; a client never supplies participants.
    */
   async createThread(input: CreateThreadInput): Promise<MessageThread> {
     const contextId = input.contextId.trim()
+    if (!isMessageContext(input.contextType)) {
+      throw new ApiError("VALIDATION_FAILED", "The messaging context type is not supported.", 400)
+    }
     if (!UUID_PATTERN.test(contextId)) {
       throw new ApiError("NOT_FOUND", "The messaging context was not found.", 404)
     }
@@ -255,6 +325,50 @@ export class MessagingService {
       return await this.database.withTransaction(
         { identity: { accountId: input.accountId, userId: input.userId } },
         async (transaction) => {
+          if (isCommerceMessageContext(input.contextType)) {
+            const context = await this.resolveCommerceContext(transaction, {
+              contextType: input.contextType,
+              contextId,
+              accountId: input.accountId,
+            })
+            if (!context) {
+              throw new ApiError("NOT_FOUND", "The messaging context was not found.", 404)
+            }
+            const claimed = await transaction.query<ClaimCommerceThreadRow>(
+              `select id, context_type, context_id, created_at, updated_at,
+                      created, participants_changed,
+                      previous_participant_count, participant_count
+                 from messaging.claim_commerce_thread($1::text, $2::uuid, $3::uuid)`,
+              [input.contextType, contextId, input.accountId],
+            )
+            const row = claimed.rows[0]
+            if (!row) {
+              throw new ApiError("NOT_FOUND", "The messaging context was not found.", 404)
+            }
+            if (row.created) {
+              await appendAudit(transaction.client, {
+                actorType: "user",
+                actorId: input.userId,
+                actorAudience: input.context.audience,
+                environment: input.context.environment,
+                action: MESSAGING_AUDIT_ACTIONS.threadCreated,
+                targetType: "message_thread",
+                targetId: row.id,
+                afterSummary: {
+                  contextType: row.context_type,
+                  contextId: row.context_id,
+                  participantCount: row.participant_count,
+                },
+                ip: input.context.ip,
+                userAgent: input.context.userAgent,
+                correlationId: input.context.correlationId,
+              })
+            } else if (row.participants_changed) {
+              await this.auditParticipantSync(transaction, input, row)
+            }
+            return toThread(row)
+          }
+
           let participants: readonly [string, string]
           if (input.contextType === "dispute") {
             const dispute = await this.adminDisputes.getPartyServicesDisputeInTransaction(
@@ -372,7 +486,7 @@ export class MessagingService {
       return await this.database.withTransaction(
         { identity: { accountId: input.accountId, userId: input.userId } },
         async (transaction) =>
-          toThread(await this.loadParticipantThread(transaction, threadId, input.accountId)),
+          toThread(await this.loadParticipantThread(transaction, threadId, input)),
       )
     } catch (error) {
       mapMessagingError(error)
@@ -389,7 +503,7 @@ export class MessagingService {
       return await this.database.withTransaction(
         { identity: { accountId: input.accountId, userId: input.userId } },
         async (transaction) => {
-          await this.loadParticipantThread(transaction, threadId, input.accountId)
+          await this.loadParticipantThread(transaction, threadId, input)
           const result = await transaction.query<MessageRow>(
             `select ${MESSAGE_COLUMNS}
                from messaging.messages m
@@ -424,6 +538,7 @@ export class MessagingService {
       return await this.database.withTransaction(
         { identity: { accountId: input.accountId, userId: input.userId } },
         async (transaction) => {
+          await this.loadParticipantThread(transaction, threadId, input)
           const claim = await claimIdempotency(transaction.client, {
             key,
             scope: MESSAGE_SEND_IDEMPOTENCY_SCOPE,
@@ -441,7 +556,6 @@ export class MessagingService {
             return claim.responseBody as Message
           }
 
-          await this.loadParticipantThread(transaction, threadId, input.accountId)
           const inserted = await transaction.query<MessageRow>(
             `insert into messaging.messages (thread_id, sender_account_id, body)
              values ($1, $2, $3)
@@ -459,12 +573,10 @@ export class MessagingService {
             `select account_id
                from messaging.thread_participants
               where thread_id = $1 and account_id <> $2
-              order by account_id asc
-              limit 1`,
+              order by account_id asc`,
             [threadId, input.accountId],
           )
-          const recipientAccountId = recipients.rows[0]?.account_id
-          if (!recipientAccountId) {
+          if (recipients.rows.length === 0) {
             throw new ApiError("INTERNAL_ERROR", "The thread has no other participant.", 500)
           }
 
@@ -481,23 +593,26 @@ export class MessagingService {
               threadId,
               senderAccountId: input.accountId,
               bodyLength: body.length,
+              recipientCount: recipients.rows.length,
             },
             ip: input.context.ip,
             userAgent: input.context.userAgent,
             correlationId: input.context.correlationId,
           })
 
-          await appendOutbox(transaction.client, {
-            eventType: "message.received",
-            aggregateType: "message",
-            aggregateId: row.id,
-            payload: {
-              messageId: row.id,
-              threadId,
-              senderAccountId: input.accountId,
-              recipientAccountId,
-            },
-          })
+          for (const recipient of recipients.rows) {
+            await appendOutbox(transaction.client, {
+              eventType: "message.received",
+              aggregateType: "message",
+              aggregateId: row.id,
+              payload: {
+                messageId: row.id,
+                threadId,
+                senderAccountId: input.accountId,
+                recipientAccountId: recipient.account_id,
+              },
+            })
+          }
 
           await completeIdempotency(transaction.client, {
             key,
@@ -522,7 +637,7 @@ export class MessagingService {
       return await this.database.withTransaction(
         { identity: { accountId: input.accountId, userId: input.userId } },
         async (transaction) => {
-          await this.loadParticipantThread(transaction, threadId, input.accountId)
+          await this.loadParticipantThread(transaction, threadId, input)
           const result = await transaction.query<ReadStateRow>(
             `select thread_id, account_id, last_read_message_id, last_read_at
                from messaging.thread_read_states
@@ -559,7 +674,7 @@ export class MessagingService {
       return await this.database.withTransaction(
         { identity: { accountId: input.accountId, userId: input.userId } },
         async (transaction) => {
-          await this.loadParticipantThread(transaction, threadId, input.accountId)
+          await this.loadParticipantThread(transaction, threadId, input)
           const message = await transaction.query<{ id: string }>(
             "select id from messaging.messages where id = $1 and thread_id = $2",
             [lastReadMessageId, threadId],
@@ -646,7 +761,7 @@ export class MessagingService {
       return await this.database.withTransaction(
         { identity: { accountId: input.accountId, userId: input.userId } },
         async (transaction) => {
-          const message = await this.loadParticipantMessage(transaction, messageId, input.accountId)
+          const message = await this.loadParticipantMessage(transaction, messageId, input)
           if (message.sender_account_id !== input.accountId) {
             throw new ApiError("FORBIDDEN", "Only the message sender can attach files.", 403)
           }
@@ -731,7 +846,7 @@ export class MessagingService {
       return await this.database.withTransaction(
         { identity: { accountId: input.accountId, userId: input.userId } },
         async (transaction) => {
-          await this.loadParticipantMessage(transaction, messageId, input.accountId)
+          await this.loadParticipantMessage(transaction, messageId, input)
           const result = await transaction.query<AttachmentRow>(
             `select id, message_id, file_name, content_type, size_bytes, sha256,
                     scan_state, created_at
@@ -762,7 +877,7 @@ export class MessagingService {
       return await this.database.withTransaction(
         { identity: { accountId: input.accountId, userId: input.userId } },
         async (transaction) => {
-          const message = await this.loadParticipantMessage(transaction, messageId, input.accountId)
+          const message = await this.loadParticipantMessage(transaction, messageId, input)
           const result = await transaction.query<AttachmentReadRow>(
             `select object_key, file_name, content_type, scan_state
                from messaging.message_attachments
@@ -812,11 +927,8 @@ export class MessagingService {
     }
   }
 
-  private participantsMatch(
-    actual: readonly string[],
-    expected: readonly [string, string],
-  ): boolean {
-    if (actual.length !== 2) return false
+  private participantsMatch(actual: readonly string[], expected: readonly string[]): boolean {
+    if (actual.length !== expected.length || actual.length !== 2) return false
     const sortedActual = [...actual].sort()
     const sortedExpected = [...expected].sort()
     return sortedActual[0] === sortedExpected[0] && sortedActual[1] === sortedExpected[1]
@@ -834,6 +946,82 @@ export class MessagingService {
       [threadId],
     )
     return result.rows.map((row) => row.account_id)
+  }
+
+  private resolveCommerceContext(
+    transaction: TransactionContext,
+    input: {
+      readonly contextType: CommerceMessageThreadContext
+      readonly contextId: string
+      readonly accountId: string
+    },
+  ) {
+    return resolveCommerceMessagingContextInTransaction(transaction, input)
+  }
+
+  private async auditParticipantSync(
+    transaction: TransactionContext,
+    actor: MessagingActor,
+    row: CommerceThreadSyncRow,
+  ): Promise<void> {
+    await appendAudit(transaction.client, {
+      actorType: "user",
+      actorId: actor.userId,
+      actorAudience: actor.context.audience,
+      environment: actor.context.environment,
+      action: MESSAGING_AUDIT_ACTIONS.threadParticipantsSynced,
+      targetType: "message_thread",
+      targetId: row.id,
+      beforeSummary: {
+        participantCount: row.previous_participant_count,
+      },
+      afterSummary: {
+        contextType: row.context_type,
+        contextId: row.context_id,
+        participantCount: row.participant_count,
+      },
+      ip: actor.context.ip,
+      userAgent: actor.context.userAgent,
+      correlationId: actor.context.correlationId,
+    })
+  }
+
+  private async syncCommerceThread(
+    transaction: TransactionContext,
+    threadId: string,
+    actor: MessagingActor,
+  ): Promise<CommerceThreadSyncRow | null> {
+    const result = await transaction.query<CommerceThreadSyncRow>(
+      `select id, context_type, context_id, created_at, updated_at,
+              participants_changed, previous_participant_count, participant_count
+         from messaging.sync_commerce_thread_participants($1::uuid)`,
+      [threadId],
+    )
+    const row = result.rows[0]
+    if (!row) return null
+    if (row.participants_changed) {
+      await this.auditParticipantSync(transaction, actor, row)
+    }
+    return row
+  }
+
+  private async syncCommerceMessage(
+    transaction: TransactionContext,
+    messageId: string,
+    actor: MessagingActor,
+  ): Promise<CommerceThreadSyncRow | null> {
+    const result = await transaction.query<CommerceThreadSyncRow>(
+      `select id, context_type, context_id, created_at, updated_at,
+              participants_changed, previous_participant_count, participant_count
+         from messaging.sync_commerce_message_participants($1::uuid)`,
+      [messageId],
+    )
+    const row = result.rows[0]
+    if (!row) return null
+    if (row.participants_changed) {
+      await this.auditParticipantSync(transaction, actor, row)
+    }
+    return row
   }
 
   /**
@@ -864,18 +1052,43 @@ export class MessagingService {
   private async loadParticipantThread(
     transaction: TransactionContext,
     threadId: string,
-    accountId: string,
+    actor: MessagingActor,
   ): Promise<ThreadRow> {
     const result = await transaction.query<ThreadRow>(
       `select ${THREAD_COLUMNS}
          from messaging.threads t
          join messaging.thread_participants p on p.thread_id = t.id
         where t.id = $1 and p.account_id = $2`,
-      [threadId, accountId],
+      [threadId, actor.accountId],
     )
-    const row = result.rows[0]
+    let row = result.rows[0]
+    if (row && isCommerceMessageContext(row.context_type)) {
+      const derived = await this.resolveCommerceContext(transaction, {
+        contextType: row.context_type,
+        contextId: row.context_id,
+        accountId: actor.accountId,
+      })
+      if (!derived) throw new ApiError("NOT_FOUND", "The thread was not found.", 404)
+      const synced = await this.syncCommerceThread(transaction, threadId, actor)
+      if (!synced) throw new ApiError("NOT_FOUND", "The thread was not found.", 404)
+      row = synced
+    } else if (!row) {
+      const synced = await this.syncCommerceThread(transaction, threadId, actor)
+      if (synced) {
+        const derived = await this.resolveCommerceContext(transaction, {
+          contextType: synced.context_type as CommerceMessageThreadContext,
+          contextId: synced.context_id,
+          accountId: actor.accountId,
+        })
+        if (!derived) throw new ApiError("NOT_FOUND", "The thread was not found.", 404)
+        row = synced
+      }
+    }
     if (!row) throw new ApiError("NOT_FOUND", "The thread was not found.", 404)
-    if (!(await this.isCurrentJobThreadContext(transaction, row, accountId))) {
+    if (
+      row.context_type === "job" &&
+      !(await this.isCurrentJobThreadContext(transaction, row, actor.accountId))
+    ) {
       throw new ApiError("NOT_FOUND", "The thread was not found.", 404)
     }
     return row
@@ -884,20 +1097,45 @@ export class MessagingService {
   private async loadParticipantMessage(
     transaction: TransactionContext,
     messageId: string,
-    accountId: string,
+    actor: MessagingActor,
   ): Promise<MessageRow> {
-    const result = await transaction.query<MessageContextRow>(
-      `select m.id, m.thread_id, m.sender_account_id, m.body, m.created_at,
-              t.context_type, t.context_id
-         from messaging.messages m
-         join messaging.threads t on t.id = m.thread_id
-         join messaging.thread_participants p on p.thread_id = m.thread_id
-        where m.id = $1 and p.account_id = $2`,
-      [messageId, accountId],
-    )
-    const row = result.rows[0]
+    const queryMessage = () =>
+      transaction.query<MessageContextRow>(
+        `select m.id, m.thread_id, m.sender_account_id, m.body, m.created_at,
+                t.context_type, t.context_id
+           from messaging.messages m
+           join messaging.threads t on t.id = m.thread_id
+           join messaging.thread_participants p on p.thread_id = m.thread_id
+          where m.id = $1 and p.account_id = $2`,
+        [messageId, actor.accountId],
+      )
+    const result = await queryMessage()
+    let row = result.rows[0]
+    if (row && isCommerceMessageContext(row.context_type)) {
+      const derived = await this.resolveCommerceContext(transaction, {
+        contextType: row.context_type,
+        contextId: row.context_id,
+        accountId: actor.accountId,
+      })
+      if (!derived) throw new ApiError("NOT_FOUND", "The message was not found.", 404)
+      const synced = await this.syncCommerceMessage(transaction, messageId, actor)
+      if (!synced) throw new ApiError("NOT_FOUND", "The message was not found.", 404)
+    } else if (!row) {
+      const synced = await this.syncCommerceMessage(transaction, messageId, actor)
+      if (synced) {
+        const derived = await this.resolveCommerceContext(transaction, {
+          contextType: synced.context_type as CommerceMessageThreadContext,
+          contextId: synced.context_id,
+          accountId: actor.accountId,
+        })
+        if (!derived) throw new ApiError("NOT_FOUND", "The message was not found.", 404)
+        const retry = await queryMessage()
+        row = retry.rows[0]
+      }
+    }
     if (!row) throw new ApiError("NOT_FOUND", "The message was not found.", 404)
     if (
+      row.context_type === "job" &&
       !(await this.isCurrentJobThreadContext(
         transaction,
         {
@@ -905,7 +1143,7 @@ export class MessagingService {
           context_type: row.context_type,
           context_id: row.context_id,
         },
-        accountId,
+        actor.accountId,
       ))
     ) {
       throw new ApiError("NOT_FOUND", "The message was not found.", 404)

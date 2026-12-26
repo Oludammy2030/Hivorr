@@ -3,7 +3,9 @@ import type { FastifyReply, FastifyRequest } from "fastify"
 
 import { Audience } from "../common/audience"
 import { ApiError, requireCapability } from "../common/errors"
+import { parseQuery } from "../common/validation"
 import { API_CONFIG, type ApiConfig } from "../config"
+import { splitSettlementReconciliationQuerySchema } from "../contracts/schemas"
 import { DatabaseService } from "../db/database.service"
 import { computeCapabilities } from "../domain/capabilities"
 import {
@@ -17,6 +19,7 @@ import {
   RECONCILIATION_RUN_STATUSES,
   listReconciliationItems,
   listReconciliationRuns,
+  listSplitSettlementReconciliation,
   type ReconciliationRunStatus,
 } from "../modules/finance"
 import { appendAudit } from "../modules/platform"
@@ -162,6 +165,59 @@ export class ReconciliationController {
         if (result.nextCursor) {
           reply.header("x-next-cursor", result.nextCursor)
         }
+
+        return result.items
+      },
+    )
+  }
+
+  @Get("split-settlements")
+  async splitSettlements(@Req() request: FastifyRequest) {
+    const query = parseQuery(splitSettlementReconciliationQuerySchema, request.query)
+    const context = requestContext(this.config, request)
+    const session = await this.identity.getSession(accessToken(request, context), context)
+
+    return this.database.withTransaction(
+      {
+        identity: {
+          accountId: session.accountId,
+          userId: session.userId,
+        },
+      },
+      async (transaction) => {
+        const access = await loadAccessContext(transaction.client, {
+          accountId: session.accountId,
+          userId: session.userId,
+          audience: context.audience,
+          environment: context.environment,
+        })
+        requireCapability(computeCapabilities(access), "admin.report.read")
+
+        const result = await listSplitSettlementReconciliation(transaction.client, session.userId, {
+          activityId: query.activityId ?? null,
+          activityRef: query.activityRef ?? null,
+          limit: query.limit,
+        })
+
+        await appendAudit(transaction.client, {
+          actorType: "admin",
+          actorId: session.userId,
+          actorAudience: context.audience,
+          environment: context.environment,
+          action: "finance.reconciliation_report_read",
+          targetType: "reconciliation_run",
+          targetId: "split_settlements",
+          capability: "admin.report.read",
+          afterSummary: {
+            activityId: query.activityId ?? null,
+            activityRef: query.activityRef ?? null,
+            count: result.items.length,
+          },
+          ip: context.ip,
+          userAgent: context.userAgent,
+          correlationId: context.correlationId,
+          sessionId: session.sessionId,
+        })
 
         return result.items
       },

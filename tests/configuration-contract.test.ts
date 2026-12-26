@@ -16,6 +16,7 @@ interface ContractKey {
   name: string
   source: string
   classification: string
+  requiredIn: string[]
 }
 
 interface ConfigurationContract {
@@ -35,6 +36,7 @@ const validStaging = {
   MFA_ENCRYPTION_KEY: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
   PAYOUT_ENCRYPTION_KEY: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=",
   PAYOUT_FINGERPRINT_KEY: "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC=",
+  LOGISTICS_POD_CONFIRMATION_KEY: "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD=",
 } as Record<string, string>
 
 function keysOf(source: string) {
@@ -57,6 +59,25 @@ describe("configuration contract", () => {
     expect(result.ok).toBe(true)
   })
 
+  it("records the Mapbox geo keys with the token optional and server-only", () => {
+    const byName = new Map(contract.keys.map((entry) => [entry.name, entry]))
+    expect(byName.get("MAPBOX_ACCESS_TOKEN")).toMatchObject({
+      source: "config",
+      classification: "secret",
+      requiredIn: [],
+    })
+    for (const name of ["MAPBOX_BASE_URL", "MAPBOX_REQUEST_TIMEOUT_MS", "MAPBOX_MAX_RETRIES"]) {
+      expect(byName.get(name)).toMatchObject({
+        source: "config",
+        classification: "public",
+        requiredIn: [],
+      })
+    }
+    expect(byName.get("MAPBOX_BASE_URL")?.description).toContain("https://api.mapbox.com")
+    expect(byName.get("MAPBOX_REQUEST_TIMEOUT_MS")?.description).toContain("500-30000")
+    expect(byName.get("MAPBOX_MAX_RETRIES")?.description).toContain("0-3")
+  })
+
   it("leaves every secret placeholder empty", () => {
     const template = parseEnvTemplate(envExample)
     for (const entry of contract.keys) {
@@ -76,6 +97,7 @@ describe("configuration contract", () => {
       "MFA_ENCRYPTION_KEY",
       "PAYOUT_ENCRYPTION_KEY",
       "PAYOUT_FINGERPRINT_KEY",
+      "LOGISTICS_POD_CONFIRMATION_KEY",
     ]) {
       const incomplete = { ...validStaging }
       delete incomplete[name]
