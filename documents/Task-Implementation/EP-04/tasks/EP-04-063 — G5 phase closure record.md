@@ -158,8 +158,8 @@ signature/limitation conventions; reuse them without inventing a new closure pro
 
 | Field | Value |
 |---|---|
-| **Status** | `PENDING` |
-| **Execution date** | — |
-| **Execution record** | — |
-| **Blocked by** | — (requires `EP-04-061`/`062` complete and founder G5 decision) |
-| **Notes** | Final task of EP-04; closure signature is a founder act only |
+| **Status** | `COMPLETED` — founder G5 signature recorded 2026-12-26 via explicit written instruction `1` (Close EP-04 through G5, explicitly accepting/dispositioning `C18`/`C19` as partial and the recorded residual/condition register); closure record `Verified`; `C24` Met; phase **Closed through G5 on staging evidence**; not EP-05 opening |
+| **Execution date** | 2026-12-26 (draft prepared; founder G5 signed 2026-12-26) |
+| **Execution record** | `execution-records/EP-04-063.md` |
+| **Blocked by** | None — founder G5 decision received 2026-12-26 |
+| **Notes** | Final task of EP-04; `[FOUNDER]` closure signature act only. Signed closure record `documents/Engineering-Execution/Engineering-Phase-Records/EP-04/EP-04-G5-CLOSURE.md` prepared from the `EP-04-061` evidence index, `EP-04-062` review record, `EP-04-060` staging/visual evidence and criterion/residual registers. Founder instruction `1` selected closure and accepted/dispositioned `C18`/`C19` as partial and the recorded residual/condition register. Final tally **22 Met, 2 Partial (`C18`, `C19`, accepted as disclosed with conditions), 0 Not applicable, 0 Unmet (`C24` Met by signature)**; phase **`Closed` through G5 on staging evidence**; approval source/signature block recorded; `C18`/`C19` not relabelled Met and conditions carried before production/G4. Does not open EP-05, approve production/G4 or make compliance/secure claim. No specialist implementation review required for this founder signature act; prior EP-04-061/062 reviews cover evidence/review; docs/format/secret/link checks recorded in execution record. |

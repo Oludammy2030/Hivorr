@@ -150,8 +150,37 @@ a new register structure.
 
 | Field | Value |
 |---|---|
-| **Status** | `PENDING` |
-| **Execution date** | — |
-| **Execution record** | — |
-| **Blocked by** | — (depends on execution evidence from all packages; records gaps honestly) |
-| **Notes** | Runs after `EP-04-060`; precedes `EP-04-062` |
+| **Status** | `COMPLETED` — founder approval 2026-12-26 `FOUNDER-EP-04-061-2026-12-26` (task completion approved; all four second reviews **PASS**; index is not phase closure) |
+| **Execution date** | 2026-12-26 |
+| **Execution record** | `execution-records/EP-04-061.md` |
+| **Blocked by** | None — founder-approved; `EP-04-062` completed 2026-12-26; `EP-04-063` G5 closure signed by founder 2026-12-26; EP-04 `Closed` through G5 on staging evidence (EP-05 not opened) |
+| **Notes** | Documentation-only evidence pack and traceability index. All four specialists selected under §17 (`code-reviewer` mandatory; `architecture-reviewer` for phase-evidence architecture/traceability coherence; `security-auditor` for RLS/audit/personal-data/claim-integrity and no-secret review; `test-reviewer` for evidence-to-test integrity, link audit, staging/test-mode limits and honest tally). Planning consultations not required (no design or architecture decision; follows approved EP-03 evidence-index pattern and plan §12). Implementation and validation complete: index maps 32 core packages (+8 governance transparently) and `C1`–`C24` with tally 21 Met / 1 Partial (`C19`) / 0 N/A / 2 Unmet (`C23`,`C24`); 320 evidence paths resolve, 4 explicitly absent future `EP-04-062`/`EP-04-063` records recorded as gaps; docs:check/format/secret checks PASS. All four initial reviews complete; confirmed documentation findings remediated (record §6 outputs, tracker Phase-status row repair, TG-19 mapping, typo/doc-only scope/methodology/link-citation corrections). All four mandatory second independent reviews returned **PASS** with no unresolved findings (informational notes only); post-second-review record-sync focused confirmations all **PASS**. Founder approval `FOUNDER-EP-04-061-2026-12-26` recorded 2026-12-26; task `COMPLETED`. Index is not closure, does not sign G5 and does not open EP-05. |
+
+## 14. Specialist selection and review assignments (protocol v1.1)
+
+Selected before work under `SEQUENTIAL_PHASE_EXECUTION_PROTOCOL.md` v1.1 §17 and recorded in the tracker §6.1 register.
+
+| Specialist | Selection / rationale | Planned assignment |
+|---|---|---|
+| `code-reviewer` | Mandatory for every task (§4, §17). | Independent read-only review of the evidence index, traceability/carry-over registers, work-package and criterion mapping, link audit and non-closure wording. |
+| `architecture-reviewer` | Selected: phase-exit evidence architecture, criteria-to-artefact traceability across 32 core packages and 8 governance packages, inherited EP-03/EP-02 carry-over integrity and cross-phase boundary (§17 rows "New module or major feature", "Database schema or migrations", "Errands and logistics workflows"). | Independent review of evidence structure, criterion status/tally accuracy, traceability and carry-over integrity, and consistency with plan §12–§14. |
+| `security-auditor` | Selected: criteria/evidence cover RLS/runtime-role gaps, audit completeness, sensitive/financial data minimisation, secrets handling and non-overclaim of security/compliance; index must contain no secrets or production personal data (§17 rows "Personal, sensitive or financial data handling", "Wallet, ledger, payments and escrow", "Prelaunch security readiness"). | Independent review of C18/C19/C22 security evidence accuracy, R1–R5 traceability (including `[OPEN]` legal/processor items), absence of secrets/production PII and non-overclaim wording. |
+| `test-reviewer` | Selected: link audit, criterion-to-test/evidence mapping, staging E2E evidence integrity, test-mode/synthetic limits, non-proofs and honest unmet/partial tally (§17 rows "Wallet, ledger, payments and escrow", "External APIs and webhooks", "Errands and logistics workflows", "Database schema or migrations"). | Independent review of test/evidence traceability, link-audit completeness, staging/test-mode limits and criterion tally honesty. |
+
+Planning consultations: none required — documentation-only task with no new design or architectural decision; the approved EP-03 evidence-index pattern and EP-04 plan §12–§14 govern the format. Planning consultations never substitute for independent review.
+
+Initial independent reviews completed on the working-tree documentation (all read-only):
+- `code-reviewer` — PASS WITH CONDITIONS (`F-01`/`F-02` MEDIUM; `F-03`/pre-existing `F-04` LOW; `F-05` INFO).
+- `architecture-reviewer` — PASS WITH CONDITIONS (`AR-061-01` MEDIUM; `AR-061-02`/`03` LOW; `AR-061-04`/`05` INFO).
+- `security-auditor` — PASS WITH CONDITIONS (`SEC-EP04-061-01` LOW).
+- `test-reviewer` — reported PASS WITH CONDITIONS but with unresolved `TR-EP04-061-01` HIGH and `TR-EP04-061-02` MEDIUM; protocol §7 treats unresolved HIGH as requiring correction/re-review (not a conditional pass), and the reviewer reached its step limit.
+
+Confirmed documentation findings were remediated (execution record §6 validation outputs recorded; tracker Phase-status row repaired; TG-19 added to objective mapping; typo fixed; documentation-only scope qualified; link-audit methodology/counts recorded; C19 inherited-role citation tightened to the entry record; pre-existing unrelated malformed rows recorded but not rewritten).
+
+Mandatory second independent reviews completed on the remediated working-tree documentation — all four **PASS** with no unresolved findings:
+- `code-reviewer` — **PASS** (prior F-01/F-02/F-03 resolved; F-04 pre-existing correctly recorded/documented; F-05 acknowledged; no new findings).
+- `architecture-reviewer` — **PASS** (AR-061-01–05 resolved/verified consistent; informational record-progression/tally notes only; no new findings).
+- `security-auditor` — **PASS** (SEC-EP04-061-01 resolved; security/claim integrity verified; one informational citation-precision note addressed by tightening C19 to the entry record; no residual security findings).
+- `test-reviewer` — **PASS** (TR-EP04-061-01 HIGH and TR-EP04-061-02 MEDIUM resolved; TR-03/TR-04 resolved/acknowledged; informational record-sync/script-reproducibility/pre-existing-row notes only; no new findings).
+
+See execution record §8–§11 and tracker §6.1 register. Founder approval `FOUNDER-EP-04-061-2026-12-26` recorded 2026-12-26; task `COMPLETED`; index remains not phase closure and does not sign G5 or open EP-05.

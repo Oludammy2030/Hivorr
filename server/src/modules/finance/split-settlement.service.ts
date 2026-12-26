@@ -485,16 +485,11 @@ export class SplitSettlementService {
       throw new ApiError("CONFLICT", "The assigned rider changed after funding.", 409)
     }
 
-    let adminDisputeOpen = false
-    try {
-      const dispute = await transaction.query<{ open: boolean }>(
-        "select admin.activity_has_open_dispute($1, $2::uuid) as open",
-        [snapshot.activityId, snapshot.activityRef],
-      )
-      adminDisputeOpen = dispute.rows[0]?.open === true
-    } catch {
-      adminDisputeOpen = false
-    }
+    const dispute = await transaction.query<{ open: boolean }>(
+      "select admin.activity_has_open_dispute($1, $2::uuid) as open",
+      [snapshot.activityId, snapshot.activityRef],
+    )
+    const adminDisputeOpen = dispute.rows[0]?.open === true
     const timing = evaluateReleaseTiming({
       deliveredAt: input.deliveredAt,
       confirmedAt: input.confirmedAt,

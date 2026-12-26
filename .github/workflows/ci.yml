@@ -408,6 +408,11 @@ jobs:
           IDENTITY_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
         run: pnpm test:integration
 
+      - name: EP-04 commerce integration
+        env:
+          IDENTITY_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+        run: pnpm test:integration:ep04
+
       - name: Worker outbox integration
         env:
           WORKER_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres

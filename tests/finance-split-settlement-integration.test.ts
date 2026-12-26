@@ -945,6 +945,30 @@ describeIntegration("EP-04 multi-party escrow funding and split settlement", () 
     expect(orderRow.rows[0]!.status).toBe("DELIVERED")
   })
 
+  it("fails closed without releasing when the open-dispute lookup errors", async () => {
+    const order = await seedOrder()
+    await fundOrder(order.orderId, "dispute-error-fund-key-0001", "dispute-error-fund")
+    await transitionOrderToDelivered(order.orderId)
+    await db.query(
+      "revoke execute on function admin.activity_has_open_dispute(text, uuid) from hivorr_api",
+    )
+    try {
+      await expect(
+        ordersService().confirmOrder({ ...actorFor(buyer), orderId: order.orderId }),
+      ).rejects.toBeDefined()
+      expect(await countEntries(`ORD-REL-${order.orderId}`)).toBe(0)
+      const orderRow = await db.query<{ status: string }>(
+        "select status from market.orders where id = $1",
+        [order.orderId],
+      )
+      expect(orderRow.rows[0]!.status).toBe("DELIVERED")
+    } finally {
+      await db.query(
+        "grant execute on function admin.activity_has_open_dispute(text, uuid) to hivorr_api",
+      )
+    }
+  })
+
   it("funds and releases errands, supports auto-release, participant statements and legacy unfunded confirmation", async () => {
     const errandId = await seedErrand(buyer, { assignedRider: null })
     const funded = await errandsService().fundErrand({

@@ -123,13 +123,15 @@ try {
   await client.query("begin")
 
   const admin = await client.query(
-    "select id from identity.users where lower(email) = $1 and status <> 'closed' limit 1",
+    "select id, account_id from identity.users where lower(email) = $1 and status <> 'closed' limit 1",
     [adminEmail],
   )
   if (admin.rowCount === 0) {
     throw new Error(`reviewer account ${adminEmail} was not found on this environment`)
   }
   const adminUserId = admin.rows[0].id
+  const adminAccountId = admin.rows[0].account_id
+  await client.query("select platform.set_identity_context($1, $2)", [adminAccountId, adminUserId])
 
   const approvedLanes = []
   async function approveLane(accountId, lane, requestedTier = null) {

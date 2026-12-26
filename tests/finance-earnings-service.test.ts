@@ -44,7 +44,7 @@ interface EarningsRow {
   recorded_platform_delivery_margin: string | null
   recorded_platform_fee: string | null
   release_entry_id: string
-  release_trigger: "CONFIRMED" | "AUTO_RELEASE_DUE"
+  release_trigger: "CONFIRMED" | "AUTO_RELEASE_DUE" | "DUAL_CONTROL_OUTCOME"
   released_at: string
 }
 
@@ -360,6 +360,58 @@ describe("EP-04-032 seller and rider earnings service", () => {
       deliveryFee: "700.0000",
       riderPayout: "560.0000",
       platformDeliveryMargin: "140.0000",
+    })
+  })
+
+  it("returns earnings for settlements released by a dual-control dispute outcome", async () => {
+    const seller = harness({
+      earningsRows: [sellerRow({ release_trigger: "DUAL_CONTROL_OUTCOME" })],
+    })
+    const sellerView = await seller.service.listSellerEarnings({
+      accountId: ACCOUNT_ID,
+      userId: USER_ID,
+    })
+    expect(sellerView.entries).toHaveLength(1)
+    expect(sellerView.entries[0]).toMatchObject({
+      settlementId: SETTLEMENT_ID,
+      orderId: ORDER_ID,
+      releaseTrigger: "DUAL_CONTROL_OUTCOME",
+      sellerPayout: "23750.0000",
+    })
+    const sellerOrder = await seller.service.getSellerOrderEarnings({
+      accountId: ACCOUNT_ID,
+      userId: USER_ID,
+      orderId: ORDER_ID,
+    })
+    expect(sellerOrder).toMatchObject({
+      orderId: ORDER_ID,
+      releaseTrigger: "DUAL_CONTROL_OUTCOME",
+      sellerPayout: "23750.0000",
+    })
+
+    const rider = harness({
+      earningsRows: [orderRiderRow({ release_trigger: "DUAL_CONTROL_OUTCOME" })],
+    })
+    const riderView = await rider.service.listRiderEarnings({
+      accountId: ACCOUNT_ID,
+      userId: USER_ID,
+    })
+    expect(riderView.entries).toHaveLength(1)
+    expect(riderView.entries[0]).toMatchObject({
+      activityId: "market.buy",
+      activityRef: ORDER_ID,
+      releaseTrigger: "DUAL_CONTROL_OUTCOME",
+      riderPayout: "560.0000",
+    })
+    const riderActivity = await rider.service.getRiderActivityEarnings({
+      accountId: ACCOUNT_ID,
+      userId: USER_ID,
+      activityRef: ORDER_ID,
+    })
+    expect(riderActivity).toMatchObject({
+      activityRef: ORDER_ID,
+      releaseTrigger: "DUAL_CONTROL_OUTCOME",
+      riderPayout: "560.0000",
     })
   })
 

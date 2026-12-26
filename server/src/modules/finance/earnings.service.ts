@@ -183,6 +183,14 @@ function normaliseEarningsQuery(input: EarningsListInput): NormalisedEarningsQue
   return { from, to, before, beforeId, limit }
 }
 
+function isSupportedEarningsReleaseTrigger(
+  trigger: string,
+): trigger is "CONFIRMED" | "AUTO_RELEASE_DUE" | "DUAL_CONTROL_OUTCOME" {
+  return (
+    trigger === "CONFIRMED" || trigger === "AUTO_RELEASE_DUE" || trigger === "DUAL_CONTROL_OUTCOME"
+  )
+}
+
 function checkConservation(input: {
   readonly itemSubtotal: bigint
   readonly sellerCommission: bigint
@@ -254,7 +262,7 @@ function mapSellerEntry(row: EarningsRow): SellerEarningsEntry {
   ) {
     earningsLedgerError("the seller release posting does not match the recorded split.")
   }
-  if (row.release_trigger !== "CONFIRMED" && row.release_trigger !== "AUTO_RELEASE_DUE") {
+  if (!isSupportedEarningsReleaseTrigger(row.release_trigger)) {
     earningsLedgerError("the release trigger is invalid.")
   }
   return {
@@ -319,7 +327,7 @@ function mapRiderEntry(row: EarningsRow): RiderEarningsEntry {
   ) {
     earningsLedgerError("the rider release posting does not match the recorded split.")
   }
-  if (row.release_trigger !== "CONFIRMED" && row.release_trigger !== "AUTO_RELEASE_DUE") {
+  if (!isSupportedEarningsReleaseTrigger(row.release_trigger)) {
     earningsLedgerError("the release trigger is invalid.")
   }
   return {
@@ -649,6 +657,7 @@ export class FinanceEarningsService {
     const client = transaction.client
     const activeIds = await listActiveAccountIds(client, [accountId])
     const tiers = await listAccountKycTiers(client, [accountId])
+    const payoutIds = await listVerifiedPayoutAccountIds(client, [accountId])
     const tier = tiers.get(accountId) ?? "tier_0"
     if (!(FINANCIALLY_ELIGIBLE_KYC_TIERS as readonly string[]).includes(tier)) {
       throw new ApiError("KYC_REQUIRED", "Withdrawing earnings requires KYC tier_1 or above.", 403)
@@ -673,11 +682,18 @@ export class FinanceEarningsService {
       laneApproved:
         role === "seller" ? seller?.sellerApproved === true : logistics?.logisticsApproved === true,
       kycTier: tier,
-      payoutDestinationVerified: true,
+      payoutDestinationVerified: payoutIds.has(accountId),
     })
     if (decision.eligible) return
     if (decision.reasons.includes("KYC_REQUIRED")) {
       throw new ApiError("KYC_REQUIRED", "Withdrawing earnings requires KYC tier_1 or above.", 403)
+    }
+    if (decision.reasons.length === 1 && decision.reasons.includes("PAYOUT_DESTINATION_REQUIRED")) {
+      throw new ApiError(
+        "PAYOUT_ACCOUNT_REQUIRED",
+        "Bind and verify a payout destination before withdrawing earnings.",
+        403,
+      )
     }
     throw new ApiError(
       "PAYEE_NOT_ELIGIBLE",

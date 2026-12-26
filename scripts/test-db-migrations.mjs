@@ -13039,6 +13039,39 @@ try {
       splOutsiderVisible.rows[0].count === 0,
       "rls hides split settlements from a non-participant",
     )
+    const splOutsiderSummary = await testClient.query(
+      `select * from finance.split_settlement_summary('market.buy', $1::uuid[])`,
+      [[splRef]],
+    )
+    assert(
+      splOutsiderSummary.rowCount === 0,
+      "split settlement summary returns no rows for a non-participant",
+    )
+    await testClient.query("savepoint spl_recon_actor_mismatch")
+    let splReconMismatchRejected = false
+    try {
+      await testClient.query("select platform.set_identity_context($1, $2)", [
+        splOutsiderId,
+        splNoPermUserId,
+      ])
+      await testClient.query(
+        `select * from finance.list_split_settlement_reconciliation($1, 'market.buy', $2, 10)`,
+        [splAdminUserId, splRef],
+      )
+    } catch (error) {
+      splReconMismatchRejected =
+        error?.code === "42501" &&
+        String(error?.message).includes("split_reconciliation_context_forbidden")
+      await testClient.query("rollback to savepoint spl_recon_actor_mismatch")
+    }
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      splOutsiderId,
+      splAdminUserId,
+    ])
+    assert(
+      splReconMismatchRejected,
+      "split settlement reconciliation rejects an actor that does not match the session user",
+    )
     await testClient.query("savepoint spl_outsider_insert")
     let splOutsiderInsertRejected = false
     try {
@@ -13083,6 +13116,10 @@ try {
     }
     assert(splDeleteRejected, "split settlements have no delete path")
 
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      splOutsiderId,
+      splNoPermUserId,
+    ])
     await testClient.query("savepoint spl_report_denied")
     let splDeniedReport = false
     try {
@@ -13091,7 +13128,9 @@ try {
         [splNoPermUserId],
       )
     } catch (error) {
-      splDeniedReport = error?.code === "42501"
+      splDeniedReport =
+        error?.code === "42501" &&
+        String(error?.message).includes("split_reconciliation_read_forbidden")
     }
     assert(splDeniedReport === true, "control split reconciliation permission is enforced")
     await testClient.query("rollback to savepoint spl_report_denied")
@@ -13577,6 +13616,10 @@ try {
       feeAdminUserId,
     ])
 
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      feeAdminAccountId,
+      feeNoPermUserId,
+    ])
     await testClient.query("savepoint fee_probe_no_permission")
     let feeDenied = false
     try {
@@ -13588,10 +13631,37 @@ try {
         [feeNoPermUserId],
       )
     } catch (error) {
-      feeDenied = error?.code === "42501"
+      feeDenied =
+        error?.code === "42501" &&
+        String(error?.message).includes("fee_configuration_write_forbidden")
       await testClient.query("rollback to savepoint fee_probe_no_permission")
     }
     assert(feeDenied, "fee configuration write functions enforce admin.configuration.write")
+
+    await testClient.query("savepoint fee_probe_actor_mismatch")
+    let feeActorMismatchRejected = false
+    try {
+      await testClient.query(
+        `select * from market.create_seller_commission_configuration(
+           $1::uuid, 0::integer, '2026-01-01T00:00:00.000Z'::timestamptz,
+           '2026-07-01T00:00:00.000Z'::timestamptz, 'Synthetic actor mismatch probe'::text
+         )`,
+        [feeAdminUserId],
+      )
+    } catch (error) {
+      feeActorMismatchRejected =
+        error?.code === "42501" &&
+        String(error?.message).includes("fee_configuration_context_forbidden")
+      await testClient.query("rollback to savepoint fee_probe_actor_mismatch")
+    }
+    assert(
+      feeActorMismatchRejected,
+      "fee configuration writes reject an actor that does not match the session user",
+    )
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      feeAdminAccountId,
+      feeAdminUserId,
+    ])
 
     await testClient.query("savepoint fee_probe_short_reason")
     let feeShortReasonRejected = false
@@ -14056,6 +14126,38 @@ try {
     }
     await testClient.query("rollback to savepoint commerce_dispute_evidence_delete")
     assert(evidenceDeleteRejected, "dispute evidence cannot be deleted (retain-and-hold)")
+
+    await testClient.query("savepoint commerce_dispute_actor_context")
+    await testClient.query("set local role hivorr_api")
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      probeAccountId,
+      probeUserId,
+    ])
+    for (const [label, statement, params] of [
+      [
+        "commerce dispute view",
+        "select * from admin.commerce_dispute_view($1::uuid, $2::uuid)",
+        ["00000000-0000-0000-0000-000000000001", probeDisputeId],
+      ],
+      [
+        "commerce dispute list",
+        "select * from admin.list_commerce_disputes($1::uuid, null, null, null, 10)",
+        ["00000000-0000-0000-0000-000000000001"],
+      ],
+    ]) {
+      let mismatchRejected = false
+      await testClient.query("savepoint commerce_dispute_actor_mismatch")
+      try {
+        await testClient.query(statement, params)
+      } catch (error) {
+        mismatchRejected =
+          error?.code === "42501" &&
+          String(error?.message).includes("commerce_dispute_context_forbidden")
+      }
+      await testClient.query("rollback to savepoint commerce_dispute_actor_mismatch")
+      assert(mismatchRejected, `${label} rejects an actor that does not match the session user`)
+    }
+    await testClient.query("rollback to savepoint commerce_dispute_actor_context")
 
     await testClient.query("savepoint commerce_dispute_evidence_role")
     await testClient.query("set local role hivorr_api")

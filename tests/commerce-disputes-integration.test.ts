@@ -11,6 +11,7 @@ import type { TransactionContext, TransactionOptions } from "../server/src/db/tr
 import {
   CancellationRefundService,
   EscrowService,
+  FinanceEarningsService,
   LedgerService,
   SplitSettlementService,
   WalletService,
@@ -1107,6 +1108,31 @@ describeIntegration("EP-04 commerce and errand dispute integration", () => {
     expect(await countEntries(`ORD-REL-${order.orderId}`)).toBe(1)
     expect(await walletAvailable(seller.accountId)).toBe(addMoney(sellerBefore, "23750.0000"))
     expect(await walletAvailable(rider.accountId)).toBe(addMoney(riderBefore, "560.0000"))
+    const earnings = new FinanceEarningsService(
+      makeServices().database,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    )
+    const sellerEarnings = await earnings.listSellerEarnings({
+      accountId: seller.accountId,
+      userId: seller.userId,
+    })
+    expect(sellerEarnings.entries[0]).toMatchObject({
+      orderId: order.orderId,
+      releaseTrigger: "DUAL_CONTROL_OUTCOME",
+      sellerPayout: "23750.0000",
+    })
+    const riderEarnings = await earnings.listRiderEarnings({
+      accountId: rider.accountId,
+      userId: rider.userId,
+    })
+    expect(riderEarnings.entries[0]).toMatchObject({
+      activityRef: order.orderId,
+      releaseTrigger: "DUAL_CONTROL_OUTCOME",
+      riderPayout: "560.0000",
+    })
     expect(await countAudits("commerce.dispute_resolved", dispute.id)).toBe(1)
     expect(
       (
