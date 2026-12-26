@@ -7030,8 +7030,22 @@ try {
     "select count(*)::int as count from pg_policies where schemaname = 'market' and policyname like '%_definer_%'",
   )
   assert(
-    marketDefinerPolicies.rows[0].count === 16,
-    "market has narrow definer read/write policies for the pool read model, dispatch assignment, seller fulfilment, delivery completion linkage, fee configuration writes and commerce ratings",
+    marketDefinerPolicies.rows[0].count === 17,
+    "market has narrow definer read/write policies for the pool read model, dispatch assignment, seller fulfilment, delivery completion linkage, fee configuration writes, commerce ratings and cart-scoped pickup read",
+  )
+  const pickupDefinerPolicy = await testClient.query(
+    `select roles::text[] as roles, cmd, qual
+       from pg_policies
+      where schemaname = 'market'
+        and tablename = 'store_pickup_locations'
+        and policyname = 'store_pickup_locations_definer_select'`,
+  )
+  assert(
+    pickupDefinerPolicy.rowCount === 1 &&
+      pickupDefinerPolicy.rows[0].cmd === "SELECT" &&
+      pickupDefinerPolicy.rows[0].roles.includes("hivorr_migrator") &&
+      pickupDefinerPolicy.rows[0].roles.includes("postgres"),
+    "store pickup definer select policy lets the security-definer function read under the production migrator role",
   )
 
   const marketForeignKeys = await testClient.query(
@@ -7166,6 +7180,69 @@ try {
     assert(privileges?.readonly_update === false, `readonly cannot update market.${table}`)
     assert(privileges?.readonly_delete === false, `readonly cannot delete market.${table}`)
   }
+  const pickupFunction = await testClient.query(
+    `select p.prosecdef as security_definer,
+            p.proconfig as config,
+            pg_get_function_result(p.oid) as result
+       from pg_proc p
+       join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'market' and p.proname = 'store_pickup_address'`,
+  )
+  assert(
+    pickupFunction.rowCount === 1 &&
+      pickupFunction.rows[0].security_definer === true &&
+      Array.isArray(pickupFunction.rows[0].config) &&
+      pickupFunction.rows[0].config.some((entry) => String(entry).startsWith("search_path=")) &&
+      /address_line1.*city.*state.*country/.test(pickupFunction.rows[0].result) &&
+      !/address_line2|postal_code/.test(pickupFunction.rows[0].result),
+    "store_pickup_address is security definer with pinned search_path and only minimal pickup fields",
+  )
+  for (const [role, expected] of [
+    ["hivorr_readonly", false],
+    ["hivorr_worker", false],
+    ["hivorr_api", true],
+  ]) {
+    const result = await testClient.query(
+      `select has_function_privilege($1, 'market.store_pickup_address(uuid)', 'execute') as allowed`,
+      [role],
+    )
+    assert(
+      result.rows[0].allowed === expected,
+      `${role} store_pickup_address execute privilege is ${expected}`,
+    )
+  }
+  for (const [column, privilege, expected] of [
+    ["address_line1", "insert", true],
+    ["city", "insert", true],
+    ["store_id", "insert", true],
+    ["created_at", "insert", false],
+    ["address_line1", "update", true],
+    ["store_id", "update", false],
+    ["created_at", "update", false],
+  ]) {
+    const result = await testClient.query(
+      `select has_column_privilege('hivorr_api', 'market.store_pickup_locations', $1, $2) as allowed`,
+      [column, privilege],
+    )
+    assert(
+      result.rows[0].allowed === expected,
+      `hivorr_api ${privilege} on store_pickup_locations.${column} is ${expected}`,
+    )
+  }
+  for (const privilege of ["insert", "update", "delete", "truncate"]) {
+    const result = await testClient.query(
+      `select has_table_privilege('hivorr_api', 'market.store_pickup_locations', $1) as allowed`,
+      [privilege],
+    )
+    assert(
+      result.rows[0].allowed === false,
+      `hivorr_api table-level ${privilege} on store_pickup_locations is false (column-scoped or absent)`,
+    )
+  }
+  const pickupReadonly = await testClient.query(
+    "select has_table_privilege('hivorr_readonly', 'market.store_pickup_locations', 'select') as allowed",
+  )
+  assert(pickupReadonly.rows[0].allowed === false, "readonly role has no pickup-location access")
   const readonlyMarketSchema = await testClient.query(
     "select has_schema_privilege('hivorr_readonly', 'market', 'usage') as allowed",
   )
@@ -7735,6 +7812,148 @@ try {
     await testClient.query("rollback to savepoint market_cart_store_guard")
   }
   assert(mixedStoreCartRejected, "a cart cannot contain products from two stores")
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktSellerId,
+    mktSellerUserId,
+  ])
+  const pickupInsert = await testClient.query(
+    `insert into market.store_pickup_locations
+       (store_id, address_line1, address_line2, city, state, country, postal_code)
+     values ($1, '18 Admiralty Way', 'Suite 4', 'Lagos', 'Lagos', 'NG', '106104')
+     returning store_id, address_line1`,
+    [mktStoreId],
+  )
+  assert(
+    pickupInsert.rowCount === 1 && pickupInsert.rows[0].address_line1 === "18 Admiralty Way",
+    "the store owner can insert its pickup location",
+  )
+  const ownerPickupRead = await testClient.query(
+    "select count(*)::int as count from market.store_pickup_locations where store_id = $1",
+    [mktStoreId],
+  )
+  assert(ownerPickupRead.rows[0].count === 1, "the store owner reads its pickup location")
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktOtherSellerId,
+    mktOtherSellerUserId,
+  ])
+  await testClient.query(
+    `insert into market.store_pickup_locations
+       (store_id, address_line1, city, state, country)
+     values ($1, '99 Other Seller Road', 'Lagos', 'Lagos', 'NG')`,
+    [mktOtherStoreId],
+  )
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktBuyerId,
+    mktBuyerUserId,
+  ])
+  const buyerPickupFunction = await testClient.query(
+    "select address_line1, city, state, country from market.store_pickup_address($1)",
+    [mktStoreId],
+  )
+  assert(
+    buyerPickupFunction.rowCount === 1 &&
+      buyerPickupFunction.rows[0].address_line1 === "18 Admiralty Way" &&
+      buyerPickupFunction.rows[0].city === "Lagos" &&
+      Object.keys(buyerPickupFunction.rows[0]).sort().join(",") ===
+        "address_line1,city,country,state",
+    "a buyer with an ACTIVE cart for the store receives only the minimal pickup origin fields",
+  )
+  const buyerOtherStorePickup = await testClient.query(
+    "select count(*)::int as count from market.store_pickup_address($1)",
+    [mktOtherStoreId],
+  )
+  assert(
+    buyerOtherStorePickup.rows[0].count === 0,
+    "the cart-scoped pickup function denies a store not bound to the buyer's active cart",
+  )
+  const buyerDirectPickup = await testClient.query(
+    "select count(*)::int as count from market.store_pickup_locations where store_id = $1",
+    [mktStoreId],
+  )
+  assert(
+    buyerDirectPickup.rows[0].count === 0,
+    "owner-only RLS hides pickup locations from the buyer except through the cart-scoped function",
+  )
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktSellerId,
+    mktSellerUserId,
+  ])
+  const ownerUpdatePickup = await testClient.query(
+    "update market.store_pickup_locations set address_line2 = 'Suite 5' where store_id = $1",
+    [mktStoreId],
+  )
+  assert(ownerUpdatePickup.rowCount === 1, "the store owner can update its pickup location")
+
+  let pickupDeleteRejected = false
+  await testClient.query("savepoint market_pickup_delete_guard")
+  try {
+    await testClient.query("delete from market.store_pickup_locations where store_id = $1", [
+      mktStoreId,
+    ])
+  } catch (error) {
+    pickupDeleteRejected = error?.code === "42501"
+    await testClient.query("rollback to savepoint market_pickup_delete_guard")
+  }
+  assert(pickupDeleteRejected, "the API role has no delete path for pickup locations")
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktOutsiderId,
+    mktOutsiderUserId,
+  ])
+  let outsiderPickupInsertRejected = false
+  await testClient.query("savepoint market_pickup_outsider_guard")
+  try {
+    await testClient.query(
+      `insert into market.store_pickup_locations
+         (store_id, address_line1, city, state, country)
+       values ($1, '1 Intruder Road', 'Lagos', 'Lagos', 'NG')`,
+      [mktOtherStoreId],
+    )
+  } catch (error) {
+    outsiderPickupInsertRejected = error?.code === "42501"
+    await testClient.query("rollback to savepoint market_pickup_outsider_guard")
+  }
+  assert(
+    outsiderPickupInsertRejected,
+    "owner-only RLS refuses a pickup location insert for another seller's store",
+  )
+  const outsiderPickupRead = await testClient.query(
+    "select count(*)::int as count from market.store_pickup_locations",
+  )
+  assert(
+    outsiderPickupRead.rows[0].count === 0,
+    "owner-only RLS hides pickup locations from an outsider",
+  )
+  const outsiderPickupUpdate = await testClient.query(
+    "update market.store_pickup_locations set city = 'Abuja' where store_id = $1",
+    [mktStoreId],
+  )
+  assert(
+    outsiderPickupUpdate.rowCount === 0,
+    "an outsider cannot update another seller's pickup location",
+  )
+  const outsiderPickupFunction = await testClient.query(
+    "select count(*)::int as count from market.store_pickup_address($1)",
+    [mktStoreId],
+  )
+  assert(
+    outsiderPickupFunction.rows[0].count === 0,
+    "an outsider with no active cart for the store gets no pickup origin from the function",
+  )
+
+  await testClient.query("select platform.set_identity_context(null::uuid, null::uuid)")
+  const anonymousPickupFunction = await testClient.query(
+    "select count(*)::int as count from market.store_pickup_address($1)",
+    [mktStoreId],
+  )
+  assert(
+    anonymousPickupFunction.rows[0].count === 0,
+    "the pickup function fails closed without an authenticated account context",
+  )
 
   await testClient.query("select platform.set_identity_context($1, $2)", [
     mktOutsiderId,

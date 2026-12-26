@@ -41,6 +41,7 @@ import {
   type DenialCopy,
   type LaneStatus,
   type Store as StoreModel,
+  type StorePickupAddress,
   type TaxonomyRegistry,
 } from "@hivorr/shared"
 
@@ -91,6 +92,42 @@ const ACTIVITY_TONES: Readonly<Record<ActivityId, { color: string; background: s
   "logistics.provide": { color: colorTokens.success, background: colorTokens.successTint },
 }
 
+export function buildStorePickupAddress(input: {
+  readonly addressLine1: string
+  readonly addressLine2: string
+  readonly city: string
+  readonly state: string
+  readonly country: string
+  readonly postalCode: string
+}): { readonly pickupAddress?: StorePickupAddress; readonly error?: string } {
+  const addressLine1 = input.addressLine1.trim()
+  const addressLine2 = input.addressLine2.trim()
+  const city = input.city.trim()
+  const state = input.state.trim()
+  const country = input.country.trim().toUpperCase()
+  const postalCode = input.postalCode.trim()
+  if (
+    addressLine1.length < 3 ||
+    city.length < 1 ||
+    state.length < 1 ||
+    !/^[A-Z]{2}$/.test(country)
+  ) {
+    return {
+      error: "Enter the store pickup address, city, state and two-letter country code.",
+    }
+  }
+  return {
+    pickupAddress: {
+      addressLine1,
+      ...(addressLine2 ? { addressLine2 } : {}),
+      city,
+      state,
+      country,
+      ...(postalCode ? { postalCode } : {}),
+    },
+  }
+}
+
 export function SellerStoreDialog({
   store,
   registry,
@@ -126,28 +163,19 @@ export function SellerStoreDialog({
       setDenial(denialFor("VALIDATION_FAILED", "Enter a store name of at least 3 characters."))
       return
     }
-    if (
-      pickupAddressLine1.trim().length < 3 ||
-      pickupCity.trim().length < 1 ||
-      pickupState.trim().length < 1 ||
-      pickupCountry.trim().length !== 2
-    ) {
-      setDenial(
-        denialFor(
-          "VALIDATION_FAILED",
-          "Enter the store pickup address, city, state and two-letter country code.",
-        ),
-      )
+    const pickup = buildStorePickupAddress({
+      addressLine1: pickupAddressLine1,
+      addressLine2: pickupAddressLine2,
+      city: pickupCity,
+      state: pickupState,
+      country: pickupCountry,
+      postalCode: pickupPostalCode,
+    })
+    if (!pickup.pickupAddress) {
+      setDenial(denialFor("VALIDATION_FAILED", pickup.error ?? "Enter a valid pickup address."))
       return
     }
-    const pickupAddress = {
-      addressLine1: pickupAddressLine1.trim(),
-      ...(pickupAddressLine2.trim() ? { addressLine2: pickupAddressLine2.trim() } : {}),
-      city: pickupCity.trim(),
-      state: pickupState.trim(),
-      country: pickupCountry.trim().toUpperCase(),
-      ...(pickupPostalCode.trim() ? { postalCode: pickupPostalCode.trim() } : {}),
-    }
+    const pickupAddress = pickup.pickupAddress
     setBusy(true)
     try {
       let saved: StoreModel

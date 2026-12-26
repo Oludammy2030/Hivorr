@@ -230,6 +230,37 @@ describe("market checkout summary", () => {
     expect(h.orderRows.size).toBe(0)
   })
 
+  it("loads the seller pickup origin and forwards it to the distance provider", async () => {
+    const calls: unknown[] = []
+    const h = createCartOrdersHarness({
+      products: [cartProduct()],
+      pickupAddress: {
+        address_line1: "18 Admiralty Way",
+        city: "Lagos",
+        state: "Lagos",
+        country: "NG",
+      },
+      distanceProvider: {
+        async resolveDistance(input) {
+          calls.push(input)
+          return { distanceKm: "5.000" }
+        },
+      },
+    })
+    await h.cart.addItem({ ...actor, productId: PRODUCT_ID, quantity: 2 })
+    const summary = await h.checkout.getSummary({ ...actor, deliveryAddress })
+    expect(summary.buyerPayment).toBe("50700.0000")
+    expect(calls[0]).toMatchObject({
+      storeId: STORE_ID,
+      pickupAddress: {
+        addressLine1: "18 Admiralty Way",
+        city: "Lagos",
+        state: "Lagos",
+        country: "NG",
+      },
+    })
+  })
+
   it("includes excess weight charge and canonical totals", async () => {
     const h = createCartOrdersHarness({
       products: [cartProduct({ weightKg: "3.000" })],

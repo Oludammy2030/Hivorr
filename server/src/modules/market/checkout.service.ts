@@ -104,13 +104,11 @@ export class MarketCheckoutService {
 
     const pickupResult = await transaction.query<{
       address_line1: string
-      address_line2: string | null
       city: string
       state: string
       country: string
-      postal_code: string | null
     }>(
-      `select address_line1, address_line2, city, state, country, postal_code
+      `select address_line1, city, state, country
          from market.store_pickup_address($1)`,
       [cart.storeId],
     )
@@ -125,11 +123,9 @@ export class MarketCheckoutService {
           ? {
               pickupAddress: {
                 addressLine1: pickup.address_line1,
-                ...(pickup.address_line2 ? { addressLine2: pickup.address_line2 } : {}),
                 city: pickup.city,
                 state: pickup.state,
                 country: pickup.country,
-                ...(pickup.postal_code ? { postalCode: pickup.postal_code } : {}),
               },
             }
           : {}),
