@@ -1,5 +1,12 @@
 {
-  "description": "Connect employers with professionals for physical and digital services through a streamlined marketplace, ensuring trust, speed, and simplicity.",
+  "title": "Hivorr | AI-Powered Professional Services Ecosystem",
+  "description": "Hivorr is an AI-Powered Professional Services Ecosystem connecting people, businesses and professionals to access services, discover opportunities and accomplish more through one connected ecosystem.",
+  "icons": {
+    "icon": "/favicon.svg"
+  },
+  "openGraph": {
+    "image": "/icon-512.png"
+  },
   "robots": {
     "index": false
   },
