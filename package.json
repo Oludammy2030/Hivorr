@@ -168,11 +168,6 @@
   },
   "packageManager": "pnpm@10.34.9",
   "pnpm": {
-    "auditConfig": {
-      "ignoreGhsas": [
-        "GHSA-fc5q-39xc-vjpf"
-      ]
-    },
     "overrides": {
       "vite": "6.4.6",
       "rollup": "4.59.0",

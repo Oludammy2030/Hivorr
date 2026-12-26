@@ -2454,7 +2454,7 @@ treats them as precedent, and so that the exit condition is visible.
 | **EX-17** | `default_shadcn_theme.css` holds the old Figma palette at the project root | Reference copy, not imported | Project root | Deleted once confirmed unreferenced |
 | **EX-18** | Five dev-only entries used caret ranges (`typescript`, `oxfmt`, `@types/node`, `@types/react`, `@types/react-dom`) while every runtime dependency is exact and `ARCHITECTURE.md` §2.5 says dependencies are pinned exactly | Dev tooling, not shipped; the lockfile still pins the resolved tree | `package.json` devDependencies | **Resolved 3 November 2026** - all five are pinned exactly: `typescript` 5.9.3, `oxfmt` 0.2.0, `@types/node` 22.20.5, `@types/react` 18.3.31, `@types/react-dom` 18.3.7 |
 | **EX-19** | `package.json` was changed on 3 November 2026 (EX-07, EX-08, EX-18, and the new `typecheck` script) but `pnpm-lock.yaml` was not regenerated: this environment has no Node, pnpm or npm, so nothing could be installed or verified | The lockfile's importer block no longer matches `package.json`. `pnpm install --frozen-lockfile` would fail, and no type check has been run against the React 18 types | `package.json`, `pnpm-lock.yaml` | Run `pnpm install` from the repository root, review the diff, commit the regenerated lockfile, then run `pnpm typecheck`. Until that happens, no dependency claim in this repository is verified |
-| **EX-20** | `picomatch` 4.0.7 carries `GHSA-fc5q-39xc-vjpf` (High, ReDoS through single-branch repeated extglobs); the advisory covers `<=4.0.7` and lists no patched release, so no version bump can close it | Only reachable through dev-only build tooling (`typescript-eslint` → `tinyglobby`, `vite`, `vitest`); it is absent from the server and portal bundles, and every glob on those paths is repository-authored, not attacker-supplied. Accepted risk owner: founder (Prince Abidemi Oluwadamilare); expiry 18 December 2026 | `package.json` (`pnpm.auditConfig.ignoreGhsas`), `pnpm-lock.yaml` | A `picomatch` release above 4.0.7 is published: raise the `pnpm.overrides` pin, regenerate the lockfile, confirm `pnpm audit` is clean without the ignore entry, then delete this row and the ignore entry |
+| **EX-20** | **Resolved 26 December 2026** — `picomatch` 4.0.7 carried `GHSA-fc5q-39xc-vjpf` (originally High, ReDoS through single-branch repeated extglobs). GitHub withdrew the advisory on 18 November 2026 as not a security issue; npm audit data no longer reports it for 4.0.7. The temporary ignore was removed after the withdrawn status was verified; the exact-version override remains an ordinary pin. NVD/CVE records still lag the withdrawal (NVD `Awaiting Analysis`; CVE record `PUBLISHED` as checked 26 December 2026) and are recorded for audit context. | Formerly reachable only through dev-only build tooling (`typescript-eslint` → `tinyglobby`, `vite`, `vitest`); absent from server and portal bundles. No active risk acceptance remains. | `package.json` (`pnpm.auditConfig.ignoreGhsas` removed), `pnpm-lock.yaml` | **Closed** — no exit condition remains. A future advisory against `picomatch` is handled through the normal vulnerability process rather than `EX-20`. |
 
 **Deviation records approved under §13.2.** The register above lists standing exceptions. Approved, time-boxed deviations from a **[STD]** rule are recorded below, in the Appendix C format.
 
@@ -2717,6 +2717,16 @@ Nothing here may be implemented as though it were decided, except where a row is
 ---
 
 ## 17. Changelog
+
+### 26 December 2026 - `EX-20` picomatch advisory closed as obsolete
+
+Closed `EX-20` after verifying on 26 December 2026 that GitHub withdrew
+`GHSA-fc5q-39xc-vjpf` on 18 November 2026 as not a security issue, that `picomatch` 4.0.7 remains the
+latest npm release, and that the npm audit data reported no advisory for the installed version. The
+`pnpm.auditConfig.ignoreGhsas` entry was removed and `pnpm security:deps` passed without it. The
+`picomatch` override remains an ordinary exact-version pin, not a risk acceptance. NVD/CVE records
+still lag the withdrawal (NVD `Awaiting Analysis`; CVE record `PUBLISHED` as checked on 26 December
+2026) and are recorded here for audit context. No other rule or exception changed.
 
 ### 18 November 2026 - `EX-20` picomatch advisory accepted
 
