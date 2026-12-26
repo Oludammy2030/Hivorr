@@ -8698,6 +8698,7 @@
                           "admin.evidence.read",
                           "admin.report.read",
                           "admin.report.export",
+                          "admin.engineering.read",
                           "admin.partner.read",
                           "admin.partner.manage",
                           "staff.support.handle",
@@ -14898,6 +14899,7 @@
                           "admin.evidence.read",
                           "admin.report.read",
                           "admin.report.export",
+                          "admin.engineering.read",
                           "admin.partner.read",
                           "admin.partner.manage",
                           "staff.support.handle",
@@ -15638,6 +15640,7 @@
                           "admin.evidence.read",
                           "admin.report.read",
                           "admin.report.export",
+                          "admin.engineering.read",
                           "admin.partner.read",
                           "admin.partner.manage",
                           "staff.support.handle",
@@ -215861,6 +215864,1043 @@
           }
         }
       }
+    },
+    "/v1/control/engineering/overview": {
+      "get": {
+        "operationId": "getEngineeringOverview",
+        "summary": "Read the read-only engineering inventory, advisories and monitoring health",
+        "tags": [
+          "audit"
+        ],
+        "x-hivorr-audience": [
+          "control"
+        ],
+        "x-hivorr-expected": [
+          403,
+          429
+        ],
+        "security": [
+          {
+            "controlSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A read-only snapshot for a caller holding admin.engineering.read: component installations, latest registry release observations, advisory matches, source health, recent sync runs and job leases. updateAvailable is null when the state is unknown; no mutation, approval, deployment or automated update action is exposed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "generatedAt": {
+                      "type": "string"
+                    },
+                    "advisoryTotal": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "summary": {
+                      "type": "object",
+                      "properties": {
+                        "totalComponents": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "installedComponents": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "componentsWithUpdates": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "componentsWithUnknownUpdateState": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "componentsWithAdvisories": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "criticalOrHighAdvisories": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "unhealthySources": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "totalComponents",
+                        "installedComponents",
+                        "componentsWithUpdates",
+                        "componentsWithUnknownUpdateState",
+                        "componentsWithAdvisories",
+                        "criticalOrHighAdvisories",
+                        "unhealthySources"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "components": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "componentId": {
+                            "type": "string"
+                          },
+                          "componentKey": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "category": {
+                            "type": "string",
+                            "enum": [
+                              "runtime",
+                              "framework",
+                              "library",
+                              "database",
+                              "storage",
+                              "infrastructure",
+                              "security_tool",
+                              "observability",
+                              "testing",
+                              "external_service",
+                              "unknown"
+                            ]
+                          },
+                          "ownerName": {
+                            "type": "string"
+                          },
+                          "criticality": {
+                            "type": "string",
+                            "enum": [
+                              "unknown",
+                              "low",
+                              "medium",
+                              "high",
+                              "critical"
+                            ]
+                          },
+                          "exposure": {
+                            "type": "string",
+                            "enum": [
+                              "unknown",
+                              "internal",
+                              "internet_facing"
+                            ]
+                          },
+                          "lifecycleStatus": {
+                            "type": "string",
+                            "enum": [
+                              "unknown",
+                              "supported",
+                              "approaching_eol",
+                              "end_of_life",
+                              "unsupported"
+                            ]
+                          },
+                          "environment": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "ecosystem": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "installedVersion": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "latestVersion": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "updateAvailable": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "releaseUrl": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "notesUrl": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "advisoryCount": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "lastSeenAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "latestFetchedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "componentId",
+                          "componentKey",
+                          "name",
+                          "category",
+                          "ownerName",
+                          "criticality",
+                          "exposure",
+                          "lifecycleStatus",
+                          "environment",
+                          "ecosystem",
+                          "installedVersion",
+                          "latestVersion",
+                          "updateAvailable",
+                          "releaseUrl",
+                          "notesUrl",
+                          "advisoryCount",
+                          "lastSeenAt",
+                          "latestFetchedAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "advisories": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "componentName": {
+                            "type": "string"
+                          },
+                          "environment": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "installedVersion": {
+                            "type": "string"
+                          },
+                          "advisoryId": {
+                            "type": "string"
+                          },
+                          "summary": {
+                            "type": "string"
+                          },
+                          "severity": {
+                            "type": "string",
+                            "enum": [
+                              "critical",
+                              "high",
+                              "medium",
+                              "low",
+                              "informational",
+                              "unknown"
+                            ]
+                          },
+                          "matchStatus": {
+                            "type": "string",
+                            "enum": [
+                              "affected",
+                              "withdrawn",
+                              "unknown"
+                            ]
+                          },
+                          "affectedRange": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "fixedVersion": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "withdrawnAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "references": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "fetchedAt": {
+                            "type": "string"
+                          },
+                          "lastSeenAt": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "componentName",
+                          "environment",
+                          "installedVersion",
+                          "advisoryId",
+                          "summary",
+                          "severity",
+                          "matchStatus",
+                          "affectedRange",
+                          "fixedVersion",
+                          "withdrawnAt",
+                          "references",
+                          "fetchedAt",
+                          "lastSeenAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "sources": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "source": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "never_synced",
+                              "healthy",
+                              "degraded",
+                              "failed"
+                            ]
+                          },
+                          "lastAttemptAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "lastSuccessAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "lastErrorCode": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "consecutiveFailures": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "source",
+                          "status",
+                          "lastAttemptAt",
+                          "lastSuccessAt",
+                          "lastErrorCode",
+                          "consecutiveFailures"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "recentRuns": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "source": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "running",
+                              "succeeded",
+                              "failed"
+                            ]
+                          },
+                          "startedAt": {
+                            "type": "string"
+                          },
+                          "finishedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "recordsObserved": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "errorCode": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "source",
+                          "status",
+                          "startedAt",
+                          "finishedAt",
+                          "recordsObserved",
+                          "errorCode"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "leases": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "jobKey": {
+                            "type": "string"
+                          },
+                          "nextRunAt": {
+                            "type": "string"
+                          },
+                          "leaseOwner": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "leaseUntil": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "lastRunAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "lastStatus": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "succeeded",
+                                  "failed"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "lastErrorCode": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "jobKey",
+                          "nextRunAt",
+                          "leaseOwner",
+                          "leaseUntil",
+                          "lastRunAt",
+                          "lastStatus",
+                          "lastErrorCode"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "generatedAt",
+                    "advisoryTotal",
+                    "summary",
+                    "components",
+                    "advisories",
+                    "sources",
+                    "recentRuns",
+                    "leases"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is not allowed to perform this action",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource was not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with the current state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error occurred",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service is temporarily unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -221886,6 +222926,485 @@
           "currency",
           "releaseArrangement",
           "milestones"
+        ],
+        "additionalProperties": false
+      },
+      "EngineeringOverviewResponse": {
+        "type": "object",
+        "properties": {
+          "generatedAt": {
+            "type": "string"
+          },
+          "advisoryTotal": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "summary": {
+            "type": "object",
+            "properties": {
+              "totalComponents": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "installedComponents": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "componentsWithUpdates": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "componentsWithUnknownUpdateState": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "componentsWithAdvisories": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "criticalOrHighAdvisories": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "unhealthySources": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "totalComponents",
+              "installedComponents",
+              "componentsWithUpdates",
+              "componentsWithUnknownUpdateState",
+              "componentsWithAdvisories",
+              "criticalOrHighAdvisories",
+              "unhealthySources"
+            ],
+            "additionalProperties": false
+          },
+          "components": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "componentId": {
+                  "type": "string"
+                },
+                "componentKey": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "category": {
+                  "type": "string",
+                  "enum": [
+                    "runtime",
+                    "framework",
+                    "library",
+                    "database",
+                    "storage",
+                    "infrastructure",
+                    "security_tool",
+                    "observability",
+                    "testing",
+                    "external_service",
+                    "unknown"
+                  ]
+                },
+                "ownerName": {
+                  "type": "string"
+                },
+                "criticality": {
+                  "type": "string",
+                  "enum": [
+                    "unknown",
+                    "low",
+                    "medium",
+                    "high",
+                    "critical"
+                  ]
+                },
+                "exposure": {
+                  "type": "string",
+                  "enum": [
+                    "unknown",
+                    "internal",
+                    "internet_facing"
+                  ]
+                },
+                "lifecycleStatus": {
+                  "type": "string",
+                  "enum": [
+                    "unknown",
+                    "supported",
+                    "approaching_eol",
+                    "end_of_life",
+                    "unsupported"
+                  ]
+                },
+                "environment": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "ecosystem": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "installedVersion": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "latestVersion": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "updateAvailable": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "releaseUrl": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "notesUrl": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "advisoryCount": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "lastSeenAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "latestFetchedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "componentId",
+                "componentKey",
+                "name",
+                "category",
+                "ownerName",
+                "criticality",
+                "exposure",
+                "lifecycleStatus",
+                "environment",
+                "ecosystem",
+                "installedVersion",
+                "latestVersion",
+                "updateAvailable",
+                "releaseUrl",
+                "notesUrl",
+                "advisoryCount",
+                "lastSeenAt",
+                "latestFetchedAt"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "advisories": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "componentName": {
+                  "type": "string"
+                },
+                "environment": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "installedVersion": {
+                  "type": "string"
+                },
+                "advisoryId": {
+                  "type": "string"
+                },
+                "summary": {
+                  "type": "string"
+                },
+                "severity": {
+                  "type": "string",
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "informational",
+                    "unknown"
+                  ]
+                },
+                "matchStatus": {
+                  "type": "string",
+                  "enum": [
+                    "affected",
+                    "withdrawn",
+                    "unknown"
+                  ]
+                },
+                "affectedRange": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "fixedVersion": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "withdrawnAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "references": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "fetchedAt": {
+                  "type": "string"
+                },
+                "lastSeenAt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "componentName",
+                "environment",
+                "installedVersion",
+                "advisoryId",
+                "summary",
+                "severity",
+                "matchStatus",
+                "affectedRange",
+                "fixedVersion",
+                "withdrawnAt",
+                "references",
+                "fetchedAt",
+                "lastSeenAt"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "never_synced",
+                    "healthy",
+                    "degraded",
+                    "failed"
+                  ]
+                },
+                "lastAttemptAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "lastSuccessAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "lastErrorCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "consecutiveFailures": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "source",
+                "status",
+                "lastAttemptAt",
+                "lastSuccessAt",
+                "lastErrorCode",
+                "consecutiveFailures"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "recentRuns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "running",
+                    "succeeded",
+                    "failed"
+                  ]
+                },
+                "startedAt": {
+                  "type": "string"
+                },
+                "finishedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "recordsObserved": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "errorCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "source",
+                "status",
+                "startedAt",
+                "finishedAt",
+                "recordsObserved",
+                "errorCode"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "leases": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "jobKey": {
+                  "type": "string"
+                },
+                "nextRunAt": {
+                  "type": "string"
+                },
+                "leaseOwner": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "leaseUntil": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "lastRunAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "lastStatus": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "succeeded",
+                        "failed"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "lastErrorCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "jobKey",
+                "nextRunAt",
+                "leaseOwner",
+                "leaseUntil",
+                "lastRunAt",
+                "lastStatus",
+                "lastErrorCode"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "generatedAt",
+          "advisoryTotal",
+          "summary",
+          "components",
+          "advisories",
+          "sources",
+          "recentRuns",
+          "leases"
         ],
         "additionalProperties": false
       },

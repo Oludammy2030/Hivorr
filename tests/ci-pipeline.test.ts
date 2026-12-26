@@ -109,4 +109,28 @@ describe("CI pipeline contract", () => {
     expect(ci).toContain("image: postgres:17")
     expect(ci).toContain('--health-cmd "pg_isready -U postgres"')
   })
+
+  it("keeps the engineering tools digest-pinned and fail-gated", () => {
+    for (const image of [
+      "anchore/syft:v1.58.0",
+      "ghcr.io/google/osv-scanner:v2.8.1",
+      "ghcr.io/gitleaks/gitleaks:v8.30.1",
+      "aquasec/trivy:0.77.0",
+    ]) {
+      expect(ci).toMatch(
+        new RegExp(`${image.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}@sha256:[0-9a-f]{64}`),
+      )
+    }
+    expect(ci).toContain("node scripts/check-engineering-osv.mjs artifacts/osv-results.json")
+    expect(ci).toContain("--config /repo/.gitleaks.toml")
+    expect(ci).toContain("if-no-files-found: error")
+  })
+
+  it("keeps the withdrawn picomatch ignore removed and its exact pin intact", () => {
+    const pkg = JSON.parse(read("package.json")) as {
+      pnpm?: { auditConfig?: { ignoreGhsas?: string[] }; overrides?: Record<string, string> }
+    }
+    expect(pkg.pnpm?.auditConfig?.ignoreGhsas ?? []).not.toContain("GHSA-fc5q-39xc-vjpf")
+    expect(pkg.pnpm?.overrides?.picomatch).toBe("4.0.7")
+  })
 })

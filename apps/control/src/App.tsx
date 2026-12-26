@@ -37,6 +37,7 @@ import { NAV_GROUPS, canSee, isKnownPath, sectionFromPath, sectionTitle } from "
 import { StaffPage } from "./StaffPage"
 import { TaxonomyPage } from "./TaxonomyPage"
 import { OverviewPage } from "./OverviewPage"
+import { EngineeringUpdatePage } from "./EngineeringUpdatePage"
 import { PaymentsPage } from "./PaymentsPage"
 import { VerificationDetailPanel, type VerificationEvidencePreview } from "./VerificationDetail"
 
@@ -410,6 +411,7 @@ function Dashboard({ session, onSignOut, signingOut }: DashboardProps) {
   const section = sectionFromPath(location.pathname)
   const knownPath = isKnownPath(location.pathname)
   const [own, setOwn] = useState<ControlAuthority | null>(null)
+  const [authorityAttempt, setAuthorityAttempt] = useState(0)
   const [grants, setGrants] = useState<readonly Grant[] | null>(null)
   const [audit, setAudit] = useState<readonly AuditEntry[] | null>(null)
   const [auditCursor, setAuditCursor] = useState<string | null>(null)
@@ -503,6 +505,7 @@ function Dashboard({ session, onSignOut, signingOut }: DashboardProps) {
   const canReadGrants =
     capabilities.includes("admin.grant.read") || capabilities.includes("admin.grant.manage")
   const canReadAudit = capabilities.includes("admin.audit.read")
+  const canReadEngineering = capabilities.includes("admin.engineering.read")
   const canReadRoles =
     capabilities.includes("admin.role.read") || capabilities.includes("admin.role.manage")
   const canManageRoles = capabilities.includes("admin.role.manage")
@@ -520,7 +523,7 @@ function Dashboard({ session, onSignOut, signingOut }: DashboardProps) {
     return () => {
       active = false
     }
-  }, [])
+  }, [authorityAttempt])
 
   useEffect(() => {
     // React Router preserves an inner scroll container across navigation, so a
@@ -3883,6 +3886,45 @@ function Dashboard({ session, onSignOut, signingOut }: DashboardProps) {
             )}
           </section>
         )}
+
+        {knownPath && section === "engineering" && own === null && (
+          <section className="panel">
+            <h2>Engineering Update Management</h2>
+            {error ? (
+              <>
+                <p className="muted">
+                  Governance authority could not be loaded. Engineering access is not granted until
+                  it succeeds.
+                </p>
+                <button
+                  type="button"
+                  className="button button-quiet"
+                  onClick={() => {
+                    setError(undefined)
+                    setAuthorityAttempt((attempt) => attempt + 1)
+                  }}
+                >
+                  Retry authority check
+                </button>
+              </>
+            ) : (
+              <p className="muted" role="status">
+                Checking governance authority...
+              </p>
+            )}
+          </section>
+        )}
+
+        {knownPath && section === "engineering" && own !== null && !canReadEngineering && (
+          <section className="panel">
+            <h2>Engineering Update Management</h2>
+            <p className="muted">
+              Your governance role does not include engineering update access.
+            </p>
+          </section>
+        )}
+
+        {knownPath && section === "engineering" && canReadEngineering && <EngineeringUpdatePage />}
       </main>
     </div>
   )

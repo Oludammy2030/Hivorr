@@ -274,6 +274,7 @@ import {
   riderCompletedDeliverySchema,
   riderPerformanceQuerySchema,
   riderPerformanceSummarySchema,
+  engineeringOverviewResponse,
 } from "../contracts/schemas"
 
 /**
@@ -566,4 +567,5 @@ export const OPENAPI_COMPONENT_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
   RiderCompletedDelivery: riderCompletedDeliverySchema,
   RiderPerformanceQuery: riderPerformanceQuerySchema,
   RiderPerformanceSummary: riderPerformanceSummarySchema,
+  EngineeringOverviewResponse: engineeringOverviewResponse,
 }

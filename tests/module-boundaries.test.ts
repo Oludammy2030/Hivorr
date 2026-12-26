@@ -14,6 +14,7 @@ const MODULES = [
   "messaging",
   "admin",
   "platform",
+  "engineering",
 ] as const
 
 const ACTIVITY_MODULES = [
@@ -41,8 +42,8 @@ function sourceFiles(directory: string, prefix = ""): string[] {
   return found
 }
 
-describe("ten-module skeleton", () => {
-  it("contains exactly the ten architecture modules", () => {
+describe("eleven-module skeleton", () => {
+  it("contains exactly the eleven architecture modules", () => {
     const directories = readdirSync(modulesRoot, { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
       .map((entry) => entry.name)
