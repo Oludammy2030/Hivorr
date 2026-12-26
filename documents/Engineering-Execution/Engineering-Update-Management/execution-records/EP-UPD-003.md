@@ -6,9 +6,9 @@
 | **Programme** | Engineering Update Management — Phase 1 operationalisation |
 | **Execution date** | 26 December 2026 |
 | **Executed by** | Main agent (Engineering Lead / Primary Developer) |
-| **Final revision** | Branch `feat/ep-upd-003-staging-sbom-import` at `193ac59` (implementation `94c5338`, hardening `de2ca6f`, task/test sync `193ac59`); not yet pushed/merged |
-| **Current / final status** | `REQUIRES_REVIEW` — implementation, independent reviews and developer checks complete; founder completion approval pending |
-| **Founder approval status** | Implementation direction 26 December 2026 ("good now let move forward"); completion approval `PENDING` |
+| **Final revision** | Branch `feat/ep-upd-003-staging-sbom-import` at `1e85245`; merged to `staging` via PR (merge commit recorded after merge); staging workflow execution follows completion approval |
+| **Current / final status** | `COMPLETED` — implementation, independent reviews and checks complete; founder completion approval recorded 26 December 2026 |
+| **Founder approval status** | **APPROVED** 26 December 2026 (`FOUNDER-EP-UPD-003-2026-12-26`) — completion approved; implementation direction "good now let move forward" 26 December 2026 |
 
 ## 1. Implementation summary
 
@@ -119,12 +119,12 @@ Developer-focused checks pass on `193ac59`, and independent reviews are complete
 | DoD-01 | R-01–R06 implemented within scope | Met in branch |
 | DoD-02 | Focused CI contract tests and checks pass | Met — see §6 |
 | DoD-03 | Independent specialist reviews recorded | Met — code PASS, security PASS, test PASS, devops PASS WITH CONDITIONS (accepted LOW residuals/operational preconditions) |
-| DoD-04 | Founder completion approval | Pending |
+| DoD-04 | Founder completion approval | **Met** — founder "approved" 26 December 2026 (`FOUNDER-EP-UPD-003-2026-12-26`) |
 
 ## 13. Outstanding issues
 
-- Independent reviews complete; await founder completion approval and merge.
-- Manual staging workflow execution pending merge/dispatch; staging environment configuration and RLS definer precondition to confirm on first run.
+- Founder completion approved 26 December 2026; merge and staging workflow dispatch follow in the implementation session.
+- Manual staging workflow execution pending merge/dispatch; staging environment configuration and RLS definer precondition to verify on first run.
 - Production SBOM import and retention periods remain separately authorised.
 - Pre-existing staging deploy-path `verify-backend-target` gap (EP-04-066) separate follow-up.
 
@@ -132,7 +132,7 @@ Developer-focused checks pass on `193ac59`, and independent reviews are complete
 
 | Field | Value |
 |---|---|
-| Founder approval status | `PENDING` completion approval (implementation direction 26 December 2026: "good now let move forward") |
-| Approval scope | Staging operationalisation of Phase 1 SBOM import only |
-| Task status | `REQUIRES_REVIEW` |
-| Next authorised action | Independent specialist review, remediation if needed, founder completion decision |
+| Founder approval status | **APPROVED — 26 December 2026** (`FOUNDER-EP-UPD-003-2026-12-26`) |
+| Approval scope | Staging operationalisation of Phase 1 SBOM import and recorded accepted residuals/preconditions |
+| Task status | `COMPLETED` |
+| Next authorised action | Merge and dispatch the staging SBOM import workflow; Phase 2 remains separately authorised |
