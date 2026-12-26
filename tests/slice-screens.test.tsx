@@ -117,17 +117,25 @@ describe("activity switcher", () => {
     })
   })
 
-  it("places the AI Concierge section below the cards and marks it coming soon", () => {
+  it("places Hivorr AI immediately after the greeting and before the activity cards", () => {
     const html = render("/activities", <ActivitySwitcher />)
-    const lastCard = html.lastIndexOf("I Want to Provide Logistics")
-    const concierge = html.indexOf(`Talk to ${AI_CONCIERGE_NAME}`)
-    expect(lastCard).toBeGreaterThan(-1)
-    expect(concierge).toBeGreaterThan(lastCard)
-    expect(html).toContain("Not sure what to do?")
-    expect(html).toContain(`${AI_CONCIERGE_NAME} — Coming soon`)
-    expect(html).toContain("Describe what you need…")
+    const greeting = html.indexOf("What would you like to do today?")
+    const aiHeading = html.indexOf("What can we help you accomplish?")
+    const firstCard = html.indexOf("I Want to Buy")
+    expect(greeting).toBeGreaterThan(-1)
+    expect(aiHeading).toBeGreaterThan(greeting)
+    expect(firstCard).toBeGreaterThan(aiHeading)
+    expect(html).toContain(
+      "Tell Hivorr what you need. Discover opportunities, explore products and services, connect with the right people, and get things done — all in one place.",
+    )
+    expect(html).toContain('placeholder="Tell Hivorr what you need..."')
+    expect(html).toContain("Hivorr AI — Your intelligent companion across the ecosystem.")
+    expect(html).toContain("Coming soon")
+    expect(html).not.toContain("Not sure what to do?")
+    expect(html).not.toContain("Talk to AI Concierge")
+    expect(html).not.toContain("Describe what you need")
     expect(html).not.toContain("Ivoria")
-    expect(html).toContain('aria-label="Voice input with AI Concierge — coming soon"')
+    expect(html).toContain(`aria-label="Voice input with ${AI_CONCIERGE_NAME} — coming soon"`)
     expect(html).toContain(`aria-label="Send message to ${AI_CONCIERGE_NAME}"`)
   })
 
