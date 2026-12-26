@@ -134,6 +134,16 @@ describe("CI pipeline contract", () => {
     expect(pkg.pnpm?.overrides?.picomatch).toBe("4.0.7")
   })
 
+  it("scopes the staging worker runtime credential to the worker role", () => {
+    const stagingDeploy = read(".github/workflows/deploy-fly-staging.yml")
+    expect(stagingDeploy).toContain("node scripts/verify-worker-database-role.mjs")
+    expect(stagingDeploy).toContain('worker_db="$WORKER_DATABASE_URL"')
+    expect(stagingDeploy).not.toContain('worker_db="${WORKER_DATABASE_URL:-$DATABASE_URL}"')
+    expect(stagingDeploy).toMatch(
+      /--app hivorr-staging-worker --stage \\\n\s+DATABASE_URL="\$worker_db" \\\n\s+WORKER_DATABASE_URL="\$worker_db" \\/,
+    )
+  })
+
   it("keeps the staging SBOM import manual, import-only, staging-only and pinned", () => {
     const stagingDeploy = read(".github/workflows/deploy-fly-staging.yml")
     const inputStart = stagingDeploy.indexOf("  workflow_dispatch:")

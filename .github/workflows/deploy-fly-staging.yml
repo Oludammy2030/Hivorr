@@ -66,6 +66,7 @@ jobs:
       - name: Preflight the staging runtime configuration
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          WORKER_DATABASE_URL: ${{ secrets.WORKER_DATABASE_URL }}
           MFA_ENCRYPTION_KEY: ${{ secrets.MFA_ENCRYPTION_KEY }}
           PAYOUT_ENCRYPTION_KEY: ${{ secrets.PAYOUT_ENCRYPTION_KEY }}
           PAYOUT_FINGERPRINT_KEY: ${{ secrets.PAYOUT_FINGERPRINT_KEY }}
@@ -81,12 +82,17 @@ jobs:
           # succeeds and the machine never becomes healthy, which used to surface
           # as a long, silent smoke-test loop. Fail here instead, with names.
           missing=""
-          for name in DATABASE_URL MFA_ENCRYPTION_KEY PAYOUT_ENCRYPTION_KEY PAYOUT_FINGERPRINT_KEY LOGISTICS_POD_CONFIRMATION_KEY; do
+          for name in DATABASE_URL WORKER_DATABASE_URL MFA_ENCRYPTION_KEY PAYOUT_ENCRYPTION_KEY PAYOUT_FINGERPRINT_KEY LOGISTICS_POD_CONFIRMATION_KEY; do
             if [ -z "${!name:-}" ]; then missing="$missing $name"; fi
           done
           if [ -n "$missing" ]; then
             echo "Missing staging secrets:$missing"
-            echo "The API refuses to boot in staging without them; refusing to deploy."
+            echo "The API/worker refuse to boot in staging without them; refusing to deploy."
+            exit 1
+          fi
+          node scripts/verify-worker-database-role.mjs
+          if [ "$DATABASE_URL" = "$WORKER_DATABASE_URL" ]; then
+            echo "DATABASE_URL and WORKER_DATABASE_URL must be distinct role credentials in staging."
             exit 1
           fi
           if [ "$PAYOUT_ENCRYPTION_KEY" = "$PAYOUT_FINGERPRINT_KEY" ]; then
@@ -184,7 +190,11 @@ jobs:
           R2_BUCKET_PRIVATE: ${{ secrets.R2_BUCKET_PRIVATE }}
         run: |
           set -euo pipefail
-          worker_db="${WORKER_DATABASE_URL:-$DATABASE_URL}"
+          if [ -z "${WORKER_DATABASE_URL:-}" ]; then
+            echo "WORKER_DATABASE_URL is required for the staging worker."
+            exit 1
+          fi
+          worker_db="$WORKER_DATABASE_URL"
           bash scripts/flyctl-ci.sh secrets set --app hivorr-staging-api --stage \
             DATABASE_URL="$DATABASE_URL" \
             MFA_ENCRYPTION_KEY="$MFA_ENCRYPTION_KEY" \
@@ -219,7 +229,7 @@ jobs:
           fi
           WORKER_DATABASE_URL="$worker_db" bash scripts/flyctl-ci.sh secrets set \
             --app hivorr-staging-worker --stage \
-            DATABASE_URL="$DATABASE_URL" \
+            DATABASE_URL="$worker_db" \
             WORKER_DATABASE_URL="$worker_db" \
             MFA_ENCRYPTION_KEY="$MFA_ENCRYPTION_KEY" \
             PAYOUT_ENCRYPTION_KEY="$PAYOUT_ENCRYPTION_KEY" \
