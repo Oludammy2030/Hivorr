@@ -293,6 +293,25 @@ describe("official engineering sources", () => {
     expect(expired.attemptedNames).toEqual([])
   })
 
+  it("stops before an expired OSV deadline without calling upstream or marking targets attempted", async () => {
+    const fetchMock = vi.fn()
+    const result = await fetchOsvMatches(
+      [{ componentId: "c1", name: "example", version: "1.0.0" }],
+      fetchMock as unknown as typeof fetch,
+      { deadlineAt: Date.now() - 1 },
+    )
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(result.attemptedTargetKeys).toEqual([])
+    expect(result.completedTargetKeys).toEqual([])
+    expect(result.failures).toEqual([
+      {
+        code: "source_deadline_exceeded",
+        targetKeys: ["example|1.0.0|c1"],
+        advisoryId: null,
+      },
+    ])
+  })
+
   it("retries a rate-limited npm request once within the deadline", async () => {
     let calls = 0
     const fetchMock = vi.fn(async () => {

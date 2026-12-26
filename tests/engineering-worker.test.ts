@@ -294,7 +294,7 @@ describe("EngineeringMonitorWorker", () => {
             targetKey: "alpha|1.0.0|c1",
           },
         ],
-        hasMore: false,
+        hasMore: true,
       })),
     })
     const log = logger()

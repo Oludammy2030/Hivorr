@@ -123,10 +123,15 @@ export class EngineeringMonitorRepository {
   async recordSourceProgress(source: EngineeringSourceKey): Promise<void> {
     await this.pool.query(
       `insert into engineering.source_states
-         (source, status, last_attempt_at, last_success_at, updated_at)
-       values ($1, 'healthy', now(), now(), now())
+         (source, status, last_attempt_at, updated_at)
+       values ($1, 'never_synced', now(), now())
        on conflict (source) do update
-         set last_attempt_at = now(),
+         set status = case
+               when engineering.source_states.status = 'never_synced'
+                 then 'healthy'
+               else engineering.source_states.status
+             end,
+             last_attempt_at = now(),
              last_success_at = now(),
              updated_at = now()`,
       [source],

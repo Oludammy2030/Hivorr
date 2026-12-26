@@ -181,8 +181,18 @@ suite("EngineeringMonitorRepository database integration", () => {
   it("escalates source failures, resets on success and reaps stale running runs", async () => {
     if (!pool || !repoA || !adminPool) throw new Error("database not configured")
     const firstRun = await repoA.beginRun("osv")
-    await repoA.recordSourceFailure("osv", "osv_query_failed")
+    await repoA.recordSourceProgress("osv")
     let state = await adminPool.query(
+      "select status, consecutive_failures, last_error_code, cycle_has_failures from engineering.source_states where source = 'osv'",
+    )
+    expect(state.rows[0]).toEqual({
+      status: "healthy",
+      consecutive_failures: 0,
+      last_error_code: null,
+      cycle_has_failures: false,
+    })
+    await repoA.recordSourceFailure("osv", "osv_query_failed")
+    state = await adminPool.query(
       "select status, consecutive_failures, last_error_code from engineering.source_states where source = 'osv'",
     )
     expect(state.rows[0]).toEqual({

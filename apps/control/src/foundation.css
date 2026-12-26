@@ -1060,7 +1060,9 @@ h1 {
 /* Engineering Update Management read-only surface */
 .engineering-tab {
   min-height: 44px;
-  font: inherit;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
   cursor: pointer;
 }
 

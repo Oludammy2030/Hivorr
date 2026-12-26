@@ -375,10 +375,13 @@ export async function fetchOsvMatches(
       )
     } catch (error) {
       const code = error instanceof EngineeringSourceError ? error.code : "osv_query_failed"
+      if (code === "source_deadline_exceeded") {
+        failures.push({ code, targetKeys: chunkKeys, advisoryId: null })
+        break
+      }
       attemptedTargetKeys.push(...chunkKeys)
       failedTargetKeys.push(...chunkKeys)
       failures.push({ code, targetKeys: chunkKeys, advisoryId: null })
-      if (code === "source_deadline_exceeded") break
       continue
     }
 

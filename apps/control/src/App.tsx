@@ -411,6 +411,7 @@ function Dashboard({ session, onSignOut, signingOut }: DashboardProps) {
   const section = sectionFromPath(location.pathname)
   const knownPath = isKnownPath(location.pathname)
   const [own, setOwn] = useState<ControlAuthority | null>(null)
+  const [authorityAttempt, setAuthorityAttempt] = useState(0)
   const [grants, setGrants] = useState<readonly Grant[] | null>(null)
   const [audit, setAudit] = useState<readonly AuditEntry[] | null>(null)
   const [auditCursor, setAuditCursor] = useState<string | null>(null)
@@ -522,7 +523,7 @@ function Dashboard({ session, onSignOut, signingOut }: DashboardProps) {
     return () => {
       active = false
     }
-  }, [])
+  }, [authorityAttempt])
 
   useEffect(() => {
     // React Router preserves an inner scroll container across navigation, so a
@@ -3889,9 +3890,31 @@ function Dashboard({ session, onSignOut, signingOut }: DashboardProps) {
         {knownPath && section === "engineering" && own === null && (
           <section className="panel">
             <h2>Engineering Update Management</h2>
-            <p className="muted" role="status">
-              Checking governance authority...
-            </p>
+            {error ? (
+              <>
+                <p className="error" role="alert">
+                  {error}
+                </p>
+                <p className="muted">
+                  Governance authority could not be loaded. Engineering access is not granted until
+                  it succeeds.
+                </p>
+                <button
+                  type="button"
+                  className="button button-quiet"
+                  onClick={() => {
+                    setError(undefined)
+                    setAuthorityAttempt((attempt) => attempt + 1)
+                  }}
+                >
+                  Retry authority check
+                </button>
+              </>
+            ) : (
+              <p className="muted" role="status">
+                Checking governance authority...
+              </p>
+            )}
           </section>
         )}
 

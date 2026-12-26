@@ -152,11 +152,6 @@ export function EngineeringUpdatePage({
   const hasCompletedAdvisorySync =
     data?.sources.some((source) => source.source === "osv" && source.lastSuccessAt !== null) ??
     false
-  const filtersActive =
-    inventoryQuery.trim() !== "" ||
-    updateFilter !== "all" ||
-    criticalityFilter !== "all" ||
-    environmentFilter !== "all"
 
   return (
     <div className="dash-stack">
@@ -354,15 +349,13 @@ export function EngineeringUpdatePage({
                     ))}
                   </select>
                 </label>
-                {filtersActive && (
-                  <button
-                    type="button"
-                    className="button button-quiet button-small engineering-touch"
-                    onClick={clearFilters}
-                  >
-                    Clear filters
-                  </button>
-                )}
+                <button
+                  type="button"
+                  className="button button-quiet button-small engineering-touch"
+                  onClick={clearFilters}
+                >
+                  Clear filters
+                </button>
               </div>
               <p className="muted" role="status">
                 Showing {filteredComponents.length} of {components.length} inventory rows.
