@@ -1766,6 +1766,7 @@ export {
   commerceRatingRoleSchema,
   commerceRatingContextSchema,
   commerceRatingStatusSchema,
+  storePickupAddressSchema,
   storeSchema,
   publicStoreSchema,
   createStoreRequest,

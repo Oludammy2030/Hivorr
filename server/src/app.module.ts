@@ -146,6 +146,7 @@ import {
   MarketCatalogueService,
   MarketCheckoutService,
   FeeConfigService,
+  GeoMarketDistanceProvider,
   MarketInvoicesService,
   MarketMediaService,
   MarketOrdersService,
@@ -154,7 +155,6 @@ import {
   MarketRatingsService,
   MarketSellerOrdersService,
   MarketStoresService,
-  UnavailableMarketDistanceProvider,
 } from "./modules/market"
 import { ErrandsLifecycleService, ErrandsRatingsService, ErrandsService } from "./modules/errands"
 import {
@@ -406,7 +406,8 @@ export class AppModule {
         MarketCartService,
         {
           provide: MARKET_DISTANCE_PROVIDER,
-          useClass: UnavailableMarketDistanceProvider,
+          useFactory: (geo: GeoService) => new GeoMarketDistanceProvider(geo),
+          inject: [GeoService],
         },
         MarketCheckoutService,
         FeeConfigService,

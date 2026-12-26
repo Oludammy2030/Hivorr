@@ -4733,7 +4733,7 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
       {
         status: 200,
         description:
-          "The caller's owned store with its ETag, or null before store creation; drafts and store changes require ownership; rate limited",
+          "The caller's owned store with its ETag and owner-only pickup address when configured, or null before store creation; drafts and store changes require ownership; rate limited",
         schema: myStoreResponse,
       },
     ],
@@ -4749,7 +4749,7 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
     request: {
       schema: createStoreRequest,
       description:
-        "Store name, optional public description/category and optional business profile id; the owner comes from the session; drafts are allowed before seller-lane approval",
+        "Store name, optional public description/category, optional business profile id and optional owner-only pickup address used server-side for delivery distance (never projected publicly); the owner comes from the session; drafts are allowed before seller-lane approval",
     },
     success: [
       {
@@ -4773,7 +4773,7 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
       {
         status: 200,
         description:
-          "The owner's full store view with its ETag; non-owners receive not-found; rate limited",
+          "The owner's full store view with its ETag and owner-only pickup address when configured; non-owners receive not-found; rate limited",
         schema: storeResponse,
       },
     ],
@@ -4790,7 +4790,7 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
     request: {
       schema: updateStoreRequest,
       description:
-        "Store name, public description or category only; owner, status and business linkage are not client-writable",
+        "Store name, public description, category or owner-only pickup address only; owner, status and business linkage are not client-writable; the pickup address is never projected publicly",
     },
     success: [
       {

@@ -1,12 +1,15 @@
 import {
+  distanceKmSchema,
   MONEY_MINOR_LIMIT,
   moneyToMinorUnits,
   minorUnitsToMoney,
   postalAddressSchema,
+  storePickupAddressSchema,
   weightKgSchema,
   type FulfilmentStatus,
   type OrderStatus,
   type PostalAddress,
+  type StorePickupAddress,
 } from "@hivorr/shared"
 
 import { decodeCursor, encodeCursor } from "../../../common/pagination"
@@ -216,6 +219,75 @@ export function normaliseOrderCancelReason(reason: string): string {
     throw new MarketValidationError("The cancellation reason is invalid.")
   }
   return trimmed
+}
+
+export function normaliseStorePickupAddress(value: unknown): StorePickupAddress {
+  const parsed = storePickupAddressSchema.safeParse(value)
+  if (!parsed.success) {
+    throw new MarketValidationError("The store pickup address is invalid.")
+  }
+  const address = parsed.data
+  const normalise = (text: string): string => text.trim()
+  const addressLine2 = address.addressLine2?.trim()
+  const postalCode = address.postalCode?.trim()
+  const result: StorePickupAddress = {
+    addressLine1: normalise(address.addressLine1),
+    ...(addressLine2 ? { addressLine2 } : {}),
+    city: normalise(address.city),
+    state: normalise(address.state),
+    country: address.country,
+    ...(postalCode ? { postalCode } : {}),
+  }
+  if (result.addressLine1.length < 3 || result.city.length < 1 || result.state.length < 1) {
+    throw new MarketValidationError("The store pickup address is invalid.")
+  }
+  for (const field of [
+    result.addressLine1,
+    result.addressLine2 ?? "",
+    result.city,
+    result.state,
+    result.postalCode ?? "",
+  ]) {
+    if (containsControlCharacters(field) || /private-documents/i.test(field)) {
+      throw new MarketValidationError("The store pickup address contains unsupported text.")
+    }
+  }
+  return result
+}
+
+export function minimalPickupGeocodingQuery(address: StorePickupAddress): string {
+  const query = [address.addressLine1, address.city, address.state, address.country]
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0)
+    .join(", ")
+  if (query.length < 3) {
+    throw new MarketValidationError("The store pickup address cannot be geocoded.")
+  }
+  return query.length > 400 ? query.slice(0, 400).trimEnd() : query
+}
+
+export function minimalDeliveryGeocodingQuery(address: PostalAddress): string {
+  const query = [address.addressLine1, address.city, address.state, address.country]
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0)
+    .join(", ")
+  if (query.length < 3) {
+    throw new MarketValidationError("The delivery address cannot be geocoded.")
+  }
+  return query.length > 400 ? query.slice(0, 400).trimEnd() : query
+}
+
+export function distanceKmFromMetres(metres: number): string {
+  if (!Number.isInteger(metres) || metres < 0 || metres > 99_999_999) {
+    throw new MarketValidationError("The delivery distance is outside the supported range.")
+  }
+  const whole = Math.trunc(metres / 1000)
+  const fraction = metres % 1000
+  const formatted = `${whole}.${String(fraction).padStart(3, "0")}`
+  if (!distanceKmSchema.safeParse(formatted).success) {
+    throw new MarketValidationError("The delivery distance is outside the supported range.")
+  }
+  return formatted
 }
 
 export interface OrderListCursor {

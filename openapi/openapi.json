@@ -158552,7 +158552,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The caller's owned store with its ETag, or null before store creation; drafts and store changes require ownership; rate limited",
+            "description": "The caller's owned store with its ETag and owner-only pickup address when configured, or null before store creation; drafts and store changes require ownership; rate limited",
             "content": {
               "application/json": {
                 "schema": {
@@ -158616,6 +158616,54 @@
                             "ACTIVE",
                             "SUSPENDED",
                             "CLOSED"
+                          ]
+                        },
+                        "pickupAddress": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "addressLine1": {
+                                  "type": "string",
+                                  "minLength": 3,
+                                  "maxLength": 200
+                                },
+                                "addressLine2": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200
+                                },
+                                "city": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 120
+                                },
+                                "state": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 120
+                                },
+                                "country": {
+                                  "type": "string",
+                                  "pattern": "^[A-Z]{2}$"
+                                },
+                                "postalCode": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 20
+                                }
+                              },
+                              "required": [
+                                "addressLine1",
+                                "city",
+                                "state",
+                                "country"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
                           ]
                         },
                         "createdAt": {
@@ -159205,7 +159253,7 @@
         ],
         "requestBody": {
           "required": true,
-          "description": "Store name, optional public description/category and optional business profile id; the owner comes from the session; drafts are allowed before seller-lane approval",
+          "description": "Store name, optional public description/category, optional business profile id and optional owner-only pickup address used server-side for delivery distance (never projected publicly); the owner comes from the session; drafts are allowed before seller-lane approval",
           "content": {
             "application/json": {
               "schema": {
@@ -159229,6 +159277,47 @@
                     "type": "string",
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "pickupAddress": {
+                    "type": "object",
+                    "properties": {
+                      "addressLine1": {
+                        "type": "string",
+                        "minLength": 3,
+                        "maxLength": 200
+                      },
+                      "addressLine2": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "city": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 120
+                      },
+                      "state": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 120
+                      },
+                      "country": {
+                        "type": "string",
+                        "pattern": "^[A-Z]{2}$"
+                      },
+                      "postalCode": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 20
+                      }
+                    },
+                    "required": [
+                      "addressLine1",
+                      "city",
+                      "state",
+                      "country"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [
@@ -159303,6 +159392,54 @@
                         "ACTIVE",
                         "SUSPENDED",
                         "CLOSED"
+                      ]
+                    },
+                    "pickupAddress": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "addressLine1": {
+                              "type": "string",
+                              "minLength": 3,
+                              "maxLength": 200
+                            },
+                            "addressLine2": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            },
+                            "city": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 120
+                            },
+                            "state": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 120
+                            },
+                            "country": {
+                              "type": "string",
+                              "pattern": "^[A-Z]{2}$"
+                            },
+                            "postalCode": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 20
+                            }
+                          },
+                          "required": [
+                            "addressLine1",
+                            "city",
+                            "state",
+                            "country"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
                       ]
                     },
                     "createdAt": {
@@ -159894,7 +160031,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The owner's full store view with its ETag; non-owners receive not-found; rate limited",
+            "description": "The owner's full store view with its ETag and owner-only pickup address when configured; non-owners receive not-found; rate limited",
             "content": {
               "application/json": {
                 "schema": {
@@ -159956,6 +160093,54 @@
                         "ACTIVE",
                         "SUSPENDED",
                         "CLOSED"
+                      ]
+                    },
+                    "pickupAddress": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "addressLine1": {
+                              "type": "string",
+                              "minLength": 3,
+                              "maxLength": 200
+                            },
+                            "addressLine2": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            },
+                            "city": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 120
+                            },
+                            "state": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 120
+                            },
+                            "country": {
+                              "type": "string",
+                              "pattern": "^[A-Z]{2}$"
+                            },
+                            "postalCode": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 20
+                            }
+                          },
+                          "required": [
+                            "addressLine1",
+                            "city",
+                            "state",
+                            "country"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
                       ]
                     },
                     "createdAt": {
@@ -160548,7 +160733,7 @@
         ],
         "requestBody": {
           "required": true,
-          "description": "Store name, public description or category only; owner, status and business linkage are not client-writable",
+          "description": "Store name, public description, category or owner-only pickup address only; owner, status and business linkage are not client-writable; the pickup address is never projected publicly",
           "content": {
             "application/json": {
               "schema": {
@@ -160581,6 +160766,47 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "pickupAddress": {
+                    "type": "object",
+                    "properties": {
+                      "addressLine1": {
+                        "type": "string",
+                        "minLength": 3,
+                        "maxLength": 200
+                      },
+                      "addressLine2": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "city": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 120
+                      },
+                      "state": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 120
+                      },
+                      "country": {
+                        "type": "string",
+                        "pattern": "^[A-Z]{2}$"
+                      },
+                      "postalCode": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 20
+                      }
+                    },
+                    "required": [
+                      "addressLine1",
+                      "city",
+                      "state",
+                      "country"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "additionalProperties": false
@@ -160652,6 +160878,54 @@
                         "ACTIVE",
                         "SUSPENDED",
                         "CLOSED"
+                      ]
+                    },
+                    "pickupAddress": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "addressLine1": {
+                              "type": "string",
+                              "minLength": 3,
+                              "maxLength": 200
+                            },
+                            "addressLine2": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            },
+                            "city": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 120
+                            },
+                            "state": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 120
+                            },
+                            "country": {
+                              "type": "string",
+                              "pattern": "^[A-Z]{2}$"
+                            },
+                            "postalCode": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 20
+                            }
+                          },
+                          "required": [
+                            "addressLine1",
+                            "city",
+                            "state",
+                            "country"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
                       ]
                     },
                     "createdAt": {
@@ -219063,6 +219337,47 @@
             "type": "string",
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "pickupAddress": {
+            "type": "object",
+            "properties": {
+              "addressLine1": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 200
+              },
+              "addressLine2": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "city": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "state": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "country": {
+                "type": "string",
+                "pattern": "^[A-Z]{2}$"
+              },
+              "postalCode": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 20
+              }
+            },
+            "required": [
+              "addressLine1",
+              "city",
+              "state",
+              "country"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -231602,6 +231917,54 @@
               "CLOSED"
             ]
           },
+          "pickupAddress": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "addressLine1": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 200
+                  },
+                  "addressLine2": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "city": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "state": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "country": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{2}$"
+                  },
+                  "postalCode": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 20
+                  }
+                },
+                "required": [
+                  "addressLine1",
+                  "city",
+                  "state",
+                  "country"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time",
@@ -231623,6 +231986,47 @@
           "status",
           "createdAt",
           "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "StorePickupAddress": {
+        "type": "object",
+        "properties": {
+          "addressLine1": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 200
+          },
+          "addressLine2": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "city": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "state": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "country": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$"
+          },
+          "postalCode": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20
+          }
+        },
+        "required": [
+          "addressLine1",
+          "city",
+          "state",
+          "country"
         ],
         "additionalProperties": false
       },
@@ -232287,6 +232691,47 @@
                 "type": "null"
               }
             ]
+          },
+          "pickupAddress": {
+            "type": "object",
+            "properties": {
+              "addressLine1": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 200
+              },
+              "addressLine2": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "city": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "state": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "country": {
+                "type": "string",
+                "pattern": "^[A-Z]{2}$"
+              },
+              "postalCode": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 20
+              }
+            },
+            "required": [
+              "addressLine1",
+              "city",
+              "state",
+              "country"
+            ],
+            "additionalProperties": false
           }
         },
         "additionalProperties": false

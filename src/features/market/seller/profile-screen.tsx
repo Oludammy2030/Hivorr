@@ -106,6 +106,16 @@ export function SellerStoreDialog({
   const [name, setName] = useState(store?.name ?? "")
   const [description, setDescription] = useState(store?.description ?? "")
   const [categoryId, setCategoryId] = useState(store?.categoryId ?? "")
+  const [pickupAddressLine1, setPickupAddressLine1] = useState(
+    store?.pickupAddress?.addressLine1 ?? "",
+  )
+  const [pickupAddressLine2, setPickupAddressLine2] = useState(
+    store?.pickupAddress?.addressLine2 ?? "",
+  )
+  const [pickupCity, setPickupCity] = useState(store?.pickupAddress?.city ?? "")
+  const [pickupState, setPickupState] = useState(store?.pickupAddress?.state ?? "")
+  const [pickupCountry, setPickupCountry] = useState(store?.pickupAddress?.country ?? "NG")
+  const [pickupPostalCode, setPickupPostalCode] = useState(store?.pickupAddress?.postalCode ?? "")
   const [busy, setBusy] = useState(false)
   const [denial, setDenial] = useState<DenialCopy | undefined>()
   const categories = taxonomyNodesForLevel(registry, "category")
@@ -115,6 +125,28 @@ export function SellerStoreDialog({
     if (name.trim().length < 3) {
       setDenial(denialFor("VALIDATION_FAILED", "Enter a store name of at least 3 characters."))
       return
+    }
+    if (
+      pickupAddressLine1.trim().length < 3 ||
+      pickupCity.trim().length < 1 ||
+      pickupState.trim().length < 1 ||
+      pickupCountry.trim().length !== 2
+    ) {
+      setDenial(
+        denialFor(
+          "VALIDATION_FAILED",
+          "Enter the store pickup address, city, state and two-letter country code.",
+        ),
+      )
+      return
+    }
+    const pickupAddress = {
+      addressLine1: pickupAddressLine1.trim(),
+      ...(pickupAddressLine2.trim() ? { addressLine2: pickupAddressLine2.trim() } : {}),
+      city: pickupCity.trim(),
+      state: pickupState.trim(),
+      country: pickupCountry.trim().toUpperCase(),
+      ...(pickupPostalCode.trim() ? { postalCode: pickupPostalCode.trim() } : {}),
     }
     setBusy(true)
     try {
@@ -127,6 +159,7 @@ export function SellerStoreDialog({
               name: name.trim(),
               description: description.trim() || null,
               categoryId: categoryId || null,
+              pickupAddress,
             },
           ),
         ) as unknown as StoreModel
@@ -136,6 +169,7 @@ export function SellerStoreDialog({
             name: name.trim(),
             ...(description.trim() ? { description: description.trim() } : {}),
             ...(categoryId ? { categoryId } : {}),
+            pickupAddress,
           }),
         ) as unknown as StoreModel
       }
@@ -212,6 +246,73 @@ export function SellerStoreDialog({
           emptyLabel={categories.length === 0 ? "No active categories configured" : "No category"}
           disabled={busy}
         />
+        <TextField
+          label="Pickup address *"
+          value={pickupAddressLine1}
+          onChange={(event) => setPickupAddressLine1(event.target.value)}
+          placeholder="e.g. 18 Admiralty Way"
+          disabled={busy}
+          required
+        />
+        <TextField
+          label="Pickup address line 2"
+          value={pickupAddressLine2}
+          onChange={(event) => setPickupAddressLine2(event.target.value)}
+          placeholder="Suite, landmark or directions (optional)"
+          disabled={busy}
+        />
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
+            gap: 12,
+          }}
+        >
+          <TextField
+            label="Pickup city *"
+            value={pickupCity}
+            onChange={(event) => setPickupCity(event.target.value)}
+            placeholder="e.g. Lagos"
+            disabled={busy}
+            required
+          />
+          <TextField
+            label="Pickup state *"
+            value={pickupState}
+            onChange={(event) => setPickupState(event.target.value)}
+            placeholder="e.g. Lagos"
+            disabled={busy}
+            required
+          />
+        </div>
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
+            gap: 12,
+          }}
+        >
+          <TextField
+            label="Pickup country *"
+            value={pickupCountry}
+            onChange={(event) => setPickupCountry(event.target.value.toUpperCase())}
+            placeholder="NG"
+            maxLength={2}
+            disabled={busy}
+            required
+          />
+          <TextField
+            label="Pickup postal code"
+            value={pickupPostalCode}
+            onChange={(event) => setPickupPostalCode(event.target.value)}
+            placeholder="Optional"
+            disabled={busy}
+          />
+        </div>
+        <SellerFieldNote>
+          Your pickup address is used only to calculate delivery fees. It is never shown on public
+          storefront views, receipts or request pools.
+        </SellerFieldNote>
         <SellerFieldNote>
           Store profile management requires active Sell activity; the server checks the capability
           on every write. Categories are controlled by Hivorr administrators. Business-backed stores

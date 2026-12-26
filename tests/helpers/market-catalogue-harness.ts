@@ -285,6 +285,14 @@ export interface HarnessOptions {
   readonly storeRow?: StoreRow | null
   readonly storeInsertRow?: StoreRow
   readonly storeUpdatedRow?: StoreRow
+  readonly pickupAddress?: {
+    readonly addressLine1: string
+    readonly addressLine2?: string
+    readonly city: string
+    readonly state: string
+    readonly country: string
+    readonly postalCode?: string
+  } | null
   readonly storeLookupId?: string | null
   readonly productCurrentRow?: ProductRow | null
   readonly productInsertRow?: ProductRow
@@ -320,6 +328,7 @@ export function createMarketHarness(options: HarnessOptions = {}) {
   const updates: { text: string; values?: readonly unknown[] }[] = []
   const presignCalls: Record<string, unknown>[] = []
   let storeCurrent = options.storeRow === undefined ? storeRow() : options.storeRow
+  let pickupCurrent = options.pickupAddress ?? null
   let productCurrent =
     options.productCurrentRow === undefined ? productRow() : options.productCurrentRow
   let inventory = options.inventory === undefined ? inventoryRow() : options.inventory
@@ -419,28 +428,68 @@ export function createMarketHarness(options: HarnessOptions = {}) {
       queries.push({ text, values })
       const normalized = text.replace(/\s+/g, " ").trim()
 
+      const storeWithPickup = (row: StoreRow) => ({
+        ...row,
+        pickup_address_line1: pickupCurrent?.addressLine1 ?? null,
+        pickup_address_line2: pickupCurrent?.addressLine2 ?? null,
+        pickup_city: pickupCurrent?.city ?? null,
+        pickup_state: pickupCurrent?.state ?? null,
+        pickup_country: pickupCurrent?.country ?? null,
+        pickup_postal_code: pickupCurrent?.postalCode ?? null,
+      })
+      if (normalized.startsWith("insert into market.store_pickup_locations")) {
+        inserts.push({ text, values })
+        pickupCurrent = {
+          addressLine1: String(values[1]),
+          ...(values[2] ? { addressLine2: String(values[2]) } : {}),
+          city: String(values[3]),
+          state: String(values[4]),
+          country: String(values[5]),
+          ...(values[6] ? { postalCode: String(values[6]) } : {}),
+        }
+        return { rows: [], rowCount: 1 }
+      }
       if (normalized.startsWith("insert into market.stores")) {
         inserts.push({ text, values })
-        return {
-          rows: [
-            options.storeInsertRow ??
-              storeRow({
-                owner_account_id: String(values[0]),
-                business_id: (values[1] as string | null) ?? null,
-                name: String(values[2]),
-                description: (values[3] as string | null) ?? null,
-                category_id: (values[4] as string | null) ?? null,
-              }),
-          ],
-          rowCount: 1,
-        }
+        const row =
+          options.storeInsertRow ??
+          storeRow({
+            owner_account_id: String(values[0]),
+            business_id: (values[1] as string | null) ?? null,
+            name: String(values[2]),
+            description: (values[3] as string | null) ?? null,
+            category_id: (values[4] as string | null) ?? null,
+          })
+        storeCurrent = row
+        return { rows: [{ ...row }], rowCount: 1 }
       }
       if (normalized.startsWith("update market.stores")) {
         updates.push({ text, values })
-        return {
-          rows: [options.storeUpdatedRow ?? { ...storeRow(), updated_at: new Date(LATER) }],
-          rowCount: 1,
-        }
+        const row = options.storeUpdatedRow ?? { ...storeRow(), updated_at: new Date(LATER) }
+        storeCurrent = row
+        return { rows: [{ ...row }], rowCount: 1 }
+      }
+      if (
+        normalized.includes("from market.stores s") &&
+        normalized.includes("left join market.store_pickup_locations l") &&
+        normalized.includes("where s.id = $1 and s.owner_account_id = $2")
+      ) {
+        const row =
+          storeCurrent &&
+          storeCurrent.id === values[0] &&
+          storeCurrent.owner_account_id === values[1]
+            ? storeCurrent
+            : null
+        return { rows: row ? [storeWithPickup(row)] : [], rowCount: row ? 1 : 0 }
+      }
+      if (
+        normalized.includes("from market.stores s") &&
+        normalized.includes("left join market.store_pickup_locations l") &&
+        normalized.includes("where s.owner_account_id = $1")
+      ) {
+        const row =
+          storeCurrent && storeCurrent.owner_account_id === values[0] ? storeCurrent : null
+        return { rows: row ? [storeWithPickup(row)] : [], rowCount: row ? 1 : 0 }
       }
       if (
         normalized.includes("from market.stores") &&

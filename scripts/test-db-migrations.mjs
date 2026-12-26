@@ -6958,11 +6958,12 @@ try {
     "product_media_uploads",
     "products",
     "seller_commission_configurations",
+    "store_pickup_locations",
     "stores",
   ]
   assert(
     JSON.stringify(marketTableNames) === JSON.stringify(expectedMarketTables),
-    "the market schema has exactly the seventeen commerce tables",
+    "the market schema has exactly the eighteen commerce tables",
   )
 
   const marketRls = await testClient.query(
@@ -6991,6 +6992,7 @@ try {
 
   const expectedMarketPolicies = {
     stores: ["SELECT", "INSERT", "UPDATE"],
+    store_pickup_locations: ["SELECT", "INSERT", "UPDATE"],
     products: ["SELECT", "INSERT", "UPDATE"],
     product_media: ["SELECT", "INSERT", "UPDATE"],
     product_media_uploads: ["SELECT", "INSERT"],

@@ -102,11 +102,37 @@ export class MarketCheckoutService {
   ): Promise<PreparedCheckout> {
     const cart = await this.carts.loadActiveCartForCheckout(transaction, input.accountId)
 
+    const pickupResult = await transaction.query<{
+      address_line1: string
+      address_line2: string | null
+      city: string
+      state: string
+      country: string
+      postal_code: string | null
+    }>(
+      `select address_line1, address_line2, city, state, country, postal_code
+         from market.store_pickup_address($1)`,
+      [cart.storeId],
+    )
+    const pickup = pickupResult.rows[0]
+
     let distanceValue: unknown
     try {
       const resolved = await this.distance.resolveDistance({
         storeId: cart.storeId,
         deliveryAddress: input.deliveryAddress,
+        ...(pickup
+          ? {
+              pickupAddress: {
+                addressLine1: pickup.address_line1,
+                ...(pickup.address_line2 ? { addressLine2: pickup.address_line2 } : {}),
+                city: pickup.city,
+                state: pickup.state,
+                country: pickup.country,
+                ...(pickup.postal_code ? { postalCode: pickup.postal_code } : {}),
+              },
+            }
+          : {}),
       })
       distanceValue = resolved?.distanceKm
     } catch (error) {

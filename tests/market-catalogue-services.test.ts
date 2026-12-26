@@ -70,6 +70,39 @@ describe("market stores service", () => {
     expect(h.audits[0]?.[15]).toBe("market.product.draft")
   })
 
+  it("stores the owner-only pickup address and returns it only on owner reads", async () => {
+    const pickupAddress = {
+      addressLine1: "18 Admiralty Way",
+      addressLine2: "Suite 4",
+      city: "Lagos",
+      state: "Lagos",
+      country: "NG",
+    }
+    const h = createMarketHarness({ verification: {} })
+    const store = await h.stores.create({
+      ...actor,
+      name: "Zuri Craft House",
+      pickupAddress,
+    })
+    expect(store.pickupAddress).toEqual(pickupAddress)
+    expect(
+      h.inserts.some((entry) => entry.text.includes("insert into market.store_pickup_locations")),
+    ).toBe(true)
+    expect(
+      h.audits[0]?.some(
+        (value) => typeof value === "string" && value.includes('"pickupAddressConfigured":true'),
+      ),
+    ).toBe(true)
+
+    const updatedPickup = { ...pickupAddress, addressLine1: "20 Admiralty Way" }
+    const updated = await h.stores.update({
+      ...actor,
+      storeId: STORE_ID,
+      pickupAddress: updatedPickup,
+    })
+    expect(updated.pickupAddress).toEqual(updatedPickup)
+  })
+
   it("denies store management without active market.sell and rejects invalid taxonomy", async () => {
     const inactive = createMarketHarness({
       activities: [{ activity_id: "market.sell", state: "INACTIVE" }],
