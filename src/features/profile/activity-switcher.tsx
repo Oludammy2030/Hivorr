@@ -408,33 +408,68 @@ export function ActivitySwitcher() {
             >
               <Sparkles size={24} color={colorTokens.brand} aria-hidden="true" />
             </span>
-            <div style={{ minWidth: 0 }}>
-              <h2
-                id="ai-concierge-title"
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div
                 style={{
-                  fontFamily: fontTokens.display,
-                  fontSize: isMobile ? 20 : 24,
-                  fontWeight: 800,
-                  color: colorTokens.ink,
-                  lineHeight: 1.25,
+                  display: "flex",
+                  alignItems: "baseline",
+                  gap: 10,
+                  flexWrap: "wrap",
                 }}
               >
-                What can we help you accomplish?
-              </h2>
+                <h2
+                  id="ai-concierge-title"
+                  style={{
+                    fontFamily: fontTokens.display,
+                    fontSize: isMobile ? 26 : 30,
+                    fontWeight: 800,
+                    color: colorTokens.ink,
+                    lineHeight: 1.1,
+                    letterSpacing: -0.6,
+                  }}
+                >
+                  {AI_CONCIERGE_NAME}
+                </h2>
+                <p
+                  style={{
+                    fontFamily: fontTokens.body,
+                    fontSize: 13,
+                    fontWeight: 600,
+                    color: colorTokens.brand,
+                    lineHeight: 1.4,
+                  }}
+                >
+                  Your personal AI assistant on Hivorr
+                </p>
+              </div>
               <p
                 style={{
                   fontFamily: fontTokens.body,
                   fontSize: 14,
-                  lineHeight: 1.6,
+                  lineHeight: 1.55,
                   color: colorTokens.gray,
                   marginTop: 6,
                 }}
               >
-                Tell Hivorr what you need. Discover opportunities, explore products and services,
-                connect with the right people, and get things done — all in one place.
+                {
+                  "I'm Ìmọ̀, your personal AI assistant on Hivorr. Tell me what you're looking for or what you want to accomplish, and I'll help you explore possibilities, find the right opportunities, and navigate the Hivorr ecosystem."
+                }
               </p>
             </div>
           </div>
+
+          <p
+            style={{
+              fontFamily: fontTokens.display,
+              fontSize: isMobile ? 15 : 16,
+              fontWeight: 800,
+              color: colorTokens.ink,
+              lineHeight: 1.3,
+              marginTop: 14,
+            }}
+          >
+            How can I help you today?
+          </p>
 
           <form
             onSubmit={submitAi}
@@ -442,7 +477,7 @@ export function ActivitySwitcher() {
               display: "flex",
               alignItems: "center",
               gap: 8,
-              marginTop: 16,
+              marginTop: 8,
               background: colorTokens.surface,
               border: `1px solid ${colorTokens.border}`,
               borderRadius: 16,
@@ -463,7 +498,7 @@ export function ActivitySwitcher() {
                 whiteSpace: "nowrap",
               }}
             >
-              Tell Hivorr what you need
+              Tell {AI_CONCIERGE_NAME} what you need
             </label>
             <div style={{ flex: 1, minWidth: 0 }}>
               <TextField
@@ -473,7 +508,7 @@ export function ActivitySwitcher() {
                   setAiPrompt(event.target.value)
                   if (aiNotice) setAiNotice(null)
                 }}
-                placeholder="Tell Hivorr what you need..."
+                placeholder={`Tell ${AI_CONCIERGE_NAME} what you need...`}
                 autoComplete="off"
                 style={{
                   background: colorTokens.surface,
@@ -522,9 +557,7 @@ export function ActivitySwitcher() {
                 {aiNotice}
               </p>
             ) : (
-              <p style={{ color: colorTokens.bodySoft, fontSize: 12, lineHeight: 1.5 }}>
-                {AI_CONCIERGE_NAME} — Your personal AI assistant on Hivorr.
-              </p>
+              <span />
             )}
             <Pill
               tone="brand"
