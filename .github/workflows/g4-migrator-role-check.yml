@@ -1,0 +1,47 @@
+name: G4 migrator role check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: staging
+    steps:
+      - name: Check migrator connection role (read-only)
+        env:
+          MIGRATOR_DATABASE_URL: ${{ secrets.MIGRATOR_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pgcheck"
+          cd "$RUNNER_TEMP/pgcheck"
+          npm init -y >/dev/null 2>&1
+          npm install pg@8.13.1 --no-save --ignore-scripts --no-package-lock >/dev/null 2>&1
+          node - <<'NODE'
+          const { Client } = require("pg")
+          ;(async () => {
+            const raw = process.env.MIGRATOR_DATABASE_URL
+            if (!raw) throw new Error("MIGRATOR_DATABASE_URL is unset")
+            const u = new URL(raw)
+            console.log(JSON.stringify({
+              url_scheme: u.protocol,
+              url_username_role_segment: decodeURIComponent(u.username).split(".")[0],
+              url_has_project_suffix: decodeURIComponent(u.username).includes("."),
+              url_has_password: Boolean(u.password),
+            }))
+            const c = new Client({ connectionString: raw, connectionTimeoutMillis: 15000, ssl: { rejectUnauthorized: false } })
+            await c.connect()
+            const r = await c.query(`select current_user, session_user, current_database() as database, r.rolsuper, r.rolbypassrls, r.rolcreaterole, r.rolcreatedb, r.rolcanlogin from pg_roles r where r.rolname = current_user`)
+            console.log(JSON.stringify(r.rows[0] ?? null))
+            const m = await c.query(`select r.rolname as role from pg_auth_members am join pg_roles r on r.oid=am.roleid join pg_roles m on m.oid=am.member where m.rolname=current_user order by 1`)
+            console.log(JSON.stringify({ memberships: m.rows.map((x) => x.role) }))
+            await c.end()
+          })().catch((e) => {
+            console.error("CHECK_FAILED", String(e.message).replace(/postgres(?:ql)?:\/\/[^\s]+/g, "[redacted]"))
+            process.exit(1)
+          })
+          NODE
