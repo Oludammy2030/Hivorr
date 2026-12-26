@@ -2718,7 +2718,7 @@ async function runSuite() {
     disputeEvidence: run.disputeEvidence ?? null,
   }
   note(
-    `seed-assisted refund/dispute evidence recorded (${Boolean(seededRefundDispute.refundEvidence)} refund statement, ${Boolean(seededRefundDispute.disputeEvidence)} disputed settlement)`,
+    `refund/dispute evidence recorded (${Boolean(seededRefundDispute.refundEvidence)} refund statement, ${Boolean(seededRefundDispute.disputeEvidence)} disputed settlement)`,
   )
   note(
     "all staging evidence uses synthetic accounts and test-mode staging; no production path or real money was touched",

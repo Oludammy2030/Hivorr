@@ -688,7 +688,7 @@ try {
   delete accounts.password
   writeFileSync(outPath, `${JSON.stringify(accounts, null, 2)}\n`)
 
-  check(approvedLanes.length === 7, `seeded verification lanes (${approvedLanes.join(", ")})`)
+  check(approvedLanes.length === 14, `seeded verification lanes (${approvedLanes.join(", ")})`)
   check(
     Object.keys(payoutAccounts).length === 5,
     `seeded verified synthetic payout destinations for ${Object.keys(payoutAccounts).length} payees`,
