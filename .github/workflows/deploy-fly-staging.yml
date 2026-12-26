@@ -7,6 +7,12 @@ on:
     branches:
       - staging
   workflow_dispatch:
+    inputs:
+      import_sbom:
+        description: Import a CycloneDX SBOM of this staging ref into engineering inventory
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -19,6 +25,7 @@ concurrency:
 jobs:
   verify-pr:
     name: verify staging PR
+    if: github.ref == 'refs/heads/staging' && (github.event_name != 'workflow_dispatch' || inputs.import_sbom != true)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -35,6 +42,7 @@ jobs:
 
   deploy:
     name: migrate, build once, deploy
+    if: github.ref == 'refs/heads/staging' && (github.event_name != 'workflow_dispatch' || inputs.import_sbom != true)
     needs: verify-pr
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -58,6 +66,7 @@ jobs:
       - name: Preflight the staging runtime configuration
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          WORKER_DATABASE_URL: ${{ secrets.WORKER_DATABASE_URL }}
           MFA_ENCRYPTION_KEY: ${{ secrets.MFA_ENCRYPTION_KEY }}
           PAYOUT_ENCRYPTION_KEY: ${{ secrets.PAYOUT_ENCRYPTION_KEY }}
           PAYOUT_FINGERPRINT_KEY: ${{ secrets.PAYOUT_FINGERPRINT_KEY }}
@@ -73,12 +82,17 @@ jobs:
           # succeeds and the machine never becomes healthy, which used to surface
           # as a long, silent smoke-test loop. Fail here instead, with names.
           missing=""
-          for name in DATABASE_URL MFA_ENCRYPTION_KEY PAYOUT_ENCRYPTION_KEY PAYOUT_FINGERPRINT_KEY LOGISTICS_POD_CONFIRMATION_KEY; do
+          for name in DATABASE_URL WORKER_DATABASE_URL MFA_ENCRYPTION_KEY PAYOUT_ENCRYPTION_KEY PAYOUT_FINGERPRINT_KEY LOGISTICS_POD_CONFIRMATION_KEY; do
             if [ -z "${!name:-}" ]; then missing="$missing $name"; fi
           done
           if [ -n "$missing" ]; then
             echo "Missing staging secrets:$missing"
-            echo "The API refuses to boot in staging without them; refusing to deploy."
+            echo "The API/worker refuse to boot in staging without them; refusing to deploy."
+            exit 1
+          fi
+          node scripts/verify-worker-database-role.mjs
+          if [ "$DATABASE_URL" = "$WORKER_DATABASE_URL" ]; then
+            echo "DATABASE_URL and WORKER_DATABASE_URL must be distinct role credentials in staging."
             exit 1
           fi
           if [ "$PAYOUT_ENCRYPTION_KEY" = "$PAYOUT_FINGERPRINT_KEY" ]; then
@@ -176,7 +190,11 @@ jobs:
           R2_BUCKET_PRIVATE: ${{ secrets.R2_BUCKET_PRIVATE }}
         run: |
           set -euo pipefail
-          worker_db="${WORKER_DATABASE_URL:-$DATABASE_URL}"
+          if [ -z "${WORKER_DATABASE_URL:-}" ]; then
+            echo "WORKER_DATABASE_URL is required for the staging worker."
+            exit 1
+          fi
+          worker_db="$WORKER_DATABASE_URL"
           bash scripts/flyctl-ci.sh secrets set --app hivorr-staging-api --stage \
             DATABASE_URL="$DATABASE_URL" \
             MFA_ENCRYPTION_KEY="$MFA_ENCRYPTION_KEY" \
@@ -211,7 +229,7 @@ jobs:
           fi
           WORKER_DATABASE_URL="$worker_db" bash scripts/flyctl-ci.sh secrets set \
             --app hivorr-staging-worker --stage \
-            DATABASE_URL="$DATABASE_URL" \
+            DATABASE_URL="$worker_db" \
             WORKER_DATABASE_URL="$worker_db" \
             MFA_ENCRYPTION_KEY="$MFA_ENCRYPTION_KEY" \
             PAYOUT_ENCRYPTION_KEY="$PAYOUT_ENCRYPTION_KEY" \
@@ -270,3 +288,86 @@ jobs:
           bash scripts/flyctl-ci.sh scale count 1 --app hivorr-staging-api --yes
           bash scripts/flyctl-ci.sh scale count 0 --app hivorr-staging-worker --yes
           echo "API will auto-wake; start the worker with scripts/staging-start.ps1"
+
+  import-sbom:
+    name: import staging engineering SBOM
+    if: github.event_name == 'workflow_dispatch' && inputs.import_sbom == true && github.ref == 'refs/heads/staging'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: staging
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Install pnpm 10.34.9
+        uses: pnpm/action-setup@7088e561eb65bb68695d245aa206f005ef30921d # v4.1.0
+        with:
+          version: 10.34.9
+          run_install: false
+
+      - name: Install Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Frozen install
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify staging database target
+        env:
+          HIVORR_ENV: staging
+          BACKEND_ENVIRONMENT: staging
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          DATABASE_URL: ${{ secrets.WORKER_DATABASE_URL }}
+        run: node scripts/verify-backend-target.mjs
+
+      - name: Verify least-privilege worker role
+        env:
+          WORKER_DATABASE_URL: ${{ secrets.WORKER_DATABASE_URL }}
+        run: node scripts/verify-worker-database-role.mjs
+
+      - name: Engineering SBOM (Syft, pinned)
+        run: |
+          mkdir -p artifacts
+          chmod 0777 artifacts
+          docker run --rm --network none -e SYFT_CHECK_FOR_APP_UPDATE=false \
+            --security-opt=no-new-privileges --cap-drop=ALL \
+            -v "$PWD:/src:ro" -v "$PWD/artifacts:/out" -w /src \
+            anchore/syft:v1.58.0@sha256:1be4f32a53fdf0e20751603b88a26853044648089a017cc5cad7f5778a9fda03 \
+            dir:. --exclude '**/node_modules/**' --exclude './.git/**' \
+            --exclude './dist/**' --exclude './visual/**' --exclude './coverage/**' \
+            --exclude './artifacts/**' \
+            -o cyclonedx-json=/out/engineering-sbom.cdx.json
+          sha256sum artifacts/engineering-sbom.cdx.json > artifacts/engineering-sbom.cdx.json.sha256
+
+      - name: Import SBOM into staging inventory
+        env:
+          WORKER_DATABASE_URL: ${{ secrets.WORKER_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${WORKER_DATABASE_URL:-}" ]; then
+            echo "WORKER_DATABASE_URL is not configured for staging."
+            exit 1
+          fi
+          pnpm engineering:sbom-import \
+            --file artifacts/engineering-sbom.cdx.json \
+            --environment staging \
+            --release-sha "$GITHUB_SHA" \
+            --source-ref "github-actions:${GITHUB_RUN_ID}" \
+            --imported-by "staging-sbom-workflow"
+
+      - name: Upload staging engineering SBOM
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: engineering-staging-sbom-${{ github.sha }}
+          path: |
+            artifacts/engineering-sbom.cdx.json
+            artifacts/engineering-sbom.cdx.json.sha256
+          retention-days: 30
+          if-no-files-found: warn

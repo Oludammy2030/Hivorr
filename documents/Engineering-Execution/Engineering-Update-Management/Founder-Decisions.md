@@ -1,0 +1,40 @@
+# Engineering Update Management — Founder Decisions
+
+## Phase 0 selected positions (26 December 2026)
+
+| ID | Position | Status |
+|---|---|---|
+| D-UPD-01 | Use the existing modular monolith; add an `engineering` module and schema. | Selected |
+| D-UPD-02 | MVP is Phases 0-3 plus read-only Phase 4 evidence capture. | Selected |
+| D-UPD-03 | Extend the existing typed approval engine. | Selected (Phase 2) |
+| D-UPD-04 | Control Portal is the decision/evidence interface; GitHub remains deployment authority. | Selected (Phase 4) |
+| D-UPD-05 | Use a dedicated founder-owned Telegram bot. | Selected (Phase 3; not installed) |
+| D-UPD-06 | Use category-based retention. | Selected (periods still pending; no automatic deletion) |
+| D-UPD-07 | Evaluate SBOM/security tools before approval or installation. | Selected; evaluated |
+| D-UPD-08 | Immediately investigate the expired `picomatch` exception. | Selected; investigated and closed as obsolete |
+
+## Phase 1 defaults approved with "approve both" (26 December 2026)
+
+- Inventory owner: Founder accountable for all categories; category delegation is recorded later.
+- Tools: Syft, OSV-Scanner, Gitleaks and Trivy, pinned in CI; no hosted service.
+- Retention: no automatic deletion during Phase 1; Engineering records retained pending the category schedule.
+- Reviewers: `code-reviewer` (mandatory), `security-auditor`, `architecture-reviewer`, `database-reviewer`, `devops-platform-engineer`, `test-reviewer`; `product-ux-reviewer` for Control Portal views.
+- Phase 1 includes inventory/SBOM ingestion, official-source adapters, lease-backed monitoring worker, database/RLS/grants, read-only Control Portal views and monitoring health.
+- Excluded: Telegram, approval-engine changes, staging/deployment automation, dependency upgrades, AI runtime and production release actions.
+
+## Completion approval (26 December 2026)
+
+Founder approved completion of `EP-UPD-001` and `EP-UPD-002` ("approved") following the final completion decision report; approval reference `FOUNDER-EP-UPD-2026-12-26`.
+
+- `EP-UPD-001` — **COMPLETED**: withdrawn `picomatch` advisory exception closed; regression guard retained.
+- `EP-UPD-002` — **COMPLETED**: Phase 1 engineering monitoring foundation merged to `staging` via PR #376 (`50fa5f1`) with CI artifact-permission fix via PR #378 (`d6d0a92`); staging CI and Fly deployment verified green.
+- Approved `documents/Context/ARCHITECTURE.md` eleven-module/`engineering` schema update.
+- Accepted the recorded Phase 1 items: mobile horizontal-scroll tables inside named keyboard-focusable regions (`UX-01`); engineering enum duplication deferred (`UNRESOLVED-01`); LOW residuals/limitations recorded in `execution-records/EP-UPD-002.md` §13.
+- Production SBOM import, retention periods, Phase 2 approval-engine integration, Phase 3 Telegram alerting and Phase 4 deployment/release evidence remain separately authorised future work.
+
+## Still pending before later phases
+
+- Phase 2: approval-engine extension, evidence binding, risk-acceptance workflow, capabilities for decisions.
+- Phase 3: Telegram bot setup, production/staging chat IDs, alert categories, quiet hours, report content and delivery testing.
+- Phase 4: release-evidence integration and portal/GitHub approval correlation.
+- Retention periods per evidence category.

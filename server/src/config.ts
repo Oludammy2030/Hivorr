@@ -297,11 +297,31 @@ function refineConfig(
       message: "SUPABASE_PROJECT_REF is required in staging and production",
     })
   }
-  if (!value.DATABASE_URL) {
+  if (role === "api" && !value.DATABASE_URL) {
     context.addIssue({
       code: "custom",
       path: ["DATABASE_URL"],
       message: "DATABASE_URL is required in staging and production",
+    })
+  }
+  if (role === "worker" && !value.WORKER_DATABASE_URL) {
+    context.addIssue({
+      code: "custom",
+      path: ["WORKER_DATABASE_URL"],
+      message: "WORKER_DATABASE_URL is required for the worker in staging and production",
+    })
+  }
+  if (
+    role === "worker" &&
+    value.DATABASE_URL &&
+    value.WORKER_DATABASE_URL &&
+    value.DATABASE_URL !== value.WORKER_DATABASE_URL
+  ) {
+    context.addIssue({
+      code: "custom",
+      path: ["DATABASE_URL"],
+      message:
+        "worker DATABASE_URL must not use a different credential; use WORKER_DATABASE_URL only",
     })
   }
   if (!value.SESSION_ISSUER) {
@@ -487,7 +507,7 @@ export function databaseUrlMatchesProjectRef(databaseUrl: string, projectRef: st
 export const API_CONFIG = "HIVORR_API_CONFIG" as const
 
 export interface WorkerConfig {
-  /** Least-privilege worker role when provisioned; falls back to DATABASE_URL. */
+  /** Least-privilege worker role; required in staging/production, local fallback only in dev/test. */
   readonly databaseUrl: string | undefined
   readonly pollIntervalMs: number
   readonly batchSize: number
@@ -666,6 +686,7 @@ export function parseConfig(
   }
 
   const value = result.data
+  const deployedEnvironment = value.HIVORR_ENV === "staging" || value.HIVORR_ENV === "production"
   return {
     environment: value.HIVORR_ENV,
     backendEnvironment: value.BACKEND_ENVIRONMENT ?? value.HIVORR_ENV,
@@ -702,7 +723,8 @@ export function parseConfig(
       lockoutMs: value.AUTH_LOCKOUT_MS,
     },
     worker: {
-      databaseUrl: value.WORKER_DATABASE_URL ?? value.DATABASE_URL,
+      databaseUrl:
+        value.WORKER_DATABASE_URL ?? (deployedEnvironment ? undefined : value.DATABASE_URL),
       pollIntervalMs: value.WORKER_POLL_INTERVAL_MS,
       batchSize: value.WORKER_BATCH_SIZE,
       leaseMs: value.WORKER_LEASE_MS,

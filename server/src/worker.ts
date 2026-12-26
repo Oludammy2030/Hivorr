@@ -37,6 +37,8 @@ import { EvidenceScanRepository } from "./worker/evidence-scan-repository"
 import { EvidenceScanWorker } from "./worker/evidence-scan-worker"
 import type { OutboxLogger } from "./worker/outbox"
 import { OutboxRepository } from "./worker/outbox-repository"
+import { EngineeringMonitorRepository } from "./worker/engineering-monitor-repository"
+import { EngineeringMonitorWorker } from "./worker/engineering-monitor-worker"
 import { OutboxWorker } from "./worker/outbox-worker"
 import { NotificationDispatcher } from "./worker/notification-dispatcher"
 import { createHandlerRegistry } from "./worker/handler-registry"
@@ -104,7 +106,9 @@ async function bootstrap(): Promise<void> {
   // The worker never holds the API-only POD confirmation key.
   const config = loadConfig({ role: "worker" })
   if (!config.worker.databaseUrl) {
-    throw new ConfigurationError("WORKER_DATABASE_URL or DATABASE_URL is required for the worker")
+    throw new ConfigurationError(
+      "WORKER_DATABASE_URL is required for the worker (DATABASE_URL fallback is local/test only)",
+    )
   }
 
   const logger = createLogger({
@@ -143,6 +147,14 @@ async function bootstrap(): Promise<void> {
     createHandlerRegistry(notifications, expiry, config.environment),
     {
       batchSize: config.worker.batchSize,
+      pollIntervalMs: config.worker.pollIntervalMs,
+      logger: outboxLogger,
+    },
+  )
+
+  const engineeringMonitor = new EngineeringMonitorWorker(
+    new EngineeringMonitorRepository(pool, config.worker.workerId, 30 * 60 * 1000),
+    {
       pollIntervalMs: config.worker.pollIntervalMs,
       logger: outboxLogger,
     },
@@ -292,6 +304,7 @@ async function bootstrap(): Promise<void> {
   reconciliation?.start()
   servicesRelease.start()
   autoRelease.start()
+  engineeringMonitor.start()
   if (!evidenceScan) {
     logger.warn("worker.evidence_scan_disabled", {
       storage: storage.configured,
@@ -309,6 +322,7 @@ async function bootstrap(): Promise<void> {
     reconciliation: reconciliation !== undefined,
     servicesRelease: true,
     autoRelease: true,
+    engineeringMonitor: true,
     notifications: true,
     smsConfigured: smsAdapter.configured,
   })
@@ -320,6 +334,7 @@ async function bootstrap(): Promise<void> {
     await reconciliation?.stop()
     await servicesRelease.stop()
     await autoRelease.stop()
+    await engineeringMonitor.stop()
     await stopWorkerHealthServer(health.server, outboxLogger)
     await pool.end()
     process.exit(0)

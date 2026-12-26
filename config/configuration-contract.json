@@ -130,8 +130,11 @@
       "name": "WORKER_DATABASE_URL",
       "source": "config",
       "classification": "secret",
-      "requiredIn": [],
-      "description": "Least-privilege worker connection string. Falls back to DATABASE_URL."
+      "requiredIn": [
+        "staging",
+        "production"
+      ],
+      "description": "Least-privilege worker connection string. Required for the worker in staging and production; local/test may fall back to DATABASE_URL."
     },
     {
       "name": "WORKER_POLL_INTERVAL_MS",

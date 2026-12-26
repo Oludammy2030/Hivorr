@@ -1897,3 +1897,124 @@ export {
   riderPerformanceQuerySchema,
   riderPerformanceSummarySchema,
 } from "@hivorr/shared"
+
+const engineeringSeveritySchema = z.enum([
+  "critical",
+  "high",
+  "medium",
+  "low",
+  "informational",
+  "unknown",
+])
+
+const engineeringCategorySchema = z.enum([
+  "runtime",
+  "framework",
+  "library",
+  "database",
+  "storage",
+  "infrastructure",
+  "security_tool",
+  "observability",
+  "testing",
+  "external_service",
+  "unknown",
+])
+
+/**
+ * Read-only Engineering Update Management Phase 1 snapshot.
+ *
+ * `updateAvailable` is null when either version is missing or non-semver; the
+ * API never reports an unknown update state as up to date.
+ */
+export const engineeringOverviewResponse = z.object({
+  generatedAt: z.string(),
+  advisoryTotal: z.number().int().nonnegative(),
+  summary: z.object({
+    totalComponents: z.number().int().nonnegative(),
+    installedComponents: z.number().int().nonnegative(),
+    componentsWithUpdates: z.number().int().nonnegative(),
+    componentsWithUnknownUpdateState: z.number().int().nonnegative(),
+    componentsWithAdvisories: z.number().int().nonnegative(),
+    criticalOrHighAdvisories: z.number().int().nonnegative(),
+    unhealthySources: z.number().int().nonnegative(),
+  }),
+  components: z.array(
+    z.object({
+      componentId: z.string(),
+      componentKey: z.string(),
+      name: z.string(),
+      category: engineeringCategorySchema,
+      ownerName: z.string(),
+      criticality: z.enum(["unknown", "low", "medium", "high", "critical"]),
+      exposure: z.enum(["unknown", "internal", "internet_facing"]),
+      lifecycleStatus: z.enum([
+        "unknown",
+        "supported",
+        "approaching_eol",
+        "end_of_life",
+        "unsupported",
+      ]),
+      environment: z.string().nullable(),
+      ecosystem: z.string().nullable(),
+      installedVersion: z.string().nullable(),
+      latestVersion: z.string().nullable(),
+      updateAvailable: z.boolean().nullable(),
+      releaseUrl: z.string().nullable(),
+      notesUrl: z.string().nullable(),
+      advisoryCount: z.number().int().nonnegative(),
+      lastSeenAt: z.string().nullable(),
+      latestFetchedAt: z.string().nullable(),
+    }),
+  ),
+  advisories: z.array(
+    z.object({
+      id: z.string(),
+      componentName: z.string(),
+      environment: z.string().nullable(),
+      installedVersion: z.string(),
+      advisoryId: z.string(),
+      summary: z.string(),
+      severity: engineeringSeveritySchema,
+      matchStatus: z.enum(["affected", "withdrawn", "unknown"]),
+      affectedRange: z.string().nullable(),
+      fixedVersion: z.string().nullable(),
+      withdrawnAt: z.string().nullable(),
+      references: z.array(z.string()),
+      fetchedAt: z.string(),
+      lastSeenAt: z.string(),
+    }),
+  ),
+  sources: z.array(
+    z.object({
+      source: z.string(),
+      status: z.enum(["never_synced", "healthy", "degraded", "failed"]),
+      lastAttemptAt: z.string().nullable(),
+      lastSuccessAt: z.string().nullable(),
+      lastErrorCode: z.string().nullable(),
+      consecutiveFailures: z.number().int().nonnegative(),
+    }),
+  ),
+  recentRuns: z.array(
+    z.object({
+      id: z.string(),
+      source: z.string(),
+      status: z.enum(["running", "succeeded", "failed"]),
+      startedAt: z.string(),
+      finishedAt: z.string().nullable(),
+      recordsObserved: z.number().int().nonnegative(),
+      errorCode: z.string().nullable(),
+    }),
+  ),
+  leases: z.array(
+    z.object({
+      jobKey: z.string(),
+      nextRunAt: z.string(),
+      leaseOwner: z.string().nullable(),
+      leaseUntil: z.string().nullable(),
+      lastRunAt: z.string().nullable(),
+      lastStatus: z.enum(["succeeded", "failed"]).nullable(),
+      lastErrorCode: z.string().nullable(),
+    }),
+  ),
+})

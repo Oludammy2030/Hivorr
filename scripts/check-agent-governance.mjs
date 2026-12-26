@@ -95,7 +95,7 @@ const EXPECTED_AGENTS = [
     evidence: "documents/Task-Implementation/EP-04/execution-records/EP-04-067.md",
   },
   {
-    id: "product-ux-reviewer",
+    id: "ui-ux-product-experience-specialist",
     classification: "Additional §17 reviewer",
     approvalRef: "FOUNDER-EP-04-068-2026-12-25",
     evidence: "documents/Task-Implementation/EP-04/execution-records/EP-04-068.md",

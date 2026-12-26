@@ -2,17 +2,16 @@ import { useId, useState, type FormEvent } from "react"
 import { Link, useNavigate } from "react-router"
 import {
   Award,
+  Bell,
   ChevronRight,
   Mic,
   Navigation,
   Send,
-  ShieldCheck,
   ShoppingBag,
   Sparkles,
   Store,
   Truck,
   Users,
-  Wallet,
   Zap,
   type LucideIcon,
 } from "lucide-react"
@@ -24,6 +23,7 @@ import {
   TextField,
   colorTokens,
   fontTokens,
+  initialsOf,
   shadowTokens,
   statusLabel,
   useBreakpoint,
@@ -31,7 +31,7 @@ import {
 } from "@hivorr/design"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 
-import { apiClient } from "@/app/client"
+import { apiClient, expectResult } from "@/app/client"
 import { useSession } from "@/app/session-context"
 
 /**
@@ -52,11 +52,12 @@ export function timeOfDayGreeting(date: Date = new Date()): TimeGreeting {
   return "Good evening"
 }
 
-/** Uses the authenticated account name only; never invents one. */
+/** Uses the authenticated account's first name only; never invents one. */
 export function greetingFor(date: Date, displayName: string | null | undefined): string {
   const greeting = timeOfDayGreeting(date)
-  const name = (displayName ?? "").trim()
-  return name ? `${greeting}, ${name}` : greeting
+  const display = (displayName ?? "").trim()
+  const firstName = display ? (display.split(/\s+/)[0] ?? "") : ""
+  return firstName ? `${greeting}, ${firstName}! 👋` : `${greeting}! 👋`
 }
 
 /** Registered dashboard destination for each approved activity (ARCHITECTURE §4.2). */
@@ -173,14 +174,28 @@ export function ActivitySwitcher() {
     queryFn: () => apiClient.listActivities(),
     retry: false,
   })
+  const canReadNotifications = session.canPresent("notification.read")
+  const notifications = useQuery({
+    queryKey: ["notifications", "header"],
+    queryFn: async () =>
+      expectResult(await apiClient.listNotifications({ limit: "20" })) as unknown as {
+        readonly data: readonly { readonly readAt: string | null }[]
+        readonly page: { readonly hasMore: boolean }
+      },
+    enabled: session.status === "authenticated" && canReadNotifications,
+    retry: false,
+  })
   const [denial, setDenial] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [aiPrompt, setAiPrompt] = useState("")
   const [aiNotice, setAiNotice] = useState<string | null>(null)
 
   const stateFor = (id: string) => activities.data?.find((entry) => entry.id === id)?.state
-  const displayName =
-    session.status === "authenticated" ? session.session?.account.displayName : null
+  const account = session.status === "authenticated" ? session.session?.account : undefined
+  const displayName = account?.displayName ?? null
+  const profileName = displayName?.trim() || account?.email || "Your account"
+  const profileInitials = initialsOf(displayName, account?.email)
+  const unreadNotifications = notifications.data?.data.filter((entry) => !entry.readAt).length ?? 0
   const greeting = greetingFor(new Date(), displayName)
 
   async function open(activity: ActivityCard) {
@@ -270,46 +285,79 @@ export function ActivitySwitcher() {
             Hivorr
           </span>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <Link
-            to="/verification"
-            aria-label="Verification"
+            to="/explore/hire#notifications"
+            aria-label={
+              unreadNotifications > 0
+                ? `Notifications — ${unreadNotifications} unread`
+                : "Notifications"
+            }
+            title="Notifications"
             style={{
+              position: "relative",
+              width: 36,
+              height: 36,
+              borderRadius: "50%",
+              border: `1px solid ${colorTokens.border}`,
+              background: colorTokens.surface,
+              color: colorTokens.ink,
               display: "flex",
               alignItems: "center",
-              gap: 6,
-              padding: isMobile ? 9 : "8px 12px",
-              borderRadius: 10,
-              border: `1px solid ${colorTokens.border}`,
-              color: colorTokens.ink,
-              fontSize: 13,
-              fontWeight: 700,
+              justifyContent: "center",
               textDecoration: "none",
+              flexShrink: 0,
             }}
           >
-            <ShieldCheck size={15} color={colorTokens.brand} />
-            {isMobile ? null : "Verification"}
+            <Bell size={18} color={colorTokens.ink} aria-hidden="true" />
+            {unreadNotifications > 0 ? (
+              <span
+                aria-hidden="true"
+                style={{
+                  position: "absolute",
+                  top: -4,
+                  right: -4,
+                  minWidth: 18,
+                  height: 18,
+                  padding: "0 4px",
+                  borderRadius: 999,
+                  background: colorTokens.danger,
+                  color: colorTokens.surface,
+                  fontFamily: fontTokens.body,
+                  fontSize: 10,
+                  fontWeight: 800,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  boxSizing: "border-box",
+                }}
+              >
+                {unreadNotifications > 9 ? "9+" : String(unreadNotifications)}
+              </span>
+            ) : null}
           </Link>
           <Link
-            to="/wallet"
-            aria-label="Wallet"
+            to="/profile"
+            aria-label={`${profileName} — profile`}
+            title={`${profileName} — profile`}
             style={{
+              width: 36,
+              height: 36,
+              borderRadius: "50%",
+              background: colorTokens.brandTint,
+              color: colorTokens.brand,
               display: "flex",
               alignItems: "center",
-              gap: 6,
-              padding: isMobile ? 9 : "8px 12px",
-              borderRadius: 10,
-              border: `1px solid ${colorTokens.border}`,
-              color: colorTokens.ink,
-              fontSize: 13,
-              fontWeight: 700,
+              justifyContent: "center",
+              fontFamily: fontTokens.display,
+              fontWeight: 800,
+              fontSize: 12,
               textDecoration: "none",
+              flexShrink: 0,
             }}
           >
-            <Wallet size={15} color={colorTokens.brand} />
-            {isMobile ? null : "Wallet"}
+            {profileInitials}
           </Link>
-          {!isMobile ? <Pill tone="brand">One account · Many activities</Pill> : null}
         </div>
       </div>
 
@@ -322,67 +370,6 @@ export function ActivitySwitcher() {
           boxSizing: "border-box",
         }}
       >
-        <section
-          aria-labelledby="concierge-greeting"
-          style={{
-            background: colorTokens.brandTint,
-            border: `1px solid ${colorTokens.border}`,
-            borderRadius: 22,
-            padding: isMobile ? 20 : 28,
-            marginBottom: isMobile ? 24 : 30,
-          }}
-        >
-          <Pill
-            tone="brand"
-            style={{
-              background: colorTokens.surface,
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 5,
-              marginBottom: 12,
-            }}
-          >
-            <Sparkles size={12} aria-hidden="true" />
-            Ìmọ̀
-          </Pill>
-          <h1
-            id="concierge-greeting"
-            style={{
-              fontFamily: fontTokens.display,
-              fontWeight: 800,
-              fontSize: isMobile ? 26 : 34,
-              color: colorTokens.ink,
-              lineHeight: 1.15,
-              letterSpacing: -0.8,
-            }}
-          >
-            {greeting}
-          </h1>
-          <p
-            style={{
-              fontFamily: fontTokens.display,
-              fontWeight: 700,
-              fontSize: isMobile ? 18 : 22,
-              color: colorTokens.ink,
-              lineHeight: 1.3,
-              marginTop: 8,
-            }}
-          >
-            What would you like to do today?
-          </p>
-          <p
-            style={{
-              fontFamily: fontTokens.body,
-              fontSize: 14,
-              lineHeight: 1.6,
-              color: colorTokens.gray,
-              marginTop: 8,
-            }}
-          >
-            One account. Many activities. Choose where you want to start.
-          </p>
-        </section>
-
         <section
           aria-labelledby="ai-concierge-title"
           style={{
@@ -417,7 +404,7 @@ export function ActivitySwitcher() {
                   flexWrap: "wrap",
                 }}
               >
-                <h2
+                <h1
                   id="ai-concierge-title"
                   style={{
                     fontFamily: fontTokens.display,
@@ -426,10 +413,11 @@ export function ActivitySwitcher() {
                     color: colorTokens.ink,
                     lineHeight: 1.1,
                     letterSpacing: -0.6,
+                    margin: 0,
                   }}
                 >
                   {AI_CONCIERGE_NAME}
-                </h2>
+                </h1>
                 <p
                   style={{
                     fontFamily: fontTokens.body,
@@ -442,21 +430,21 @@ export function ActivitySwitcher() {
                   Your personal AI assistant on Hivorr
                 </p>
               </div>
-              <p
-                style={{
-                  fontFamily: fontTokens.body,
-                  fontSize: 14,
-                  lineHeight: 1.55,
-                  color: colorTokens.gray,
-                  marginTop: 6,
-                }}
-              >
-                {
-                  "I'm Ìmọ̀, your personal AI assistant on Hivorr. Tell me what you're looking for or what you want to accomplish, and I'll help you explore possibilities, find the right opportunities, and navigate the Hivorr ecosystem."
-                }
-              </p>
             </div>
           </div>
+
+          <p
+            style={{
+              fontFamily: fontTokens.display,
+              fontSize: isMobile ? 18 : 20,
+              fontWeight: 800,
+              color: colorTokens.ink,
+              lineHeight: 1.3,
+              marginTop: 14,
+            }}
+          >
+            {greeting}
+          </p>
 
           <p
             style={{
@@ -465,10 +453,24 @@ export function ActivitySwitcher() {
               fontWeight: 800,
               color: colorTokens.ink,
               lineHeight: 1.3,
-              marginTop: 14,
+              marginTop: 6,
             }}
           >
             How can I help you today?
+          </p>
+
+          <p
+            style={{
+              fontFamily: fontTokens.body,
+              fontSize: 14,
+              lineHeight: 1.55,
+              color: colorTokens.gray,
+              marginTop: 6,
+            }}
+          >
+            {
+              "I'm here to help you explore opportunities, discover products and services, connect with the right people, and accomplish more across Hivorr."
+            }
           </p>
 
           <form
@@ -477,7 +479,7 @@ export function ActivitySwitcher() {
               display: "flex",
               alignItems: "center",
               gap: 8,
-              marginTop: 8,
+              marginTop: 12,
               background: colorTokens.surface,
               border: `1px solid ${colorTokens.border}`,
               borderRadius: 16,

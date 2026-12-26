@@ -12,6 +12,7 @@ export type Section =
   | "verification"
   | "taxonomy"
   | "payments"
+  | "engineering"
 
 export interface SectionLink {
   readonly id: Section
@@ -111,6 +112,17 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       },
     ],
   },
+  {
+    label: "Engineering",
+    items: [
+      {
+        id: "engineering",
+        label: "Update Management",
+        path: "/engineering",
+        capabilities: ["admin.engineering.read"],
+      },
+    ],
+  },
 ]
 
 interface SectionPath {
@@ -132,6 +144,7 @@ export const SECTION_PATHS: readonly SectionPath[] = [
   { section: "denials", path: "/access/denials" },
   { section: "approvals", path: "/approvals" },
   { section: "audit", path: "/audit" },
+  { section: "engineering", path: "/engineering" },
 ]
 
 /**
@@ -153,6 +166,7 @@ export const SECTION_TITLES: Readonly<Record<Section, string>> = {
   denials: "Denials",
   approvals: "Approvals",
   audit: "Audit",
+  engineering: "Engineering Update Management",
 }
 
 export function sectionTitle(section: Section): string {

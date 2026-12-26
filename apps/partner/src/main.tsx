@@ -4,7 +4,7 @@ import { getPortal } from "@hivorr/shared"
 import "./foundation.css"
 
 const portal = getPortal("partner")
-document.title = `${portal.name} — Hivorr`
+document.title = `Hivorr | ${portal.name}`
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

@@ -461,7 +461,7 @@ jobs:
     name: secret and dependency scan
     needs: install
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -486,6 +486,64 @@ jobs:
 
       - name: Dependency audit (High and Critical block)
         run: pnpm security:deps
+
+      - name: Engineering SBOM (Syft, pinned)
+        run: |
+          mkdir -p artifacts
+          chmod 0777 artifacts
+          docker run --rm --network none -e SYFT_CHECK_FOR_APP_UPDATE=false \
+            --security-opt=no-new-privileges --cap-drop=ALL \
+            -v "$PWD:/src:ro" -v "$PWD/artifacts:/out" -w /src \
+            anchore/syft:v1.58.0@sha256:1be4f32a53fdf0e20751603b88a26853044648089a017cc5cad7f5778a9fda03 \
+            dir:. --exclude '**/node_modules/**' --exclude './.git/**' \
+            --exclude './dist/**' --exclude './visual/**' --exclude './coverage/**' \
+            --exclude './artifacts/**' \
+            -o cyclonedx-json=/out/engineering-sbom.cdx.json
+          sha256sum artifacts/engineering-sbom.cdx.json > artifacts/engineering-sbom.cdx.json.sha256
+
+      - name: Engineering OSV scan (High and Critical block)
+        run: |
+          mkdir -p artifacts
+          chmod 0777 artifacts
+          set +e
+          docker run --rm --security-opt=no-new-privileges --cap-drop=ALL \
+            -v "$PWD:/src:ro" -v "$PWD/artifacts:/out" -w /src \
+            ghcr.io/google/osv-scanner:v2.8.1@sha256:d643fe87a1690564aad3675d994a2b602b03ac8284f54ee832b2222d0c0c2612 \
+            scan source --lockfile pnpm-lock.yaml --format json \
+            --output-file /out/osv-results.json .
+          scanner_status=$?
+          set -e
+          echo "osv-scanner exit: $scanner_status"
+          if [ "$scanner_status" -ne 0 ] && [ "$scanner_status" -ne 1 ]; then
+            echo "OSV-Scanner failed operationally (exit $scanner_status)."
+            exit 1
+          fi
+          node scripts/check-engineering-osv.mjs artifacts/osv-results.json
+
+      - name: Engineering secret scan (Gitleaks, pinned)
+        run: |
+          docker run --rm --security-opt=no-new-privileges --cap-drop=ALL \
+            -v "$PWD:/repo:ro" \
+            ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+            dir /repo --config /repo/.gitleaks.toml --no-banner --redact --exit-code 1
+
+      - name: Engineering configuration scan (Trivy, pinned)
+        run: |
+          docker run --rm --security-opt=no-new-privileges --cap-drop=ALL \
+            -v "$PWD/Dockerfile:/scan/Dockerfile:ro" \
+            aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            config /scan --severity HIGH,CRITICAL --exit-code 1 --timeout 5m
+
+      - name: Upload engineering SBOM
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: engineering-sbom-${{ github.sha }}
+          path: |
+            artifacts/engineering-sbom.cdx.json
+            artifacts/engineering-sbom.cdx.json.sha256
+          retention-days: 90
+          if-no-files-found: error
 
   ci-complete:
     name: ci-complete

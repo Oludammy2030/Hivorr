@@ -109,4 +109,112 @@ describe("CI pipeline contract", () => {
     expect(ci).toContain("image: postgres:17")
     expect(ci).toContain('--health-cmd "pg_isready -U postgres"')
   })
+
+  it("keeps the engineering tools digest-pinned and fail-gated", () => {
+    for (const image of [
+      "anchore/syft:v1.58.0",
+      "ghcr.io/google/osv-scanner:v2.8.1",
+      "ghcr.io/gitleaks/gitleaks:v8.30.1",
+      "aquasec/trivy:0.77.0",
+    ]) {
+      expect(ci).toMatch(
+        new RegExp(`${image.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}@sha256:[0-9a-f]{64}`),
+      )
+    }
+    expect(ci).toContain("node scripts/check-engineering-osv.mjs artifacts/osv-results.json")
+    expect(ci).toContain("--config /repo/.gitleaks.toml")
+    expect(ci).toContain("if-no-files-found: error")
+  })
+
+  it("keeps the withdrawn picomatch ignore removed and its exact pin intact", () => {
+    const pkg = JSON.parse(read("package.json")) as {
+      pnpm?: { auditConfig?: { ignoreGhsas?: string[] }; overrides?: Record<string, string> }
+    }
+    expect(pkg.pnpm?.auditConfig?.ignoreGhsas ?? []).not.toContain("GHSA-fc5q-39xc-vjpf")
+    expect(pkg.pnpm?.overrides?.picomatch).toBe("4.0.7")
+  })
+
+  it("scopes the staging worker runtime credential to the worker role", () => {
+    const stagingDeploy = read(".github/workflows/deploy-fly-staging.yml")
+    expect(stagingDeploy).toContain("node scripts/verify-worker-database-role.mjs")
+    expect(stagingDeploy).toContain('worker_db="$WORKER_DATABASE_URL"')
+    expect(stagingDeploy).not.toContain('worker_db="${WORKER_DATABASE_URL:-$DATABASE_URL}"')
+    expect(stagingDeploy).toMatch(
+      /--app hivorr-staging-worker --stage \\\n\s+DATABASE_URL="\$worker_db" \\\n\s+WORKER_DATABASE_URL="\$worker_db" \\/,
+    )
+  })
+
+  it("keeps the staging SBOM import manual, import-only, staging-only and pinned", () => {
+    const stagingDeploy = read(".github/workflows/deploy-fly-staging.yml")
+    const inputStart = stagingDeploy.indexOf("  workflow_dispatch:")
+    const permissionsStart = stagingDeploy.indexOf("\npermissions:")
+    expect(inputStart).toBeGreaterThan(-1)
+    const inputBlock = stagingDeploy.slice(inputStart, permissionsStart)
+    expect(inputBlock).toContain("import_sbom:")
+    expect(inputBlock).toContain("required: false")
+    expect(inputBlock).toContain("default: false")
+    expect(inputBlock).toContain("type: boolean")
+
+    const jobsStart = stagingDeploy.indexOf("\njobs:\n")
+    const jobsText = stagingDeploy.slice(jobsStart + "\njobs:\n".length)
+    const blocks = jobsText.split(/\n(?= {2}[a-z][a-z0-9-]*:\n)/)
+    const jobBlock = (name: string) =>
+      blocks.find((block) => block.startsWith(`  ${name}:\n`)) ?? ""
+    const verifyPrBlock = jobBlock("verify-pr")
+    const deployBlock = jobBlock("deploy")
+    const importBlock = jobBlock("import-sbom")
+    expect(verifyPrBlock).not.toBe("")
+    expect(deployBlock).not.toBe("")
+    expect(importBlock).not.toBe("")
+    const jobGuard =
+      "github.ref == 'refs/heads/staging' && (github.event_name != 'workflow_dispatch' || inputs.import_sbom != true)"
+    expect(verifyPrBlock).toContain(`if: ${jobGuard}`)
+    expect(deployBlock).toContain(`if: ${jobGuard}`)
+    expect(importBlock).toContain(
+      "if: github.event_name == 'workflow_dispatch' && inputs.import_sbom == true && github.ref == 'refs/heads/staging'",
+    )
+    expect(importBlock).toContain("environment: staging")
+    expect(importBlock).toContain("permissions:\n      contents: read")
+    expect(importBlock).toContain("persist-credentials: false")
+    expect(importBlock).not.toContain("needs: deploy")
+    expect(importBlock).not.toContain("environment: production")
+    expect(importBlock).not.toContain("--environment production")
+    expect(importBlock).not.toContain("secrets.DATABASE_URL")
+    expect(importBlock).not.toContain("secrets.MIGRATOR_DATABASE_URL")
+    expect(importBlock).not.toContain("secrets.FLY_API_TOKEN")
+
+    const verifyIndex = importBlock.indexOf("node scripts/verify-backend-target.mjs")
+    const roleIndex = importBlock.indexOf("node scripts/verify-worker-database-role.mjs")
+    const syftIndex = importBlock.indexOf("anchore/syft:v1.58.0@")
+    const cliIndex = importBlock.indexOf("pnpm engineering:sbom-import")
+    expect(verifyIndex).toBeGreaterThan(-1)
+    expect(roleIndex).toBeGreaterThan(verifyIndex)
+    expect(syftIndex).toBeGreaterThan(roleIndex)
+    expect(cliIndex).toBeGreaterThan(syftIndex)
+
+    expect(importBlock).toContain("HIVORR_ENV: staging")
+    expect(importBlock).toContain("BACKEND_ENVIRONMENT: staging")
+    expect(importBlock).toContain("SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}")
+    expect(importBlock).toContain("DATABASE_URL: ${{ secrets.WORKER_DATABASE_URL }}")
+    expect(importBlock).toContain("WORKER_DATABASE_URL: ${{ secrets.WORKER_DATABASE_URL }}")
+    expect(importBlock).toContain("set -euo pipefail")
+    expect(importBlock).toContain("WORKER_DATABASE_URL:-")
+    expect(importBlock).toContain("--network none")
+    expect(importBlock).toContain("SYFT_CHECK_FOR_APP_UPDATE=false")
+    expect(importBlock).toContain("--security-opt=no-new-privileges")
+    expect(importBlock).toContain("--cap-drop=ALL")
+    expect(importBlock).toContain('-v "$PWD:/src:ro"')
+    expect(importBlock).toContain('-v "$PWD/artifacts:/out"')
+    expect(importBlock).toContain("chmod 0777 artifacts")
+    const syftImage = ci.match(/anchore\/syft:v1\.58\.0@sha256:[0-9a-f]{64}/)?.[0]
+    expect(syftImage).toBeTruthy()
+    expect(importBlock).toContain(syftImage!)
+    expect(importBlock).toContain("--file artifacts/engineering-sbom.cdx.json")
+    expect(importBlock).toContain("--environment staging")
+    expect(importBlock).toContain('--release-sha "$GITHUB_SHA"')
+    expect(importBlock).toContain('--source-ref "github-actions:${GITHUB_RUN_ID}"')
+    expect(importBlock).toContain('--imported-by "staging-sbom-workflow"')
+    expect(importBlock).toContain("engineering-staging-sbom-${{ github.sha }}")
+    expect(importBlock).toContain("retention-days: 30")
+  })
 })

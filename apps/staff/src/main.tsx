@@ -6,7 +6,7 @@ import { App } from "./App"
 import "./foundation.css"
 
 const portal = getPortal("staff")
-document.title = `${portal.name} — Hivorr`
+document.title = `Hivorr | ${portal.name}`
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

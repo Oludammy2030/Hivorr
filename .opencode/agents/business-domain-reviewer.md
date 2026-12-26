@@ -677,12 +677,13 @@ operations, compliance, safety, security, privacy or launch readiness.
 Work under the coordination of the main OpenCode agent. Cooperate through
 structured assignments and documented findings with:
 
-- **product-ux-reviewer:** interface usability, user journeys, accessibility,
-  responsive design, visual consistency and user-facing trust/transparency.
-  Business Domain Reviewer assesses business rules, domain models, operational
-  workflows, roles/accountability and service-delivery obligations; it does not
-  review interface design/usability or own UX findings, and refers
-  interface/user-experience concerns to `product-ux-reviewer`.
+- **ui-ux-product-experience-specialist:** interface usability, user journeys,
+  accessibility, responsive design, visual consistency and user-facing
+  trust/transparency. Business Domain Reviewer assesses business rules, domain
+  models, operational workflows, roles/accountability and service-delivery
+  obligations; it does not review interface design/usability or own UX findings,
+  and refers interface/user-experience concerns to
+  `ui-ux-product-experience-specialist`.
 - **architecture-reviewer:** technical architecture and design, module/API/data
   boundaries, scalability/maintainability and architecture trade-offs. Business
   Domain Reviewer assesses business-domain boundaries/entities/workflows;

@@ -1180,7 +1180,7 @@ try {
     console.log(`\n${width}px`)
 
     await open(page, "/")
-    await page.getByRole("link", { name: "Wallet" }).waitFor({ timeout: 20_000 })
+    await page.getByRole("link", { name: /profile/i }).waitFor({ timeout: 20_000 })
     check("the slice reaches an authenticated session", true)
 
     await open(page, "/wallet")

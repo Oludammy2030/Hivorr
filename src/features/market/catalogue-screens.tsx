@@ -104,7 +104,7 @@ export function MarketHomeView({
   return (
     <main
       style={{
-        padding: isMobile ? "18px 16px 90px" : "28px 32px 48px",
+        padding: isMobile ? 0 : "28px 32px 48px",
         maxWidth: 1240,
         margin: "0 auto",
       }}
@@ -116,14 +116,14 @@ export function MarketHomeView({
           padding: isMobile ? "26px 20px" : "38px 42px",
           color: colorTokens.surface,
           display: "grid",
-          gridTemplateColumns: isDesktop ? "1.3fr 0.7fr" : "1fr",
+          gridTemplateColumns: isDesktop ? "1.3fr 0.7fr" : "minmax(0, 1fr)",
           gap: 24,
           alignItems: "center",
           overflow: "hidden",
           position: "relative",
         }}
       >
-        <div style={{ position: "relative", zIndex: 1 }}>
+        <div style={{ position: "relative", zIndex: 1, minWidth: 0 }}>
           <p
             style={{
               fontSize: 11,

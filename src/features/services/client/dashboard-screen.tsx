@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 
 import { ArrowDownToLine, Briefcase, FileText, MessageCircle, Plus, Users } from "lucide-react"
 import { Link } from "react-router"
@@ -554,58 +554,62 @@ export function ClientDashboardView({
               )}
             </Card>
 
-            <Card>
-              <SectionHeader title="Notifications" />
-              {notifications.length === 0 ? (
-                <p style={{ color: colorTokens.gray, fontSize: 12 }}>No notifications yet.</p>
-              ) : (
-                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                  {notifications.slice(0, 5).map((notification) => (
-                    <div
-                      key={notification.id}
-                      style={{
-                        paddingBottom: 10,
-                        borderBottom: `1px solid ${colorTokens.border}`,
-                      }}
-                    >
-                      <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-                        <p style={{ fontSize: 12, fontWeight: 700, color: colorTokens.ink }}>
-                          {notification.title}
-                        </p>
-                        <span style={{ fontSize: 10, color: colorTokens.mutedText, flexShrink: 0 }}>
-                          {notification.readAt ? "Read" : "Unread"}
-                        </span>
-                      </div>
-                      <p
+            <div id="notifications">
+              <Card>
+                <SectionHeader title="Notifications" />
+                {notifications.length === 0 ? (
+                  <p style={{ color: colorTokens.gray, fontSize: 12 }}>No notifications yet.</p>
+                ) : (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                    {notifications.slice(0, 5).map((notification) => (
+                      <div
+                        key={notification.id}
                         style={{
-                          fontSize: 11,
-                          color: colorTokens.gray,
-                          lineHeight: 1.5,
-                          marginTop: 3,
+                          paddingBottom: 10,
+                          borderBottom: `1px solid ${colorTokens.border}`,
                         }}
                       >
-                        {notification.body}
-                      </p>
-                      <p style={{ fontSize: 10, color: colorTokens.mutedText, marginTop: 3 }}>
-                        {formatDateTime(notification.createdAt)}
-                      </p>
-                      {!notification.readAt && onMarkRead ? (
-                        <div style={{ marginTop: 6 }}>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            disabled={markingId === notification.id}
-                            onClick={() => onMarkRead(notification.id)}
+                        <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                          <p style={{ fontSize: 12, fontWeight: 700, color: colorTokens.ink }}>
+                            {notification.title}
+                          </p>
+                          <span
+                            style={{ fontSize: 10, color: colorTokens.mutedText, flexShrink: 0 }}
                           >
-                            {markingId === notification.id ? "Marking…" : "Mark read"}
-                          </Button>
+                            {notification.readAt ? "Read" : "Unread"}
+                          </span>
                         </div>
-                      ) : null}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </Card>
+                        <p
+                          style={{
+                            fontSize: 11,
+                            color: colorTokens.gray,
+                            lineHeight: 1.5,
+                            marginTop: 3,
+                          }}
+                        >
+                          {notification.body}
+                        </p>
+                        <p style={{ fontSize: 10, color: colorTokens.mutedText, marginTop: 3 }}>
+                          {formatDateTime(notification.createdAt)}
+                        </p>
+                        {!notification.readAt && onMarkRead ? (
+                          <div style={{ marginTop: 6 }}>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              disabled={markingId === notification.id}
+                              onClick={() => onMarkRead(notification.id)}
+                            >
+                              {markingId === notification.id ? "Marking…" : "Mark read"}
+                            </Button>
+                          </div>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Card>
+            </div>
 
             <InfoNote tone="brand" icon={<ArrowDownToLine size={16} />} title="One shared wallet">
               Hire payments use your single Hivorr NGN wallet. Wallet balances are shown exactly as
@@ -666,12 +670,21 @@ function DashboardContainer({ session }: { readonly session: SessionResponse }) 
   const [markingId, setMarkingId] = useState<string | undefined>()
   const [actionDenial, setActionDenial] = useState<DenialCopy | undefined>()
 
+  useEffect(() => {
+    if (typeof window === "undefined" || window.location.hash !== "#notifications") return
+    const frame = requestAnimationFrame(() => {
+      document.getElementById("notifications")?.scrollIntoView({ block: "start" })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [])
+
   async function markRead(notificationId: string) {
     setMarkingId(notificationId)
     setActionDenial(undefined)
     try {
       await expectResult(await apiClient.markNotificationRead({ notificationId }))
       await queryClient.invalidateQueries({ queryKey: ["client", "notifications"] })
+      await queryClient.invalidateQueries({ queryKey: ["notifications", "header"] })
     } catch (error) {
       setActionDenial(denialFrom(error))
     } finally {
