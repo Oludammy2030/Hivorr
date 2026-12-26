@@ -25,5 +25,7 @@ review protocol (`SEQUENTIAL_PHASE_EXECUTION_PROTOCOL.md` v1.1) still applies.
 - `OPERATIONS-RUNBOOK.md` - Phase 1 SBOM import, failure codes, recovery and CI tooling.
 - `tasks/EP-UPD-001 - Close withdrawn picomatch exception.md`
 - `tasks/EP-UPD-002 - Phase 1 engineering monitoring foundation.md`
+- `tasks/EP-UPD-003 - Staging SBOM import operationalisation.md`
 - `execution-records/EP-UPD-001.md`
 - `execution-records/EP-UPD-002.md`
+- `execution-records/EP-UPD-003.md`

@@ -49,6 +49,38 @@ WORKER_DATABASE_URL=... pnpm engineering:sbom-import \
   under the forced-RLS tables before using the importer.
 - No production SBOM should be imported until the founder authorises production use of the CLI.
 
+### Staging manual import workflow
+
+After the CLI is available on `staging`, a founder/maintainer can import the staging
+commit's inventory manually through the existing staging deployment workflow:
+
+```text
+gh workflow run deploy-fly-staging.yml --ref staging -f import_sbom=true
+```
+
+The manual job runs only when `import_sbom` is explicitly true; push-based staging
+deployments do not import an SBOM, and this dispatch skips the `verify-pr`/`deploy`
+jobs, so it does not run migrations, build or redeploy staging. The job uses
+`environment: staging` secrets, validates `WORKER_DATABASE_URL` against the
+configured staging Supabase project with `scripts/verify-backend-target.mjs`,
+confirms the credential uses the least-privilege `hivorr_worker_login` role, scans
+the checked-out staging commit with the same pinned Syft digest as CI under
+`--network none`, and runs `pnpm engineering:sbom-import` with
+`--environment staging`, the staging commit SHA and a run-scoped source reference.
+It never uses `DATABASE_URL` for the import and never touches production. The
+generated SBOM and SHA-256 checksum are retained as the workflow artifact
+`engineering-staging-sbom-<sha>` for 30 days.
+
+The staging GitHub environment must hold `WORKER_DATABASE_URL` (worker login role)
+and `SUPABASE_PROJECT_REF`; missing or mismatched values fail closed before any
+write. GitHub Free cannot enforce environment required reviewers, so dispatch
+authority follows repository write permission and the enforced
+`refs/heads/staging` guard.
+
+The imported inventory is visible in Control Portal immediately; source health and
+advisory data populate once the staging worker runs. Start the worker with
+`scripts/staging-start.ps1` and then inspect Engineering → Update Management.
+
 ## Failure codes
 
 | Code | Meaning | Action |
