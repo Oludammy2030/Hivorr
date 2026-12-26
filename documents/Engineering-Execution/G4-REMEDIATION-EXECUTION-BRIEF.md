@@ -39,6 +39,10 @@ The inherited staging API runtime database connection has `rolbypassrls = true`;
 policies, grants and `hivorr_api` probes exist, and service participant filters are a second line,
 but runtime RLS is not enforced. This affects platform-wide data-boundary claims, not only EP-04.
 
+**Status (2026-12-26):** Founder approved **Option A** direction; scoped task document and runbook
+prepared at `G4-001-RUNTIME-RLS-REMEDIATION-TASK.md` and `G4-001-RUNTIME-RLS-REMEDIATION-RUNBOOK.md`.
+Execution remains pending go-ahead, role/secret owner and staging window.
+
 ### Options
 
 **Option A (recommended): constrained runtime role without `BYPASSRLS`.**
