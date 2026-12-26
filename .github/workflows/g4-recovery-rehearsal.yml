@@ -1,0 +1,119 @@
+name: G4 recovery rehearsal
+
+on:
+  pull_request:
+    branches:
+      - staging
+    paths:
+      - .github/workflows/g4-recovery-rehearsal.yml
+
+permissions:
+  contents: read
+
+jobs:
+  rehearse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: staging
+    steps:
+      - name: Rotate constrained role credentials and update staging secrets
+        env:
+          MIGRATOR_DATABASE_URL: ${{ secrets.MIGRATOR_DATABASE_URL }}
+          G4_SECRET_WRITER: ${{ secrets.G4_SECRET_WRITER }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/rotate"
+          cd "$RUNNER_TEMP/rotate"
+          npm init -y >/dev/null 2>&1
+          npm install pg@8.13.1 --no-save --ignore-scripts --no-package-lock >/dev/null 2>&1
+          node - <<'NODE'
+          const crypto = require("node:crypto")
+          const { spawnSync } = require("node:child_process")
+          const { Client } = require("pg")
+
+          const migratorUrl = process.env.MIGRATOR_DATABASE_URL
+          if (!migratorUrl) throw new Error("MIGRATOR_DATABASE_URL is required")
+          if (!process.env.G4_SECRET_WRITER) throw new Error("G4_SECRET_WRITER is required")
+
+          const parsed = new URL(migratorUrl)
+          const oldUser = decodeURIComponent(parsed.username)
+          const suffix = oldUser.includes(".") ? oldUser.slice(oldUser.indexOf(".")) : ""
+          const buildUrl = (login, password) => {
+            const u = new URL(migratorUrl)
+            u.username = `${login}${suffix}`
+            u.password = password
+            return u.toString()
+          }
+          const randomPassword = () => crypto.randomBytes(32).toString("base64url")
+
+          async function connect(url) {
+            const c = new Client({
+              connectionString: url,
+              connectionTimeoutMillis: 15000,
+              ssl: { rejectUnauthorized: false },
+            })
+            await c.connect()
+            return c
+          }
+
+          ;(async () => {
+            const admin = await connect(migratorUrl)
+            try {
+              const me = await admin.query("select current_user as current_user")
+              if (me.rows[0]?.current_user !== "postgres") {
+                throw new Error("recovery admin connection is not postgres")
+              }
+              const apiPassword = randomPassword()
+              const workerPassword = randomPassword()
+              for (const [role, password] of [
+                ["hivorr_api_login", apiPassword],
+                ["hivorr_worker_login", workerPassword],
+              ]) {
+                await admin.query(
+                  `alter role ${role} password ${admin.escapeLiteral(password)}`,
+                )
+              }
+              const apiUrl = buildUrl("hivorr_api_login", apiPassword)
+              const workerUrl = buildUrl("hivorr_worker_login", workerPassword)
+              for (const [name, value] of [
+                ["DATABASE_URL", apiUrl],
+                ["WORKER_DATABASE_URL", workerUrl],
+              ]) {
+                const r = spawnSync(
+                  "gh",
+                  ["secret", "set", name, "--env", "staging", "--repo", "Oludammy2030/Hivorr"],
+                  {
+                    input: value,
+                    encoding: "utf8",
+                    env: { ...process.env, GH_TOKEN: process.env.G4_SECRET_WRITER },
+                  },
+                )
+                if (r.status !== 0) {
+                  throw new Error(`gh secret set ${name} failed with status ${r.status}`)
+                }
+              }
+              const api = await connect(apiUrl)
+              const apiIdentity = await api.query(
+                "select current_user, current_setting('is_superuser') as superuser, r.rolbypassrls from pg_roles r where r.rolname=current_user",
+              )
+              await api.end().catch(() => {})
+              const worker = await connect(workerUrl)
+              const workerIdentity = await worker.query(
+                "select current_user, current_setting('is_superuser') as superuser, r.rolbypassrls from pg_roles r where r.rolname=current_user",
+              )
+              await worker.end().catch(() => {})
+              console.log(
+                JSON.stringify({
+                  recovered: true,
+                  api: apiIdentity.rows[0],
+                  worker: workerIdentity.rows[0],
+                }),
+              )
+            } finally {
+              await admin.end().catch(() => {})
+            }
+          })().catch((e) => {
+            console.error("REHEARSAL_FAILED", String(e.message).replace(/postgres(?:ql)?:\/\/[^\s]+/g, "[redacted]").slice(0, 200))
+            process.exit(1)
+          })
+          NODE
