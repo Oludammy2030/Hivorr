@@ -145,12 +145,21 @@ describe("CI pipeline contract", () => {
     expect(inputBlock).toContain("default: false")
     expect(inputBlock).toContain("type: boolean")
 
-    const importStart = stagingDeploy.indexOf("\n  import-sbom:\n")
-    expect(importStart).toBeGreaterThan(-1)
-    const importBlock = stagingDeploy.slice(importStart)
+    const jobsStart = stagingDeploy.indexOf("\njobs:\n")
+    const jobsText = stagingDeploy.slice(jobsStart + "\njobs:\n".length)
+    const blocks = jobsText.split(/\n(?= {2}[a-z][a-z0-9-]*:\n)/)
+    const jobBlock = (name: string) =>
+      blocks.find((block) => block.startsWith(`  ${name}:\n`)) ?? ""
+    const verifyPrBlock = jobBlock("verify-pr")
+    const deployBlock = jobBlock("deploy")
+    const importBlock = jobBlock("import-sbom")
+    expect(verifyPrBlock).not.toBe("")
+    expect(deployBlock).not.toBe("")
+    expect(importBlock).not.toBe("")
     const jobGuard =
       "github.ref == 'refs/heads/staging' && (github.event_name != 'workflow_dispatch' || inputs.import_sbom != true)"
-    expect(stagingDeploy.split(`if: ${jobGuard}`).length - 1).toBe(2)
+    expect(verifyPrBlock).toContain(`if: ${jobGuard}`)
+    expect(deployBlock).toContain(`if: ${jobGuard}`)
     expect(importBlock).toContain(
       "if: github.event_name == 'workflow_dispatch' && inputs.import_sbom == true && github.ref == 'refs/heads/staging'",
     )
@@ -175,8 +184,11 @@ describe("CI pipeline contract", () => {
 
     expect(importBlock).toContain("HIVORR_ENV: staging")
     expect(importBlock).toContain("BACKEND_ENVIRONMENT: staging")
+    expect(importBlock).toContain("SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}")
     expect(importBlock).toContain("DATABASE_URL: ${{ secrets.WORKER_DATABASE_URL }}")
     expect(importBlock).toContain("WORKER_DATABASE_URL: ${{ secrets.WORKER_DATABASE_URL }}")
+    expect(importBlock).toContain("set -euo pipefail")
+    expect(importBlock).toContain("WORKER_DATABASE_URL:-")
     expect(importBlock).toContain("--network none")
     expect(importBlock).toContain("SYFT_CHECK_FOR_APP_UPDATE=false")
     expect(importBlock).toContain("--security-opt=no-new-privileges")

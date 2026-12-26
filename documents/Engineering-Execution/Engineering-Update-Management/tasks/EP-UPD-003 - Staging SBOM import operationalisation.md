@@ -41,9 +41,11 @@ Completed `EP-UPD-002` and `EP-UPD-001`; staging environment secrets `WORKER_DAT
 
 ## 6. Implementation and affected files
 
-- `.github/workflows/deploy-fly-staging.yml` — `workflow_dispatch.inputs.import_sbom` boolean; `import-sbom` job (`needs: deploy`, `environment: staging`, manual input guard) that verifies target, runs pinned Syft, and imports the SBOM via CLI.
-- `tests/ci-pipeline.test.ts` — asserts the job is dispatch/input gated, targets the staging environment, uses the pinned Syft digest, `verify-backend-target.mjs`, `WORKER_DATABASE_URL`, and `engineering:sbom-import`.
-- `documents/Engineering-Execution/Engineering-Update-Management/OPERATIONS-RUNBOOK.md` — operator instructions for the manual staging import.
+- `.github/workflows/deploy-fly-staging.yml` — `workflow_dispatch.inputs.import_sbom` boolean; import-only `import-sbom` job (`environment: staging`, `refs/heads/staging` guard, no deploy dependency) that verifies the staging target and least-privilege `hivorr_worker_login` role, runs pinned offline Syft, imports the SBOM via CLI, and retains the SBOM/checksum artifact for 30 days; `verify-pr`/`deploy` jobs skip on an import dispatch.
+- `.github/workflows/ci.yml` — Syft container hardening aligned with staging import (`--network none`, `SYFT_CHECK_FOR_APP_UPDATE=false`).
+- `scripts/verify-worker-database-role.mjs` and `tests/worker-role-check.test.ts` — role guard and secret-safe tests.
+- `tests/ci-pipeline.test.ts` — job-scoped assertions for the import trigger/input, staging/ref guards, staging verification ordering, secret wiring, CI-equivalent Syft digest/flags, CLI arguments, artifact retention and absence of production/deploy secrets in the import job.
+- `documents/Engineering-Execution/Engineering-Update-Management/OPERATIONS-RUNBOOK.md` — operator instructions for the manual staging import, prerequisites, guards and retained artifact.
 - Task/execution records under the workstream.
 
 ## 7. Acceptance criteria
@@ -66,4 +68,4 @@ Completed `EP-UPD-002` and `EP-UPD-001`; staging environment secrets `WORKER_DAT
 
 ## 9. Security and regression considerations
 
-The job is staging-only and manual; uses GitHub `staging` environment secrets; validates the target project before writing; runs `engineering:sbom-import` with `WORKER_DATABASE_URL` and never `DATABASE_URL`; no production environment, auto-import, package install, approval or deployment action is added. SBOM artifact is workspace-local and not uploaded or committed; the container writes only to the staging database through the existing validated function. Operator must still confirm in staging that the migration role can execute `engineering.import_sbom` under forced RLS as recorded in the runbook.
+The job is staging-only and manual import-only: the dispatch skips `verify-pr`/`deploy` and runs no migrations, builds, Fly secret staging or deployments; it is guarded to `refs/heads/staging` and `environment: staging`, uses GitHub `staging` environment secrets, validates the target project and `hivorr_worker_login` role before writing, runs offline pinned Syft, and invokes `engineering:sbom-import` with `WORKER_DATABASE_URL` and never `DATABASE_URL`. No production environment, auto-import, package install, approval or deployment action is added to that path. The SBOM/checksum are retained as a 30-day workflow artifact. Operator must still confirm in staging that the migration role can execute `engineering.import_sbom` under forced RLS and that `WORKER_DATABASE_URL`/`SUPABASE_PROJECT_REF` are configured as required (both fail closed if wrong). Import-only dispatch relies on the enforced staging ref guard rather than `verify-pr` merged-PR verification; accepted residual limited to staging inventory.

@@ -45,10 +45,10 @@ Adds a manual staging operational workflow only; no permission, retention, produ
 
 | Specialist | Required | Rationale | Assignment | Verdict |
 |---|---|---|---|---|
-| `code-reviewer` | Yes — mandatory | Implementation and scope review | Workflow, test, runbook and records at branch commit | Pending |
-| `security-auditor` | Yes | Staging isolation, secret use, least privilege, no production path | Same revision | Pending |
-| `devops-platform-engineer` | Yes | Workflow trigger, container hardening, operational safety | Same revision | Pending |
-| `test-reviewer` | Yes | CI contract assertions and evidence | Same revision | Pending |
+| `code-reviewer` | Yes — mandatory | Implementation and scope review | `94c5338`, second review `de2ca6f` | PASS WITH CONDITIONS — conditions resolved; LOW task doc synced; operational preconditions accepted |
+| `security-auditor` | Yes | Staging isolation, secret use, least privilege, no production path | Same revisions | PASS — all prior conditions resolved |
+| `devops-platform-engineer` | Yes | Workflow trigger, container hardening, operational safety | Same revisions | PASS WITH CONDITIONS — conditions resolved; import-only dispatch skips verify-pr/ref verification and chmod 0777 accepted residuals |
+| `test-reviewer` | Yes | CI contract assertions and evidence | `94c5338` FAIL (vacuous test), `de2ca6f` | PASS WITH CONDITIONS — prior FAIL conditions resolved; LOW test/doc items addressed in final commit |
 
 ## 6. Tests and checks
 
@@ -71,19 +71,39 @@ Branch `feat/ep-upd-003-staging-sbom-import`, based on `staging` at `8296473`; i
 
 ## 8. Initial independent specialist reports
 
-Pending review requests.
+- `code-reviewer` (`94c5338`): PASS WITH CONDITIONS. MEDIUM: runbook did not disclose dispatch coupling to `verify-pr`/`deploy`; LOW: weak whole-file contract test, `SUPABASE_PROJECT_REF` variable prerequisite, unused checksum/artifact, README index missing.
+- `security-auditor` (`94c5338`): PASS WITH CONDITIONS. Potential exposures: dispatch ref not pinned to `staging`; target check did not assert `hivorr_worker_login` role; recommended hardening: job-scoped tests, offline Syft network, job permissions/persist-credentials, runbook prerequisites.
+- `devops-platform-engineer` (`94c5338`): PASS WITH CONDITIONS. MEDIUM: import dispatch also ran full deploy/migration path; import job did not enforce staging ref/current staging SHA. LOW: non-job-scoped test, unused checksum/artifact, container/checkout hardening residuals, GitHub Free approval limitation.
+- `test-reviewer` (`94c5338`): FAIL. New contract test was vacuous for `environment: staging` and `WORKER_DATABASE_URL` because existing deploy job satisfied the assertions; target verification ordering, hardening flags, digest equality and CLI arguments were not guarded.
+
+### Remediation commit `de2ca6f`
+
+Decoupled `import-sbom` from `deploy`/`verify-pr` on import dispatch; added `refs/heads/staging` guards; added `scripts/verify-worker-database-role.mjs` (accepts only `hivorr_worker_login` role); added `--network none`/`SYFT_CHECK_FOR_APP_UPDATE=false` to Syft in staging and CI; job-scoped contract test rewrite; worker-role tests; artifact upload (30-day retention); runbook prerequisites and GitHub Free limitation; README/task/execution updates. Second reviews: security PASS; code/devops/test PASS WITH CONDITIONS with only LOW task-document/test-tightening and accepted residuals (import-only dispatch skips merged-PR verification; `chmod 0777` on ephemeral workspace; operational preconditions). Final follow-up updates task document and tightens test slicing/assertions.
 
 ## 9. Findings and remediation
 
-Pending.
+| Finding | Class | Resolution |
+|---|---|---|
+| Dispatch coupling to deploy/migrations | MEDIUM | `de2ca6f` — `verify-pr`/`deploy` skip when `import_sbom == true`; import job has no deploy dependency |
+| Dispatch ref not pinned to staging | MEDIUM | `de2ca6f` — `refs/heads/staging` guard on import and deploy-path jobs |
+| Vacuous whole-file contract test | HIGH (test quality) | `de2ca6f` — job-scoped input/import blocks and full assertions; final commit adds job splitting, `SUPABASE_PROJECT_REF` and shell guard assertions |
+| Target check did not assert worker role | LOW/potential exposure | `de2ca6f` — worker-role guard script and tests |
+| Syft network / checkout credential residual | LOW hardening | `de2ca6f` — `--network none`, `SYFT_CHECK_FOR_APP_UPDATE=false`, `persist-credentials: false`, job `permissions: contents: read` |
+| Checksum/artifact unused | LOW | `de2ca6f` — SBOM and SHA-256 uploaded as `engineering-staging-sbom-<sha>` for 30 days, documented in runbook |
+| Task doc stale / README index | LOW | Final follow-up and `de2ca6f` |
+| Import-only dispatch skips `verify-pr` | LOW accepted | Accepted residual: enforced `refs/heads/staging` guard; staging inventory only, no deploy/migration/production path |
+| `chmod 0777 artifacts` on ephemeral runner | LOW accepted | Matches CI baseline; container still read-only source mount, `--network none`, `--cap-drop=ALL`, `no-new-privileges` |
 
 ## 10. Second independent review
 
-Pending if findings require remediation.
+- `security-auditor` (`de2ca6f`): **PASS** — all F-01–F-06 resolved; remaining informational only.
+- `code-reviewer` (`de2ca6f`): PASS WITH CONDITIONS — task document sync and operational configuration acceptance items.
+- `devops-platform-engineer` (`de2ca6f`): PASS WITH CONDITIONS — C-01..C-04 resolved; LOW accepted residuals and operational config checks.
+- `test-reviewer` (`de2ca6f`): PASS WITH CONDITIONS — prior FAIL conditions resolved; LOW task-doc/test assertions addressed; staging execution remains founder-approved operational step.
 
 ## 11. Final verification gate
 
-Developer-focused checks pass. Independent specialist review and founder completion approval pending; workflow not yet executed on staging.
+Developer-focused checks pass on the implementation; independent reviews complete with no remaining BLOCKING/CRITICAL/HIGH/MEDIUM code finding. Import-only dispatch residual and operational staging configuration checks are documented for founder acceptance. Staging workflow execution is pending merge and founder completion approval.
 
 ## 12. DoD verification
 
