@@ -98,7 +98,13 @@ describe("activity switcher", () => {
     const html = render("/activities", <ActivitySwitcher />)
     expect(html).not.toContain("What would you like to do today?")
     expect(html).toContain("How can I help you today?")
-    expect(html).toContain("One account")
+    expect(html).not.toContain("One account · Many activities")
+    expect(html).not.toContain("One account")
+    expect(html).toContain('href="/profile"')
+    expect(html).toContain('href="/explore/hire#notifications"')
+    expect(html).toContain('aria-label="Notifications"')
+    expect(html).not.toContain('aria-label="Verification"')
+    expect(html).not.toContain('aria-label="Wallet"')
     expect(html).toContain("Loading your activities")
     const titles = [
       "I Want to Buy",
@@ -171,7 +177,15 @@ describe("activity switcher", () => {
         status: "ACTIVE",
       },
       activities: [],
-      capabilities: [],
+      capabilities: ["notification.read"],
+    })
+    queryClient.setQueryData(["notifications", "header"], {
+      data: [
+        { id: "n1", readAt: null },
+        { id: "n2", readAt: null },
+        { id: "n3", readAt: "2027-01-01T00:00:00.000Z" },
+      ],
+      page: { hasMore: false, nextCursor: null },
     })
     queryClient.setQueryData(
       ["activities"],
@@ -192,7 +206,11 @@ describe("activity switcher", () => {
       </StaticRouter>,
     )
     expect(html).toMatch(/Good (morning|afternoon|evening), Prince! 👋/)
-    expect(html).not.toContain("Prince Adeyemi")
+    expect(html).not.toMatch(/Good (morning|afternoon|evening), Prince Adeyemi/)
+    expect(html).toContain('aria-label="Prince Adeyemi — profile"')
+    expect(html).toContain(">PA</a>")
+    expect(html).toContain('aria-label="Notifications — 2 unread"')
+    expect(html).toContain(">2</span>")
     expect(html).toContain("I Want to Buy — active")
     expect(html).toContain("I Want to Hire — restricted")
     expect(html).toContain("Send an Errand — suspended")
