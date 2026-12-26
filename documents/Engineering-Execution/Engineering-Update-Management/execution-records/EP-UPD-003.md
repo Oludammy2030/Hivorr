@@ -20,18 +20,21 @@ Added CI contract assertions and staging operator instructions in `OPERATIONS-RU
 
 | Action | Path |
 |---|---|
-| Modified | `.github/workflows/deploy-fly-staging.yml` — `workflow_dispatch.inputs.import_sbom` plus `import-sbom` job (`needs: deploy`, `environment: staging`, manual guard) |
-| Modified | `tests/ci-pipeline.test.ts` — guards workflow trigger, staging environment, target check, Syft digest, worker DB env and CLI args |
-| Modified | `documents/Engineering-Execution/Engineering-Update-Management/OPERATIONS-RUNBOOK.md` — manual staging import instructions |
+| Modified | `.github/workflows/deploy-fly-staging.yml` — `workflow_dispatch.inputs.import_sbom` plus manual `import-sbom` job (`environment: staging`, `refs/heads/staging` guard, no deploy dependency); deploy jobs skip on import-only dispatch |
+| Modified | `.github/workflows/ci.yml` — Syft container hardening aligned (`--network none`, `SYFT_CHECK_FOR_APP_UPDATE=false`) |
+| Modified | `tests/ci-pipeline.test.ts` — job-scoped assertions for trigger/input, stage-only guards, ordering, secret mapping, Syft digest/flags, CLI args and artifact retention |
+| Created | `scripts/verify-worker-database-role.mjs` — refuses non-`hivorr_worker_login` credentials without echoing secrets |
+| Created | `tests/worker-role-check.test.ts` — accepts worker login role, refuses missing/owner/API roles and checks secret non-disclosure |
+| Modified | `documents/Engineering-Execution/Engineering-Update-Management/OPERATIONS-RUNBOOK.md` — manual staging import instructions, guard/role preconditions and retained artifact |
 | Created | `documents/Engineering-Execution/Engineering-Update-Management/tasks/EP-UPD-003 - Staging SBOM import operationalisation.md` |
 | Created | `documents/Engineering-Execution/Engineering-Update-Management/execution-records/EP-UPD-003.md` |
 
 ## 3. Security, architecture and regression considerations
 
-- Job is manual and staging-only: `if: github.event_name == 'workflow_dispatch' && inputs.import_sbom == true`, `environment: staging`, `needs: deploy`; no production environment or automatic push trigger for import.
-- Target check runs `scripts/verify-backend-target.mjs` with `HIVORR_ENV=staging`, `BACKEND_ENVIRONMENT=staging`, staging project variable and `WORKER_DATABASE_URL` before any write.
-- Syft uses the same pinned digest as CI (`anchore/syft:v1.58.0@sha256:1be4f32...`), `--cap-drop=ALL`, `no-new-privileges`, read-only source mount and a writable artifacts directory.
-- Import uses only least-privilege `WORKER_DATABASE_URL` (never `DATABASE_URL`) via the existing validated `engineering.import_sbom` CLI with `--environment staging` and commit SHA; no browser/UI, approval or deployment action is introduced.
+- Job is manual and import-only: `if: github.event_name == 'workflow_dispatch' && inputs.import_sbom == true && github.ref == 'refs/heads/staging'`, `environment: staging`, job `permissions: contents: read`, checkout `persist-credentials: false`; `verify-pr` and `deploy` jobs are skipped for an import dispatch, so no migration/build/deploy/Fly secret staging runs and no production path exists.
+- Target check runs `scripts/verify-backend-target.mjs` with `HIVORR_ENV=staging`, `BACKEND_ENVIRONMENT=staging`, staging project variable and `WORKER_DATABASE_URL` before any write; a second guard `scripts/verify-worker-database-role.mjs` refuses any credential not using the least-privilege `hivorr_worker_login` role and never prints the password or full URL.
+- Syft uses the same pinned digest as CI (`anchore/syft:v1.58.0@sha256:1be4f32...`), `--network none`, `SYFT_CHECK_FOR_APP_UPDATE=false`, `--cap-drop=ALL`, `no-new-privileges`, read-only source mount and a writable artifacts directory.
+- Import uses only least-privilege `WORKER_DATABASE_URL` (never `DATABASE_URL`) via the existing validated `engineering.import_sbom` CLI with `--environment staging` and commit SHA; generated SBOM/checksum retained as a 30-day artifact. No browser/UI, approval or deployment action is introduced.
 - Residual operational precondition: confirm the staging migration/definer owner can execute `engineering.import_sbom` under forced RLS before first import (recorded in runbook).
 
 ## 4. Audit-readiness impact note
@@ -51,12 +54,14 @@ Adds a manual staging operational workflow only; no permission, retention, produ
 
 | Check | Command | Result |
 |---|---|---|
-| CI contract tests | `pnpm exec vitest run tests/ci-pipeline.test.ts` | Pass — 10 tests |
-| Format | `pnpm format:check` | Pass — 597 changed files |
+| CI contract tests | `pnpm exec vitest run tests/ci-pipeline.test.ts tests/worker-role-check.test.ts` | Pass — 12 tests |
+| Format | `pnpm format:check` | Pass — 599 changed files |
 | Typecheck | `pnpm typecheck` | Pass |
+| Lint | `pnpm lint` | Pass — 0 baseline/new/stale |
 | Seeded gates | `pnpm test:gates` | Pass — 41/41 |
 | Agent governance | `pnpm agents:check` | Pass — 10 specialists, 5 AGL documents |
 | Docs governance | `pnpm docs:check` | Pass — 5 phase plans, 159 identifiers |
+| Syft offline hardening | pinned Syft with `--network none` + `SYFT_CHECK_FOR_APP_UPDATE=false` locally | Pass — CycloneDX JSON generated (823471 bytes) with only expected directory-source warning |
 
 Workflow execution on staging is pending founder completion approval and merge; not run locally.
 
