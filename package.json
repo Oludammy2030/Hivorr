@@ -29,6 +29,7 @@
     "release:verify": "node scripts/verify-release-manifest.mjs",
     "security:deps": "pnpm audit --audit-level=high",
     "security:secrets": "node scripts/secret-scan.mjs",
+    "engineering:sbom-import": "node scripts/engineering-sbom-import.mjs",
     "verify:backend-target": "node scripts/verify-backend-target.mjs",
     "verify:staging-hosts": "node scripts/verify-staging-hosts.mjs",
     "test": "vitest run",

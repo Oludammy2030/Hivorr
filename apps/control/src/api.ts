@@ -468,6 +468,85 @@ export interface SetPaymentProviderInput {
   readonly reason: string
 }
 
+export interface EngineeringComponentView {
+  readonly componentId: string
+  readonly componentKey: string
+  readonly name: string
+  readonly category: string
+  readonly ownerName: string
+  readonly criticality: string
+  readonly exposure: string
+  readonly lifecycleStatus: string
+  readonly environment: string | null
+  readonly ecosystem: string | null
+  readonly installedVersion: string | null
+  readonly latestVersion: string | null
+  readonly updateAvailable: boolean | null
+  readonly releaseUrl: string | null
+  readonly notesUrl: string | null
+  readonly advisoryCount: number
+  readonly lastSeenAt: string | null
+  readonly latestFetchedAt: string | null
+}
+
+export interface EngineeringAdvisoryView {
+  readonly id: string
+  readonly componentName: string
+  readonly environment: string | null
+  readonly installedVersion: string
+  readonly advisoryId: string
+  readonly summary: string
+  readonly severity: string
+  readonly matchStatus: "affected" | "withdrawn" | "unknown"
+  readonly affectedRange: string | null
+  readonly fixedVersion: string | null
+  readonly withdrawnAt: string | null
+  readonly references: readonly string[]
+  readonly fetchedAt: string
+  readonly lastSeenAt: string
+}
+
+export interface EngineeringOverview {
+  readonly generatedAt: string
+  readonly summary: {
+    readonly totalComponents: number
+    readonly installedComponents: number
+    readonly componentsWithUpdates: number
+    readonly componentsWithUnknownUpdateState: number
+    readonly componentsWithAdvisories: number
+    readonly criticalOrHighAdvisories: number
+    readonly unhealthySources: number
+  }
+  readonly components: readonly EngineeringComponentView[]
+  readonly advisories: readonly EngineeringAdvisoryView[]
+  readonly sources: readonly {
+    readonly source: string
+    readonly status: string
+    readonly lastAttemptAt: string | null
+    readonly lastSuccessAt: string | null
+    readonly lastErrorCode: string | null
+    readonly consecutiveFailures: number
+  }[]
+  readonly recentRuns: readonly {
+    readonly id: string
+    readonly source: string
+    readonly status: string
+    readonly startedAt: string
+    readonly finishedAt: string | null
+    readonly recordsObserved: number
+    readonly errorCode: string | null
+  }[]
+  readonly leases: readonly {
+    readonly jobKey: string
+    readonly nextRunAt: string
+    readonly leaseOwner: string | null
+    readonly leaseUntil: string | null
+    readonly lastRunAt: string | null
+    readonly lastStatus: string | null
+    readonly lastErrorCode: string | null
+  }[]
+}
+
 interface ApiErrorBody {
   error?: ApiErrorDetail
 }
@@ -868,6 +947,7 @@ export const api = {
       method: "POST",
       body: JSON.stringify(input),
     }),
+  engineeringOverview: () => request<EngineeringOverview>("/control/engineering/overview"),
 }
 
 export function isMfaChallenge(result: Session | MfaChallenge): result is MfaChallenge {

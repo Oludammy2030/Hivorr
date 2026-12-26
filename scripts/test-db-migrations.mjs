@@ -14221,6 +14221,96 @@ try {
     throw error
   }
 
+  // ---- Engineering Update Management Phase 1 foundation ----
+  const engineeringTables = await testClient.query(
+    `select c.relname, c.relrowsecurity, c.relforcerowsecurity
+       from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'engineering' and c.relkind = 'r'
+      order by c.relname`,
+  )
+  assert(engineeringTables.rowCount === 9, "nine engineering tables exist")
+  assert(
+    engineeringTables.rows.every((row) => row.relrowsecurity && row.relforcerowsecurity),
+    "all engineering tables force RLS",
+  )
+  const engineeringPermission = await testClient.query(
+    `select count(*)::int as count
+       from admin.role_permissions rp
+       join admin.roles r on r.id = rp.role_id
+      where rp.permission_key = 'admin.engineering.read'
+        and r.key in ('founder', 'governance_admin', 'auditor')`,
+  )
+  assert(
+    engineeringPermission.rows[0].count === 3,
+    "engineering read permission maps to three governance roles",
+  )
+  await testClient.query("begin")
+  await testClient.query("set local role hivorr_worker")
+  const importedEngineering = await testClient.query(
+    `select import_id, component_count
+       from engineering.import_sbom(
+         'staging',
+         'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+         'test:sbom',
+         'cyclonedx-json',
+         '1.6',
+         $1,
+         'test-worker',
+         $2::jsonb
+       )`,
+    [
+      "b".repeat(64),
+      JSON.stringify([
+        {
+          key: "npm:example",
+          name: "example",
+          version: "1.0.0",
+          ecosystem: "npm",
+          category: "library",
+          repositoryUrl: null,
+        },
+      ]),
+    ],
+  )
+  await testClient.query("reset role")
+  assert(
+    importedEngineering.rows[0]?.component_count === 1,
+    "worker SBOM import records one component",
+  )
+  const engineeringStored = await testClient.query(
+    `select c.component_key, i.version as installed_version, i.environment, i.is_current
+       from engineering.components c
+       join engineering.installations i on i.component_id = c.id`,
+  )
+  assert(
+    engineeringStored.rowCount === 1 &&
+      engineeringStored.rows[0]?.component_key === "npm:example" &&
+      engineeringStored.rows[0]?.installed_version === "1.0.0" &&
+      engineeringStored.rows[0]?.is_current === true,
+    "imported SBOM component and current installation persist",
+  )
+  await testClient.query("set local role hivorr_api")
+  const engineeringApiDenied = await testClient.query(
+    "select count(*)::int as count from engineering.components",
+  )
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    snapshotAccount.rows[0].id,
+    actorId,
+  ])
+  const engineeringApiAllowed = await testClient.query(
+    "select count(*)::int as count from engineering.components",
+  )
+  await testClient.query("reset role")
+  assert(
+    engineeringApiDenied.rows[0]?.count === 0,
+    "API without engineering identity/capability sees no rows",
+  )
+  assert(
+    engineeringApiAllowed.rows[0]?.count === 1,
+    "API role with platform engineering-read permission sees inventory rows",
+  )
+  await testClient.query("rollback")
+
   console.log(
     "database: OK â€” schemas, platform tables, identity spine, roles, append-only audit, services, messaging, market commerce, errands, logistics and split settlement schema verified",
   )

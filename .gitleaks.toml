@@ -1,0 +1,17 @@
+# Gitleaks configuration for Hivorr.
+# Extends the default rule set. The narrowly scoped allowlist covers only
+# synthetic generic keys and Stripe-style tokens in test fixtures, documentation
+# examples and local ignored E2E artifacts. Provider-specific token formats
+# (GitHub, AWS, OpenAI, etc.) remain enabled everywhere.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Synthetic generic and Stripe-style keys in tests, docs and ignored E2E artifacts"
+targetRules = ["generic-api-key", "stripe-access-token"]
+paths = [
+  '''(^|/)tests/.*''',
+  '''(^|/)documents/.*''',
+  '''(^|/)artifacts/e2e/.*''',
+]

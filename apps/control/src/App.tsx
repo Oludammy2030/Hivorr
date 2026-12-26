@@ -37,6 +37,7 @@ import { NAV_GROUPS, canSee, isKnownPath, sectionFromPath, sectionTitle } from "
 import { StaffPage } from "./StaffPage"
 import { TaxonomyPage } from "./TaxonomyPage"
 import { OverviewPage } from "./OverviewPage"
+import { EngineeringUpdatePage } from "./EngineeringUpdatePage"
 import { PaymentsPage } from "./PaymentsPage"
 import { VerificationDetailPanel, type VerificationEvidencePreview } from "./VerificationDetail"
 
@@ -503,6 +504,7 @@ function Dashboard({ session, onSignOut, signingOut }: DashboardProps) {
   const canReadGrants =
     capabilities.includes("admin.grant.read") || capabilities.includes("admin.grant.manage")
   const canReadAudit = capabilities.includes("admin.audit.read")
+  const canReadEngineering = capabilities.includes("admin.engineering.read")
   const canReadRoles =
     capabilities.includes("admin.role.read") || capabilities.includes("admin.role.manage")
   const canManageRoles = capabilities.includes("admin.role.manage")
@@ -3883,6 +3885,17 @@ function Dashboard({ session, onSignOut, signingOut }: DashboardProps) {
             )}
           </section>
         )}
+
+        {knownPath && section === "engineering" && !canReadEngineering && (
+          <section className="panel">
+            <h2>Engineering Update Management</h2>
+            <p className="muted">
+              Your governance role does not include engineering update access.
+            </p>
+          </section>
+        )}
+
+        {knownPath && section === "engineering" && canReadEngineering && <EngineeringUpdatePage />}
       </main>
     </div>
   )

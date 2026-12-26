@@ -305,6 +305,7 @@ import {
   updateCartItemRequest,
   updateProductRequest,
   updateStoreRequest,
+  engineeringOverviewResponse,
 } from "../contracts/schemas"
 
 export type ApiAudience = PortalId | "public"
@@ -6240,5 +6241,22 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
       },
     ],
     expected: [400, 404, 429],
+  },
+  {
+    id: "getEngineeringOverview",
+    method: "get",
+    path: "/v1/control/engineering/overview",
+    summary: "Read the read-only engineering inventory, advisories and monitoring health",
+    tag: "audit",
+    audience: ["control"],
+    success: [
+      {
+        status: 200,
+        description:
+          "A read-only snapshot for a caller holding admin.engineering.read: component installations, latest registry release observations, advisory matches, source health, recent sync runs and job leases. updateAvailable is null when the state is unknown; no mutation, approval, deployment or automated update action is exposed",
+        schema: engineeringOverviewResponse,
+      },
+    ],
+    expected: [403, 429],
   },
 ]

@@ -46,6 +46,7 @@ import { IdentityService } from "./modules/identity/identity.service"
 import { SessionController } from "./api/session.controller"
 import { ActivityController } from "./api/activity.controller"
 import { AuditController } from "./api/audit.controller"
+import { EngineeringController } from "./api/engineering.controller"
 import { ControlAuthorityController } from "./api/control-authority.controller"
 import { UsersController } from "./api/users.controller"
 import { StaffController } from "./api/staff.controller"
@@ -93,6 +94,7 @@ import { LogisticsAssignmentsController } from "./api/logistics-assignments.cont
 import { LogisticsDeliveryController } from "./api/logistics-delivery.controller"
 import { LogisticsTrackingStreamController } from "./api/logistics-tracking-stream.controller"
 import { StaffService } from "./modules/admin/staff.service"
+import { EngineeringService } from "./modules/engineering"
 import { RolesService } from "./modules/admin/roles.service"
 import { DenialsService } from "./modules/admin/denials.service"
 import { AccountGovernanceService } from "./modules/admin/account-governance.service"
@@ -185,6 +187,7 @@ export class AppModule {
         SessionController,
         ActivityController,
         AuditController,
+        EngineeringController,
         ControlAuthorityController,
         UsersController,
         StaffController,
@@ -376,6 +379,7 @@ export class AppModule {
         DenialsService,
         AccountGovernanceService,
         ApprovalsService,
+        EngineeringService,
         PartnersService,
         PartnerPortalService,
         CasesService,

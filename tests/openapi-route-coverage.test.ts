@@ -6,6 +6,7 @@ import { IdentityController } from "../server/src/modules/identity/identity.cont
 import { SessionController } from "../server/src/api/session.controller"
 import { ActivityController } from "../server/src/api/activity.controller"
 import { AuditController } from "../server/src/api/audit.controller"
+import { EngineeringController } from "../server/src/api/engineering.controller"
 import { ControlAuthorityController } from "../server/src/api/control-authority.controller"
 import { UsersController } from "../server/src/api/users.controller"
 import { StaffController } from "../server/src/api/staff.controller"
@@ -78,6 +79,7 @@ describe("OpenAPI route coverage", () => {
       SessionController,
       ActivityController,
       AuditController,
+      EngineeringController,
       ControlAuthorityController,
       UsersController,
       StaffController,
