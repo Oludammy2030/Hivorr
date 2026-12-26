@@ -490,6 +490,7 @@ jobs:
       - name: Engineering SBOM (Syft, pinned)
         run: |
           mkdir -p artifacts
+          chmod 0777 artifacts
           docker run --rm --security-opt=no-new-privileges --cap-drop=ALL \
             -v "$PWD:/src:ro" -v "$PWD/artifacts:/out" -w /src \
             anchore/syft:v1.58.0@sha256:1be4f32a53fdf0e20751603b88a26853044648089a017cc5cad7f5778a9fda03 \
@@ -502,6 +503,7 @@ jobs:
       - name: Engineering OSV scan (High and Critical block)
         run: |
           mkdir -p artifacts
+          chmod 0777 artifacts
           set +e
           docker run --rm --security-opt=no-new-privileges --cap-drop=ALL \
             -v "$PWD:/src:ro" -v "$PWD/artifacts:/out" -w /src \
