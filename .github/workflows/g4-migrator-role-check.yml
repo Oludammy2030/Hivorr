@@ -1,7 +1,11 @@
 name: G4 migrator role check
 
 on:
-  workflow_dispatch:
+  pull_request:
+    branches:
+      - staging
+    paths:
+      - .github/workflows/g4-migrator-role-check.yml
 
 permissions:
   contents: read
