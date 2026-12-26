@@ -83,15 +83,28 @@ describe("activity switcher", () => {
     expect(timeOfDayGreeting(new Date(2026, 0, 1, 12, 0))).toBe("Good afternoon")
     expect(timeOfDayGreeting(new Date(2026, 0, 1, 16, 59))).toBe("Good afternoon")
     expect(timeOfDayGreeting(new Date(2026, 0, 1, 17, 0))).toBe("Good evening")
-    expect(greetingFor(new Date(2026, 0, 1, 9, 0), "Prince")).toBe("Good morning, Prince")
-    expect(greetingFor(new Date(2026, 0, 1, 9, 0), null)).toBe("Good morning")
-    expect(greetingFor(new Date(2026, 0, 1, 9, 0), "   ")).toBe("Good morning")
+    expect(greetingFor(new Date(2026, 0, 1, 9, 0), "Prince")).toBe("Good morning, Prince! 👋")
+    expect(greetingFor(new Date(2026, 0, 1, 9, 0), "Prince Adeyemi")).toBe(
+      "Good morning, Prince! 👋",
+    )
+    expect(greetingFor(new Date(2026, 0, 1, 9, 0), "  Dammy   Ola  ")).toBe(
+      "Good morning, Dammy! 👋",
+    )
+    expect(greetingFor(new Date(2026, 0, 1, 9, 0), null)).toBe("Good morning! 👋")
+    expect(greetingFor(new Date(2026, 0, 1, 9, 0), "   ")).toBe("Good morning! 👋")
   })
 
   it("renders exactly the six approved activities and their destinations", () => {
     const html = render("/activities", <ActivitySwitcher />)
-    expect(html).toContain("What would you like to do today?")
-    expect(html).toContain("One account")
+    expect(html).not.toContain("What would you like to do today?")
+    expect(html).toContain("How can I help you today?")
+    expect(html).not.toContain("One account · Many activities")
+    expect(html).not.toContain("One account")
+    expect(html).toContain('href="/profile"')
+    expect(html).toContain('href="/explore/hire#notifications"')
+    expect(html).toContain('aria-label="Notifications"')
+    expect(html).not.toContain('aria-label="Verification"')
+    expect(html).not.toContain('aria-label="Wallet"')
     expect(html).toContain("Loading your activities")
     const titles = [
       "I Want to Buy",
@@ -117,17 +130,32 @@ describe("activity switcher", () => {
     })
   })
 
-  it("places the AI Concierge section below the cards and marks it coming soon", () => {
+  it("renders one consolidated Ìmọ̀ card before the activity cards with no standalone greeting card", () => {
     const html = render("/activities", <ActivitySwitcher />)
-    const lastCard = html.lastIndexOf("I Want to Provide Logistics")
-    const concierge = html.indexOf(`Talk to ${AI_CONCIERGE_NAME}`)
-    expect(lastCard).toBeGreaterThan(-1)
-    expect(concierge).toBeGreaterThan(lastCard)
-    expect(html).toContain("Not sure what to do?")
-    expect(html).toContain(`${AI_CONCIERGE_NAME} — Coming soon`)
-    expect(html).toContain("Describe what you need…")
+    const aiHeading = html.indexOf("How can I help you today?")
+    const firstCard = html.indexOf("I Want to Buy")
+    expect(aiHeading).toBeGreaterThan(-1)
+    expect(firstCard).toBeGreaterThan(aiHeading)
+    expect(html).toContain("Ìmọ̀")
+    expect(html).toContain("Your personal AI assistant on Hivorr")
+    expect(html).toContain("! 👋")
+    expect(html).toContain(
+      "here to help you explore opportunities, discover products and services, connect with the right people, and accomplish more across Hivorr.",
+    )
+    expect(html).toContain('placeholder="Tell Ìmọ̀ what you need..."')
+    expect(html).not.toContain("What would you like to do today?")
+    expect(html).not.toContain("One account. Many activities. Choose where you want to start.")
+    expect(html).not.toContain("navigate the Hivorr ecosystem.")
+    expect(html).not.toContain("Discover opportunities, explore products and services")
+    expect(html).not.toContain("What can we help you accomplish?")
+    expect(html).not.toContain("Hivorr AI")
+    expect(html).not.toContain("Your intelligent companion across the ecosystem.")
+    expect(html).toContain("Coming soon")
+    expect(html).not.toContain("Not sure what to do?")
+    expect(html).not.toContain("Talk to AI Concierge")
+    expect(html).not.toContain("Describe what you need")
     expect(html).not.toContain("Ivoria")
-    expect(html).toContain('aria-label="Voice input with AI Concierge — coming soon"')
+    expect(html).toContain(`aria-label="Voice input with ${AI_CONCIERGE_NAME} — coming soon"`)
     expect(html).toContain(`aria-label="Send message to ${AI_CONCIERGE_NAME}"`)
   })
 
@@ -145,11 +173,19 @@ describe("activity switcher", () => {
       account: {
         id: "account-1",
         email: "prince@example.com",
-        displayName: "Prince",
+        displayName: "Prince Adeyemi",
         status: "ACTIVE",
       },
       activities: [],
-      capabilities: [],
+      capabilities: ["notification.read"],
+    })
+    queryClient.setQueryData(["notifications", "header"], {
+      data: [
+        { id: "n1", readAt: null },
+        { id: "n2", readAt: null },
+        { id: "n3", readAt: "2027-01-01T00:00:00.000Z" },
+      ],
+      page: { hasMore: false, nextCursor: null },
     })
     queryClient.setQueryData(
       ["activities"],
@@ -169,7 +205,12 @@ describe("activity switcher", () => {
         </AppProviders>
       </StaticRouter>,
     )
-    expect(html).toMatch(/Good (morning|afternoon|evening), Prince/)
+    expect(html).toMatch(/Good (morning|afternoon|evening), Prince! 👋/)
+    expect(html).not.toMatch(/Good (morning|afternoon|evening), Prince Adeyemi/)
+    expect(html).toContain('aria-label="Prince Adeyemi — profile"')
+    expect(html).toContain(">PA</a>")
+    expect(html).toContain('aria-label="Notifications — 2 unread"')
+    expect(html).toContain(">2</span>")
     expect(html).toContain("I Want to Buy — active")
     expect(html).toContain("I Want to Hire — restricted")
     expect(html).toContain("Send an Errand — suspended")

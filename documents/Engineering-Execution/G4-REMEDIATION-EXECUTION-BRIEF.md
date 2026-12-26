@@ -1,0 +1,196 @@
+# G4 Remediation — Decision Briefs and Scoped Work Plan
+
+| Field | Value |
+|---|---|
+| **Document** | `documents/Engineering-Execution/G4-REMEDIATION-EXECUTION-BRIEF.md` |
+| **Status** | **Planning / decision brief — no implementation authorised by this document alone** |
+| **Date** | 2026-12-26 |
+| **Companion register** | `documents/Engineering-Execution/G4-PRE-PRODUCTION-REMEDIATION-REGISTER.md` |
+| **Scope** | Scoped options, evidence requirements, review needs and decision ownership for the open G4 register items; no production/G4 approval, no EP-05 opening, no application/schema/infrastructure change by this brief |
+
+> **Authority boundary.** This brief supports the founder/architect decisions needed to authorise
+> remediation tasks. It does not choose legal positions, engage external reviewers, grant
+> production access, accept residual risk or authorise changes to staging/production credentials
+> or database roles. Any implementation requires its own approved task document and the applicable
+> protocol v1.1 specialist reviews.
+
+---
+
+## 1. Decision summary
+
+| Item | Recommended direction | Decision needed | Why it matters |
+|---|---|---|---|
+| **`G4-001` runtime-role RLS** | **Option A — remediate to a constrained runtime DB role without `BYPASSRLS`** (Option B compensating control only if A is infeasible with recorded scope/owner/expiry and re-review) | Founder/Architect approve role target, transition/rollback plan and staging verification window | Platform-wide runtime RLS enforcement; inherited EP-03/EP-02/EP-04 condition |
+| **`G4-004`–`G4-006` definer binding** | Fix in database functions with caller-context/participant/worker-eligibility checks and direct SQL deny probes | Approve scoped migration task(s) and review requirements | Prevents arbitrary authenticated-call data exposure/helper misuse |
+| **`G4-007` module-schema definer convention** | Prefer migrating helpers to `private`/rule-conformant form if feasible; otherwise record explicit time-bounded founder/architect deviation | Architect/Founder ruling on deviation vs migration | Database Rules §7.4/§11.5 consistency |
+| **`G4-002` audit coverage** | Extend audit catalogue declarations and bidirectional coverage/shape enforcement for `market.*`/`errands.*`/`logistics.*` | Approve scoped catalogue/test task | Ensures future omitted events fail coverage tests |
+| **`G4-003` partial-refund earnings** | Define/implement representation and tests (preferred); residual acceptance only by explicit founder decision | Product/Architect decision on reporting semantics and task scope | Reporting correctness (no money loss reported) |
+| **`G4-008` low residuals** | Resolve or record explicit G4 residual acceptance item-by-item | Founder accepts remaining low items only if not fixed | Honest residual register |
+| **`G4-009`/`G4-010` inherited carry-overs** | Verify current status; fix or record explicit founder acceptance | Founder/Architect disposition | Avoid assuming EP-04 closure fixed EP-03/EP-02 items |
+| **`G4-011` R1/R2 counsel** | Founder instructs counsel; agent prepares factual question/evidence pack only | Founder/counsel legal positions | Cannot be decided by AI/agent |
+| **`G4-012` independent assurance** | Founder decides whether to commission external review/VAPT or record explicit limitation/risk acceptance | Founder procurement/decision | `D-072-01` non-independence; no VAPT exists |
+| **`G4-013` visual refresh** | Re-run visual identity/visual check on the G4 candidate digest and record evidence | Architect/QA schedule; no visual baseline edit without approved diff | Current visual evidence tied to `1ef2cf9…` |
+| **`G4-014`/`G4-015` production/G4 evidence** | Refresh current production state and produce missing AR-4/release-gate evidence (restore drill, vulnerability triage, release manifest, reviewer exception, rollback rehearsal, production config/monitoring, retention, branch controls) | Founder/Architect/DevOps evidence owners; G4 release decision remains founder-only | G4 production release gate is separate from EP-04 closure |
+
+## 2. `G4-001` runtime RLS role — decision brief
+
+### Problem
+The inherited staging API runtime database connection has `rolbypassrls = true`; table RLS,
+policies, grants and `hivorr_api` probes exist, and service participant filters are a second line,
+but runtime RLS is not enforced. This affects platform-wide data-boundary claims, not only EP-04.
+
+### Options
+
+**Option A (recommended): constrained runtime role without `BYPASSRLS`.**
+- Establish/verify a non-owner runtime role for API (and worker as applicable) with explicit
+  grants and `NOBYPASSRLS`; keep migration/DDL on the separate migrator role.
+- Update the runtime connection secret through the pipeline/secret process (never in repository),
+  deploy/restart API/worker, and verify role attributes and grants in staging.
+- Re-run RLS allow/deny probes, staging non-party checks, health/readiness and the full staging
+  E2E (with synthetic accounts) on the exact deployed digest; verify worker/outbox/scan behavior.
+- Roll back by restoring the prior role/secret path only under a recorded rollback plan; do not
+  bypass RLS silently as a rollback.
+
+**Option B: documented compensating control.**
+- Only if A is technically blocked or causes an approved operational constraint. Must record the
+  exact role/scope, compensating service filters, monitoring/tests, owner, expiry/review date,
+  residual risk accepted by founder, and re-review condition. Must not claim RLS is enforced.
+- Even if B is selected, continue to treat `C19` as Partial and keep the register item open until
+  the acceptance is recorded.
+
+### Acceptance evidence for task
+- Evidence of role attributes (`rolsuper=false`, `rolbypassrls=false`, non-owner) and grants for
+  runtime roles; no secrets printed.
+- PostgreSQL probes for table/policy/grant behavior and API/worker DB behavior; existing
+  `tests/rls-policy.test.ts` and `scripts/test-db-migrations.mjs` updated/extended if needed.
+- Staging deployment health + E2E evidence on exact SHA; non-party API checks; worker/outbox scan.
+- Specialist review: `security-auditor`, `database-reviewer`, `code-reviewer`, `architecture-reviewer`,
+  `test-reviewer` as applicable; no unresolved BLOCKING/CRITICAL/HIGH before closing.
+
+### Dependencies/risks
+- Requires staging/production credential ownership and coordinated deployment; agent must not
+  expose secrets or change production directly.
+- Supabase/managed Postgres role administration may differ from local Postgres; validate actual
+  role membership and extension/function execution privileges before rollout.
+- Rollback and zero-downtime considerations require architect/devops sign-off.
+
+### Open decision requested
+Approve **Option A**, designate role/secret owner and staging window, and authorise a scoped task
+under the governing protocol. If Option A is rejected, record why and choose Option B with scope,
+owner and review date.
+
+## 3. Definer-binding group (`G4-004`–`G4-007`)
+
+### In scope from EP-04-062 review
+- `G4-004` `market.order_dispatch_context`, `errands.errand_dispatch_context`: bind caller to the
+  participant/assigned-provider/dispatch relationship or return a worker-safe projection; add
+  direct SQL deny probes for arbitrary authenticated accounts/foreign request UUIDs.
+- `G4-005` logistics helpers (`public_dispatch_provider_profiles`,
+  `public_active_assignment_provider_ids`, `public_context_active_assignment`, API-role expiry/
+  cancel functions): enforce worker/participant eligibility and deny non-provider/non-worker
+  callers; add probes.
+- `G4-006` rating reveal functions: bind to participant/counterparty context or use a dedicated
+  worker function returning only transitioned identifiers; add outsider/null-context probes and
+  verify no raw-row leakage.
+- `G4-007` module-schema `SECURITY DEFINER` convention conflict (Database Rules §7.4/§11.5;
+  existing mitigations pinned `search_path`, revoked PUBLIC, API-only grants, definer-only
+  policies and Data API disabled): decide between migration to `private`/conformant helpers or a
+  formal recorded deviation. Do not mix a convention ruling with G4-004–006 fixes silently.
+
+### Task/migration constraints
+- Prefer additive, forward-only migrations with precise function signatures/grants and rollback
+  analysis; do not grant broad table access or alter unrelated policies.
+- Preserve function callers' API behavior/error semantics unless an approved contract change is
+  recorded; update service/API tests where callers must pass context.
+- Include direct SQL probes (allow/deny, null/foreign/mismatched actor, non-provider, non-worker,
+  non-participant), integration tests and existing test-db suite updates.
+- Review path: required protocol v1.1 specialists plus database and security depth; HITL/founder
+  acceptance for any deliberate behavior change.
+
+## 4. Audit coverage (`G4-002` / `M-01`)
+
+- Extend EP-02 audit action declarations/catalogue for EP-04 `market.*`, `errands.*`, `logistics.*`
+  actions and make `appendAudit` shape enforcement fail for undeclared actions.
+- Add bidirectional coverage test: every declared audited EP-04 action has a reachable mutation
+  check and every inspected mutation has a declared audited action; keep key flows asserting rows.
+- If full catalogue expansion is split from shape enforcement, record partial state honestly and
+  keep `C18` Partial until the whole condition is verified.
+- Acceptance evidence: updated catalogue/tests/probes, test failures for seeded omission/missing
+  declaration, no weakening of existing audit tests.
+
+## 5. Other EP-04 residuals (`G4-003`, `G4-008`)
+
+- **`G4-003` / `M-02`:** define whether dual-control `PARTIAL_REFUND` payouts credited to seller/
+  rider wallets should appear in earnings/analytics released queries; implement representation/
+  tests or obtain explicit founder residual acceptance with owner/condition.
+- **`G4-008` low residuals:** individually decide fix vs explicit founder residual acceptance;
+  record in register; examples include rider page-summary label, `getRiderRatingStats` caller
+  parameter trust, test-gates proof wording, POD code column-grant hardening, finance/admin
+  coupling, worker placeholder DI and auto-release denial audit noise. No item is resolved by
+  editing this brief.
+
+## 6. Non-code / founder-owned tracks
+
+### `G4-011` R1/R2 counsel pack (agent may prepare factual pack; counsel decides)
+Questions for founder/counsel:
+1. Native retention/deletion periods under `G0-08`; interim retain-and-hold scope; legal hold
+   implementation requirements.
+2. KYC/AML applicability under `G0-09`; whether current tiered controls satisfy any applicable
+   obligations; reporting/recordkeeping requirements.
+3. Consumer-protection terms and required disclosures for market/errands/logistics; cancellation,
+   dispute and refund terms.
+4. Mapbox cross-border data transfer/lawful basis and processor terms; whether current data
+   minimisation/region choices suffice.
+5. SMS vendor approval, consent/opt-out and DPA requirements; whether SMS remains disabled until
+   approved.
+No legal conclusion should be recorded until founder/counsel provides it.
+
+### `G4-012` independent review/VAPT decision
+- Record founder decision: commission independent security review/VAPT (scope, vendor, timing,
+  environment/credentials handling) or explicitly accept the current non-independent review
+  limitation for production/G4 with residual risk recorded.
+- Do not represent `D-072-01` specialist AI reviews as independent human assurance.
+
+### `G4-013` visual refresh
+- Re-run visual identity/visual check on the G4 release candidate digest; compare approved
+  baseline 237 screens; record exact digest/run/result.
+- No baseline update without deliberate approved diff; preserve approved visual identity.
+
+### `G4-014`/`G4-015` production-readiness evidence refresh
+Refresh current state from authoritative release/config records; produce/verify as applicable:
+- Release candidate manifest/build-once digests and staging verification on exact SHA.
+- Restore drill record (backup restore time/result) and rollback rehearsal (`DEP-24`).
+- Vulnerability/dependency triage including any open exception/expiry.
+- Named reviewer / documented single-reviewer exception (`DEP-14`) as applicable.
+- Production configuration/secrets validation (without printing secret values), TLS, monitoring/
+  error sink, worker/outbox readiness.
+- Legal hold/retention implementation status (`G0-08` decision vs implementation).
+- Branch-protection/compensating controls and release approval record (`DEP-15`/`DEP-23`).
+- Explicit founder G4 decision record; G4 remains unapproved until then.
+
+## 7. Suggested execution waves and gates
+
+| Wave | Contents | Entry condition | Exit evidence |
+|---|---|---|---|
+| **0 — Decisions** | Founder/architect approve G4-001 option and G4-004–007 scope; assign owners; open counsel/VAPT tracks | Founder approval recorded | Approved task documents/decisions; no code yet |
+| **1 — Boundary hardening** | G4-001 role/secret remediation (or approved control), G4-004–G4-007 definer bindings/ruling, G4-002 audit coverage | Scoped tasks approved | Migrations/code/tests/probes, specialist reviews, staging E2E on exact SHA |
+| **2 — Correctness/residuals** | G4-003 reporting, G4-008 low residuals, G4-009/010 inherited verification | Decisions recorded | Tests/evidence or explicit founder residual acceptance |
+| **3 — G4 evidence** | G4-011 counsel outcomes, G4-012 independent review decision, G4-013 visual refresh, G4-014/015 release evidence | Founder/counsel/DevOps inputs | Current evidence pack for candidate digest |
+| **4 — Founder G4 decision** | Production release decision (separate workflow) and then EP-05 planning/entry evaluation | All applicable G4 evidence/dispositions recorded | Founder G4 record; EP-05 still subject to own entry conditions |
+
+## 8. Explicitly not done / not authorised by this brief
+
+- No code, schema/migration, role/grant/secret or configuration change.
+- No production/G4 approval, production deployment or EP-05 opening.
+- No legal/counsel position, DPA approval, vendor selection or VAPT engagement.
+- No item marked closed/accepted/fixed; register remains the source of truth for status.
+- No independent assurance or compliance/certification claim.
+
+## 9. Immediate founder decision checklist
+
+- [ ] Approve `G4-001` Option A (constrained runtime role without `BYPASSRLS`) and name role/secret
+      owner/window; or select Option B with recorded compensating-control terms.
+- [ ] Approve scoping of `G4-004`–`G4-007` and `G4-002` implementation tasks (or record deferral).
+- [ ] Decide `G4-003` and `G4-008` fix vs residual acceptance.
+- [ ] Start R1/R2 counsel pack (`G4-011`) and decide independent review/VAPT (`G4-012`).
+- [ ] Schedule visual refresh (`G4-013`) and assign G4 evidence owners (`G4-014`/`G4-015`).

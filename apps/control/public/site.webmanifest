@@ -1,0 +1,29 @@
+{
+  "name": "Hivorr | AI-Powered Professional Services Ecosystem",
+  "short_name": "Hivorr",
+  "description": "Hivorr is an AI-Powered Professional Services Ecosystem connecting people, businesses and professionals to access services, discover opportunities and accomplish more through one connected ecosystem.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F0F2F8",
+  "theme_color": "#2D3FE7",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

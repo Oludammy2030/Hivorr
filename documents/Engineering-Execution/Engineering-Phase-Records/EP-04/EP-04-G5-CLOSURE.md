@@ -14,7 +14,7 @@
 | **Governing plan** | `documents/Engineering-Execution/Engineering-Phase-Plan/EP-04 — Three-Party Commerce Orchestration Engine.md` |
 | **Evidence index** | `documents/Task-Implementation/EP-04/EP-04-EVIDENCE-INDEX.md` |
 | **Review record** | `documents/Engineering-Execution/Engineering-Phase-Records/EP-04/EP-04-062-REVIEW.md` |
-| **Staging evidence digest** | `1ef2cf92497ce12b170ced3daf060b93943cf8e6` — deployed staging release verified by `EP-04-060` during its clean run13 (`2026-12-26T11:13:28.249Z` → `2026-12-26T11:27:41.510Z`); `/api/v1/health/ready` at run `status: ready`, `environment: staging`, `configuration: ok`, `database: ok`; final health observed `2026-12-26T11:32:15Z` and staging worker returned to idle `0` after verification. **Review-remediation migration/code/tests are uncommitted working-tree changes not deployed to staging; no fresh staging E2E or CI run followed them.** |
+| **Staging evidence digest** | `1ef2cf92497ce12b170ced3daf060b93943cf8e6` — deployed staging release verified by `EP-04-060` during its clean run13 (`2026-12-26T11:13:28.249Z` → `2026-12-26T11:27:41.510Z`); `/api/v1/health/ready` at run `status: ready`, `environment: staging`, `configuration: ok`, `database: ok`; final health observed `2026-12-26T11:32:15Z` and staging worker returned to idle `0` after verification. At signature time the review-remediation migration/code/tests were uncommitted working-tree changes not deployed to staging, with no fresh staging E2E or CI run followed them; **post-closure deployment and staging re-verification are recorded in §8** (signed G5 decision/evidence base unchanged). |
 
 > **What this record is.** It presents the EP-04 evidence pack (`EP-04-061`), the phase security
 > and quality review (`EP-04-062`, `C23` Met), the `C1`–`C24` criterion states and final tally,
@@ -268,3 +268,32 @@ applicable / 0 unmet; `EP-04-063` COMPLETED), `PHASE_EXECUTION_TRACKER.md` (`EP-
 |---|---|---|---|
 | 0.1 | 2026-12-26 | Draft closure record prepared from `EP-04-061` evidence index, `EP-04-062` review record, `EP-04-060` staging/visual evidence and criterion/traceability registers; phase outcome not decided, `C24` unmet, unsigned, founder G5 decision pending | Not signed — draft only |
 | 1.0 | 2026-12-26 | Founder G5 decision recorded from explicit written instruction `1` (Close EP-04 through G5, explicitly accepting/dispositioning `C18`/`C19` as partial and the recorded residual/condition register); status `Verified`; phase outcome `Closed` through G5 on staging evidence; `C24` Met; final tally 22 met / 2 partial (`C18`, `C19` accepted as disclosed with conditions) / 0 not applicable / 0 unmet; signature/approval source recorded; `EP-04-063` COMPLETED; EP-05 not opened; production/G4 separate | Founder G5 signed 2026-12-26 — explicit written instruction `1` |
+| 1.1 | 2026-12-26 | Post-closure staging deployment and re-verification addendum: EP-04 commitments merged/deployed through PR #351 and current staging `1206c205deb8df478f70f2be6386681633badb63` verified with fresh E2E **233 PASS / 0 FAIL / 3 NOTE / 1 LIMIT** + seed **8 PASS / 0 FAIL**; PR CI integration step passed; signed G5 decision, tally (`C24` Met, 22/2/0/0), residual conditions and EP-05 non-opening unchanged | Record update only — no change to founder G5 signature/decision |
+
+---
+
+## 8. Post-closure staging deployment and re-verification (2026-12-26)
+
+After G5 signature, PR #351 delivered the committed EP-04 work to `staging` (merge
+`ee416f355663126ae1840ee5a4306149086a6ed3`; deployment `51962678410` success), followed by
+unrelated PR #353 advancing staging to `1206c205deb8df478f70f2be6386681633badb63` (deployment
+`51964717725` success). This supersedes the signature-time statement that the remediation was
+uncommitted/undeployed and that no fresh staging E2E or CI run had followed it.
+
+Post-closure verification evidence:
+`documents/Engineering-Execution/Engineering-Phase-Records/EP-04/evidence/EP-04-063-post-closure-staging-verification.md`.
+
+- Fresh E2E on current staging `1206c205deb8df478f70f2be6386681633badb63`: **233 PASS / 0 FAIL /
+  3 NOTE / 1 LIMIT** plus seed **8 PASS / 0 FAIL** (`runId my4jxd4a-019q`, `2026-12-26T15:09:40.202Z`
+  → `2026-12-26T15:23:49.353Z`); `/api/v1/health/ready` final health at `2026-12-26T15:24:07.214Z`
+  `status: ready`, `configuration: ok`, `database: ok`; worker returned to idle `0`.
+- The suite stopped fail-closed (`4 PASS / 1 FAIL`) on a first attempt bound to the superseded
+  digest `ee416f35…`; rerun bound to actual deployed `1206c205…` passed.
+- PR CI `51962169362` passed including the `EP-04 commerce integration` step
+  (`pnpm test:integration:ep04`).
+- Disclosed limit remains: dual-control dispute resolution requires control-host operator
+  approvals and is not exercised by the app-audience runner (covered by repository tests).
+- **No change to the signed G5 decision:** `EP-04` remains `Closed` through G5; `C24` **Met**;
+  tally **22 Met / 2 Partial (`C18`, `C19`) / 0 Not applicable / 0 Unmet**; `C18`/`C19` conditions
+  and other pre-production/G4 conditions remain carried; EP-05 not opened; production/G4 separate.
+  Visual baseline evidence remains `EP-04-060` at `1ef2cf9…` and was not re-run by this verification.

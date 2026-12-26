@@ -2,17 +2,16 @@ import { useId, useState, type FormEvent } from "react"
 import { Link, useNavigate } from "react-router"
 import {
   Award,
+  Bell,
   ChevronRight,
   Mic,
   Navigation,
   Send,
-  ShieldCheck,
   ShoppingBag,
   Sparkles,
   Store,
   Truck,
   Users,
-  Wallet,
   Zap,
   type LucideIcon,
 } from "lucide-react"
@@ -24,6 +23,7 @@ import {
   TextField,
   colorTokens,
   fontTokens,
+  initialsOf,
   shadowTokens,
   statusLabel,
   useBreakpoint,
@@ -31,17 +31,16 @@ import {
 } from "@hivorr/design"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 
-import { apiClient } from "@/app/client"
+import { apiClient, expectResult } from "@/app/client"
 import { useSession } from "@/app/session-context"
 
 /**
  * Configurable display name for the AI Concierge. No permanent product name
  * has been approved, so this stays a descriptive placeholder until one is.
  */
-export const AI_CONCIERGE_NAME = "AI Concierge"
+export const AI_CONCIERGE_NAME = "Ìmọ̀"
 
-const AI_COMING_SOON_MESSAGE =
-  "AI Concierge is not available yet. Use the activity cards above to open a Hivorr service."
+const AI_COMING_SOON_MESSAGE = `${AI_CONCIERGE_NAME} is not available yet. Use the activity cards below to open a Hivorr service.`
 
 export type TimeGreeting = "Good morning" | "Good afternoon" | "Good evening"
 
@@ -53,11 +52,12 @@ export function timeOfDayGreeting(date: Date = new Date()): TimeGreeting {
   return "Good evening"
 }
 
-/** Uses the authenticated account name only; never invents one. */
+/** Uses the authenticated account's first name only; never invents one. */
 export function greetingFor(date: Date, displayName: string | null | undefined): string {
   const greeting = timeOfDayGreeting(date)
-  const name = (displayName ?? "").trim()
-  return name ? `${greeting}, ${name}` : greeting
+  const display = (displayName ?? "").trim()
+  const firstName = display ? (display.split(/\s+/)[0] ?? "") : ""
+  return firstName ? `${greeting}, ${firstName}! 👋` : `${greeting}! 👋`
 }
 
 /** Registered dashboard destination for each approved activity (ARCHITECTURE §4.2). */
@@ -174,14 +174,28 @@ export function ActivitySwitcher() {
     queryFn: () => apiClient.listActivities(),
     retry: false,
   })
+  const canReadNotifications = session.canPresent("notification.read")
+  const notifications = useQuery({
+    queryKey: ["notifications", "header"],
+    queryFn: async () =>
+      expectResult(await apiClient.listNotifications({ limit: "20" })) as unknown as {
+        readonly data: readonly { readonly readAt: string | null }[]
+        readonly page: { readonly hasMore: boolean }
+      },
+    enabled: session.status === "authenticated" && canReadNotifications,
+    retry: false,
+  })
   const [denial, setDenial] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [aiPrompt, setAiPrompt] = useState("")
   const [aiNotice, setAiNotice] = useState<string | null>(null)
 
   const stateFor = (id: string) => activities.data?.find((entry) => entry.id === id)?.state
-  const displayName =
-    session.status === "authenticated" ? session.session?.account.displayName : null
+  const account = session.status === "authenticated" ? session.session?.account : undefined
+  const displayName = account?.displayName ?? null
+  const profileName = displayName?.trim() || account?.email || "Your account"
+  const profileInitials = initialsOf(displayName, account?.email)
+  const unreadNotifications = notifications.data?.data.filter((entry) => !entry.readAt).length ?? 0
   const greeting = greetingFor(new Date(), displayName)
 
   async function open(activity: ActivityCard) {
@@ -271,46 +285,79 @@ export function ActivitySwitcher() {
             Hivorr
           </span>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <Link
-            to="/verification"
-            aria-label="Verification"
+            to="/explore/hire#notifications"
+            aria-label={
+              unreadNotifications > 0
+                ? `Notifications — ${unreadNotifications} unread`
+                : "Notifications"
+            }
+            title="Notifications"
             style={{
+              position: "relative",
+              width: 36,
+              height: 36,
+              borderRadius: "50%",
+              border: `1px solid ${colorTokens.border}`,
+              background: colorTokens.surface,
+              color: colorTokens.ink,
               display: "flex",
               alignItems: "center",
-              gap: 6,
-              padding: isMobile ? 9 : "8px 12px",
-              borderRadius: 10,
-              border: `1px solid ${colorTokens.border}`,
-              color: colorTokens.ink,
-              fontSize: 13,
-              fontWeight: 700,
+              justifyContent: "center",
               textDecoration: "none",
+              flexShrink: 0,
             }}
           >
-            <ShieldCheck size={15} color={colorTokens.brand} />
-            {isMobile ? null : "Verification"}
+            <Bell size={18} color={colorTokens.ink} aria-hidden="true" />
+            {unreadNotifications > 0 ? (
+              <span
+                aria-hidden="true"
+                style={{
+                  position: "absolute",
+                  top: -4,
+                  right: -4,
+                  minWidth: 18,
+                  height: 18,
+                  padding: "0 4px",
+                  borderRadius: 999,
+                  background: colorTokens.danger,
+                  color: colorTokens.surface,
+                  fontFamily: fontTokens.body,
+                  fontSize: 10,
+                  fontWeight: 800,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  boxSizing: "border-box",
+                }}
+              >
+                {unreadNotifications > 9 ? "9+" : String(unreadNotifications)}
+              </span>
+            ) : null}
           </Link>
           <Link
-            to="/wallet"
-            aria-label="Wallet"
+            to="/profile"
+            aria-label={`${profileName} — profile`}
+            title={`${profileName} — profile`}
             style={{
+              width: 36,
+              height: 36,
+              borderRadius: "50%",
+              background: colorTokens.brandTint,
+              color: colorTokens.brand,
               display: "flex",
               alignItems: "center",
-              gap: 6,
-              padding: isMobile ? 9 : "8px 12px",
-              borderRadius: 10,
-              border: `1px solid ${colorTokens.border}`,
-              color: colorTokens.ink,
-              fontSize: 13,
-              fontWeight: 700,
+              justifyContent: "center",
+              fontFamily: fontTokens.display,
+              fontWeight: 800,
+              fontSize: 12,
               textDecoration: "none",
+              flexShrink: 0,
             }}
           >
-            <Wallet size={15} color={colorTokens.brand} />
-            {isMobile ? null : "Wallet"}
+            {profileInitials}
           </Link>
-          {!isMobile ? <Pill tone="brand">One account · Many activities</Pill> : null}
         </div>
       </div>
 
@@ -324,64 +371,209 @@ export function ActivitySwitcher() {
         }}
       >
         <section
-          aria-labelledby="concierge-greeting"
+          aria-labelledby="ai-concierge-title"
           style={{
+            marginBottom: isMobile ? 24 : 30,
             background: colorTokens.brandTint,
             border: `1px solid ${colorTokens.border}`,
             borderRadius: 22,
             padding: isMobile ? 20 : 28,
-            marginBottom: isMobile ? 24 : 30,
           }}
         >
-          <Pill
-            tone="brand"
-            style={{
-              background: colorTokens.surface,
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 5,
-              marginBottom: 12,
-            }}
-          >
-            <Sparkles size={12} aria-hidden="true" />
-            Hivorr AI Concierge
-          </Pill>
-          <h1
-            id="concierge-greeting"
-            style={{
-              fontFamily: fontTokens.display,
-              fontWeight: 800,
-              fontSize: isMobile ? 26 : 34,
-              color: colorTokens.ink,
-              lineHeight: 1.15,
-              letterSpacing: -0.8,
-            }}
-          >
-            {greeting}
-          </h1>
+          <div style={{ display: "flex", alignItems: "flex-start", gap: 14 }}>
+            <span
+              style={{
+                width: 48,
+                height: 48,
+                borderRadius: 16,
+                background: colorTokens.surface,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                flexShrink: 0,
+              }}
+            >
+              <Sparkles size={24} color={colorTokens.brand} aria-hidden="true" />
+            </span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "baseline",
+                  gap: 10,
+                  flexWrap: "wrap",
+                }}
+              >
+                <h1
+                  id="ai-concierge-title"
+                  style={{
+                    fontFamily: fontTokens.display,
+                    fontSize: isMobile ? 26 : 30,
+                    fontWeight: 800,
+                    color: colorTokens.ink,
+                    lineHeight: 1.1,
+                    letterSpacing: -0.6,
+                    margin: 0,
+                  }}
+                >
+                  {AI_CONCIERGE_NAME}
+                </h1>
+                <p
+                  style={{
+                    fontFamily: fontTokens.body,
+                    fontSize: 13,
+                    fontWeight: 600,
+                    color: colorTokens.brand,
+                    lineHeight: 1.4,
+                  }}
+                >
+                  Your personal AI assistant on Hivorr
+                </p>
+              </div>
+            </div>
+          </div>
+
           <p
             style={{
               fontFamily: fontTokens.display,
-              fontWeight: 700,
-              fontSize: isMobile ? 18 : 22,
+              fontSize: isMobile ? 18 : 20,
+              fontWeight: 800,
               color: colorTokens.ink,
               lineHeight: 1.3,
-              marginTop: 8,
+              marginTop: 14,
             }}
           >
-            What would you like to do today?
+            {greeting}
           </p>
+
+          <p
+            style={{
+              fontFamily: fontTokens.display,
+              fontSize: isMobile ? 15 : 16,
+              fontWeight: 800,
+              color: colorTokens.ink,
+              lineHeight: 1.3,
+              marginTop: 6,
+            }}
+          >
+            How can I help you today?
+          </p>
+
           <p
             style={{
               fontFamily: fontTokens.body,
               fontSize: 14,
-              lineHeight: 1.6,
+              lineHeight: 1.55,
               color: colorTokens.gray,
-              marginTop: 8,
+              marginTop: 6,
             }}
           >
-            One account. Many activities. Choose where you want to start.
+            {
+              "I'm here to help you explore opportunities, discover products and services, connect with the right people, and accomplish more across Hivorr."
+            }
           </p>
+
+          <form
+            onSubmit={submitAi}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              marginTop: 12,
+              background: colorTokens.surface,
+              border: `1px solid ${colorTokens.border}`,
+              borderRadius: 16,
+              padding: 6,
+            }}
+          >
+            <label
+              htmlFor={aiInputId}
+              style={{
+                position: "absolute",
+                width: 1,
+                height: 1,
+                margin: -1,
+                padding: 0,
+                border: 0,
+                overflow: "hidden",
+                clipPath: "inset(50%)",
+                whiteSpace: "nowrap",
+              }}
+            >
+              Tell {AI_CONCIERGE_NAME} what you need
+            </label>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <TextField
+                id={aiInputId}
+                value={aiPrompt}
+                onChange={(event) => {
+                  setAiPrompt(event.target.value)
+                  if (aiNotice) setAiNotice(null)
+                }}
+                placeholder={`Tell ${AI_CONCIERGE_NAME} what you need...`}
+                autoComplete="off"
+                style={{
+                  background: colorTokens.surface,
+                  border: "1.5px solid transparent",
+                  borderRadius: 12,
+                  padding: "11px 12px",
+                  minWidth: 0,
+                }}
+              />
+            </div>
+            <Button
+              variant="ghost"
+              aria-label={`Voice input with ${AI_CONCIERGE_NAME} — coming soon`}
+              title={`Voice input will be available when ${AI_CONCIERGE_NAME} launches`}
+              disabled
+              style={{ width: 40, height: 40, padding: 0, borderRadius: 999, flexShrink: 0 }}
+            >
+              <Mic size={18} aria-hidden="true" />
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              aria-label={`Send message to ${AI_CONCIERGE_NAME}`}
+              disabled={!aiPrompt.trim()}
+              style={{ width: 40, height: 40, padding: 0, borderRadius: 999, flexShrink: 0 }}
+            >
+              <Send size={18} aria-hidden="true" />
+            </Button>
+          </form>
+
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 10,
+              flexWrap: "wrap",
+              marginTop: 10,
+            }}
+          >
+            {aiNotice ? (
+              <p
+                role="status"
+                style={{ color: colorTokens.bodySoft, fontSize: 12, lineHeight: 1.5 }}
+              >
+                {aiNotice}
+              </p>
+            ) : (
+              <span />
+            )}
+            <Pill
+              tone="brand"
+              style={{
+                background: colorTokens.surface,
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 5,
+              }}
+            >
+              <Sparkles size={12} aria-hidden="true" />
+              Coming soon
+            </Pill>
+          </div>
         </section>
 
         <div style={{ display: "flex", flexDirection: "column", gap: isMobile ? 20 : 26 }}>
@@ -531,173 +723,6 @@ export function ActivitySwitcher() {
             {denial}
           </p>
         ) : null}
-
-        <section
-          aria-labelledby="ai-concierge-title"
-          style={{
-            marginTop: isMobile ? 24 : 30,
-            background: colorTokens.brandTint,
-            border: `1px solid ${colorTokens.border}`,
-            borderRadius: 22,
-            padding: isMobile ? 20 : 28,
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "flex-start", gap: 14 }}>
-            <span
-              style={{
-                width: 48,
-                height: 48,
-                borderRadius: 16,
-                background: colorTokens.surface,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                flexShrink: 0,
-              }}
-            >
-              <Sparkles size={24} color={colorTokens.brand} aria-hidden="true" />
-            </span>
-            <div style={{ minWidth: 0 }}>
-              <p
-                style={{
-                  fontFamily: fontTokens.display,
-                  fontSize: 13,
-                  fontWeight: 800,
-                  color: colorTokens.brand,
-                }}
-              >
-                Not sure what to do?
-              </p>
-              <h2
-                id="ai-concierge-title"
-                style={{
-                  fontFamily: fontTokens.display,
-                  fontSize: isMobile ? 20 : 24,
-                  fontWeight: 800,
-                  color: colorTokens.ink,
-                  lineHeight: 1.25,
-                  marginTop: 2,
-                }}
-              >
-                Talk to {AI_CONCIERGE_NAME}
-              </h2>
-              <p
-                style={{
-                  fontFamily: fontTokens.body,
-                  fontSize: 14,
-                  lineHeight: 1.6,
-                  color: colorTokens.gray,
-                  marginTop: 6,
-                }}
-              >
-                Tell your AI assistant what you need. It will help you find the right Hivorr
-                service.
-              </p>
-            </div>
-          </div>
-
-          <form
-            onSubmit={submitAi}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              marginTop: 16,
-              background: colorTokens.surface,
-              border: `1px solid ${colorTokens.border}`,
-              borderRadius: 16,
-              padding: 6,
-            }}
-          >
-            <label
-              htmlFor={aiInputId}
-              style={{
-                position: "absolute",
-                width: 1,
-                height: 1,
-                margin: -1,
-                padding: 0,
-                border: 0,
-                overflow: "hidden",
-                clipPath: "inset(50%)",
-                whiteSpace: "nowrap",
-              }}
-            >
-              Describe what you need
-            </label>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <TextField
-                id={aiInputId}
-                value={aiPrompt}
-                onChange={(event) => {
-                  setAiPrompt(event.target.value)
-                  if (aiNotice) setAiNotice(null)
-                }}
-                placeholder="Describe what you need…"
-                autoComplete="off"
-                style={{
-                  background: colorTokens.surface,
-                  border: "1.5px solid transparent",
-                  borderRadius: 12,
-                  padding: "11px 12px",
-                  minWidth: 0,
-                }}
-              />
-            </div>
-            <Button
-              variant="ghost"
-              aria-label={`Voice input with ${AI_CONCIERGE_NAME} — coming soon`}
-              title="Voice input will be available when AI Concierge launches"
-              disabled
-              style={{ width: 40, height: 40, padding: 0, borderRadius: 999, flexShrink: 0 }}
-            >
-              <Mic size={18} aria-hidden="true" />
-            </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              aria-label={`Send message to ${AI_CONCIERGE_NAME}`}
-              disabled={!aiPrompt.trim()}
-              style={{ width: 40, height: 40, padding: 0, borderRadius: 999, flexShrink: 0 }}
-            >
-              <Send size={18} aria-hidden="true" />
-            </Button>
-          </form>
-
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 10,
-              flexWrap: "wrap",
-              marginTop: 10,
-            }}
-          >
-            {aiNotice ? (
-              <p
-                role="status"
-                style={{ color: colorTokens.bodySoft, fontSize: 12, lineHeight: 1.5 }}
-              >
-                {aiNotice}
-              </p>
-            ) : (
-              <span />
-            )}
-            <Pill
-              tone="brand"
-              style={{
-                background: colorTokens.surface,
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 5,
-              }}
-            >
-              <Sparkles size={12} aria-hidden="true" />
-              {AI_CONCIERGE_NAME} — Coming soon
-            </Pill>
-          </div>
-        </section>
 
         <div style={{ marginTop: 18, display: "flex", justifyContent: "flex-end" }}>
           <Button
