@@ -133,4 +133,20 @@ describe("CI pipeline contract", () => {
     expect(pkg.pnpm?.auditConfig?.ignoreGhsas ?? []).not.toContain("GHSA-fc5q-39xc-vjpf")
     expect(pkg.pnpm?.overrides?.picomatch).toBe("4.0.7")
   })
+
+  it("keeps the staging SBOM import manual, staging-only and pinned", () => {
+    const stagingDeploy = read(".github/workflows/deploy-fly-staging.yml")
+    expect(stagingDeploy).toContain("import_sbom:")
+    expect(stagingDeploy).toContain(
+      "if: github.event_name == 'workflow_dispatch' && inputs.import_sbom == true",
+    )
+    expect(stagingDeploy).toContain("environment: staging")
+    expect(stagingDeploy).toContain("node scripts/verify-backend-target.mjs")
+    expect(stagingDeploy).toMatch(/anchore\/syft:v1\.58\.0@sha256:[0-9a-f]{64}/)
+    expect(stagingDeploy).toContain("WORKER_DATABASE_URL: ${{ secrets.WORKER_DATABASE_URL }}")
+    expect(stagingDeploy).toContain("pnpm engineering:sbom-import")
+    expect(stagingDeploy).toContain("--environment staging")
+    expect(stagingDeploy).not.toContain("environment: production")
+    expect(stagingDeploy).not.toContain("--environment production")
+  })
 })

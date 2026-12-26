@@ -49,6 +49,27 @@ WORKER_DATABASE_URL=... pnpm engineering:sbom-import \
   under the forced-RLS tables before using the importer.
 - No production SBOM should be imported until the founder authorises production use of the CLI.
 
+### Staging manual import workflow
+
+After the CLI is available on `staging`, a founder/maintainer can import the staging
+commit's inventory manually through the existing staging deployment workflow:
+
+```text
+gh workflow run deploy-fly-staging.yml --ref staging -f import_sbom=true
+```
+
+The manual job runs only when `import_sbom` is explicitly true; push-based staging
+deployments do not import an SBOM. The job uses `environment: staging` secrets,
+validates `WORKER_DATABASE_URL` against the configured staging Supabase project with
+`scripts/verify-backend-target.mjs`, scans the checked-out staging commit with the
+same pinned Syft digest as CI, and runs `pnpm engineering:sbom-import` with
+`--environment staging`, the staging commit SHA and a run-scoped source reference.
+It never uses `DATABASE_URL` for the import and never touches production.
+
+The imported inventory is visible in Control Portal immediately; source health and
+advisory data populate once the staging worker runs. Start the worker with
+`scripts/staging-start.ps1` and then inspect Engineering → Update Management.
+
 ## Failure codes
 
 | Code | Meaning | Action |
