@@ -303,5 +303,6 @@ is authorised) and update G4 register/closure/evidence index:
       `20261226000500_roles_create_constrained_logins.sql` applied via staging deployment.
 - [x] Obtain execution go-ahead and complete direct probes, worker separation and credential
       recovery rehearsal.
-- [ ] Focused specialist re-review and founder completion confirmation; final combined staging E2E
-      on the post-remediation digest before marking `G4-001` closed / updating `C19`.
+- [x] Final combined staging E2E on the post-remediation digest `28f583b…` (233 PASS / 0 FAIL).
+- [ ] Focused specialist re-review and founder completion confirmation before marking `G4-001`
+      closed / updating `C19`.
