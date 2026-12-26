@@ -137,6 +137,7 @@ try {
     "limits",
     "reconciliation_runs",
     "reconciliation_items",
+    "split_settlements",
   ]
   for (const table of expectedFinanceTables) {
     assert(financeTableNames.has(table), `finance.${table} exists`)
@@ -216,6 +217,7 @@ try {
     limits: { insert: true, update: false, select: true },
     reconciliation_runs: { insert: false, update: false, select: false },
     reconciliation_items: { insert: false, update: false, select: false },
+    split_settlements: { insert: false, update: false, select: true },
   }
   for (const [table, grants] of Object.entries(financeTableGrants)) {
     for (const privilege of ["insert", "update", "select"]) {
@@ -6115,7 +6117,7 @@ try {
   )
   const expectedMessagingPolicies = {
     threads: ["SELECT", "INSERT", "UPDATE"],
-    thread_participants: ["SELECT", "INSERT"],
+    thread_participants: ["SELECT", "INSERT", "DELETE"],
     messages: ["SELECT", "INSERT"],
     thread_read_states: ["SELECT", "INSERT", "UPDATE"],
     message_attachments: ["SELECT", "INSERT", "UPDATE"],
@@ -6229,8 +6231,42 @@ try {
     assert(grant.rows[0].allowed === true, `api may execute ${fn}`)
   }
   for (const fn of [
+    "messaging.claim_commerce_thread(text, uuid, uuid)",
+    "messaging.sync_commerce_thread_participants(uuid)",
+    "messaging.sync_commerce_message_participants(uuid)",
+    "messaging.commerce_threads_for_current_account()",
+    "logistics.delivery_messaging_context(uuid)",
+  ]) {
+    const apiGrant = await testClient.query(
+      "select has_function_privilege('hivorr_api', $1, 'execute') as allowed",
+      [fn],
+    )
+    assert(apiGrant.rows[0].allowed === true, `api may execute ${fn}`)
+    for (const role of ["public", "hivorr_readonly"]) {
+      const denied = await testClient.query(
+        "select has_function_privilege($1, $2, 'execute') as allowed",
+        [role, fn],
+      )
+      assert(denied.rows[0].allowed === false, `${role} cannot execute ${fn}`)
+    }
+  }
+  for (const fn of [
+    "private.messaging_context_participants(text, uuid)",
+    "private.messaging_sync_commerce_thread(uuid)",
+  ]) {
+    for (const role of ["public", "hivorr_api", "hivorr_readonly"]) {
+      const denied = await testClient.query(
+        "select has_function_privilege($1, $2, 'execute') as allowed",
+        [role, fn],
+      )
+      assert(denied.rows[0].allowed === false, `${role} cannot execute ${fn} directly`)
+    }
+  }
+  for (const fn of [
     "identity.notification_contact(uuid)",
     "messaging.notification_template(text, text)",
+    "messaging.notification_template_version(text, integer, text)",
+    "messaging.notification_by_event_recipient(uuid, uuid)",
     "messaging.ingest_notification(uuid, text, uuid, text, integer, text, text)",
     "messaging.list_notification_attempts(uuid)",
     "messaging.record_notification_attempt(uuid, text, integer, text, text, text)",
@@ -6247,6 +6283,23 @@ try {
       )
       assert(denied.rows[0].allowed === false, `${role} cannot execute ${fn}`)
     }
+  }
+  const financePartyLookup = await testClient.query(
+    "select has_function_privilege('hivorr_api', 'finance.split_settlement_notification_parties(uuid)', 'execute') as allowed",
+  )
+  assert(
+    financePartyLookup.rows[0].allowed === true,
+    "api may execute the narrow split-settlement notification party lookup",
+  )
+  for (const role of ["public", "hivorr_readonly", "hivorr_worker"]) {
+    const denied = await testClient.query(
+      "select has_function_privilege($1, 'finance.split_settlement_notification_parties(uuid)', 'execute') as allowed",
+      [role],
+    )
+    assert(
+      denied.rows[0].allowed === false,
+      `${role} cannot execute the split-settlement notification party lookup`,
+    )
   }
 
   await testClient.query("begin")
@@ -6446,17 +6499,186 @@ try {
   await testClient.query("reset role")
   await testClient.query("rollback")
 
-  // ---- Notification templates, delivery attempts and owner-only RLS (EP-03-041) ----
+  // ---- Commerce context messaging constraints and RLS (EP-04-042) ----
+  await testClient.query("begin")
+  const commerceFourth = await testClient.query(
+    "insert into identity.accounts (legal_name) values ('Commerce Fourth') returning id",
+  )
+  const commerceFourthId = commerceFourth.rows[0].id
+  const commerceFourthUser = await testClient.query(
+    "insert into identity.users (account_id, email) values ($1, 'commerce-fourth@example.test') returning id",
+    [commerceFourthId],
+  )
+  const commerceFourthUserId = commerceFourthUser.rows[0].id
+  await testClient.query("set role hivorr_api")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    svcClientId,
+    svcClientUserId,
+  ])
+  const commerceThread = await testClient.query(
+    `insert into messaging.threads (context_type, context_id, created_by_account_id)
+     values ('order', $1, $2)
+     returning id`,
+    ["01900000-0000-7000-8000-0000000000a1", svcClientId],
+  )
+  const commerceThreadId = commerceThread.rows[0].id
+  await testClient.query(
+    `insert into messaging.thread_participants (thread_id, account_id)
+     values ($1, $2), ($1, $3), ($1, $4)`,
+    [commerceThreadId, svcClientId, svcProfessionalId, svcOutsiderId],
+  )
+  await testClient.query("set constraints all immediate")
+  const commerceParticipants = await testClient.query(
+    "select count(*)::int as count from messaging.thread_participants where thread_id = $1",
+    [commerceThreadId],
+  )
+  assert(
+    commerceParticipants.rows[0].count === 3,
+    "a commerce context thread accepts three derived participants",
+  )
+  let fourthParticipantRejected = false
+  await testClient.query("savepoint commerce_participant_guard")
+  try {
+    await testClient.query(
+      "insert into messaging.thread_participants (thread_id, account_id) values ($1, $2)",
+      [commerceThreadId, commerceFourthId],
+    )
+  } catch (error) {
+    fourthParticipantRejected = error?.code === "23514"
+    await testClient.query("rollback to savepoint commerce_participant_guard")
+  }
+  assert(fourthParticipantRejected, "a commerce context thread refuses a fourth participant")
+  let unknownContextRejected = false
+  await testClient.query("savepoint commerce_context_guard")
+  try {
+    await testClient.query(
+      `insert into messaging.threads (context_type, context_id, created_by_account_id)
+       values ('cart', $1, $2)`,
+      ["01900000-0000-7000-8000-0000000000a2", svcClientId],
+    )
+  } catch (error) {
+    unknownContextRejected = error?.code === "23514"
+    await testClient.query("rollback to savepoint commerce_context_guard")
+  }
+  assert(unknownContextRejected, "only approved messaging contexts are stored")
+  const commerceMessage = await testClient.query(
+    `insert into messaging.messages (thread_id, sender_account_id, body)
+     values ($1, $2, 'Commerce context probe')
+     returning id`,
+    [commerceThreadId, svcClientId],
+  )
+  const commerceMessageId = commerceMessage.rows[0].id
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    svcOutsiderId,
+    svcOutsiderUserId,
+  ])
+  const commerceParticipantRead = await testClient.query(
+    "select count(*)::int as count from messaging.messages where id = $1",
+    [commerceMessageId],
+  )
+  assert(
+    commerceParticipantRead.rows[0].count === 1,
+    "a third commerce participant reads the thread message",
+  )
+  const commerceNoContextSync = await testClient.query(
+    `select count(*)::int as count
+       from messaging.sync_commerce_thread_participants($1::uuid)`,
+    [commerceThreadId],
+  )
+  assert(
+    commerceNoContextSync.rows[0].count === 0,
+    "commerce participant sync exposes no thread when the owning context is absent",
+  )
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    commerceFourthId,
+    commerceFourthUserId,
+  ])
+  const commerceOutsiderThread = await testClient.query(
+    "select count(*)::int as count from messaging.threads where id = $1",
+    [commerceThreadId],
+  )
+  assert(
+    commerceOutsiderThread.rows[0].count === 0,
+    "rls hides a commerce thread from a non-participant",
+  )
+  const commerceOutsiderMessages = await testClient.query(
+    "select count(*)::int as count from messaging.messages where thread_id = $1",
+    [commerceThreadId],
+  )
+  assert(
+    commerceOutsiderMessages.rows[0].count === 0,
+    "rls hides commerce messages from a non-participant",
+  )
+  let commerceOutsiderSendRejected = false
+  await testClient.query("savepoint commerce_outsider_guard")
+  try {
+    await testClient.query(
+      `insert into messaging.messages (thread_id, sender_account_id, body)
+       values ($1, $2, 'Forged commerce message')`,
+      [commerceThreadId, commerceFourthId],
+    )
+  } catch (error) {
+    commerceOutsiderSendRejected = error?.code === "42501" || error?.code === "23514"
+    await testClient.query("rollback to savepoint commerce_outsider_guard")
+  }
+  assert(
+    commerceOutsiderSendRejected,
+    "rls and triggers refuse a commerce message from a non-participant",
+  )
+  await testClient.query("reset role")
+  await testClient.query("rollback")
+
+  // ---- Notification templates, delivery attempts and owner-only RLS (EP-03-041, EP-04-043) ----
   const notificationTemplateCount = await testClient.query(
     "select count(*)::int as count, count(distinct key)::int as keys from messaging.notification_templates where version = 1",
   )
   assert(
-    notificationTemplateCount.rows[0].count === 48,
-    "v1 notification templates are seeded for 16 event types and 3 channels",
+    notificationTemplateCount.rows[0].count === 159,
+    "v1 notification templates are seeded for 53 event types and 3 channels",
   )
   assert(
-    notificationTemplateCount.rows[0].keys === 16,
+    notificationTemplateCount.rows[0].keys === 53,
     "every notification event type has a template",
+  )
+  const notificationTemplateCoverage = await testClient.query(
+    `select count(*)::int as keys
+       from (
+         select key
+           from messaging.notification_templates
+          where version = 1
+          group by key
+         having count(*) = 3
+            and array_agg(channel order by channel) = array['email', 'in_app', 'sms']::text[]
+       ) complete`,
+  )
+  assert(
+    notificationTemplateCoverage.rows[0].keys === 53,
+    "every v1 notification event type has in_app, email and sms templates",
+  )
+  const commerceNotificationKeys = await testClient.query(
+    `select count(*)::int as count
+       from messaging.notification_templates
+      where version = 1
+        and key in (
+          'market.order_placed', 'market.order_paid', 'market.order_accepted',
+          'market.order_ready_for_dispatch', 'market.order_dispatched', 'market.order_delivered',
+          'market.order_completed', 'market.order_cancelled', 'market.invoice_issued',
+          'errand.draft_created', 'errand.draft_updated', 'errand.submitted', 'errand.assigned',
+          'errand.progressed', 'errand.delivered', 'errand.cancelled', 'errand.completed',
+          'logistics.dispatch_offered', 'logistics.assignment_accepted',
+          'logistics.assignment_started', 'logistics.assignment_completed',
+          'logistics.assignment_cancelled', 'logistics.assignment_expired',
+          'logistics.delivery_progressed', 'logistics.delivery_completed',
+          'escrow.split_funded', 'escrow.split_released', 'escrow.split_funding_denied',
+          'escrow.split_release_denied', 'escrow.split_refund_requested',
+          'escrow.split_refund_rejected', 'escrow.split_refunded', 'escrow.split_reversed',
+          'commerce.rating_submitted', 'commerce.rating_revealed',
+          'commerce.rating_response_posted', 'commerce.rating_moderated'
+        )`,
+  )
+  assert(
+    commerceNotificationKeys.rows[0].count === 111,
+    "EP-04 commerce notification templates cover 37 event types across 3 channels",
   )
 
   await testClient.query("begin")
@@ -6484,6 +6706,49 @@ try {
   )
   const notificationId = ingestedNotification.rows[0].id
   assert(ingestedNotification.rows[0].created === true, "worker ingestion creates one notification")
+  const existingNotification = await testClient.query(
+    `select id, template_key, template_version, title
+       from messaging.notification_by_event_recipient($1, $2)`,
+    [notificationEventId, svcClientId],
+  )
+  assert(
+    existingNotification.rows[0]?.id === notificationId &&
+      existingNotification.rows[0]?.template_version === 1 &&
+      existingNotification.rows[0]?.title === "Deliverable submitted",
+    "worker lookup returns the pinned existing notification for replay",
+  )
+  const commerceTemplate = await testClient.query(
+    `select subject, body_template
+       from messaging.notification_template_version('market.order_placed', 1, 'in_app')`,
+  )
+  assert(
+    commerceTemplate.rows[0]?.subject === "Order placed",
+    "worker pinned template lookup returns the EP-04 v1 template",
+  )
+  const commerceNotification = await testClient.query(
+    `select id, event_type, template_key, template_version, created
+       from messaging.ingest_notification($1, 'market.order_placed', $2, 'market.order_placed', 1, $3, $4)`,
+    [
+      "01900000-0000-7000-8000-0000000000d3",
+      svcProfessionalId,
+      commerceTemplate.rows[0].subject,
+      commerceTemplate.rows[0].body_template,
+    ],
+  )
+  assert(
+    commerceNotification.rows[0]?.event_type === "market.order_placed" &&
+      commerceNotification.rows[0]?.template_version === 1 &&
+      commerceNotification.rows[0]?.created === true,
+    "worker ingestion accepts an EP-04 notification event type",
+  )
+  const missingPinnedTemplate = await testClient.query(
+    `select version
+       from messaging.notification_template_version('market.order_placed', 99, 'in_app')`,
+  )
+  assert(
+    missingPinnedTemplate.rows.length === 0,
+    "pinned template lookup returns no row for a missing version",
+  )
   const replayedNotification = await testClient.query(
     `select id, template_version, title, created
        from messaging.ingest_notification($1, $2, $3, $4, 1, $5, $6)`,
@@ -6559,6 +6824,35 @@ try {
     "select version, body_template from messaging.notification_template('milestone.submitted', 'in_app')",
   )
   assert(latestTemplate.rows[0]?.version === 2, "notification_template returns the latest version")
+  await testClient.query("set role hivorr_worker")
+  const pinnedTemplate = await testClient.query(
+    "select version, body_template from messaging.notification_template_version('milestone.submitted', 1, 'in_app')",
+  )
+  assert(
+    pinnedTemplate.rows[0]?.version === 1 &&
+      pinnedTemplate.rows[0]?.body_template ===
+        "A deliverable has been submitted for your review. Open Hivorr to review it.",
+    "pinned template lookup keeps version 1 after version 2 is published",
+  )
+  await testClient.query("reset role")
+
+  let unknownNotificationEventRejected = false
+  await testClient.query("savepoint notification_event_type_guard")
+  try {
+    await testClient.query(
+      `insert into messaging.notifications
+         (event_id, event_type, recipient_account_id, template_key, template_version, title, body)
+       values ($1, 'market.order_unknown', $2, 'market.order_unknown', 1, 'Forged', 'Forged')`,
+      ["01900000-0000-7000-8000-0000000000d4", svcClientId],
+    )
+  } catch (error) {
+    unknownNotificationEventRejected = error?.code === "23514"
+    await testClient.query("rollback to savepoint notification_event_type_guard")
+  }
+  assert(
+    unknownNotificationEventRejected,
+    "notification event_type constraint rejects an undeclared event type",
+  )
 
   let notificationDeleteRejected = false
   await testClient.query("savepoint notification_retain_guard")
@@ -6642,8 +6936,6970 @@ try {
   await testClient.query("reset role")
   await testClient.query("rollback")
 
+  // ---- Local Market commerce schema, constraints and RLS (EP-04-010) ----
+  const marketTables = await testClient.query(
+    "select tablename from pg_tables where schemaname = 'market' order by tablename",
+  )
+  const marketTableNames = marketTables.rows.map((row) => row.tablename)
+  const expectedMarketTables = [
+    "cart_items",
+    "carts",
+    "delivery_fee_configurations",
+    "fulfilments",
+    "inventory",
+    "inventory_movements",
+    "invoices",
+    "order_events",
+    "order_items",
+    "order_rating_responses",
+    "order_ratings",
+    "orders",
+    "product_media",
+    "product_media_uploads",
+    "products",
+    "seller_commission_configurations",
+    "stores",
+  ]
+  assert(
+    JSON.stringify(marketTableNames) === JSON.stringify(expectedMarketTables),
+    "the market schema has exactly the seventeen commerce tables",
+  )
+
+  const marketRls = await testClient.query(
+    `select c.relname, c.relrowsecurity as enabled, c.relforcerowsecurity as forced
+       from pg_class c
+      where c.relnamespace = 'market'::regnamespace and c.relkind = 'r'`,
+  )
+  const marketRlsByTable = new Map(marketRls.rows.map((row) => [row.relname, row]))
+  for (const table of expectedMarketTables) {
+    const row = marketRlsByTable.get(table)
+    assert(row?.enabled === true, `market.${table} enables row level security`)
+    assert(row?.forced === true, `market.${table} forces row level security`)
+  }
+
+  const marketComments = await testClient.query(
+    `select c.relname, obj_description(c.oid, 'pg_class') as comment
+       from pg_class c
+      where c.relnamespace = 'market'::regnamespace and c.relkind = 'r'`,
+  )
+  for (const row of marketComments.rows) {
+    assert(
+      typeof row.comment === "string" && row.comment.trim().length > 0,
+      `market.${row.relname} has a table comment`,
+    )
+  }
+
+  const expectedMarketPolicies = {
+    stores: ["SELECT", "INSERT", "UPDATE"],
+    products: ["SELECT", "INSERT", "UPDATE"],
+    product_media: ["SELECT", "INSERT", "UPDATE"],
+    product_media_uploads: ["SELECT", "INSERT"],
+    delivery_fee_configurations: ["SELECT"],
+    seller_commission_configurations: ["SELECT"],
+    inventory: ["SELECT", "INSERT", "UPDATE"],
+    inventory_movements: ["SELECT", "INSERT"],
+    carts: ["SELECT", "INSERT", "UPDATE"],
+    cart_items: ["SELECT", "INSERT", "UPDATE", "DELETE"],
+    orders: ["SELECT", "INSERT", "UPDATE"],
+    order_items: ["SELECT", "INSERT"],
+    fulfilments: ["SELECT", "INSERT", "UPDATE"],
+    order_events: ["SELECT", "INSERT"],
+    invoices: ["SELECT", "INSERT"],
+    order_rating_responses: ["SELECT", "INSERT"],
+    order_ratings: ["SELECT", "INSERT"],
+  }
+  const marketPolicyRows = await testClient.query(
+    "select tablename, cmd from pg_policies where schemaname = 'market' and policyname not like '%_definer_%' order by tablename, cmd",
+  )
+  const marketPoliciesByTable = new Map()
+  for (const row of marketPolicyRows.rows) {
+    const commands = marketPoliciesByTable.get(row.tablename) ?? []
+    commands.push(row.cmd)
+    marketPoliciesByTable.set(row.tablename, commands)
+  }
+  for (const [table, commands] of Object.entries(expectedMarketPolicies)) {
+    assert(
+      JSON.stringify(marketPoliciesByTable.get(table) ?? []) ===
+        JSON.stringify([...commands].sort()),
+      `market.${table} has one policy per permitted operation`,
+    )
+  }
+  const marketDefinerPolicies = await testClient.query(
+    "select count(*)::int as count from pg_policies where schemaname = 'market' and policyname like '%_definer_%'",
+  )
+  assert(
+    marketDefinerPolicies.rows[0].count === 16,
+    "market has narrow definer read/write policies for the pool read model, dispatch assignment, seller fulfilment, delivery completion linkage, fee configuration writes and commerce ratings",
+  )
+
+  const marketForeignKeys = await testClient.query(
+    `select c.conname, c.confdeltype, n.nspname as target_schema, rt.relname as target_table
+       from pg_constraint c
+       join pg_class t on t.oid = c.conrelid
+       join pg_namespace tn on tn.oid = t.relnamespace
+       join pg_class rt on rt.oid = c.confrelid
+       join pg_namespace n on n.oid = rt.relnamespace
+      where tn.nspname = 'market' and c.contype = 'f'`,
+  )
+  assert(marketForeignKeys.rowCount > 0, "market tables declare foreign keys")
+  for (const row of marketForeignKeys.rows) {
+    assert(
+      ["identity", "profile", "market"].includes(row.target_schema),
+      `market FK ${row.conname} targets an approved identifier schema (${row.target_schema}.${row.target_table})`,
+    )
+    assert(row.confdeltype === "r", `market FK ${row.conname} uses on delete restrict`)
+  }
+
+  const marketIndexes = await testClient.query(
+    "select indexname, indexdef from pg_indexes where schemaname = 'market'",
+  )
+  const marketIndexMap = new Map(marketIndexes.rows.map((row) => [row.indexname, row.indexdef]))
+  for (const index of [
+    "carts_one_active_per_buyer_idx",
+    "fulfilments_one_active_per_order_idx",
+    "products_store_sku_idx",
+    "orders_cart_idx",
+    "orders_buyer_idx",
+    "orders_seller_idx",
+    "order_events_order_idx",
+    "inventory_movements_product_idx",
+    "inventory_movements_order_idx",
+    "inventory_movements_store_idx",
+  ]) {
+    assert(marketIndexMap.has(index), `market index ${index} exists`)
+  }
+  assert(
+    /where.*status.*ACTIVE/i.test(marketIndexMap.get("carts_one_active_per_buyer_idx") ?? ""),
+    "carts enforce one active cart per buyer",
+  )
+  assert(
+    /where.*status.*PENDING.*ACCEPTED.*READY_FOR_DISPATCH.*DISPATCHED/i.test(
+      marketIndexMap.get("fulfilments_one_active_per_order_idx") ?? "",
+    ),
+    "fulfilments enforce one active fulfilment per order",
+  )
+
+  const marketTriggers = await testClient.query(
+    `select tgname from pg_trigger
+      where tgrelid in (
+        select c.oid from pg_class c
+         where c.relnamespace = 'market'::regnamespace and c.relkind = 'r'
+      ) and not tgisinternal`,
+  )
+  const marketTriggerNames = new Set(marketTriggers.rows.map((row) => row.tgname))
+  for (const trigger of [
+    "stores_validate",
+    "products_validate",
+    "product_media_validate",
+    "product_media_upload_guard",
+    "inventory_validate",
+    "cart_items_validate",
+    "orders_validate",
+    "orders_status_transition",
+    "orders_items_total_check",
+    "order_items_validate",
+    "order_items_total_check",
+    "order_items_append_only",
+    "order_events_append_only",
+    "invoices_append_only",
+    "orders_invoice_reference_immutable",
+    "inventory_movements_validate",
+    "inventory_movements_append_only",
+    "order_ratings_validate",
+    "fulfilments_validate",
+    "fulfilments_status_transition",
+    "invoices_validate",
+    "stores_retain",
+    "products_retain",
+    "product_media_retain",
+    "inventory_retain",
+    "carts_retain",
+    "orders_retain",
+    "fulfilments_retain",
+    "order_ratings_retain",
+  ]) {
+    assert(marketTriggerNames.has(trigger), `market trigger ${trigger} exists`)
+  }
+
+  const marketTablePrivileges = await testClient.query(
+    `select t.table_name,
+            has_table_privilege('hivorr_api', 'market.' || t.table_name, 'select') as api_select,
+            has_table_privilege('hivorr_api', 'market.' || t.table_name, 'insert') as api_insert,
+            has_table_privilege('hivorr_api', 'market.' || t.table_name, 'update') as api_update,
+            has_table_privilege('hivorr_api', 'market.' || t.table_name, 'delete') as api_delete,
+            has_table_privilege('hivorr_api', 'market.' || t.table_name, 'truncate') as api_truncate,
+            has_table_privilege('hivorr_readonly', 'market.' || t.table_name, 'select') as readonly_select,
+            has_table_privilege('hivorr_readonly', 'market.' || t.table_name, 'insert') as readonly_insert,
+            has_table_privilege('hivorr_readonly', 'market.' || t.table_name, 'update') as readonly_update,
+            has_table_privilege('hivorr_readonly', 'market.' || t.table_name, 'delete') as readonly_delete
+       from information_schema.tables t
+      where t.table_schema = 'market' and t.table_type = 'BASE TABLE'`,
+  )
+  const marketPrivilegesByTable = new Map(
+    marketTablePrivileges.rows.map((row) => [row.table_name, row]),
+  )
+  for (const table of expectedMarketTables) {
+    const privileges = marketPrivilegesByTable.get(table)
+    assert(privileges?.api_select === true, `api may select market.${table}`)
+    assert(privileges?.api_insert === false, `api insert on market.${table} is column-scoped only`)
+    assert(privileges?.api_update === false, `api update on market.${table} is column-scoped only`)
+    assert(
+      privileges?.api_delete === (table === "cart_items"),
+      `api delete on market.${table} is ${table === "cart_items"}`,
+    )
+    assert(privileges?.api_truncate === false, `api cannot truncate market.${table}`)
+    assert(
+      privileges?.readonly_select ===
+        [
+          "stores",
+          "products",
+          "product_media",
+          "inventory",
+          "delivery_fee_configurations",
+          "seller_commission_configurations",
+        ].includes(table),
+      `readonly select on market.${table} follows the narrow allowlist`,
+    )
+    assert(privileges?.readonly_insert === false, `readonly cannot insert market.${table}`)
+    assert(privileges?.readonly_update === false, `readonly cannot update market.${table}`)
+    assert(privileges?.readonly_delete === false, `readonly cannot delete market.${table}`)
+  }
+  const readonlyMarketSchema = await testClient.query(
+    "select has_schema_privilege('hivorr_readonly', 'market', 'usage') as allowed",
+  )
+  assert(
+    readonlyMarketSchema.rows[0].allowed === true,
+    "readonly role has usage on the market schema",
+  )
+
+  const marketColumnPrivileges = [
+    ["stores", "owner_account_id", "insert", true],
+    ["stores", "business_id", "insert", true],
+    ["stores", "name", "insert", true],
+    ["stores", "status", "insert", false],
+    ["stores", "id", "insert", false],
+    ["stores", "name", "update", true],
+    ["stores", "status", "update", true],
+    ["stores", "owner_account_id", "update", false],
+    ["stores", "business_id", "update", false],
+    ["products", "store_id", "insert", true],
+    ["products", "title", "insert", true],
+    ["products", "price_amount", "insert", true],
+    ["products", "currency", "insert", true],
+    ["products", "weight_kg", "insert", true],
+    ["products", "status", "insert", false],
+    ["products", "seller_account_id", "insert", false],
+    ["products", "published_at", "insert", false],
+    ["products", "title", "update", true],
+    ["products", "price_amount", "update", true],
+    ["products", "status", "update", true],
+    ["products", "seller_account_id", "update", false],
+    ["products", "store_id", "update", false],
+    ["products", "published_at", "update", false],
+    ["product_media", "product_id", "insert", true],
+    ["product_media", "media_key", "insert", true],
+    ["product_media", "content_type", "insert", true],
+    ["product_media", "size_bytes", "insert", true],
+    ["product_media", "position", "insert", true],
+    ["product_media", "store_id", "insert", false],
+    ["product_media", "id", "insert", false],
+    ["product_media", "position", "update", true],
+    ["product_media", "media_key", "update", false],
+    ["product_media", "store_id", "update", false],
+    ["product_media_uploads", "owner_account_id", "insert", true],
+    ["product_media_uploads", "media_key", "insert", true],
+    ["product_media_uploads", "content_type", "insert", true],
+    ["product_media_uploads", "size_bytes", "insert", true],
+    ["product_media_uploads", "id", "insert", false],
+    ["product_media_uploads", "created_at", "insert", false],
+    ["product_media_uploads", "media_key", "update", false],
+    ["delivery_fee_configurations", "base_fee", "insert", false],
+    ["delivery_fee_configurations", "base_fee", "update", false],
+    ["seller_commission_configurations", "seller_commission_bps", "insert", false],
+    ["seller_commission_configurations", "seller_commission_bps", "update", false],
+    ["inventory", "product_id", "insert", true],
+    ["inventory", "available_quantity", "insert", true],
+    ["inventory", "store_id", "insert", false],
+    ["inventory", "reserved_quantity", "insert", false],
+    ["inventory", "available_quantity", "update", true],
+    ["inventory", "reserved_quantity", "update", true],
+    ["inventory", "store_id", "update", false],
+    ["inventory", "product_id", "update", false],
+    ["carts", "buyer_account_id", "insert", true],
+    ["carts", "status", "insert", false],
+    ["carts", "store_id", "insert", false],
+    ["carts", "store_id", "update", true],
+    ["carts", "status", "update", true],
+    ["carts", "buyer_account_id", "update", false],
+    ["cart_items", "cart_id", "insert", true],
+    ["cart_items", "product_id", "insert", true],
+    ["cart_items", "quantity", "insert", true],
+    ["cart_items", "store_id", "insert", false],
+    ["cart_items", "unit_price_amount", "insert", false],
+    ["cart_items", "currency", "insert", false],
+    ["cart_items", "quantity", "update", true],
+    ["cart_items", "unit_price_amount", "update", false],
+    ["cart_items", "store_id", "update", false],
+    ["cart_items", "product_id", "update", false],
+    ["orders", "buyer_account_id", "insert", true],
+    ["orders", "store_id", "insert", true],
+    ["orders", "rider_account_id", "insert", true],
+    ["orders", "cart_id", "insert", true],
+    ["orders", "item_subtotal", "insert", true],
+    ["orders", "delivery_fee", "insert", true],
+    ["orders", "buyer_payment", "insert", true],
+    ["orders", "currency", "insert", true],
+    ["orders", "delivery_address", "insert", true],
+    ["orders", "invoice_reference", "insert", true],
+    ["orders", "seller_account_id", "insert", false],
+    ["orders", "status", "insert", false],
+    ["orders", "placed_at", "insert", false],
+    ["orders", "rider_account_id", "update", true],
+    ["orders", "status", "update", true],
+    ["orders", "invoice_reference", "update", true],
+    ["orders", "buyer_payment", "update", false],
+    ["orders", "item_subtotal", "update", false],
+    ["orders", "delivery_address", "update", false],
+    ["orders", "buyer_account_id", "update", false],
+    ["orders", "seller_account_id", "update", false],
+    ["orders", "paid_at", "update", false],
+    ["orders", "dispatched_at", "update", false],
+    ["order_items", "order_id", "insert", true],
+    ["order_items", "product_id", "insert", true],
+    ["order_items", "quantity", "insert", true],
+    ["order_items", "store_id", "insert", false],
+    ["order_items", "product_title", "insert", false],
+    ["order_items", "unit_price_amount", "insert", false],
+    ["order_items", "line_subtotal", "insert", false],
+    ["order_items", "currency", "insert", false],
+    ["order_items", "quantity", "update", false],
+    ["fulfilments", "order_id", "insert", true],
+    ["fulfilments", "store_id", "insert", false],
+    ["fulfilments", "status", "insert", false],
+    ["fulfilments", "accepted_at", "insert", false],
+    ["fulfilments", "status", "update", true],
+    ["fulfilments", "delivered_at", "update", false],
+    ["fulfilments", "cancelled_at", "update", false],
+    ["fulfilments", "store_id", "update", false],
+    ["fulfilments", "order_id", "update", false],
+    ["order_events", "order_id", "insert", true],
+    ["order_events", "status", "insert", true],
+    ["order_events", "summary", "insert", true],
+    ["order_events", "actor_account_id", "insert", true],
+    ["order_events", "id", "insert", false],
+    ["order_events", "occurred_at", "insert", false],
+    ["order_events", "summary", "update", false],
+    ["invoices", "order_id", "insert", true],
+    ["invoices", "store_id", "insert", true],
+    ["invoices", "seller_account_id", "insert", true],
+    ["invoices", "reference", "insert", true],
+    ["invoices", "currency", "insert", true],
+    ["invoices", "item_subtotal", "insert", true],
+    ["invoices", "delivery_fee", "insert", true],
+    ["invoices", "buyer_payment", "insert", true],
+    ["invoices", "issued_at", "insert", false],
+    ["invoices", "reference", "update", false],
+    ["inventory_movements", "product_id", "insert", true],
+    ["inventory_movements", "order_id", "insert", true],
+    ["inventory_movements", "movement_type", "insert", true],
+    ["inventory_movements", "quantity", "insert", true],
+    ["inventory_movements", "available_delta", "insert", true],
+    ["inventory_movements", "reserved_delta", "insert", true],
+    ["inventory_movements", "actor_account_id", "insert", true],
+    ["inventory_movements", "store_id", "insert", false],
+    ["inventory_movements", "id", "insert", false],
+    ["inventory_movements", "created_at", "insert", false],
+    ["inventory_movements", "quantity", "update", false],
+    ["inventory_movements", "movement_type", "update", false],
+    ["order_ratings", "order_id", "insert", true],
+    ["order_ratings", "rater_account_id", "insert", true],
+    ["order_ratings", "target_account_id", "insert", true],
+    ["order_ratings", "target_role", "insert", true],
+    ["order_ratings", "rating", "insert", true],
+    ["order_ratings", "comment", "insert", true],
+    ["order_ratings", "status", "insert", false],
+    ["order_ratings", "status", "update", false],
+    ["order_ratings", "rater_role", "insert", false],
+    ["order_ratings", "rater_role", "update", false],
+    ["order_ratings", "revealed_at", "insert", false],
+    ["order_ratings", "moderated_at", "insert", false],
+    ["order_ratings", "moderation_reason", "insert", false],
+    ["order_ratings", "moderated_by", "insert", false],
+    ["order_rating_responses", "rating_id", "insert", true],
+    ["order_rating_responses", "responder_account_id", "insert", true],
+    ["order_rating_responses", "body", "insert", true],
+    ["order_rating_responses", "id", "insert", false],
+    ["order_rating_responses", "created_at", "insert", false],
+    ["order_rating_responses", "body", "update", false],
+  ]
+  for (const [table, column, operation, allowed] of marketColumnPrivileges) {
+    const result = await testClient.query(
+      `select has_column_privilege('hivorr_api', 'market.${table}', '${column}', '${operation}') as allowed`,
+    )
+    assert(
+      result.rows[0].allowed === allowed,
+      `api ${operation} on market.${table}.${column} is ${allowed}`,
+    )
+  }
+
+  const mktSeller = await testClient.query(
+    "insert into identity.accounts (legal_name) values ('Market Seller') returning id",
+  )
+  const mktSellerId = mktSeller.rows[0].id
+  const mktSellerUser = await testClient.query(
+    "insert into identity.users (account_id, email) values ($1, 'mkt-seller@example.test') returning id",
+    [mktSellerId],
+  )
+  const mktSellerUserId = mktSellerUser.rows[0].id
+  const mktBuyer = await testClient.query(
+    "insert into identity.accounts (legal_name) values ('Market Buyer') returning id",
+  )
+  const mktBuyerId = mktBuyer.rows[0].id
+  const mktBuyerUser = await testClient.query(
+    "insert into identity.users (account_id, email) values ($1, 'mkt-buyer@example.test') returning id",
+    [mktBuyerId],
+  )
+  const mktBuyerUserId = mktBuyerUser.rows[0].id
+  const mktRider = await testClient.query(
+    "insert into identity.accounts (legal_name) values ('Market Rider') returning id",
+  )
+  const mktRiderId = mktRider.rows[0].id
+  const mktRiderUser = await testClient.query(
+    "insert into identity.users (account_id, email) values ($1, 'mkt-rider@example.test') returning id",
+    [mktRiderId],
+  )
+  const mktRiderUserId = mktRiderUser.rows[0].id
+  const mktOutsider = await testClient.query(
+    "insert into identity.accounts (legal_name) values ('Market Outsider') returning id",
+  )
+  const mktOutsiderId = mktOutsider.rows[0].id
+  const mktOutsiderUser = await testClient.query(
+    "insert into identity.users (account_id, email) values ($1, 'mkt-outsider@example.test') returning id",
+    [mktOutsiderId],
+  )
+  const mktOutsiderUserId = mktOutsiderUser.rows[0].id
+  const mktOtherSeller = await testClient.query(
+    "insert into identity.accounts (legal_name) values ('Market Other Seller') returning id",
+  )
+  const mktOtherSellerId = mktOtherSeller.rows[0].id
+  const mktOtherSellerUser = await testClient.query(
+    "insert into identity.users (account_id, email) values ($1, 'mkt-other-seller@example.test') returning id",
+    [mktOtherSellerId],
+  )
+  const mktOtherSellerUserId = mktOtherSellerUser.rows[0].id
+
+  const mktSellerBusiness = await testClient.query(
+    `insert into profile.businesses (account_id, trading_name, legal_name, registration_number)
+     values ($1, 'Zuri Craft House', 'Zuri Craft House Ltd', 'RC-MKT-001') returning id`,
+    [mktSellerId],
+  )
+  const mktSellerBusinessId = mktSellerBusiness.rows[0].id
+  const mktBuyerBusiness = await testClient.query(
+    `insert into profile.businesses (account_id, trading_name, legal_name, registration_number)
+     values ($1, 'Buyer Ventures', 'Buyer Ventures Ltd', 'RC-MKT-002') returning id`,
+    [mktBuyerId],
+  )
+  const mktBuyerBusinessId = mktBuyerBusiness.rows[0].id
+
+  await testClient.query("begin")
+  await testClient.query("set role hivorr_api")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktSellerId,
+    mktSellerUserId,
+  ])
+
+  const mktFeeConfigCount = await testClient.query(
+    "select count(*)::int as count from market.delivery_fee_configurations",
+  )
+  assert(mktFeeConfigCount.rows[0].count === 0, "market fee configuration is readable and unseeded")
+  let apiFeeConfigWriteRejected = false
+  await testClient.query("savepoint market_fee_config_write_guard")
+  try {
+    await testClient.query(
+      `insert into market.seller_commission_configurations
+         (seller_commission_bps, currency, effective_from)
+       values (500, 'NGN', now())`,
+    )
+  } catch (error) {
+    apiFeeConfigWriteRejected = error?.code === "42501"
+    await testClient.query("rollback to savepoint market_fee_config_write_guard")
+  }
+  assert(apiFeeConfigWriteRejected, "the api role cannot write market fee configuration")
+
+  let storeBusinessMismatchRejected = false
+  await testClient.query("savepoint market_store_business_guard")
+  try {
+    await testClient.query(
+      `insert into market.stores (owner_account_id, business_id, name, description)
+       values ($1, $2, 'Wrong Business Store', 'Mismatched business owner')`,
+      [mktSellerId, mktBuyerBusinessId],
+    )
+  } catch (error) {
+    storeBusinessMismatchRejected =
+      error?.code === "23514" && String(error?.message).includes("store_business_owner_mismatch")
+    await testClient.query("rollback to savepoint market_store_business_guard")
+  }
+  assert(
+    storeBusinessMismatchRejected,
+    "a store cannot reference another account's business profile",
+  )
+
+  const mktStore = await testClient.query(
+    `insert into market.stores (owner_account_id, business_id, name, description)
+     values ($1, $2, 'Zuri Craft House', 'Homeware from Lagos')
+     returning id, status, owner_account_id`,
+    [mktSellerId, mktSellerBusinessId],
+  )
+  const mktStoreId = mktStore.rows[0].id
+  assert(
+    mktStore.rows[0].status === "ACTIVE" && mktStore.rows[0].owner_account_id === mktSellerId,
+    "a new store starts ACTIVE for its owner",
+  )
+
+  const mktProductDraft = await testClient.query(
+    `insert into market.products
+       (store_id, title, description, category_id, price_amount, currency, weight_kg, sku)
+     values ($1, 'Indigo Basket', 'Handwoven storage basket',
+             '01900000-0000-7000-8000-00000000c001', 25000.0000, 'NGN', 1.500, 'ZURI-001')
+     returning id, status, published_at, seller_account_id`,
+    [mktStoreId],
+  )
+  const mktProductId = mktProductDraft.rows[0].id
+  assert(
+    mktProductDraft.rows[0].status === "DRAFT" &&
+      mktProductDraft.rows[0].published_at === null &&
+      mktProductDraft.rows[0].seller_account_id === mktSellerId,
+    "a new product starts as a private draft with seller derived from the store",
+  )
+
+  let privateMediaRejected = false
+  await testClient.query("savepoint market_product_media_guard")
+  try {
+    await testClient.query(
+      `insert into market.product_media (product_id, media_key, content_type, size_bytes)
+       values ($1, 'private-documents/market/forged.jpg', 'image/jpeg', 2048)`,
+      [mktProductId],
+    )
+  } catch (error) {
+    privateMediaRejected = error?.code === "23514"
+    await testClient.query("rollback to savepoint market_product_media_guard")
+  }
+  assert(privateMediaRejected, "product media rejects private-documents keys")
+
+  const mktMediaUpload = await testClient.query(
+    `insert into market.product_media_uploads
+       (owner_account_id, media_key, content_type, size_bytes)
+     values ($1, 'public-media/products/01900000-0000-7000-8000-00000000a001.jpg',
+             'image/jpeg', 2048)
+     returning owner_account_id, media_key`,
+    [mktSellerId],
+  )
+  const mktMediaKey = mktMediaUpload.rows[0].media_key
+  assert(
+    mktMediaUpload.rows[0].owner_account_id === mktSellerId &&
+      /^public-media\/products\/[0-9a-f-]{36}\.jpg$/.test(mktMediaKey),
+    "a seller can register an owned public-media product upload key",
+  )
+  const mktUploadVisible = await testClient.query(
+    "select count(*)::int as count from market.product_media_uploads where media_key = $1",
+    [mktMediaKey],
+  )
+  assert(
+    mktUploadVisible.rows[0].count === 1,
+    "the owner can read their registered product media upload",
+  )
+
+  const mktMedia = await testClient.query(
+    `insert into market.product_media
+       (product_id, media_key, content_type, size_bytes, position)
+     values ($1, $2, 'image/jpeg', 2048, 0)
+     returning id, store_id, position`,
+    [mktProductId, mktMediaKey],
+  )
+  const mktMediaId = mktMedia.rows[0].id
+  assert(
+    mktMedia.rows[0].store_id === mktStoreId && mktMedia.rows[0].position === 0,
+    "product media derives its store from the owning product and the registered upload",
+  )
+
+  const mktInventory = await testClient.query(
+    `insert into market.inventory (product_id, available_quantity)
+     values ($1, 10)
+     returning product_id, store_id, reserved_quantity`,
+    [mktProductId],
+  )
+  assert(
+    mktInventory.rows[0].store_id === mktStoreId && mktInventory.rows[0].reserved_quantity === 0,
+    "inventory derives its store and starts with zero reserved stock",
+  )
+
+  let negativeInventoryRejected = false
+  await testClient.query("savepoint market_inventory_guard")
+  try {
+    await testClient.query(
+      "update market.inventory set available_quantity = -1 where product_id = $1",
+      [mktProductId],
+    )
+  } catch (error) {
+    negativeInventoryRejected = error?.code === "23514"
+    await testClient.query("rollback to savepoint market_inventory_guard")
+  }
+  assert(negativeInventoryRejected, "negative stock is rejected")
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktBuyerId,
+    mktBuyerUserId,
+  ])
+  const buyerDraftProduct = await testClient.query(
+    "select count(*)::int as count from market.products where id = $1",
+    [mktProductId],
+  )
+  assert(buyerDraftProduct.rows[0].count === 0, "rls hides a draft product from a buyer")
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktSellerId,
+    mktSellerUserId,
+  ])
+  const mktPublishedProduct = await testClient.query(
+    "update market.products set status = 'PUBLISHED' where id = $1 returning status, published_at",
+    [mktProductId],
+  )
+  assert(
+    mktPublishedProduct.rows[0].status === "PUBLISHED" &&
+      mktPublishedProduct.rows[0].published_at !== null,
+    "publishing a product stamps published_at server-side",
+  )
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktBuyerId,
+    mktBuyerUserId,
+  ])
+  const buyerPublishedProduct = await testClient.query(
+    "select count(*)::int as count, max(seller_account_id::text) as seller from market.products where id = $1",
+    [mktProductId],
+  )
+  assert(
+    buyerPublishedProduct.rows[0].count === 1 &&
+      buyerPublishedProduct.rows[0].seller === mktSellerId,
+    "a signed-in buyer reads a published product with its store seller",
+  )
+  const buyerProductUpdate = await testClient.query(
+    "update market.products set price_amount = 1.0000 where id = $1",
+    [mktProductId],
+  )
+  assert(buyerProductUpdate.rowCount === 0, "rls refuses a product update from a non-owner")
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktOtherSellerId,
+    mktOtherSellerUserId,
+  ])
+  let crossSellerProductRejected = false
+  await testClient.query("savepoint market_product_owner_guard")
+  try {
+    await testClient.query(
+      `insert into market.products
+         (store_id, title, description, category_id, price_amount, currency, weight_kg)
+       values ($1, 'Foreign Draft', 'Attempted product in another store',
+               '01900000-0000-7000-8000-00000000c001', 12000.0000, 'NGN', 0.750)`,
+      [mktStoreId],
+    )
+  } catch (error) {
+    crossSellerProductRejected = error?.code === "42501"
+    await testClient.query("rollback to savepoint market_product_owner_guard")
+  }
+  assert(crossSellerProductRejected, "rls refuses a product insert into another seller's store")
+
+  const mktOtherStore = await testClient.query(
+    `insert into market.stores (owner_account_id, name, description)
+     values ($1, 'Other Store', 'A second store') returning id`,
+    [mktOtherSellerId],
+  )
+  const mktOtherStoreId = mktOtherStore.rows[0].id
+  const mktOtherProductDraft = await testClient.query(
+    `insert into market.products
+       (store_id, title, description, category_id, price_amount, currency, weight_kg)
+     values ($1, 'Other Product', 'From another store',
+             '01900000-0000-7000-8000-00000000c001', 10000.0000, 'NGN', 0.500)
+     returning id, status`,
+    [mktOtherStoreId],
+  )
+  const mktOtherProductId = mktOtherProductDraft.rows[0].id
+  assert(mktOtherProductDraft.rows[0].status === "DRAFT", "a second store product starts DRAFT")
+  const mktOtherProductPublished = await testClient.query(
+    "update market.products set status = 'PUBLISHED' where id = $1 returning status",
+    [mktOtherProductId],
+  )
+  assert(
+    mktOtherProductPublished.rows[0].status === "PUBLISHED",
+    "the second product can be published by its owner",
+  )
+
+  let foreignMediaUploadRejected = false
+  await testClient.query("savepoint market_media_owner_guard")
+  try {
+    await testClient.query(
+      `insert into market.product_media
+         (product_id, media_key, content_type, size_bytes, position)
+       values ($1, $2, 'image/jpeg', 2048, 0)`,
+      [mktOtherProductId, mktMediaKey],
+    )
+  } catch (error) {
+    foreignMediaUploadRejected =
+      error?.code === "23514" && String(error?.message).includes("product_media_not_owned")
+    await testClient.query("rollback to savepoint market_media_owner_guard")
+  }
+  assert(
+    foreignMediaUploadRejected,
+    "a product cannot reference another seller's registered media upload",
+  )
+
+  let unregisteredMediaRejected = false
+  await testClient.query("savepoint market_media_unregistered_guard")
+  try {
+    await testClient.query(
+      `insert into market.product_media
+         (product_id, media_key, content_type, size_bytes, position)
+       values ($1, 'public-media/products/01900000-0000-7000-8000-00000000a099.jpg',
+               'image/jpeg', 2048, 0)`,
+      [mktOtherProductId],
+    )
+  } catch (error) {
+    unregisteredMediaRejected =
+      error?.code === "23514" && String(error?.message).includes("product_media_not_registered")
+    await testClient.query("rollback to savepoint market_media_unregistered_guard")
+  }
+  assert(unregisteredMediaRejected, "a product media row requires a registered upload key")
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktBuyerId,
+    mktBuyerUserId,
+  ])
+  const mktCart = await testClient.query(
+    "insert into market.carts (buyer_account_id) values ($1) returning id, status",
+    [mktBuyerId],
+  )
+  const mktCartId = mktCart.rows[0].id
+  assert(mktCart.rows[0].status === "ACTIVE", "a new cart starts ACTIVE")
+
+  let secondCartRejected = false
+  await testClient.query("savepoint market_cart_unique_guard")
+  try {
+    await testClient.query("insert into market.carts (buyer_account_id) values ($1)", [mktBuyerId])
+  } catch (error) {
+    secondCartRejected = error?.code === "23505"
+    await testClient.query("rollback to savepoint market_cart_unique_guard")
+  }
+  assert(secondCartRejected, "one active cart per buyer is enforced")
+
+  let crossAccountCartRejected = false
+  await testClient.query("savepoint market_cart_owner_guard")
+  try {
+    await testClient.query("insert into market.carts (buyer_account_id) values ($1)", [mktSellerId])
+  } catch (error) {
+    crossAccountCartRejected = error?.code === "42501"
+    await testClient.query("rollback to savepoint market_cart_owner_guard")
+  }
+  assert(crossAccountCartRejected, "rls refuses a cart insert for another account")
+
+  const mktCartItem = await testClient.query(
+    `insert into market.cart_items (cart_id, product_id, quantity)
+     values ($1, $2, 2)
+     returning id, store_id, unit_price_amount::text, currency, quantity`,
+    [mktCartId, mktProductId],
+  )
+  const mktCartItemId = mktCartItem.rows[0].id
+  assert(
+    mktCartItem.rows[0].store_id === mktStoreId &&
+      mktCartItem.rows[0].unit_price_amount === "25000.0000" &&
+      mktCartItem.rows[0].currency === "NGN" &&
+      mktCartItem.rows[0].quantity === 2,
+    "cart item store, price and currency are derived from the product",
+  )
+  const mktCartBound = await testClient.query("select store_id from market.carts where id = $1", [
+    mktCartId,
+  ])
+  assert(mktCartBound.rows[0].store_id === mktStoreId, "the first cart item binds the cart store")
+
+  let mixedStoreCartRejected = false
+  await testClient.query("savepoint market_cart_store_guard")
+  try {
+    await testClient.query(
+      "insert into market.cart_items (cart_id, product_id, quantity) values ($1, $2, 1)",
+      [mktCartId, mktOtherProductId],
+    )
+  } catch (error) {
+    mixedStoreCartRejected =
+      error?.code === "23514" && String(error?.message).includes("cart_store_mismatch")
+    await testClient.query("rollback to savepoint market_cart_store_guard")
+  }
+  assert(mixedStoreCartRejected, "a cart cannot contain products from two stores")
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktOutsiderId,
+    mktOutsiderUserId,
+  ])
+  const outsiderCartRead = await testClient.query(
+    "select count(*)::int as count from market.carts where id = $1",
+    [mktCartId],
+  )
+  assert(outsiderCartRead.rows[0].count === 0, "rls hides a cart from another account")
+  const outsiderCartItemsRead = await testClient.query(
+    "select count(*)::int as count from market.cart_items where cart_id = $1",
+    [mktCartId],
+  )
+  assert(outsiderCartItemsRead.rows[0].count === 0, "rls hides cart items from another account")
+  const outsiderMediaUploads = await testClient.query(
+    "select count(*)::int as count from market.product_media_uploads",
+  )
+  assert(
+    outsiderMediaUploads.rows[0].count === 0,
+    "rls hides product media uploads from another account",
+  )
+  let outsiderMediaUploadInsertRejected = false
+  await testClient.query("savepoint market_outsider_media_upload_guard")
+  try {
+    await testClient.query(
+      `insert into market.product_media_uploads
+         (owner_account_id, media_key, content_type, size_bytes)
+       values ($1, 'public-media/products/01900000-0000-7000-8000-00000000a002.jpg',
+               'image/jpeg', 2048)`,
+      [mktSellerId],
+    )
+  } catch (error) {
+    outsiderMediaUploadInsertRejected = error?.code === "42501"
+    await testClient.query("rollback to savepoint market_outsider_media_upload_guard")
+  }
+  assert(
+    outsiderMediaUploadInsertRejected,
+    "rls refuses a media upload registered for another account",
+  )
+  const outsiderCartItemUpdate = await testClient.query(
+    "update market.cart_items set quantity = 5 where id = $1",
+    [mktCartItemId],
+  )
+  assert(outsiderCartItemUpdate.rowCount === 0, "rls refuses an update to another account's cart")
+  const outsiderCartItemDelete = await testClient.query(
+    "delete from market.cart_items where id = $1",
+    [mktCartItemId],
+  )
+  assert(outsiderCartItemDelete.rowCount === 0, "rls refuses a delete of another account's cart")
+
+  let outsiderCartItemInsertRejected = false
+  await testClient.query("savepoint market_outsider_cart_guard")
+  try {
+    await testClient.query(
+      "insert into market.cart_items (cart_id, product_id, quantity) values ($1, $2, 1)",
+      [mktCartId, mktProductId],
+    )
+  } catch (error) {
+    outsiderCartItemInsertRejected = error?.code === "42501"
+    await testClient.query("rollback to savepoint market_outsider_cart_guard")
+  }
+  assert(
+    outsiderCartItemInsertRejected,
+    "rls refuses a cart item insert into another account's cart",
+  )
+  const outsiderPublishedProduct = await testClient.query(
+    "select count(*)::int as count from market.products where id = $1",
+    [mktProductId],
+  )
+  assert(
+    outsiderPublishedProduct.rows[0].count === 1,
+    "a signed-in non-owner reads a published product",
+  )
+  const outsiderActiveStore = await testClient.query(
+    "select count(*)::int as count from market.stores where id = $1",
+    [mktOtherStoreId],
+  )
+  assert(
+    outsiderActiveStore.rows[0].count === 1,
+    "an ACTIVE storefront is discoverable to signed-in accounts",
+  )
+
+  await testClient.query("reset role")
+
+  let selfOrderRejected = false
+  await testClient.query("savepoint market_order_self_guard")
+  try {
+    await testClient.query(
+      `insert into market.orders
+         (buyer_account_id, store_id, item_subtotal, delivery_fee, buyer_payment, delivery_address)
+       values ($1, $2, 100.0000, 0.0000, 100.0000, '{}'::jsonb)`,
+      [mktSellerId, mktStoreId],
+    )
+  } catch (error) {
+    selfOrderRejected = error?.code === "23514"
+    await testClient.query("rollback to savepoint market_order_self_guard")
+  }
+  assert(selfOrderRejected, "an account cannot buy from its own store")
+
+  let riderOverlapRejected = false
+  await testClient.query("savepoint market_order_rider_guard")
+  try {
+    await testClient.query(
+      `insert into market.orders
+         (buyer_account_id, store_id, rider_account_id, item_subtotal, delivery_fee,
+          buyer_payment, delivery_address)
+       values ($1, $2, $1, 100.0000, 0.0000, 100.0000, '{}'::jsonb)`,
+      [mktBuyerId, mktStoreId],
+    )
+  } catch (error) {
+    riderOverlapRejected = error?.code === "23514"
+    await testClient.query("rollback to savepoint market_order_rider_guard")
+  }
+  assert(riderOverlapRejected, "buyer, seller and rider must be distinct accounts")
+
+  let orderCurrencyRejected = false
+  await testClient.query("savepoint market_order_currency_guard")
+  try {
+    await testClient.query(
+      `insert into market.orders
+         (buyer_account_id, store_id, item_subtotal, delivery_fee, buyer_payment,
+          currency, delivery_address)
+       values ($1, $2, 100.0000, 0.0000, 100.0000, 'USD', '{}'::jsonb)`,
+      [mktBuyerId, mktStoreId],
+    )
+  } catch (error) {
+    orderCurrencyRejected = error?.code === "23514"
+    await testClient.query("rollback to savepoint market_order_currency_guard")
+  }
+  assert(orderCurrencyRejected, "orders are NGN only")
+
+  let orderTotalRejected = false
+  await testClient.query("savepoint market_order_total_guard")
+  try {
+    await testClient.query(
+      `insert into market.orders
+         (buyer_account_id, store_id, item_subtotal, delivery_fee, buyer_payment, delivery_address)
+       values ($1, $2, 100.0000, 10.0000, 100.0000, '{}'::jsonb)`,
+      [mktBuyerId, mktStoreId],
+    )
+  } catch (error) {
+    orderTotalRejected = error?.code === "23514"
+    await testClient.query("rollback to savepoint market_order_total_guard")
+  }
+  assert(orderTotalRejected, "buyer_payment must equal item_subtotal plus delivery_fee")
+
+  let emptyOrderRejected = false
+  await testClient.query("savepoint market_order_empty_guard")
+  try {
+    const emptyOrder = await testClient.query(
+      `insert into market.orders
+         (buyer_account_id, store_id, item_subtotal, delivery_fee, buyer_payment, delivery_address)
+       values ($1, $2, 100.0000, 0.0000, 100.0000, '{}'::jsonb) returning id`,
+      [mktBuyerId, mktStoreId],
+    )
+    assert(Boolean(emptyOrder.rows[0].id), "empty order insert succeeds before deferred checks")
+    await testClient.query("set constraints all immediate")
+  } catch (error) {
+    emptyOrderRejected =
+      error?.code === "23514" && String(error?.message).includes("order_items_required")
+    await testClient.query("rollback to savepoint market_order_empty_guard")
+  }
+  await testClient.query("set constraints all deferred")
+  assert(emptyOrderRejected, "an order requires at least one order item")
+
+  let orderItemsMismatchRejected = false
+  await testClient.query("savepoint market_order_items_sum_guard")
+  try {
+    const mismatchedOrder = await testClient.query(
+      `insert into market.orders
+         (buyer_account_id, store_id, item_subtotal, delivery_fee, buyer_payment, delivery_address)
+       values ($1, $2, 1000.0000, 0.0000, 1000.0000, '{}'::jsonb) returning id`,
+      [mktBuyerId, mktStoreId],
+    )
+    await testClient.query(
+      `insert into market.order_items (order_id, product_id, quantity)
+       values ($1, $2, 1)`,
+      [mismatchedOrder.rows[0].id, mktProductId],
+    )
+    await testClient.query("set constraints all immediate")
+  } catch (error) {
+    orderItemsMismatchRejected =
+      error?.code === "23514" && String(error?.message).includes("order_items_total_mismatch")
+    await testClient.query("rollback to savepoint market_order_items_sum_guard")
+  }
+  await testClient.query("set constraints all deferred")
+  assert(orderItemsMismatchRejected, "order items must sum to the order item_subtotal")
+
+  await testClient.query("set role hivorr_api")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktBuyerId,
+    mktBuyerUserId,
+  ])
+  const mktOrder = await testClient.query(
+    `insert into market.orders
+       (buyer_account_id, store_id, cart_id, item_subtotal, delivery_fee,
+        buyer_payment, currency, delivery_address)
+     values ($1, $2, $3, 50000.0000, 800.0000, 50800.0000, 'NGN',
+             '{"city":"Lagos","addressLine1":"12 Marina Road"}'::jsonb)
+     returning id, status, seller_account_id, placed_at`,
+    [mktBuyerId, mktStoreId, mktCartId],
+  )
+  const mktOrderId = mktOrder.rows[0].id
+  assert(
+    mktOrder.rows[0].status === "PENDING_PAYMENT" &&
+      mktOrder.rows[0].seller_account_id === mktSellerId &&
+      mktOrder.rows[0].placed_at !== null,
+    "a new order starts PENDING_PAYMENT with seller derived from the store",
+  )
+
+  let duplicateOrderForCartRejected = false
+  await testClient.query("savepoint market_order_cart_unique_guard")
+  try {
+    await testClient.query(
+      `insert into market.orders
+         (buyer_account_id, store_id, cart_id, item_subtotal, delivery_fee,
+          buyer_payment, delivery_address)
+       values ($1, $2, $3, 50000.0000, 800.0000, 50800.0000, '{}'::jsonb)`,
+      [mktBuyerId, mktStoreId, mktCartId],
+    )
+  } catch (error) {
+    duplicateOrderForCartRejected = error?.code === "23505"
+    await testClient.query("rollback to savepoint market_order_cart_unique_guard")
+  }
+  assert(duplicateOrderForCartRejected, "one order per checked-out cart is enforced")
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktOutsiderId,
+    mktOutsiderUserId,
+  ])
+  let outsiderOrderItemInsertRejected = false
+  await testClient.query("savepoint market_outsider_order_item_guard")
+  try {
+    await testClient.query(
+      "insert into market.order_items (order_id, product_id, quantity) values ($1, $2, 1)",
+      [mktOrderId, mktProductId],
+    )
+  } catch (error) {
+    outsiderOrderItemInsertRejected = error?.code === "42501"
+    await testClient.query("rollback to savepoint market_outsider_order_item_guard")
+  }
+  assert(outsiderOrderItemInsertRejected, "rls refuses an order item insert by a non-buyer")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktBuyerId,
+    mktBuyerUserId,
+  ])
+
+  const mktOrderItem = await testClient.query(
+    `insert into market.order_items (order_id, product_id, quantity)
+     values ($1, $2, 2)
+     returning id, store_id, product_title, sku, unit_price_amount::text,
+               line_subtotal::text, currency`,
+    [mktOrderId, mktProductId],
+  )
+  const mktOrderItemId = mktOrderItem.rows[0].id
+  assert(
+    mktOrderItem.rows[0].store_id === mktStoreId &&
+      mktOrderItem.rows[0].product_title === "Indigo Basket" &&
+      mktOrderItem.rows[0].sku === "ZURI-001" &&
+      mktOrderItem.rows[0].unit_price_amount === "25000.0000" &&
+      mktOrderItem.rows[0].line_subtotal === "50000.0000" &&
+      mktOrderItem.rows[0].currency === "NGN",
+    "order item snapshot is derived from the published product by trigger",
+  )
+  await testClient.query("set constraints all immediate")
+  await testClient.query("set constraints all deferred")
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktBuyerId,
+    mktBuyerUserId,
+  ])
+  let buyerMovementInsertRejected = false
+  await testClient.query("savepoint market_buyer_movement_insert_guard")
+  try {
+    await testClient.query(
+      `insert into market.inventory_movements
+         (product_id, order_id, movement_type, quantity, available_delta,
+          reserved_delta, actor_account_id)
+       values ($1, $2, 'RESERVATION', 1, -1, 1, $3)`,
+      [mktProductId, mktOrderId, mktBuyerId],
+    )
+  } catch (error) {
+    buyerMovementInsertRejected = error?.code === "42501"
+    await testClient.query("rollback to savepoint market_buyer_movement_insert_guard")
+  }
+  assert(buyerMovementInsertRejected, "rls refuses an inventory movement insert by a non-seller")
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktSellerId,
+    mktSellerUserId,
+  ])
+  const mktMovement = await testClient.query(
+    `insert into market.inventory_movements
+       (product_id, order_id, movement_type, quantity, available_delta,
+        reserved_delta, actor_account_id)
+     values ($1, $2, 'RESERVATION', 1, -1, 1, $3)
+     returning id, store_id, movement_type, quantity, available_delta, reserved_delta`,
+    [mktProductId, mktOrderId, mktSellerId],
+  )
+  const mktMovementId = mktMovement.rows[0].id
+  assert(
+    mktMovement.rows[0].store_id === mktStoreId &&
+      mktMovement.rows[0].movement_type === "RESERVATION" &&
+      mktMovement.rows[0].quantity === 1 &&
+      mktMovement.rows[0].available_delta === -1 &&
+      mktMovement.rows[0].reserved_delta === 1,
+    "a seller stock movement derives its store and records reservation deltas",
+  )
+  let invalidMovementRejected = false
+  await testClient.query("savepoint market_movement_invalid_guard")
+  try {
+    await testClient.query(
+      `insert into market.inventory_movements
+         (product_id, order_id, movement_type, quantity, available_delta,
+          reserved_delta, actor_account_id)
+       values ($1, $2, 'COMMIT', 1, 0, 1, $3)`,
+      [mktProductId, mktOrderId, mktSellerId],
+    )
+  } catch (error) {
+    invalidMovementRejected = error?.code === "23514"
+    await testClient.query("rollback to savepoint market_movement_invalid_guard")
+  }
+  assert(invalidMovementRejected, "inventory movement deltas must match the movement type")
+  const sellerMovements = await testClient.query(
+    "select count(*)::int as count from market.inventory_movements where order_id = $1",
+    [mktOrderId],
+  )
+  assert(sellerMovements.rows[0].count === 1, "the seller reads their own stock movements")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktOutsiderId,
+    mktOutsiderUserId,
+  ])
+  const outsiderMovements = await testClient.query(
+    "select count(*)::int as count from market.inventory_movements where order_id = $1",
+    [mktOrderId],
+  )
+  assert(outsiderMovements.rows[0].count === 0, "rls hides stock movements from an outsider")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktBuyerId,
+    mktBuyerUserId,
+  ])
+  const buyerMovements = await testClient.query(
+    "select count(*)::int as count from market.inventory_movements where order_id = $1",
+    [mktOrderId],
+  )
+  assert(buyerMovements.rows[0].count === 0, "rls hides stock movements from the buyer")
+
+  let earlyRatingRejected = false
+  await testClient.query("savepoint market_rating_early_guard")
+  try {
+    await testClient.query(
+      `insert into market.order_ratings
+         (order_id, rater_account_id, target_account_id, target_role, rating, comment)
+       values ($1, $2, $3, 'seller', 5, 'Too early')`,
+      [mktOrderId, mktBuyerId, mktSellerId],
+    )
+  } catch (error) {
+    earlyRatingRejected =
+      error?.code === "23514" && String(error?.message).includes("rating_context_not_completed")
+    await testClient.query("rollback to savepoint market_rating_early_guard")
+  }
+  assert(earlyRatingRejected, "a rating is accepted only after order completion")
+
+  let invalidOrderTransitionRejected = false
+  await testClient.query("savepoint market_order_transition_guard")
+  try {
+    await testClient.query("update market.orders set status = 'ACCEPTED' where id = $1", [
+      mktOrderId,
+    ])
+  } catch (error) {
+    invalidOrderTransitionRejected =
+      error?.code === "23514" && String(error?.message).includes("market_order_transition_invalid")
+    await testClient.query("rollback to savepoint market_order_transition_guard")
+  }
+  assert(invalidOrderTransitionRejected, "illegal order state transitions fail")
+
+  const mktPaidOrder = await testClient.query(
+    "update market.orders set status = 'PAID' where id = $1 returning paid_at",
+    [mktOrderId],
+  )
+  assert(mktPaidOrder.rows[0].paid_at !== null, "PAID stamps paid_at")
+
+  let buyerCannotAlterAmount = false
+  await testClient.query("savepoint market_order_amount_guard")
+  try {
+    await testClient.query("update market.orders set buyer_payment = 1.0000 where id = $1", [
+      mktOrderId,
+    ])
+  } catch (error) {
+    buyerCannotAlterAmount = error?.code === "42501"
+    await testClient.query("rollback to savepoint market_order_amount_guard")
+  }
+  assert(buyerCannotAlterAmount, "the api role cannot alter order money columns")
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktSellerId,
+    mktSellerUserId,
+  ])
+  const mktAcceptedOrder = await testClient.query(
+    "update market.orders set status = 'ACCEPTED' where id = $1 returning accepted_at",
+    [mktOrderId],
+  )
+  assert(mktAcceptedOrder.rows[0].accepted_at !== null, "ACCEPTED stamps accepted_at")
+  await testClient.query("update market.orders set status = 'READY_FOR_DISPATCH' where id = $1", [
+    mktOrderId,
+  ])
+
+  const mktFulfilment = await testClient.query(
+    "insert into market.fulfilments (order_id) values ($1) returning id, store_id, status",
+    [mktOrderId],
+  )
+  const mktFulfilmentId = mktFulfilment.rows[0].id
+  assert(
+    mktFulfilment.rows[0].status === "PENDING" && mktFulfilment.rows[0].store_id === mktStoreId,
+    "a new fulfilment starts PENDING with store derived from the order",
+  )
+
+  let duplicateFulfilmentRejected = false
+  await testClient.query("savepoint market_fulfilment_unique_guard")
+  try {
+    await testClient.query("insert into market.fulfilments (order_id) values ($1)", [mktOrderId])
+  } catch (error) {
+    duplicateFulfilmentRejected = error?.code === "23505"
+    await testClient.query("rollback to savepoint market_fulfilment_unique_guard")
+  }
+  assert(duplicateFulfilmentRejected, "one active fulfilment per order is enforced")
+
+  let invalidFulfilmentTransitionRejected = false
+  await testClient.query("savepoint market_fulfilment_transition_guard")
+  try {
+    await testClient.query("update market.fulfilments set status = 'DISPATCHED' where id = $1", [
+      mktFulfilmentId,
+    ])
+  } catch (error) {
+    invalidFulfilmentTransitionRejected =
+      error?.code === "23514" &&
+      String(error?.message).includes("market_fulfilment_transition_invalid")
+    await testClient.query("rollback to savepoint market_fulfilment_transition_guard")
+  }
+  assert(invalidFulfilmentTransitionRejected, "illegal fulfilment transitions fail")
+
+  await testClient.query("update market.fulfilments set status = 'ACCEPTED' where id = $1", [
+    mktFulfilmentId,
+  ])
+  await testClient.query(
+    "update market.fulfilments set status = 'READY_FOR_DISPATCH' where id = $1",
+    [mktFulfilmentId],
+  )
+  await testClient.query("update market.fulfilments set status = 'DISPATCHED' where id = $1", [
+    mktFulfilmentId,
+  ])
+  let postDispatchFulfilmentCancelRejected = false
+  await testClient.query("savepoint market_fulfilment_cancel_guard")
+  try {
+    await testClient.query("update market.fulfilments set status = 'CANCELLED' where id = $1", [
+      mktFulfilmentId,
+    ])
+  } catch (error) {
+    postDispatchFulfilmentCancelRejected =
+      error?.code === "23514" &&
+      String(error?.message).includes("market_fulfilment_transition_invalid")
+    await testClient.query("rollback to savepoint market_fulfilment_cancel_guard")
+  }
+  assert(postDispatchFulfilmentCancelRejected, "fulfilment cancellation is refused after dispatch")
+  const mktDeliveredFulfilment = await testClient.query(
+    "update market.fulfilments set status = 'DELIVERED' where id = $1 returning delivered_at",
+    [mktFulfilmentId],
+  )
+  assert(
+    mktDeliveredFulfilment.rows[0].delivered_at !== null,
+    "DELIVERED stamps the fulfilment delivered_at",
+  )
+
+  const mktDispatchedOrder = await testClient.query(
+    `update market.orders
+        set status = 'DISPATCHED', rider_account_id = $1
+      where id = $2
+      returning dispatched_at, seller_account_id`,
+    [mktRiderId, mktOrderId],
+  )
+  assert(
+    mktDispatchedOrder.rows[0].dispatched_at !== null &&
+      mktDispatchedOrder.rows[0].seller_account_id === mktSellerId,
+    "dispatching assigns a distinct rider without replacing the seller",
+  )
+  let postDispatchOrderCancelRejected = false
+  await testClient.query("savepoint market_order_cancel_guard")
+  try {
+    await testClient.query("update market.orders set status = 'CANCELLED' where id = $1", [
+      mktOrderId,
+    ])
+  } catch (error) {
+    postDispatchOrderCancelRejected =
+      error?.code === "23514" && String(error?.message).includes("market_order_transition_invalid")
+    await testClient.query("rollback to savepoint market_order_cancel_guard")
+  }
+  assert(postDispatchOrderCancelRejected, "post-dispatch cancellation is dispute-only")
+  const mktDeliveredOrder = await testClient.query(
+    "update market.orders set status = 'DELIVERED' where id = $1 returning delivered_at",
+    [mktOrderId],
+  )
+  assert(mktDeliveredOrder.rows[0].delivered_at !== null, "DELIVERED stamps delivered_at")
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktBuyerId,
+    mktBuyerUserId,
+  ])
+  const mktCompletedOrder = await testClient.query(
+    "update market.orders set status = 'COMPLETED' where id = $1 returning completed_at",
+    [mktOrderId],
+  )
+  assert(
+    mktCompletedOrder.rows[0].completed_at !== null,
+    "buyer confirmation completes the delivered order",
+  )
+
+  const mktEvent = await testClient.query(
+    `insert into market.order_events (order_id, status, summary, actor_account_id)
+     values ($1, 'PAID', 'Buyer paid into escrow', $2) returning id, occurred_at`,
+    [mktOrderId, mktBuyerId],
+  )
+  const mktEventId = mktEvent.rows[0].id
+  assert(Boolean(mktEventId), "a participant can append an order event")
+
+  let apiEventUpdateRejected = false
+  await testClient.query("savepoint market_event_grant_guard")
+  try {
+    await testClient.query("update market.order_events set summary = 'Changed' where id = $1", [
+      mktEventId,
+    ])
+  } catch (error) {
+    apiEventUpdateRejected = error?.code === "42501"
+    await testClient.query("rollback to savepoint market_event_grant_guard")
+  }
+  assert(apiEventUpdateRejected, "the api role has no update path on order events")
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktSellerId,
+    mktSellerUserId,
+  ])
+  let invoiceMismatchRejected = false
+  await testClient.query("savepoint market_invoice_mismatch_guard")
+  try {
+    await testClient.query(
+      `insert into market.invoices
+         (order_id, store_id, seller_account_id, reference, currency,
+          item_subtotal, delivery_fee, buyer_payment)
+       values ($1, $2, $3, 'INV-MKT-0001', 'NGN', 50000.0000, 800.0000, 50000.0000)`,
+      [mktOrderId, mktStoreId, mktSellerId],
+    )
+  } catch (error) {
+    invoiceMismatchRejected =
+      error?.code === "23514" && String(error?.message).includes("invoice_order_mismatch")
+    await testClient.query("rollback to savepoint market_invoice_mismatch_guard")
+  }
+  assert(invoiceMismatchRejected, "an invoice must match the order totals")
+
+  const mktInvoice = await testClient.query(
+    `insert into market.invoices
+       (order_id, store_id, seller_account_id, reference, currency,
+        item_subtotal, delivery_fee, buyer_payment)
+     values ($1, $2, $3, 'INV-MKT-0001', 'NGN', 50000.0000, 800.0000, 50800.0000)
+     returning id, reference, issued_at`,
+    [mktOrderId, mktStoreId, mktSellerId],
+  )
+  const mktInvoiceId = mktInvoice.rows[0].id
+  assert(
+    mktInvoice.rows[0].reference === "INV-MKT-0001" && mktInvoice.rows[0].issued_at !== null,
+    "an immutable invoice can be issued by the order seller",
+  )
+
+  let duplicateInvoiceRejected = false
+  await testClient.query("savepoint market_invoice_unique_guard")
+  try {
+    await testClient.query(
+      `insert into market.invoices
+         (order_id, store_id, seller_account_id, reference, currency,
+          item_subtotal, delivery_fee, buyer_payment)
+       values ($1, $2, $3, 'INV-MKT-0002', 'NGN', 50000.0000, 800.0000, 50800.0000)`,
+      [mktOrderId, mktStoreId, mktSellerId],
+    )
+  } catch (error) {
+    duplicateInvoiceRejected = error?.code === "23505"
+    await testClient.query("rollback to savepoint market_invoice_unique_guard")
+  }
+  assert(duplicateInvoiceRejected, "one invoice per order is enforced")
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktBuyerId,
+    mktBuyerUserId,
+  ])
+  const mktRating = await testClient.query(
+    `insert into market.order_ratings
+       (order_id, rater_account_id, target_account_id, target_role, rating, comment)
+     values ($1, $2, $3, 'seller', 5, 'Well packed')
+     returning id, status`,
+    [mktOrderId, mktBuyerId, mktSellerId],
+  )
+  const mktRatingId = mktRating.rows[0].id
+  assert(mktRating.rows[0].status === "SUBMITTED", "a rating is stored SUBMITTED")
+
+  let duplicateRatingRejected = false
+  await testClient.query("savepoint market_rating_unique_guard")
+  try {
+    await testClient.query(
+      `insert into market.order_ratings
+         (order_id, rater_account_id, target_account_id, target_role, rating)
+       values ($1, $2, $3, 'seller', 4)`,
+      [mktOrderId, mktBuyerId, mktSellerId],
+    )
+  } catch (error) {
+    duplicateRatingRejected = error?.code === "23505"
+    await testClient.query("rollback to savepoint market_rating_unique_guard")
+  }
+  assert(duplicateRatingRejected, "one rating per party per order is enforced")
+
+  let ratingRoleMismatchRejected = false
+  await testClient.query("savepoint market_rating_role_guard")
+  try {
+    await testClient.query(
+      `insert into market.order_ratings
+         (order_id, rater_account_id, target_account_id, target_role, rating)
+       values ($1, $2, $3, 'buyer', 4)`,
+      [mktOrderId, mktBuyerId, mktSellerId],
+    )
+  } catch (error) {
+    ratingRoleMismatchRejected =
+      error?.code === "23514" && String(error?.message).includes("rating_pair_invalid")
+    await testClient.query("rollback to savepoint market_rating_role_guard")
+  }
+  assert(ratingRoleMismatchRejected, "rating target role/account mismatches are rejected")
+
+  let selfRatingRejected = false
+  await testClient.query("savepoint market_rating_self_guard")
+  try {
+    await testClient.query(
+      `insert into market.order_ratings
+         (order_id, rater_account_id, target_account_id, target_role, rating)
+       values ($1, $2, $2, 'buyer', 5)`,
+      [mktOrderId, mktBuyerId],
+    )
+  } catch (error) {
+    selfRatingRejected = error?.code === "23514"
+    await testClient.query("rollback to savepoint market_rating_self_guard")
+  }
+  assert(selfRatingRejected, "a party cannot rate their own account")
+
+  for (const table of [
+    "orders",
+    "order_items",
+    "fulfilments",
+    "order_events",
+    "invoices",
+    "order_ratings",
+  ]) {
+    const participantCount = await testClient.query(
+      `select count(*)::int as count from market.${table} where ${table === "orders" ? "id" : "order_id"} = $1`,
+      [mktOrderId],
+    )
+    assert(participantCount.rows[0].count === 1, `the buyer reads their own ${table} row`)
+  }
+
+  const cartItemDelete = await testClient.query("delete from market.cart_items where id = $1", [
+    mktCartItemId,
+  ])
+  assert(cartItemDelete.rowCount === 1, "a buyer can remove an item from their own cart")
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktRiderId,
+    mktRiderUserId,
+  ])
+  const riderOrderRead = await testClient.query(
+    "select count(*)::int as count from market.orders where id = $1",
+    [mktOrderId],
+  )
+  assert(riderOrderRead.rows[0].count === 1, "the assigned rider reads the order")
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktSellerId,
+    mktSellerUserId,
+  ])
+  const sellerCartRead = await testClient.query(
+    "select count(*)::int as count from market.carts where id = $1",
+    [mktCartId],
+  )
+  assert(sellerCartRead.rows[0].count === 0, "rls hides a buyer cart from the seller")
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktOutsiderId,
+    mktOutsiderUserId,
+  ])
+  for (const table of [
+    "orders",
+    "order_items",
+    "fulfilments",
+    "order_events",
+    "invoices",
+    "order_ratings",
+  ]) {
+    const outsiderCount = await testClient.query(
+      `select count(*)::int as count from market.${table}`,
+    )
+    assert(outsiderCount.rows[0].count === 0, `rls hides market.${table} from an outsider`)
+  }
+  const outsiderOrderUpdate = await testClient.query(
+    "update market.orders set status = 'CANCELLED' where id = $1",
+    [mktOrderId],
+  )
+  assert(outsiderOrderUpdate.rowCount === 0, "rls refuses an order update from an outsider")
+
+  let outsiderOrderInsertRejected = false
+  await testClient.query("savepoint market_outsider_order_guard")
+  try {
+    await testClient.query(
+      `insert into market.orders
+         (buyer_account_id, store_id, item_subtotal, delivery_fee, buyer_payment, delivery_address)
+       values ($1, $2, 100.0000, 0.0000, 100.0000, '{}'::jsonb)`,
+      [mktBuyerId, mktOtherStoreId],
+    )
+  } catch (error) {
+    outsiderOrderInsertRejected = error?.code === "42501"
+    await testClient.query("rollback to savepoint market_outsider_order_guard")
+  }
+  assert(outsiderOrderInsertRejected, "rls refuses an order insert for another buyer")
+
+  let lockedOrderItemRejected = false
+  await testClient.query("savepoint market_outsider_order_item_lock_guard")
+  try {
+    await testClient.query(
+      "insert into market.order_items (order_id, product_id, quantity) values ($1, $2, 1)",
+      [mktOrderId, mktProductId],
+    )
+  } catch (error) {
+    lockedOrderItemRejected =
+      error?.code === "23514" && String(error?.message).includes("order_items_locked")
+    await testClient.query("rollback to savepoint market_outsider_order_item_lock_guard")
+  }
+  assert(lockedOrderItemRejected, "order items cannot be added after the order leaves payment")
+
+  await testClient.query("reset role")
+
+  let orderItemUpdateRejected = false
+  await testClient.query("savepoint market_order_item_update_guard")
+  try {
+    await testClient.query("update market.order_items set quantity = 3 where id = $1", [
+      mktOrderItemId,
+    ])
+  } catch (error) {
+    orderItemUpdateRejected =
+      error?.code === "42501" && String(error?.message).includes("market_record_append_only")
+    await testClient.query("rollback to savepoint market_order_item_update_guard")
+  }
+  assert(orderItemUpdateRejected, "order items are immutable and append-only")
+
+  let orderItemDeleteRejected = false
+  await testClient.query("savepoint market_order_item_delete_guard")
+  try {
+    await testClient.query("delete from market.order_items where id = $1", [mktOrderItemId])
+  } catch (error) {
+    orderItemDeleteRejected = error?.code === "42501"
+    await testClient.query("rollback to savepoint market_order_item_delete_guard")
+  }
+  assert(orderItemDeleteRejected, "order items cannot be deleted")
+
+  let eventUpdateRejected = false
+  await testClient.query("savepoint market_event_append_only_guard")
+  try {
+    await testClient.query("update market.order_events set summary = 'Changed' where id = $1", [
+      mktEventId,
+    ])
+  } catch (error) {
+    eventUpdateRejected =
+      error?.code === "42501" && String(error?.message).includes("market_record_append_only")
+    await testClient.query("rollback to savepoint market_event_append_only_guard")
+  }
+  assert(eventUpdateRejected, "order events are append-only even for the table owner")
+
+  let invoiceUpdateRejected = false
+  await testClient.query("savepoint market_invoice_append_only_guard")
+  try {
+    await testClient.query("update market.invoices set reference = 'INV-CHANGED' where id = $1", [
+      mktInvoiceId,
+    ])
+  } catch (error) {
+    invoiceUpdateRejected =
+      error?.code === "42501" && String(error?.message).includes("market_record_append_only")
+    await testClient.query("rollback to savepoint market_invoice_append_only_guard")
+  }
+  assert(invoiceUpdateRejected, "invoices are append-only records")
+
+  let movementUpdateRejected = false
+  await testClient.query("savepoint market_movement_append_only_guard")
+  try {
+    await testClient.query("update market.inventory_movements set quantity = 2 where id = $1", [
+      mktMovementId,
+    ])
+  } catch (error) {
+    movementUpdateRejected =
+      error?.code === "42501" && String(error?.message).includes("market_record_append_only")
+    await testClient.query("rollback to savepoint market_movement_append_only_guard")
+  }
+  assert(movementUpdateRejected, "inventory movements are append-only even for the owner")
+
+  let movementDeleteRejected = false
+  await testClient.query("savepoint market_movement_delete_guard")
+  try {
+    await testClient.query("delete from market.inventory_movements where id = $1", [mktMovementId])
+  } catch (error) {
+    movementDeleteRejected =
+      error?.code === "42501" && String(error?.message).includes("market_record_append_only")
+    await testClient.query("rollback to savepoint market_movement_delete_guard")
+  }
+  assert(movementDeleteRejected, "inventory movements cannot be deleted")
+
+  let ratingContentUpdateRejected = false
+  await testClient.query("savepoint market_rating_content_guard")
+  try {
+    await testClient.query("update market.order_ratings set rating = 1 where id = $1", [
+      mktRatingId,
+    ])
+  } catch (error) {
+    ratingContentUpdateRejected =
+      error?.code === "23514" && String(error?.message).includes("rating_content_immutable")
+    await testClient.query("rollback to savepoint market_rating_content_guard")
+  }
+  assert(ratingContentUpdateRejected, "rating content is immutable after submission")
+
+  const moderatedRating = await testClient.query(
+    `update market.order_ratings
+        set status = 'MODERATED',
+            moderation_reason = 'Probe moderation',
+            moderated_by = $2
+      where id = $1
+      returning status, moderated_at is not null as stamped`,
+    [mktRatingId, mktOutsiderUserId],
+  )
+  assert(
+    moderatedRating.rows[0].status === "MODERATED" && moderatedRating.rows[0].stamped === true,
+    "the MODERATED rating state requires a moderation reason, actor and timestamp",
+  )
+
+  for (const [table, column, id] of [
+    ["stores", "id", mktStoreId],
+    ["products", "id", mktProductId],
+    ["product_media", "id", mktMediaId],
+    ["inventory", "product_id", mktProductId],
+    ["carts", "id", mktCartId],
+    ["orders", "id", mktOrderId],
+    ["fulfilments", "id", mktFulfilmentId],
+    ["order_ratings", "id", mktRatingId],
+  ]) {
+    let retainRejected = false
+    await testClient.query(`savepoint market_retain_${table}_guard`)
+    try {
+      await testClient.query(`delete from market.${table} where ${column} = $1`, [id])
+    } catch (error) {
+      retainRejected =
+        error?.code === "42501" && String(error?.message).includes("market_record_retained")
+      await testClient.query(`rollback to savepoint market_retain_${table}_guard`)
+    }
+    assert(retainRejected, `market.${table} records are retained; no delete path exists`)
+  }
+
+  await testClient.query(
+    "update market.orders set invoice_reference = 'INV-MKT-0001' where id = $1",
+    [mktOrderId],
+  )
+  let invoiceReferenceMutationRejected = false
+  await testClient.query("savepoint market_invoice_reference_immutable_guard")
+  try {
+    await testClient.query(
+      "update market.orders set invoice_reference = 'INV-CHANGED' where id = $1",
+      [mktOrderId],
+    )
+  } catch (error) {
+    invoiceReferenceMutationRejected =
+      error?.code === "23514" &&
+      String(error?.message).includes("order_invoice_reference_immutable")
+    await testClient.query("rollback to savepoint market_invoice_reference_immutable_guard")
+  }
+  assert(invoiceReferenceMutationRejected, "orders.invoice_reference is immutable once issued")
+
+  // ---- Commerce order ratings: D-04-09 rules, RLS, reveal and aggregates (EP-04-040) ----
+
+  const ratingOrderColumns = await testClient.query(
+    `select column_name
+       from information_schema.columns
+      where table_schema = 'market'
+        and table_name = 'order_ratings'
+        and column_name in (
+          'rater_account_id', 'target_account_id', 'target_role', 'rater_role',
+          'revealed_at', 'moderated_at', 'moderation_reason', 'moderated_by'
+        )`,
+  )
+  assert(
+    ratingOrderColumns.rowCount === 8,
+    "the EP-04-010 order_ratings placeholder is extended with D-04-09 role, reveal and moderation columns",
+  )
+  const ratingFunctionDefs = await testClient.query(
+    `select p.proname,
+            p.prosecdef as definer,
+            coalesce(array_to_string(p.proconfig, ','), '') as config
+       from pg_proc p
+       join pg_namespace n on n.oid = p.pronamespace
+      where (n.nspname = 'market' and p.proname in (
+               'reveal_due_order_ratings', 'moderate_order_rating', 'public_order_rating_summary'
+             ))
+         or (n.nspname = 'errands' and p.proname in (
+               'reveal_due_errand_ratings', 'moderate_errand_rating',
+               'public_errand_rating_summary', 'errand_rating_context'
+             ))
+         or (n.nspname = 'private' and p.proname in (
+               'validate_market_order_rating', 'validate_market_order_rating_response',
+               'validate_errand_rating', 'validate_errand_rating_response'
+             ))`,
+  )
+  assert(
+    ratingFunctionDefs.rowCount === 11,
+    "rating reveal, moderation, aggregate and validation functions exist",
+  )
+  for (const row of ratingFunctionDefs.rows) {
+    assert(row.definer === true, `rating function ${row.proname} is security definer`)
+    assert(row.config.includes("search_path="), `rating function ${row.proname} pins search_path`)
+  }
+  const ratingFunctionGrants = await testClient.query(
+    `select has_function_privilege('hivorr_api', 'market.reveal_due_order_ratings(uuid)', 'execute') as api_reveal_order,
+            has_function_privilege('hivorr_api', 'errands.reveal_due_errand_ratings(uuid)', 'execute') as api_reveal_errand,
+            has_function_privilege('hivorr_api', 'market.moderate_order_rating(uuid, uuid, text)', 'execute') as api_moderate_order,
+            has_function_privilege('hivorr_api', 'errands.moderate_errand_rating(uuid, uuid, text)', 'execute') as api_moderate_errand,
+            has_function_privilege('hivorr_api', 'market.public_order_rating_summary(uuid[])', 'execute') as api_summary_order,
+            has_function_privilege('hivorr_api', 'errands.public_errand_rating_summary(uuid[])', 'execute') as api_summary_errand,
+            has_function_privilege('hivorr_readonly', 'market.public_order_rating_summary(uuid[])', 'execute') as readonly_summary_order,
+            has_function_privilege('hivorr_readonly', 'market.reveal_due_order_ratings(uuid)', 'execute') as readonly_reveal_order,
+            has_function_privilege('hivorr_worker', 'market.moderate_order_rating(uuid, uuid, text)', 'execute') as worker_moderate_order,
+            has_function_privilege('hivorr_worker', 'errands.moderate_errand_rating(uuid, uuid, text)', 'execute') as worker_moderate_errand`,
+  )
+  const ratingGrants = ratingFunctionGrants.rows[0]
+  assert(
+    ratingGrants.api_reveal_order === true &&
+      ratingGrants.api_reveal_errand === true &&
+      ratingGrants.api_moderate_order === true &&
+      ratingGrants.api_moderate_errand === true &&
+      ratingGrants.api_summary_order === true &&
+      ratingGrants.api_summary_errand === true &&
+      ratingGrants.readonly_summary_order === true,
+    "rating functions grant the intended API and aggregate read model execute rights",
+  )
+  assert(
+    ratingGrants.readonly_reveal_order === false &&
+      ratingGrants.worker_moderate_order === false &&
+      ratingGrants.worker_moderate_errand === false,
+    "rating reveal and moderation functions stay off readonly, worker and public roles",
+  )
+  const ratingViewDefs = await testClient.query(
+    `select n.nspname as schema_name, c.relname, c.reloptions as options,
+            has_table_privilege('hivorr_api', n.nspname || '.' || c.relname, 'select') as api_select,
+            has_table_privilege('hivorr_readonly', n.nspname || '.' || c.relname, 'select') as readonly_select
+       from pg_class c
+       join pg_namespace n on n.oid = c.relnamespace
+      where c.relkind = 'v'
+        and ((n.nspname = 'market' and c.relname = 'order_rating_summary')
+          or (n.nspname = 'errands' and c.relname = 'errand_rating_summary'))`,
+  )
+  assert(ratingViewDefs.rowCount === 2, "order and errand aggregate rating views exist")
+  for (const row of ratingViewDefs.rows) {
+    assert(
+      (row.options ?? []).includes("security_invoker=true"),
+      `${row.schema_name}.${row.relname} is security_invoker`,
+    )
+    assert(row.api_select === true, `hivorr_api can select ${row.schema_name}.${row.relname}`)
+    assert(
+      row.readonly_select === false,
+      `hivorr_readonly cannot select ${row.schema_name}.${row.relname}`,
+    )
+  }
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktSellerId,
+    mktSellerUserId,
+  ])
+  const ratingOrder = await testClient.query(
+    `insert into market.orders
+       (buyer_account_id, store_id, item_subtotal, delivery_fee, buyer_payment, delivery_address)
+     values ($1, $2, 25000.0000, 0.0000, 25000.0000, '{}'::jsonb)
+     returning id, status`,
+    [mktBuyerId, mktStoreId],
+  )
+  const ratingOrderId = ratingOrder.rows[0].id
+  assert(
+    ratingOrder.rows[0].status === "PENDING_PAYMENT",
+    "the rating probe order starts PENDING_PAYMENT",
+  )
+  await testClient.query(
+    "insert into market.order_items (order_id, product_id, quantity) values ($1, $2, 1)",
+    [ratingOrderId, mktProductId],
+  )
+  await testClient.query("update market.orders set status = 'PAID' where id = $1", [ratingOrderId])
+  await testClient.query("update market.orders set status = 'ACCEPTED' where id = $1", [
+    ratingOrderId,
+  ])
+  await testClient.query("update market.orders set status = 'READY_FOR_DISPATCH' where id = $1", [
+    ratingOrderId,
+  ])
+  await testClient.query(
+    "update market.orders set status = 'DISPATCHED', rider_account_id = $2 where id = $1",
+    [ratingOrderId, mktRiderId],
+  )
+  await testClient.query("update market.orders set status = 'DELIVERED' where id = $1", [
+    ratingOrderId,
+  ])
+
+  await testClient.query("set local role hivorr_api")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktBuyerId,
+    mktBuyerUserId,
+  ])
+  let incompleteOrderRatingRejected = false
+  await testClient.query("savepoint rating_incomplete_order_guard")
+  try {
+    await testClient.query(
+      `insert into market.order_ratings
+         (order_id, rater_account_id, target_account_id, target_role, rating, comment)
+       values ($1, $2, $3, 'seller', 5, 'Too early')`,
+      [ratingOrderId, mktBuyerId, mktSellerId],
+    )
+  } catch (error) {
+    incompleteOrderRatingRejected =
+      error?.code === "23514" && String(error?.message).includes("rating_context_not_completed")
+    await testClient.query("rollback to savepoint rating_incomplete_order_guard")
+  }
+  assert(incompleteOrderRatingRejected, "a delivered but uncompleted order rejects ratings")
+  await testClient.query("reset role")
+  const completedRatingOrder = await testClient.query(
+    "update market.orders set status = 'COMPLETED' where id = $1 returning completed_at",
+    [ratingOrderId],
+  )
+  assert(
+    completedRatingOrder.rows[0].completed_at !== null,
+    "the rating probe order completes with a server timestamp",
+  )
+
+  await testClient.query("set local role hivorr_api")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktBuyerId,
+    mktBuyerUserId,
+  ])
+  for (const [ratingValue, comment, pattern] of [
+    [6, null, /order_ratings_rating_check/],
+    [0, null, /order_ratings_rating_check/],
+    [5, "See private-documents/market/evidence", /order_ratings_comment_check/],
+    [5, "Contact buyer@example.test", /order_ratings_comment_check/],
+    [5, "https://storage.example/signed", /order_ratings_comment_check/],
+  ]) {
+    let ratingConstraintRejected = false
+    await testClient.query("savepoint rating_constraint_guard")
+    try {
+      await testClient.query(
+        `insert into market.order_ratings
+           (order_id, rater_account_id, target_account_id, target_role, rating, comment)
+         values ($1, $2, $3, 'seller', $4, $5)`,
+        [ratingOrderId, mktBuyerId, mktSellerId, ratingValue, comment],
+      )
+    } catch (error) {
+      ratingConstraintRejected = error?.code === "23514" && pattern.test(String(error?.message))
+      await testClient.query("rollback to savepoint rating_constraint_guard")
+    }
+    assert(
+      ratingConstraintRejected,
+      `invalid D-04-09 order rating content (${pattern.source}) is rejected`,
+    )
+  }
+
+  let invalidOrderPairRejected = false
+  await testClient.query("savepoint rating_order_pair_guard")
+  try {
+    await testClient.query(
+      `insert into market.order_ratings
+         (order_id, rater_account_id, target_account_id, target_role, rating)
+       values ($1, $2, $3, 'buyer', 5)`,
+      [ratingOrderId, mktBuyerId, mktSellerId],
+    )
+  } catch (error) {
+    invalidOrderPairRejected =
+      error?.code === "23514" && String(error?.message).includes("rating_pair_invalid")
+    await testClient.query("rollback to savepoint rating_order_pair_guard")
+  }
+  assert(
+    invalidOrderPairRejected,
+    "the order rating pair matrix rejects a buyer-to-buyer-role target",
+  )
+
+  const buyerSellerRating = await testClient.query(
+    `insert into market.order_ratings
+       (order_id, rater_account_id, target_account_id, target_role, rating, comment)
+     values ($1, $2, $3, 'seller', 5, 'Well packed and on time')
+     returning id, status, rater_role`,
+    [ratingOrderId, mktBuyerId, mktSellerId],
+  )
+  const buyerSellerRatingId = buyerSellerRating.rows[0].id
+  assert(
+    buyerSellerRating.rows[0].status === "SUBMITTED" &&
+      buyerSellerRating.rows[0].rater_role === "buyer",
+    "the buyer-to-seller order rating starts SUBMITTED with a server-derived buyer role",
+  )
+  let duplicateOrderRatingRejected = false
+  await testClient.query("savepoint rating_order_duplicate_guard")
+  try {
+    await testClient.query(
+      `insert into market.order_ratings
+         (order_id, rater_account_id, target_account_id, target_role, rating)
+       values ($1, $2, $3, 'seller', 4)`,
+      [ratingOrderId, mktBuyerId, mktSellerId],
+    )
+  } catch (error) {
+    duplicateOrderRatingRejected = error?.code === "23505"
+    await testClient.query("rollback to savepoint rating_order_duplicate_guard")
+  }
+  assert(duplicateOrderRatingRejected, "one order rating per rater per target role is enforced")
+
+  const buyerRiderRating = await testClient.query(
+    `insert into market.order_ratings
+       (order_id, rater_account_id, target_account_id, target_role, rating, comment)
+     values ($1, $2, $3, 'rider', 4, 'Careful delivery')
+     returning id, status, rater_role`,
+    [ratingOrderId, mktBuyerId, mktRiderId],
+  )
+  const buyerRiderRatingId = buyerRiderRating.rows[0].id
+  assert(
+    buyerRiderRating.rows[0].status === "SUBMITTED" &&
+      buyerRiderRating.rows[0].rater_role === "buyer",
+    "a buyer may also submit a separate rating for the order rider",
+  )
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktSellerId,
+    mktSellerUserId,
+  ])
+  const sellerSubmittedHidden = await testClient.query(
+    "select count(*)::int as count from market.order_ratings where order_id = $1",
+    [ratingOrderId],
+  )
+  assert(
+    sellerSubmittedHidden.rows[0].count === 0,
+    "the counterparty cannot read SUBMITTED order ratings before reveal",
+  )
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktOutsiderId,
+    mktOutsiderUserId,
+  ])
+  const outsiderSubmittedHidden = await testClient.query(
+    "select count(*)::int as count from market.order_ratings where order_id = $1",
+    [ratingOrderId],
+  )
+  assert(
+    outsiderSubmittedHidden.rows[0].count === 0,
+    "an outsider cannot read SUBMITTED order ratings",
+  )
+  const preRevealOrderSummary = await testClient.query(
+    "select count(*)::int as count from market.public_order_rating_summary(array[$1::uuid])",
+    [mktSellerId],
+  )
+  assert(
+    preRevealOrderSummary.rows[0].count === 0,
+    "SUBMITTED order ratings are excluded from server-computed aggregates",
+  )
+  let apiOrderRatingUpdateRejected = false
+  await testClient.query("savepoint rating_api_mutation_guard")
+  try {
+    await testClient.query("update market.order_ratings set comment = 'Edited' where id = $1", [
+      buyerSellerRatingId,
+    ])
+  } catch (error) {
+    apiOrderRatingUpdateRejected = error?.code === "42501"
+    await testClient.query("rollback to savepoint rating_api_mutation_guard")
+  }
+  assert(
+    apiOrderRatingUpdateRejected,
+    "the api role has no direct update path on submitted order ratings",
+  )
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktBuyerId,
+    mktBuyerUserId,
+  ])
+  const buyerOwnSubmitted = await testClient.query(
+    "select count(*)::int as count from market.order_ratings where order_id = $1",
+    [ratingOrderId],
+  )
+  assert(buyerOwnSubmitted.rows[0].count === 2, "a rater reads their own SUBMITTED order ratings")
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktSellerId,
+    mktSellerUserId,
+  ])
+  let sellerRiderPairRejected = false
+  await testClient.query("savepoint rating_seller_rider_guard")
+  try {
+    await testClient.query(
+      `insert into market.order_ratings
+         (order_id, rater_account_id, target_account_id, target_role, rating)
+       values ($1, $2, $3, 'rider', 5)`,
+      [ratingOrderId, mktSellerId, mktRiderId],
+    )
+  } catch (error) {
+    sellerRiderPairRejected =
+      error?.code === "23514" && String(error?.message).includes("rating_pair_invalid")
+    await testClient.query("rollback to savepoint rating_seller_rider_guard")
+  }
+  assert(sellerRiderPairRejected, "seller-to-rider order ratings are not an allowed D-04-09 pair")
+  const sellerBuyerRating = await testClient.query(
+    `insert into market.order_ratings
+       (order_id, rater_account_id, target_account_id, target_role, rating, comment)
+     values ($1, $2, $3, 'buyer', 4, 'Paid promptly')
+     returning id, status, rater_role`,
+    [ratingOrderId, mktSellerId, mktBuyerId],
+  )
+  const sellerBuyerRatingId = sellerBuyerRating.rows[0].id
+  assert(
+    sellerBuyerRating.rows[0].rater_role === "seller",
+    "seller-to-buyer derives the seller role",
+  )
+  const orderPairRevealed = await testClient.query(
+    "select rating_id, trigger_reason from market.reveal_due_order_ratings($1::uuid) order by rating_id",
+    [ratingOrderId],
+  )
+  const orderPairRevealedIds = new Set(orderPairRevealed.rows.map((row) => row.rating_id))
+  assert(
+    orderPairRevealed.rowCount === 2 &&
+      orderPairRevealedIds.has(buyerSellerRatingId) &&
+      orderPairRevealedIds.has(sellerBuyerRatingId) &&
+      orderPairRevealed.rows.every((row) => row.trigger_reason === "BOTH_SUBMITTED"),
+    "buyer-seller ratings reveal together once both submit",
+  )
+  const buyerRiderStillHidden = await testClient.query(
+    "select count(*)::int as count from market.order_ratings where id = $1",
+    [buyerRiderRatingId],
+  )
+  assert(
+    buyerRiderStillHidden.rows[0].count === 0,
+    "revealing one pair leaves the other pair hidden while its counterparty has not submitted",
+  )
+  const sellerReadsRevealedCounterparty = await testClient.query(
+    "select count(*)::int as count from market.order_ratings where id = $1",
+    [buyerSellerRatingId],
+  )
+  assert(
+    sellerReadsRevealedCounterparty.rows[0].count === 1,
+    "the reviewed party can read a revealed order rating",
+  )
+  const sellerCannotReadOtherPair = await testClient.query(
+    "select count(*)::int as count from market.order_ratings where id = $1",
+    [buyerRiderRatingId],
+  )
+  assert(
+    sellerCannotReadOtherPair.rows[0].count === 0,
+    "a non-counterparty cannot read an unrevealed pair rating",
+  )
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktRiderId,
+    mktRiderUserId,
+  ])
+  let riderSellerPairRejected = false
+  await testClient.query("savepoint rating_rider_seller_guard")
+  try {
+    await testClient.query(
+      `insert into market.order_ratings
+         (order_id, rater_account_id, target_account_id, target_role, rating)
+       values ($1, $2, $3, 'seller', 5)`,
+      [ratingOrderId, mktRiderId, mktSellerId],
+    )
+  } catch (error) {
+    riderSellerPairRejected =
+      error?.code === "23514" && String(error?.message).includes("rating_pair_invalid")
+    await testClient.query("rollback to savepoint rating_rider_seller_guard")
+  }
+  assert(riderSellerPairRejected, "rider-to-seller order ratings are not an allowed D-04-09 pair")
+  const riderBuyerRating = await testClient.query(
+    `insert into market.order_ratings
+       (order_id, rater_account_id, target_account_id, target_role, rating, comment)
+     values ($1, $2, $3, 'buyer', 3, 'Smooth handoff')
+     returning id, status, rater_role`,
+    [ratingOrderId, mktRiderId, mktBuyerId],
+  )
+  const riderBuyerRatingId = riderBuyerRating.rows[0].id
+  assert(riderBuyerRating.rows[0].rater_role === "rider", "rider-to-buyer derives the rider role")
+  const riderPairRevealed = await testClient.query(
+    "select rating_id, trigger_reason from market.reveal_due_order_ratings($1::uuid) order by rating_id",
+    [ratingOrderId],
+  )
+  const riderPairRevealedIds = new Set(riderPairRevealed.rows.map((row) => row.rating_id))
+  assert(
+    riderPairRevealed.rowCount === 2 &&
+      riderPairRevealedIds.has(buyerRiderRatingId) &&
+      riderPairRevealedIds.has(riderBuyerRatingId) &&
+      riderPairRevealed.rows.every((row) => row.trigger_reason === "BOTH_SUBMITTED"),
+    "buyer-rider ratings reveal together once both submit",
+  )
+
+  const orderAggregates = await testClient.query(
+    `select target_account_id, target_role, rating_count, rating_average::text as rating_average
+       from market.public_order_rating_summary(array[$1::uuid, $2::uuid, $3::uuid])
+      order by target_role`,
+    [mktSellerId, mktBuyerId, mktRiderId],
+  )
+  assert(
+    orderAggregates.rowCount === 3 &&
+      orderAggregates.rows[0].target_role === "buyer" &&
+      orderAggregates.rows[0].rating_count === 2 &&
+      Number(orderAggregates.rows[0].rating_average) === 3.5 &&
+      orderAggregates.rows[1].target_role === "rider" &&
+      orderAggregates.rows[1].rating_count === 1 &&
+      Number(orderAggregates.rows[1].rating_average) === 4 &&
+      orderAggregates.rows[2].target_role === "seller" &&
+      orderAggregates.rows[2].rating_count === 1 &&
+      Number(orderAggregates.rows[2].rating_average) === 5,
+    "server-computed order aggregates return buyer, rider and seller counts and averages",
+  )
+  const orderAggregateView = await testClient.query(
+    `select target_role, rating_count, rating_average::text as rating_average
+       from market.order_rating_summary
+      where target_account_id = any(array[$1::uuid, $2::uuid, $3::uuid]::uuid[])
+      order by target_role`,
+    [mktSellerId, mktBuyerId, mktRiderId],
+  )
+  assert(
+    orderAggregateView.rowCount === 3 &&
+      orderAggregateView.rows[0].rating_count === 2 &&
+      Number(orderAggregateView.rows[0].rating_average) === 3.5,
+    "the security_invoker order aggregate view exposes the same revealed aggregates",
+  )
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktSellerId,
+    mktSellerUserId,
+  ])
+  const orderRatingResponse = await testClient.query(
+    `insert into market.order_rating_responses (rating_id, responder_account_id, body)
+     values ($1, $2, 'Thank you for the kind feedback') returning id, body`,
+    [buyerSellerRatingId, mktSellerId],
+  )
+  assert(
+    orderRatingResponse.rows[0].id !== undefined,
+    "the reviewed party can respond once to a revealed order rating",
+  )
+  let duplicateOrderResponseRejected = false
+  await testClient.query("savepoint rating_response_duplicate_guard")
+  try {
+    await testClient.query(
+      `insert into market.order_rating_responses (rating_id, responder_account_id, body)
+       values ($1, $2, 'Second response')`,
+      [buyerSellerRatingId, mktSellerId],
+    )
+  } catch (error) {
+    duplicateOrderResponseRejected = error?.code === "23505"
+    await testClient.query("rollback to savepoint rating_response_duplicate_guard")
+  }
+  assert(duplicateOrderResponseRejected, "one order rating response per rating is enforced")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktBuyerId,
+    mktBuyerUserId,
+  ])
+  let nonTargetOrderResponseRejected = false
+  await testClient.query("savepoint rating_response_responder_guard")
+  try {
+    await testClient.query(
+      `insert into market.order_rating_responses (rating_id, responder_account_id, body)
+       values ($1, $2, 'Not the reviewed party')`,
+      [buyerSellerRatingId, mktBuyerId],
+    )
+  } catch (error) {
+    nonTargetOrderResponseRejected = error?.code === "42501" || error?.code === "23514"
+    await testClient.query("rollback to savepoint rating_response_responder_guard")
+  }
+  assert(nonTargetOrderResponseRejected, "only the reviewed party may respond to an order rating")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktRiderId,
+    mktRiderUserId,
+  ])
+  let privateOrderResponseRejected = false
+  await testClient.query("savepoint rating_response_private_guard")
+  try {
+    await testClient.query(
+      `insert into market.order_rating_responses (rating_id, responder_account_id, body)
+       values ($1, $2, 'See private-documents/market/proof')`,
+      [buyerRiderRatingId, mktRiderId],
+    )
+  } catch (error) {
+    privateOrderResponseRejected =
+      error?.code === "23514" &&
+      String(error?.message).includes("order_rating_responses_body_check")
+    await testClient.query("rollback to savepoint rating_response_private_guard")
+  }
+  assert(privateOrderResponseRejected, "order rating responses reject private-document references")
+  let apiOrderResponseUpdateRejected = false
+  await testClient.query("savepoint rating_response_api_update_guard")
+  try {
+    await testClient.query(
+      "update market.order_rating_responses set body = 'Edited' where id = $1",
+      [orderRatingResponse.rows[0].id],
+    )
+  } catch (error) {
+    apiOrderResponseUpdateRejected = error?.code === "42501"
+    await testClient.query("rollback to savepoint rating_response_api_update_guard")
+  }
+  assert(apiOrderResponseUpdateRejected, "the api role cannot update an order rating response")
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktBuyerId,
+    mktBuyerUserId,
+  ])
+  let unpermittedOrderModerationRejected = false
+  await testClient.query("savepoint rating_order_moderation_permission_guard")
+  try {
+    await testClient.query("select * from market.moderate_order_rating($1, $2, $3)", [
+      mktBuyerUserId,
+      buyerSellerRatingId,
+      "Abusive language",
+    ])
+  } catch (error) {
+    unpermittedOrderModerationRejected = error?.code === "42501"
+    await testClient.query("rollback to savepoint rating_order_moderation_permission_guard")
+  }
+  assert(
+    unpermittedOrderModerationRejected,
+    "order rating moderation requires admin.dispute.resolve",
+  )
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    snapshotAccount.rows[0].id,
+    actorId,
+  ])
+  const moderatedOrderRating = await testClient.query(
+    "select id, status, previous_status, changed, moderation_reason from market.moderate_order_rating($1, $2, $3)",
+    [actorId, buyerSellerRatingId, "Abusive language"],
+  )
+  assert(
+    moderatedOrderRating.rows[0]?.status === "MODERATED" &&
+      moderatedOrderRating.rows[0]?.previous_status === "REVEALED" &&
+      moderatedOrderRating.rows[0]?.changed === true &&
+      moderatedOrderRating.rows[0]?.moderation_reason === "Abusive language",
+    "a permitted moderator hides an order rating with a reason",
+  )
+  const repeatOrderModeration = await testClient.query(
+    "select status, changed from market.moderate_order_rating($1, $2, $3)",
+    [actorId, buyerSellerRatingId, "Abusive language"],
+  )
+  assert(
+    repeatOrderModeration.rows[0]?.changed === false,
+    "repeated order rating moderation is a no-op",
+  )
+
+  const moderatedOrderSummary = await testClient.query(
+    "select count(*)::int as count from market.public_order_rating_summary(array[$1::uuid])",
+    [mktSellerId],
+  )
+  assert(
+    moderatedOrderSummary.rows[0].count === 0,
+    "MODERATED order ratings are excluded from server-computed aggregates",
+  )
+  const moderatedOrderView = await testClient.query(
+    "select count(*)::int as count from market.order_rating_summary where target_account_id = $1",
+    [mktSellerId],
+  )
+  assert(
+    moderatedOrderView.rows[0].count === 0,
+    "MODERATED order ratings are excluded from the aggregate view",
+  )
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktSellerId,
+    mktSellerUserId,
+  ])
+  const moderatedHiddenFromTarget = await testClient.query(
+    "select count(*)::int as count from market.order_ratings where id = $1",
+    [buyerSellerRatingId],
+  )
+  assert(
+    moderatedHiddenFromTarget.rows[0].count === 0,
+    "a MODERATED order rating is hidden from its target",
+  )
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktOutsiderId,
+    mktOutsiderUserId,
+  ])
+  const moderatedHiddenFromPublic = await testClient.query(
+    "select count(*)::int as count from market.order_ratings where id = $1",
+    [buyerSellerRatingId],
+  )
+  assert(
+    moderatedHiddenFromPublic.rows[0].count === 0,
+    "a MODERATED order rating is hidden from the public",
+  )
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktBuyerId,
+    mktBuyerUserId,
+  ])
+  const moderatedVisibleToRater = await testClient.query(
+    "select status from market.order_ratings where id = $1",
+    [buyerSellerRatingId],
+  )
+  assert(
+    moderatedVisibleToRater.rows[0]?.status === "MODERATED",
+    "the rater retains visibility of their own MODERATED order rating",
+  )
+
+  await testClient.query("reset role")
+  let orderResponseMutationRejected = false
+  await testClient.query("savepoint rating_response_append_only_guard")
+  try {
+    await testClient.query(
+      "update market.order_rating_responses set body = 'Edited' where id = $1",
+      [orderRatingResponse.rows[0].id],
+    )
+  } catch (error) {
+    orderResponseMutationRejected =
+      error?.code === "42501" && String(error?.message).includes("rating_response_append_only")
+    await testClient.query("rollback to savepoint rating_response_append_only_guard")
+  }
+  assert(
+    orderResponseMutationRejected,
+    "order rating responses are append-only even for the table owner",
+  )
+
+  await testClient.query("rollback")
+
+  // ---- Errands requester schema, constraints and RLS (EP-04-014) ----
+  const errandsTables = await testClient.query(
+    "select tablename from pg_tables where schemaname = 'errands' order by tablename",
+  )
+  const errandsTableNames = errandsTables.rows.map((row) => row.tablename)
+  const expectedErrandsTables = [
+    "errand_events",
+    "errand_rating_responses",
+    "errand_ratings",
+    "errand_request_details",
+    "errand_requests",
+  ]
+  assert(
+    JSON.stringify(errandsTableNames) === JSON.stringify(expectedErrandsTables),
+    "the errands schema has exactly errand requests, details, events and rating tables",
+  )
+  const errandsRls = await testClient.query(
+    `select c.relname, c.relrowsecurity as enabled, c.relforcerowsecurity as forced
+       from pg_class c
+      where c.relnamespace = 'errands'::regnamespace and c.relkind = 'r'`,
+  )
+  const errandsRlsByTable = new Map(errandsRls.rows.map((row) => [row.relname, row]))
+  const errandsComments = await testClient.query(
+    `select c.relname, obj_description(c.oid, 'pg_class') as comment
+       from pg_class c
+      where c.relnamespace = 'errands'::regnamespace and c.relkind = 'r'`,
+  )
+  for (const table of expectedErrandsTables) {
+    const row = errandsRlsByTable.get(table)
+    assert(row?.enabled === true, `errands.${table} enables row level security`)
+    assert(row?.forced === true, `errands.${table} forces row level security`)
+    const commentRow = errandsComments.rows.find((entry) => entry.relname === table)
+    assert(
+      typeof commentRow?.comment === "string" && commentRow.comment.trim().length > 0,
+      `errands.${table} has a table comment`,
+    )
+  }
+  const expectedErrandsPolicies = {
+    errand_events: ["INSERT", "SELECT"],
+    errand_rating_responses: ["INSERT", "SELECT"],
+    errand_ratings: ["INSERT", "SELECT"],
+    errand_request_details: ["INSERT", "SELECT", "UPDATE"],
+    errand_requests: ["INSERT", "SELECT", "UPDATE"],
+  }
+  const errandsPolicyRows = await testClient.query(
+    "select tablename, cmd from pg_policies where schemaname = 'errands' and policyname not like '%_definer_%' order by tablename, cmd",
+  )
+  const errandsPoliciesByTable = new Map()
+  for (const row of errandsPolicyRows.rows) {
+    const commands = errandsPoliciesByTable.get(row.tablename) ?? []
+    commands.push(row.cmd)
+    errandsPoliciesByTable.set(row.tablename, commands)
+  }
+  for (const [table, commands] of Object.entries(expectedErrandsPolicies)) {
+    assert(
+      JSON.stringify(errandsPoliciesByTable.get(table) ?? []) ===
+        JSON.stringify([...commands].sort()),
+      `errands.${table} has one policy per permitted operation`,
+    )
+  }
+  const errandsDefinerPolicies = await testClient.query(
+    "select count(*)::int as count from pg_policies where schemaname = 'errands' and policyname like '%_definer_%'",
+  )
+  assert(
+    errandsDefinerPolicies.rows[0].count === 6,
+    "errands has narrow definer read/write policies for dispatch, lifecycle linkage and ratings",
+  )
+  const errandsForeignKeys = await testClient.query(
+    `select c.conname, c.confdeltype, n.nspname as target_schema, rt.relname as target_table
+       from pg_constraint c
+       join pg_class t on t.oid = c.conrelid
+       join pg_namespace tn on tn.oid = t.relnamespace
+       join pg_class rt on rt.oid = c.confrelid
+       join pg_namespace n on n.oid = rt.relnamespace
+      where tn.nspname = 'errands' and c.contype = 'f'`,
+  )
+  assert(errandsForeignKeys.rowCount > 0, "errands tables declare foreign keys")
+  for (const row of errandsForeignKeys.rows) {
+    assert(
+      ["identity", "errands"].includes(row.target_schema),
+      `errands FK ${row.conname} targets an approved schema (${row.target_schema}.${row.target_table})`,
+    )
+    assert(row.confdeltype === "r", `errands FK ${row.conname} uses on delete restrict`)
+  }
+  const errandsIndexes = await testClient.query(
+    "select indexname from pg_indexes where schemaname = 'errands'",
+  )
+  const errandsIndexNames = new Set(errandsIndexes.rows.map((row) => row.indexname))
+  for (const index of [
+    "errand_requests_requester_created_idx",
+    "errand_requests_requester_status_idx",
+    "errand_requests_pool_idx",
+    "errand_request_details_requester_idx",
+    "errand_events_errand_idx",
+    "errand_ratings_errand_idx",
+    "errand_ratings_rater_idx",
+    "errand_ratings_target_idx",
+    "errand_rating_responses_responder_idx",
+  ]) {
+    assert(errandsIndexNames.has(index), `errands index ${index} exists`)
+  }
+  const errandsTriggers = await testClient.query(
+    `select tgname from pg_trigger
+      where tgrelid in (
+        select c.oid from pg_class c
+         where c.relnamespace = 'errands'::regnamespace and c.relkind = 'r'
+      ) and not tgisinternal`,
+  )
+  const errandsTriggerNames = new Set(errandsTriggers.rows.map((row) => row.tgname))
+  for (const trigger of [
+    "errand_requests_touch_updated_at",
+    "errand_request_details_touch_updated_at",
+    "errand_requests_validate",
+    "errand_request_details_validate",
+    "errand_events_validate",
+    "errand_events_append_only",
+    "errand_requests_retain",
+    "errand_request_details_retain",
+    "errand_ratings_validate",
+    "errand_ratings_retain",
+    "errand_rating_responses_validate",
+    "errand_rating_responses_append_only",
+  ]) {
+    assert(errandsTriggerNames.has(trigger), `errands trigger ${trigger} exists`)
+  }
+  const errandsTablePrivileges = await testClient.query(
+    `select t.table_name,
+            has_table_privilege('hivorr_api', 'errands.' || t.table_name, 'select') as api_select,
+            has_table_privilege('hivorr_api', 'errands.' || t.table_name, 'insert') as api_insert,
+            has_table_privilege('hivorr_api', 'errands.' || t.table_name, 'update') as api_update,
+            has_table_privilege('hivorr_api', 'errands.' || t.table_name, 'delete') as api_delete,
+            has_table_privilege('hivorr_api', 'errands.' || t.table_name, 'truncate') as api_truncate,
+            has_table_privilege('hivorr_readonly', 'errands.' || t.table_name, 'select') as readonly_select,
+            has_table_privilege('hivorr_readonly', 'errands.' || t.table_name, 'insert') as readonly_insert
+       from information_schema.tables t
+      where t.table_schema = 'errands' and t.table_type = 'BASE TABLE'`,
+  )
+  const errandsPrivilegesByTable = new Map(
+    errandsTablePrivileges.rows.map((row) => [row.table_name, row]),
+  )
+  for (const table of expectedErrandsTables) {
+    const privileges = errandsPrivilegesByTable.get(table)
+    assert(privileges?.api_select === true, `api may select errands.${table}`)
+    assert(privileges?.api_insert === false, `api insert on errands.${table} is column-scoped only`)
+    assert(privileges?.api_update === false, `api update on errands.${table} is column-scoped only`)
+    assert(privileges?.api_delete === false, `api cannot delete errands.${table}`)
+    assert(privileges?.api_truncate === false, `api cannot truncate errands.${table}`)
+    assert(privileges?.readonly_select === false, `readonly cannot select errands.${table}`)
+    assert(privileges?.readonly_insert === false, `readonly cannot insert errands.${table}`)
+  }
+  for (const [table, column, operation, allowed] of [
+    ["errand_requests", "requester_account_id", "insert", true],
+    ["errand_requests", "title", "insert", true],
+    ["errand_requests", "status", "insert", false],
+    ["errand_requests", "quoted_fee_amount", "insert", false],
+    ["errand_requests", "assigned_provider_account_id", "insert", false],
+    ["errand_requests", "status", "update", true],
+    ["errand_requests", "quoted_fee_amount", "update", true],
+    ["errand_requests", "distance_km", "update", true],
+    ["errand_requests", "assigned_provider_account_id", "update", true],
+    ["errand_requests", "requester_account_id", "update", false],
+    ["errand_requests", "created_at", "update", false],
+    ["errand_requests", "distance_km", "insert", false],
+    ["errand_request_details", "errand_id", "insert", true],
+    ["errand_request_details", "description", "insert", true],
+    ["errand_request_details", "pickup_address", "insert", true],
+    ["errand_request_details", "cancellation_reason", "insert", false],
+    ["errand_request_details", "cancellation_reason", "update", true],
+    ["errand_request_details", "description", "update", true],
+    ["errand_request_details", "requester_account_id", "update", false],
+    ["errand_events", "errand_id", "insert", true],
+    ["errand_events", "status", "insert", true],
+    ["errand_events", "summary", "insert", true],
+    ["errand_events", "occurred_at", "insert", false],
+    ["errand_events", "status", "update", false],
+    ["errand_events", "summary", "update", false],
+    ["errand_ratings", "errand_id", "insert", true],
+    ["errand_ratings", "rater_account_id", "insert", true],
+    ["errand_ratings", "target_account_id", "insert", true],
+    ["errand_ratings", "target_role", "insert", true],
+    ["errand_ratings", "rating", "insert", true],
+    ["errand_ratings", "comment", "insert", true],
+    ["errand_ratings", "status", "insert", false],
+    ["errand_ratings", "rater_role", "insert", false],
+    ["errand_ratings", "revealed_at", "insert", false],
+    ["errand_ratings", "moderated_at", "insert", false],
+    ["errand_ratings", "moderation_reason", "insert", false],
+    ["errand_ratings", "moderated_by", "insert", false],
+    ["errand_ratings", "rating", "update", false],
+    ["errand_rating_responses", "rating_id", "insert", true],
+    ["errand_rating_responses", "responder_account_id", "insert", true],
+    ["errand_rating_responses", "body", "insert", true],
+    ["errand_rating_responses", "id", "insert", false],
+    ["errand_rating_responses", "created_at", "insert", false],
+    ["errand_rating_responses", "body", "update", false],
+  ]) {
+    const result = await testClient.query(
+      `select has_column_privilege('hivorr_api', 'errands.${table}', '${column}', '${operation}') as allowed`,
+    )
+    assert(
+      result.rows[0].allowed === allowed,
+      `api ${operation} on errands.${table}.${column} is ${allowed}`,
+    )
+  }
+
+  await testClient.query("begin")
+  const errRequester = await testClient.query(
+    "insert into identity.accounts (legal_name, kyc_tier) values ('Errand Requester', 'tier_1') returning id",
+  )
+  const errRequesterId = errRequester.rows[0].id
+  const errRequesterUser = await testClient.query(
+    "insert into identity.users (account_id, email) values ($1, 'errand-requester@example.test') returning id",
+    [errRequesterId],
+  )
+  const errRequesterUserId = errRequesterUser.rows[0].id
+  const errProvider = await testClient.query(
+    "insert into identity.accounts (legal_name, kyc_tier) values ('Errand Provider', 'tier_0') returning id",
+  )
+  const errProviderId = errProvider.rows[0].id
+  const errProviderUser = await testClient.query(
+    "insert into identity.users (account_id, email) values ($1, 'errand-provider@example.test') returning id",
+    [errProviderId],
+  )
+  const errProviderUserId = errProviderUser.rows[0].id
+  const errOutsider = await testClient.query(
+    "insert into identity.accounts (legal_name) values ('Errand Outsider') returning id",
+  )
+  const errOutsiderId = errOutsider.rows[0].id
+  const errOutsiderUser = await testClient.query(
+    "insert into identity.users (account_id, email) values ($1, 'errand-outsider@example.test') returning id",
+    [errOutsiderId],
+  )
+  const errOutsiderUserId = errOutsiderUser.rows[0].id
+  await testClient.query(
+    `insert into profile.activity_activations (account_id, activity_id, state)
+     values ($1, 'errands.request', 'ACTIVE'), ($2, 'logistics.provide', 'ACTIVE')`,
+    [errRequesterId, errProviderId],
+  )
+  const errPickup = JSON.stringify({
+    recipientName: "Amara Diallo",
+    phone: "+2348000000000",
+    addressLine1: "12 Marina Road",
+    city: "Lagos",
+    state: "Lagos",
+    country: "NG",
+  })
+  const errDropoff = JSON.stringify({
+    recipientName: "Tunde Bakare",
+    phone: "+2348000000001",
+    addressLine1: "15 Adeola Odeku Street",
+    city: "Abuja",
+    state: "FCT",
+    country: "NG",
+  })
+
+  await testClient.query("savepoint errands_probe")
+  await testClient.query("set local role hivorr_api")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    errRequesterId,
+    errRequesterUserId,
+  ])
+  const errCreated = await testClient.query(
+    `insert into errands.errand_requests
+       (requester_account_id, title, pickup_area, dropoff_area, weight_kg, currency)
+     values ($1, 'Pick up sealed documents', 'Lagos, Lagos', 'Abuja, FCT', 1.500, 'NGN')
+     returning id, status, refund_route, submitted_at, created_at`,
+    [errRequesterId],
+  )
+  const errRequestId = errCreated.rows[0].id
+  assert(errCreated.rows[0].status === "DRAFT", "errand starts in DRAFT")
+  assert(errCreated.rows[0].refund_route === null, "draft errand has no refund route")
+  await testClient.query(
+    `insert into errands.errand_request_details
+       (errand_id, requester_account_id, description, pickup_address, dropoff_address)
+     values ($1, $2, 'Collect the sealed envelope.', $3::jsonb, $4::jsonb)`,
+    [errRequestId, errRequesterId, errPickup, errDropoff],
+  )
+  const errDraftEvent = await testClient.query(
+    `insert into errands.errand_events (errand_id, status, summary, actor_account_id)
+     values ($1, 'DRAFT', 'Errand draft created', $2) returning id`,
+    [errRequestId, errRequesterId],
+  )
+  const errDraftEventId = errDraftEvent.rows[0].id
+  assert(
+    (
+      await testClient.query(
+        "select count(*)::int as count from errands.errand_requests where id = $1",
+        [errRequestId],
+      )
+    ).rows[0].count === 1,
+    "owner reads own errand request",
+  )
+  assert(
+    (
+      await testClient.query(
+        "select count(*)::int as count from errands.errand_request_details where errand_id = $1",
+        [errRequestId],
+      )
+    ).rows[0].count === 1,
+    "owner reads own exact details",
+  )
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    errProviderId,
+    errProviderUserId,
+  ])
+  for (const table of ["errand_requests", "errand_request_details", "errand_events"]) {
+    const hidden = await testClient.query(`select count(*)::int as count from errands.${table}`)
+    assert(hidden.rows[0].count === 0, `rls hides draft ${table} from a non-owner`)
+  }
+  const outsiderUpdate = await testClient.query(
+    "update errands.errand_requests set title = 'Hijacked' where id = $1",
+    [errRequestId],
+  )
+  assert(outsiderUpdate.rowCount === 0, "rls refuses another account's errand update")
+  let outsiderInsertRejected = false
+  await testClient.query("savepoint errands_outsider_insert_guard")
+  try {
+    await testClient.query(
+      `insert into errands.errand_requests
+         (requester_account_id, title, pickup_area, dropoff_area, weight_kg, currency)
+       values ($1, 'Forged errand', 'Lagos, Lagos', 'Lagos, Lagos', 1.000, 'NGN')`,
+      [errOutsiderId],
+    )
+  } catch (error) {
+    outsiderInsertRejected = error?.code === "42501"
+    await testClient.query("rollback to savepoint errands_outsider_insert_guard")
+  }
+  assert(outsiderInsertRejected, "rls refuses an errand insert for another account")
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    errRequesterId,
+    errRequesterUserId,
+  ])
+  const errUpdated = await testClient.query(
+    "update errands.errand_requests set title = 'Deliver sealed envelope' where id = $1 returning title",
+    [errRequestId],
+  )
+  assert(errUpdated.rows[0].title === "Deliver sealed envelope", "owner edits draft title")
+  let illegalDraftTransitionRejected = false
+  await testClient.query("savepoint errands_transition_guard")
+  try {
+    await testClient.query(
+      "update errands.errand_requests set status = 'COMPLETED' where id = $1",
+      [errRequestId],
+    )
+  } catch (error) {
+    illegalDraftTransitionRejected =
+      error?.code === "23514" && String(error?.message).includes("errand_transition_invalid")
+    await testClient.query("rollback to savepoint errands_transition_guard")
+  }
+  assert(
+    illegalDraftTransitionRejected,
+    "illegal DRAFT -> COMPLETED transition is refused by trigger",
+  )
+
+  const errSubmitted = await testClient.query(
+    `update errands.errand_requests
+        set status = 'SUBMITTED', distance_km = 5.000,
+            quoted_fee_amount = 700.0000, quoted_rider_payout = 560.0000
+      where id = $1 returning status, submitted_at, distance_km, quoted_fee_amount`,
+    [errRequestId],
+  )
+  assert(errSubmitted.rows[0].status === "SUBMITTED", "owner submits quoted draft")
+  assert(errSubmitted.rows[0].submitted_at !== null, "submission stamps submitted_at")
+  const errSubmittedEvent = await testClient.query(
+    `insert into errands.errand_events (errand_id, status, summary, actor_account_id)
+     values ($1, 'SUBMITTED', 'Errand submitted to the shared request pool', $2) returning id`,
+    [errRequestId, errRequesterId],
+  )
+  void errSubmittedEvent
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    errProviderId,
+    errProviderUserId,
+  ])
+  const providerPoolView = await testClient.query(
+    `select id, pickup_area, dropoff_area, title, weight_kg, distance_km,
+            quoted_fee_amount, quoted_rider_payout, currency
+       from errands.errand_requests where id = $1`,
+    [errRequestId],
+  )
+  assert(providerPoolView.rowCount === 1, "submitted pool-safe errand row is readable by provider")
+  assert(providerPoolView.rows[0].pickup_area === "Lagos, Lagos", "provider sees only safe area")
+  assert(
+    (await testClient.query("select count(*)::int as count from errands.errand_request_details"))
+      .rows[0].count === 0,
+    "rls hides exact errand details from provider",
+  )
+  assert(
+    (await testClient.query("select count(*)::int as count from errands.errand_events")).rows[0]
+      .count === 0,
+    "rls hides errand events from provider",
+  )
+  const providerUpdate = await testClient.query(
+    "update errands.errand_requests set title = 'Provider edit' where id = $1",
+    [errRequestId],
+  )
+  assert(providerUpdate.rowCount === 0, "provider cannot mutate the errand request")
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    errRequesterId,
+    errRequesterUserId,
+  ])
+  const errCancelled = await testClient.query(
+    `update errands.errand_requests
+        set status = 'CANCELLED', refund_route = 'FULL_REFUND'
+      where id = $1 returning status, refund_route, cancelled_at`,
+    [errRequestId],
+  )
+  assert(errCancelled.rows[0].status === "CANCELLED", "owner cancels before assignment")
+  assert(
+    errCancelled.rows[0].refund_route === "FULL_REFUND",
+    "pre-assignment cancel records full refund route",
+  )
+  assert(errCancelled.rows[0].cancelled_at !== null, "cancellation stamps cancelled_at")
+  const errReason = await testClient.query(
+    "update errands.errand_request_details set cancellation_reason = 'Changed my mind' where errand_id = $1 returning cancellation_reason",
+    [errRequestId],
+  )
+  assert(
+    errReason.rows[0].cancellation_reason === "Changed my mind",
+    "owner records cancellation reason",
+  )
+  await testClient.query(
+    `insert into errands.errand_events (errand_id, status, summary, actor_account_id)
+     values ($1, 'CANCELLED', 'Errand cancelled before provider assignment', $2)`,
+    [errRequestId, errRequesterId],
+  )
+
+  let detailImmutableRejected = false
+  await testClient.query("savepoint errands_detail_immutable_guard")
+  try {
+    await testClient.query(
+      "update errands.errand_request_details set description = 'Changed after submit' where errand_id = $1",
+      [errRequestId],
+    )
+  } catch (error) {
+    detailImmutableRejected =
+      error?.code === "23514" && String(error?.message).includes("errand_details_immutable")
+    await testClient.query("rollback to savepoint errands_detail_immutable_guard")
+  }
+  assert(detailImmutableRejected, "errand description/addresses are immutable after leaving DRAFT")
+
+  let eventMismatchRejected = false
+  await testClient.query("savepoint errands_event_mismatch_guard")
+  try {
+    await testClient.query(
+      `insert into errands.errand_events (errand_id, status, summary, actor_account_id)
+       values ($1, 'SUBMITTED', 'Wrong status event', $2)`,
+      [errRequestId, errRequesterId],
+    )
+  } catch (error) {
+    eventMismatchRejected =
+      error?.code === "23514" && String(error?.message).includes("errand_event_status_mismatch")
+    await testClient.query("rollback to savepoint errands_event_mismatch_guard")
+  }
+  assert(eventMismatchRejected, "errand event status must match the current request status")
+
+  await testClient.query("reset role")
+  let errandEventUpdateRejected = false
+  await testClient.query("savepoint errands_event_append_only_guard")
+  try {
+    await testClient.query("update errands.errand_events set summary = 'Rewritten' where id = $1", [
+      errDraftEventId,
+    ])
+  } catch (error) {
+    errandEventUpdateRejected =
+      error?.code === "42501" && String(error?.message).includes("errand_record_append_only")
+    await testClient.query("rollback to savepoint errands_event_append_only_guard")
+  }
+  assert(errandEventUpdateRejected, "errand events are append-only even for the table owner")
+  let errandEventDeleteRejected = false
+  await testClient.query("savepoint errands_event_delete_guard")
+  try {
+    await testClient.query("delete from errands.errand_events where id = $1", [errDraftEventId])
+  } catch (error) {
+    errandEventDeleteRejected = error?.code === "42501"
+    await testClient.query("rollback to savepoint errands_event_delete_guard")
+  }
+  assert(errandEventDeleteRejected, "errand events cannot be deleted")
+  for (const table of ["errand_requests", "errand_request_details"]) {
+    let retainedRejected = false
+    await testClient.query(`savepoint errands_retain_${table}_guard`)
+    try {
+      await testClient.query(
+        table === "errand_requests"
+          ? "delete from errands.errand_requests where id = $1"
+          : "delete from errands.errand_request_details where errand_id = $1",
+        [errRequestId],
+      )
+    } catch (error) {
+      retainedRejected =
+        error?.code === "42501" && String(error?.message).includes("errand_record_retained")
+      await testClient.query(`rollback to savepoint errands_retain_${table}_guard`)
+    }
+    assert(retainedRejected, `errands.${table} records are retained; no delete path exists`)
+  }
+
+  await testClient.query("set role hivorr_api")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    errRequesterId,
+    errRequesterUserId,
+  ])
+  let selfAssignmentRejected = false
+  await testClient.query("savepoint errands_self_assignment_guard")
+  try {
+    await testClient.query(
+      `insert into errands.errand_requests
+         (requester_account_id, title, pickup_area, dropoff_area, weight_kg, currency)
+       values ($1, 'Self assignment guard', 'Lagos, Lagos', 'Lagos, Lagos', 1.000, 'NGN')`,
+      [errRequesterId],
+    )
+    const selfRequest = await testClient.query(
+      "select id from errands.errand_requests where title = 'Self assignment guard'",
+    )
+    await testClient.query(
+      "update errands.errand_requests set assigned_provider_account_id = $2 where id = $1",
+      [selfRequest.rows[0].id, errRequesterId],
+    )
+  } catch (error) {
+    selfAssignmentRejected = error?.code === "23514"
+    await testClient.query("rollback to savepoint errands_self_assignment_guard")
+  }
+  assert(selfAssignmentRejected, "database refuses assigning the requester as its own provider")
+
+  let cancelAfterAssignmentRejected = false
+  await testClient.query("savepoint errands_cancel_after_assignment_guard")
+  try {
+    await testClient.query(
+      `insert into errands.errand_requests
+         (requester_account_id, title, pickup_area, dropoff_area, weight_kg, currency)
+       values ($1, 'Assigned cancel guard', 'Lagos, Lagos', 'Lagos, Lagos', 1.000, 'NGN')`,
+      [errRequesterId],
+    )
+    const assignedRequest = await testClient.query(
+      "select id from errands.errand_requests where title = 'Assigned cancel guard'",
+    )
+    const assignedId = assignedRequest.rows[0].id
+    await testClient.query(
+      `update errands.errand_requests
+          set status = 'SUBMITTED', distance_km = 5.000,
+              quoted_fee_amount = 700.0000, quoted_rider_payout = 560.0000
+        where id = $1`,
+      [assignedId],
+    )
+    await testClient.query(
+      `update errands.errand_requests
+          set status = 'ASSIGNED', assigned_provider_account_id = $2
+        where id = $1`,
+      [assignedId, errProviderId],
+    )
+    await testClient.query(
+      `update errands.errand_requests
+          set status = 'CANCELLED', refund_route = 'FULL_REFUND'
+        where id = $1`,
+      [assignedId],
+    )
+  } catch (error) {
+    cancelAfterAssignmentRejected =
+      error?.code === "23514" &&
+      (String(error?.message).includes("errand_cancel_after_assignment") ||
+        String(error?.message).includes("errand_transition_invalid"))
+    await testClient.query("rollback to savepoint errands_cancel_after_assignment_guard")
+  }
+  assert(
+    cancelAfterAssignmentRejected,
+    "assigned errands cannot be cancelled directly (dispute-only boundary)",
+  )
+
+  // Errand lifecycle linkage and participant projection (EP-04-023).
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    errRequesterId,
+    errRequesterUserId,
+  ])
+  const lcCreated = await testClient.query(
+    `insert into errands.errand_requests
+       (requester_account_id, title, pickup_area, dropoff_area, weight_kg, currency)
+     values ($1, 'Lifecycle probe errand', 'Lagos, Lagos', 'Abuja, FCT', 1.500, 'NGN')
+     returning id`,
+    [errRequesterId],
+  )
+  const lcErrandId = lcCreated.rows[0].id
+  await testClient.query(
+    `update errands.errand_requests
+        set status = 'SUBMITTED', distance_km = 5.000,
+            quoted_fee_amount = 700.0000, quoted_rider_payout = 560.0000
+      where id = $1`,
+    [lcErrandId],
+  )
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    errProviderId,
+    errProviderUserId,
+  ])
+  await testClient.query("select * from errands.assign_errand_provider($1::uuid, $2::uuid)", [
+    lcErrandId,
+    errProviderId,
+  ])
+  const lcProviderDirect = await testClient.query(
+    "select count(*)::int as count from errands.errand_requests where id = $1",
+    [lcErrandId],
+  )
+  assert(
+    lcProviderDirect.rows[0].count === 0,
+    "assigned provider direct table read remains RLS-hidden",
+  )
+  const lcProviderView = await testClient.query(
+    "select status from errands.errand_participant_lifecycle($1::uuid)",
+    [lcErrandId],
+  )
+  assert(
+    lcProviderView.rowCount === 1 && lcProviderView.rows[0].status === "ASSIGNED",
+    "assigned provider reads minimal participant lifecycle through the definer function",
+  )
+  const lcProviderEventsBefore = await testClient.query(
+    "select count(*)::int as count from errands.errand_participant_events($1::uuid)",
+    [lcErrandId],
+  )
+  assert(
+    lcProviderEventsBefore.rows[0].count === 1,
+    "participant events include the assignment event",
+  )
+  const lcProgress = await testClient.query(
+    "select status, previous_status, transitioned from errands.record_delivery_progress($1::uuid, $2::uuid)",
+    [lcErrandId, errProviderId],
+  )
+  assert(
+    lcProgress.rows[0].status === "IN_PROGRESS" &&
+      lcProgress.rows[0].previous_status === "ASSIGNED" &&
+      lcProgress.rows[0].transitioned === true,
+    "delivery progress advances an assigned errand to IN_PROGRESS",
+  )
+  const lcProgressReplay = await testClient.query(
+    "select status, transitioned from errands.record_delivery_progress($1::uuid, $2::uuid)",
+    [lcErrandId, errProviderId],
+  )
+  assert(
+    lcProgressReplay.rows[0].status === "IN_PROGRESS" &&
+      lcProgressReplay.rows[0].transitioned === false,
+    "delivery progress lifecycle transition is idempotent",
+  )
+  let lcWrongProviderRejected = false
+  await testClient.query("savepoint errand_lifecycle_provider_guard")
+  try {
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      errRequesterId,
+      errRequesterUserId,
+    ])
+    await testClient.query("select * from errands.record_delivery_completion($1::uuid, $2::uuid)", [
+      lcErrandId,
+      errProviderId,
+    ])
+  } catch (error) {
+    lcWrongProviderRejected = error?.code === "42501"
+    await testClient.query("rollback to savepoint errand_lifecycle_provider_guard")
+  }
+  assert(lcWrongProviderRejected, "only the assigned provider can advance the errand lifecycle")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    errProviderId,
+    errProviderUserId,
+  ])
+  const lcComplete = await testClient.query(
+    "select status, previous_status, transitioned, delivered_at from errands.record_delivery_completion($1::uuid, $2::uuid)",
+    [lcErrandId, errProviderId],
+  )
+  assert(
+    lcComplete.rows[0].status === "DELIVERED" &&
+      lcComplete.rows[0].transitioned === true &&
+      lcComplete.rows[0].delivered_at !== null,
+    "delivery completion advances errand to DELIVERED with server delivered_at",
+  )
+  const lcCompleteReplay = await testClient.query(
+    "select transitioned from errands.record_delivery_completion($1::uuid, $2::uuid)",
+    [lcErrandId, errProviderId],
+  )
+  assert(
+    lcCompleteReplay.rows[0].transitioned === false,
+    "delivery completion transition is idempotent",
+  )
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    errRequesterId,
+    errRequesterUserId,
+  ])
+  const lcRequesterView = await testClient.query(
+    "select status, delivered_at from errands.errand_participant_lifecycle($1::uuid)",
+    [lcErrandId],
+  )
+  assert(
+    lcRequesterView.rowCount === 1 &&
+      lcRequesterView.rows[0].status === "DELIVERED" &&
+      lcRequesterView.rows[0].delivered_at !== null,
+    "requester reads participant lifecycle after delivery completion",
+  )
+  const lcEventStatuses = await testClient.query(
+    "select status from errands.errand_participant_events($1::uuid) order by occurred_at asc, id asc",
+    [lcErrandId],
+  )
+  assert(
+    JSON.stringify(lcEventStatuses.rows.map((row) => row.status)) ===
+      JSON.stringify(["ASSIGNED", "IN_PROGRESS", "DELIVERED"]),
+    "errand lifecycle events are append-only and ordered",
+  )
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    errOutsiderId,
+    errOutsiderUserId,
+  ])
+  assert(
+    (
+      await testClient.query(
+        "select count(*)::int as count from errands.errand_participant_lifecycle($1::uuid)",
+        [lcErrandId],
+      )
+    ).rows[0].count === 0,
+    "outsider cannot read the participant lifecycle projection",
+  )
+  assert(
+    (
+      await testClient.query(
+        "select count(*)::int as count from errands.errand_participant_events($1::uuid)",
+        [lcErrandId],
+      )
+    ).rows[0].count === 0,
+    "outsider cannot read participant errand events",
+  )
+
+  // ---- Errand ratings: D-04-09 rules, RLS, reveal, response and aggregates (EP-04-040) ----
+
+  await testClient.query("reset role")
+  const ratingErrandCompleted = await testClient.query(
+    "update errands.errand_requests set status = 'COMPLETED' where id = $1 returning status, completed_at",
+    [lcErrandId],
+  )
+  assert(
+    ratingErrandCompleted.rows[0].status === "COMPLETED" &&
+      ratingErrandCompleted.rows[0].completed_at !== null,
+    "the rating probe errand completes with a recorded timestamp",
+  )
+
+  await testClient.query("set local role hivorr_api")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    errRequesterId,
+    errRequesterUserId,
+  ])
+  for (const [ratingValue, comment, pattern] of [
+    [6, null, /errand_ratings_rating_check/],
+    [5, "Email rider@example.test", /errand_ratings_comment_check/],
+    [5, "See private-documents/errands/proof", /errand_ratings_comment_check/],
+  ]) {
+    let errandRatingConstraintRejected = false
+    await testClient.query("savepoint errand_rating_constraint_guard")
+    try {
+      await testClient.query(
+        `insert into errands.errand_ratings
+           (errand_id, rater_account_id, target_account_id, target_role, rating, comment)
+         values ($1, $2, $3, 'rider', $4, $5)`,
+        [lcErrandId, errRequesterId, errProviderId, ratingValue, comment],
+      )
+    } catch (error) {
+      errandRatingConstraintRejected =
+        error?.code === "23514" && pattern.test(String(error?.message))
+      await testClient.query("rollback to savepoint errand_rating_constraint_guard")
+    }
+    assert(
+      errandRatingConstraintRejected,
+      `invalid D-04-09 errand rating content (${pattern.source}) is rejected`,
+    )
+  }
+  let invalidErrandPairRejected = false
+  await testClient.query("savepoint errand_rating_pair_guard")
+  try {
+    await testClient.query(
+      `insert into errands.errand_ratings
+         (errand_id, rater_account_id, target_account_id, target_role, rating)
+       values ($1, $2, $3, 'requester', 5)`,
+      [lcErrandId, errRequesterId, errProviderId],
+    )
+  } catch (error) {
+    invalidErrandPairRejected =
+      error?.code === "23514" && String(error?.message).includes("rating_pair_invalid")
+    await testClient.query("rollback to savepoint errand_rating_pair_guard")
+  }
+  assert(invalidErrandPairRejected, "a requester can only rate the assigned rider on an errand")
+  const requesterRiderRating = await testClient.query(
+    `insert into errands.errand_ratings
+       (errand_id, rater_account_id, target_account_id, target_role, rating, comment)
+     values ($1, $2, $3, 'rider', 5, 'Handled with care')
+     returning id, status, rater_role`,
+    [lcErrandId, errRequesterId, errProviderId],
+  )
+  const requesterRiderRatingId = requesterRiderRating.rows[0].id
+  assert(
+    requesterRiderRating.rows[0].status === "SUBMITTED" &&
+      requesterRiderRating.rows[0].rater_role === "requester",
+    "the requester-to-rider errand rating starts SUBMITTED with a server-derived requester role",
+  )
+  let duplicateErrandRatingRejected = false
+  await testClient.query("savepoint errand_rating_duplicate_guard")
+  try {
+    await testClient.query(
+      `insert into errands.errand_ratings
+         (errand_id, rater_account_id, target_account_id, target_role, rating)
+       values ($1, $2, $3, 'rider', 4)`,
+      [lcErrandId, errRequesterId, errProviderId],
+    )
+  } catch (error) {
+    duplicateErrandRatingRejected = error?.code === "23505"
+    await testClient.query("rollback to savepoint errand_rating_duplicate_guard")
+  }
+  assert(duplicateErrandRatingRejected, "one errand rating per rater per target role is enforced")
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    errProviderId,
+    errProviderUserId,
+  ])
+  const riderSubmittedHidden = await testClient.query(
+    "select count(*)::int as count from errands.errand_ratings where errand_id = $1",
+    [lcErrandId],
+  )
+  assert(
+    riderSubmittedHidden.rows[0].count === 0,
+    "the assigned rider cannot read a SUBMITTED errand rating before reveal",
+  )
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    errOutsiderId,
+    errOutsiderUserId,
+  ])
+  const outsiderErrandHidden = await testClient.query(
+    "select count(*)::int as count from errands.errand_ratings where errand_id = $1",
+    [lcErrandId],
+  )
+  assert(
+    outsiderErrandHidden.rows[0].count === 0,
+    "an outsider cannot read SUBMITTED errand ratings",
+  )
+  const preRevealErrandSummary = await testClient.query(
+    "select count(*)::int as count from errands.public_errand_rating_summary(array[$1::uuid])",
+    [errProviderId],
+  )
+  assert(
+    preRevealErrandSummary.rows[0].count === 0,
+    "SUBMITTED errand ratings are excluded from server-computed aggregates",
+  )
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    errProviderId,
+    errProviderUserId,
+  ])
+  const riderRequesterRating = await testClient.query(
+    `insert into errands.errand_ratings
+       (errand_id, rater_account_id, target_account_id, target_role, rating, comment)
+     values ($1, $2, $3, 'requester', 4, 'Clear pickup notes')
+     returning id, status, rater_role`,
+    [lcErrandId, errProviderId, errRequesterId],
+  )
+  const riderRequesterRatingId = riderRequesterRating.rows[0].id
+  assert(
+    riderRequesterRating.rows[0].rater_role === "rider",
+    "rider-to-requester derives the rider role",
+  )
+  const errandPairRevealed = await testClient.query(
+    "select rating_id, trigger_reason from errands.reveal_due_errand_ratings($1::uuid) order by rating_id",
+    [lcErrandId],
+  )
+  const errandRevealedIds = new Set(errandPairRevealed.rows.map((row) => row.rating_id))
+  assert(
+    errandPairRevealed.rowCount === 2 &&
+      errandRevealedIds.has(requesterRiderRatingId) &&
+      errandRevealedIds.has(riderRequesterRatingId) &&
+      errandPairRevealed.rows.every((row) => row.trigger_reason === "BOTH_SUBMITTED"),
+    "errand requester-rider ratings reveal together once both submit",
+  )
+  const riderReadsRevealedRequesterRating = await testClient.query(
+    "select status from errands.errand_ratings where id = $1",
+    [requesterRiderRatingId],
+  )
+  assert(
+    riderReadsRevealedRequesterRating.rows[0]?.status === "REVEALED",
+    "the assigned rider reads the revealed requester rating",
+  )
+  const errandAggregates = await testClient.query(
+    `select target_account_id, target_role, rating_count, rating_average::text as rating_average
+       from errands.public_errand_rating_summary(array[$1::uuid, $2::uuid])
+      order by target_role`,
+    [errRequesterId, errProviderId],
+  )
+  assert(
+    errandAggregates.rowCount === 2 &&
+      errandAggregates.rows[0].target_role === "requester" &&
+      errandAggregates.rows[0].rating_count === 1 &&
+      Number(errandAggregates.rows[0].rating_average) === 4 &&
+      errandAggregates.rows[1].target_role === "rider" &&
+      errandAggregates.rows[1].rating_count === 1 &&
+      Number(errandAggregates.rows[1].rating_average) === 5,
+    "server-computed errand aggregates return requester and rider counts and averages",
+  )
+  const errandAggregateView = await testClient.query(
+    `select target_role, rating_count, rating_average::text as rating_average
+       from errands.errand_rating_summary
+      where target_account_id = any(array[$1::uuid, $2::uuid]::uuid[])
+      order by target_role`,
+    [errRequesterId, errProviderId],
+  )
+  assert(
+    errandAggregateView.rowCount === 2 &&
+      errandAggregateView.rows[0].rating_count === 1 &&
+      Number(errandAggregateView.rows[0].rating_average) === 4,
+    "the security_invoker errand aggregate view exposes revealed aggregates",
+  )
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    errRequesterId,
+    errRequesterUserId,
+  ])
+  const errandRatingResponse = await testClient.query(
+    `insert into errands.errand_rating_responses (rating_id, responder_account_id, body)
+     values ($1, $2, 'Thank you for the update') returning id, body`,
+    [riderRequesterRatingId, errRequesterId],
+  )
+  assert(
+    errandRatingResponse.rows[0].id !== undefined,
+    "the reviewed party can respond once to a revealed errand rating",
+  )
+  let duplicateErrandResponseRejected = false
+  await testClient.query("savepoint errand_response_duplicate_guard")
+  try {
+    await testClient.query(
+      `insert into errands.errand_rating_responses (rating_id, responder_account_id, body)
+       values ($1, $2, 'Second errand response')`,
+      [riderRequesterRatingId, errRequesterId],
+    )
+  } catch (error) {
+    duplicateErrandResponseRejected = error?.code === "23505"
+    await testClient.query("rollback to savepoint errand_response_duplicate_guard")
+  }
+  assert(duplicateErrandResponseRejected, "one errand rating response per rating is enforced")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    errProviderId,
+    errProviderUserId,
+  ])
+  let nonTargetErrandResponseRejected = false
+  await testClient.query("savepoint errand_response_responder_guard")
+  try {
+    await testClient.query(
+      `insert into errands.errand_rating_responses (rating_id, responder_account_id, body)
+       values ($1, $2, 'Not the reviewed party')`,
+      [riderRequesterRatingId, errProviderId],
+    )
+  } catch (error) {
+    nonTargetErrandResponseRejected = error?.code === "42501" || error?.code === "23514"
+    await testClient.query("rollback to savepoint errand_response_responder_guard")
+  }
+  assert(nonTargetErrandResponseRejected, "only the reviewed party may respond to an errand rating")
+  let privateErrandResponseRejected = false
+  await testClient.query("savepoint errand_response_private_guard")
+  try {
+    await testClient.query(
+      `insert into errands.errand_rating_responses (rating_id, responder_account_id, body)
+       values ($1, $2, 'See private-documents/errands/proof')`,
+      [requesterRiderRatingId, errProviderId],
+    )
+  } catch (error) {
+    privateErrandResponseRejected =
+      error?.code === "23514" &&
+      String(error?.message).includes("errand_rating_responses_body_check")
+    await testClient.query("rollback to savepoint errand_response_private_guard")
+  }
+  assert(
+    privateErrandResponseRejected,
+    "errand rating responses reject private-document references",
+  )
+  let apiErrandResponseUpdateRejected = false
+  await testClient.query("savepoint errand_response_api_update_guard")
+  try {
+    await testClient.query(
+      "update errands.errand_rating_responses set body = 'Edited' where id = $1",
+      [errandRatingResponse.rows[0].id],
+    )
+  } catch (error) {
+    apiErrandResponseUpdateRejected = error?.code === "42501"
+    await testClient.query("rollback to savepoint errand_response_api_update_guard")
+  }
+  assert(apiErrandResponseUpdateRejected, "the api role cannot update an errand rating response")
+
+  let unpermittedErrandModerationRejected = false
+  await testClient.query("savepoint errand_rating_moderation_permission_guard")
+  try {
+    await testClient.query("select * from errands.moderate_errand_rating($1, $2, $3)", [
+      errProviderUserId,
+      requesterRiderRatingId,
+      "Abusive language",
+    ])
+  } catch (error) {
+    unpermittedErrandModerationRejected = error?.code === "42501"
+    await testClient.query("rollback to savepoint errand_rating_moderation_permission_guard")
+  }
+  assert(
+    unpermittedErrandModerationRejected,
+    "errand rating moderation requires admin.dispute.resolve",
+  )
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    snapshotAccount.rows[0].id,
+    actorId,
+  ])
+  const moderatedErrandRating = await testClient.query(
+    "select id, status, previous_status, changed, moderation_reason from errands.moderate_errand_rating($1, $2, $3)",
+    [actorId, requesterRiderRatingId, "Abusive language"],
+  )
+  assert(
+    moderatedErrandRating.rows[0]?.status === "MODERATED" &&
+      moderatedErrandRating.rows[0]?.previous_status === "REVEALED" &&
+      moderatedErrandRating.rows[0]?.changed === true &&
+      moderatedErrandRating.rows[0]?.moderation_reason === "Abusive language",
+    "a permitted moderator hides an errand rating with a reason",
+  )
+  const repeatErrandModeration = await testClient.query(
+    "select status, changed from errands.moderate_errand_rating($1, $2, $3)",
+    [actorId, requesterRiderRatingId, "Abusive language"],
+  )
+  assert(
+    repeatErrandModeration.rows[0]?.changed === false,
+    "repeated errand rating moderation is a no-op",
+  )
+  const moderatedErrandRiderSummary = await testClient.query(
+    "select count(*)::int as count from errands.public_errand_rating_summary(array[$1::uuid])",
+    [errProviderId],
+  )
+  assert(
+    moderatedErrandRiderSummary.rows[0].count === 0,
+    "MODERATED errand ratings are excluded from server-computed aggregates",
+  )
+  const moderatedErrandRequesterSummary = await testClient.query(
+    "select rating_count from errands.public_errand_rating_summary(array[$1::uuid])",
+    [errRequesterId],
+  )
+  assert(
+    moderatedErrandRequesterSummary.rows[0]?.rating_count === 1,
+    "moderating one pair's errand rating leaves the other revealed aggregate intact",
+  )
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    errProviderId,
+    errProviderUserId,
+  ])
+  const moderatedErrandHiddenFromTarget = await testClient.query(
+    "select count(*)::int as count from errands.errand_ratings where id = $1",
+    [requesterRiderRatingId],
+  )
+  assert(
+    moderatedErrandHiddenFromTarget.rows[0].count === 0,
+    "a MODERATED errand rating is hidden from its target",
+  )
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    errRequesterId,
+    errRequesterUserId,
+  ])
+  const moderatedErrandVisibleToRater = await testClient.query(
+    "select status from errands.errand_ratings where id = $1",
+    [requesterRiderRatingId],
+  )
+  assert(
+    moderatedErrandVisibleToRater.rows[0]?.status === "MODERATED",
+    "the rater retains visibility of their own MODERATED errand rating",
+  )
+
+  await testClient.query("reset role")
+  let errandRatingContentImmutable = false
+  await testClient.query("savepoint errand_rating_content_immutable_guard")
+  try {
+    await testClient.query("update errands.errand_ratings set rating = 1 where id = $1", [
+      riderRequesterRatingId,
+    ])
+  } catch (error) {
+    errandRatingContentImmutable =
+      error?.code === "23514" && String(error?.message).includes("rating_content_immutable")
+    await testClient.query("rollback to savepoint errand_rating_content_immutable_guard")
+  }
+  assert(errandRatingContentImmutable, "errand rating content is immutable after submission")
+  let errandRatingDeleteRejected = false
+  await testClient.query("savepoint errand_rating_retain_guard")
+  try {
+    await testClient.query("delete from errands.errand_ratings where id = $1", [
+      riderRequesterRatingId,
+    ])
+  } catch (error) {
+    errandRatingDeleteRejected =
+      error?.code === "42501" && String(error?.message).includes("errand_record_retained")
+    await testClient.query("rollback to savepoint errand_rating_retain_guard")
+  }
+  assert(errandRatingDeleteRejected, "errand ratings are retained; no delete path exists")
+  let errandResponseMutationRejected = false
+  await testClient.query("savepoint errand_response_append_only_guard")
+  try {
+    await testClient.query(
+      "update errands.errand_rating_responses set body = 'Edited' where id = $1",
+      [errandRatingResponse.rows[0].id],
+    )
+  } catch (error) {
+    errandResponseMutationRejected =
+      error?.code === "42501" && String(error?.message).includes("rating_response_append_only")
+    await testClient.query("rollback to savepoint errand_response_append_only_guard")
+  }
+  assert(
+    errandResponseMutationRejected,
+    "errand rating responses are append-only even for the table owner",
+  )
+
+  await testClient.query("reset role")
+  await testClient.query("rollback")
+
+  // ---- Logistics provider profile schema, constraints and RLS (EP-04-015) ----
+  const logisticsTables = await testClient.query(
+    "select tablename from pg_tables where schemaname = 'logistics' order by tablename",
+  )
+  const expectedLogisticsTables = [
+    "assignments",
+    "deliveries",
+    "delivery_confirmation_codes",
+    "delivery_events",
+    "delivery_evidence",
+    "delivery_legs",
+    "delivery_stops",
+    "provider_availability_events",
+    "provider_profiles",
+  ]
+  assert(
+    JSON.stringify(logisticsTables.rows.map((row) => row.tablename)) ===
+      JSON.stringify(expectedLogisticsTables),
+    "the logistics schema has exactly assignments, deliveries, delivery_confirmation_codes, delivery_evidence, delivery_events, delivery_legs, delivery_stops, provider_profiles and provider_availability_events tables",
+  )
+  const logisticsRls = await testClient.query(
+    `select c.relname, c.relrowsecurity as enabled, c.relforcerowsecurity as forced
+       from pg_class c
+      where c.relnamespace = 'logistics'::regnamespace and c.relkind = 'r'`,
+  )
+  const logisticsRlsByTable = new Map(logisticsRls.rows.map((row) => [row.relname, row]))
+  const logisticsComments = await testClient.query(
+    `select c.relname, obj_description(c.oid, 'pg_class') as comment
+       from pg_class c
+      where c.relnamespace = 'logistics'::regnamespace and c.relkind = 'r'`,
+  )
+  for (const table of expectedLogisticsTables) {
+    const row = logisticsRlsByTable.get(table)
+    assert(row?.enabled === true, `logistics.${table} enables row level security`)
+    assert(row?.forced === true, `logistics.${table} forces row level security`)
+    const commentRow = logisticsComments.rows.find((entry) => entry.relname === table)
+    assert(
+      typeof commentRow?.comment === "string" && commentRow.comment.trim().length > 0,
+      `logistics.${table} has a table comment`,
+    )
+  }
+  const expectedLogisticsPolicies = {
+    assignments: ["INSERT", "SELECT", "UPDATE"],
+    deliveries: ["INSERT", "SELECT", "UPDATE"],
+    delivery_confirmation_codes: ["INSERT", "SELECT", "UPDATE"],
+    delivery_evidence: ["INSERT", "SELECT"],
+    delivery_events: ["INSERT", "SELECT"],
+    delivery_legs: ["INSERT", "SELECT", "UPDATE"],
+    delivery_stops: ["INSERT", "SELECT", "UPDATE"],
+    provider_availability_events: ["INSERT", "SELECT"],
+    provider_profiles: ["INSERT", "SELECT", "UPDATE"],
+  }
+  const logisticsPolicyRows = await testClient.query(
+    "select tablename, cmd from pg_policies where schemaname = 'logistics' and policyname not like '%_definer_%' order by tablename, cmd",
+  )
+  const logisticsPoliciesByTable = new Map()
+  for (const row of logisticsPolicyRows.rows) {
+    const commands = logisticsPoliciesByTable.get(row.tablename) ?? []
+    commands.push(row.cmd)
+    logisticsPoliciesByTable.set(row.tablename, commands)
+  }
+  for (const [table, commands] of Object.entries(expectedLogisticsPolicies)) {
+    assert(
+      JSON.stringify(logisticsPoliciesByTable.get(table) ?? []) ===
+        JSON.stringify([...commands].sort()),
+      `logistics.${table} has one policy per permitted operation`,
+    )
+  }
+  const logisticsDefinerPolicies = await testClient.query(
+    "select count(*)::int as count from pg_policies where schemaname = 'logistics' and policyname like '%_definer_%'",
+  )
+  assert(
+    logisticsDefinerPolicies.rows[0].count === 12,
+    "logistics has narrow definer read/write policies for dispatch, expiry, delivery helpers and confirmation state",
+  )
+  const confirmationDefinerFunctions = await testClient.query(
+    `select count(*)::int as count
+       from pg_proc p
+       join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'logistics'
+        and p.proname in (
+          'initialize_delivery_confirmation',
+          'ensure_delivery_confirmation',
+          'record_delivery_confirmation_failure',
+          'consume_delivery_confirmation'
+        )`,
+  )
+  assert(
+    confirmationDefinerFunctions.rows[0].count === 0,
+    "no confirmation security-definer helper exists in the logistics schema",
+  )
+  const confirmationTriggerSecurity = await testClient.query(
+    `select p.prosecdef
+       from pg_proc p
+       join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'private'
+        and p.proname = 'validate_logistics_delivery_confirmation_code'`,
+  )
+  assert(
+    confirmationTriggerSecurity.rows[0]?.prosecdef === false,
+    "confirmation validation trigger runs as security invoker",
+  )
+  const logisticsForeignKeys = await testClient.query(
+    `select c.conname, c.confdeltype, n.nspname as target_schema, rt.relname as target_table
+       from pg_constraint c
+       join pg_class t on t.oid = c.conrelid
+       join pg_namespace tn on tn.oid = t.relnamespace
+       join pg_class rt on rt.oid = c.confrelid
+       join pg_namespace n on n.oid = rt.relnamespace
+      where tn.nspname = 'logistics' and c.contype = 'f'`,
+  )
+  assert(logisticsForeignKeys.rowCount > 0, "logistics tables declare foreign keys")
+  for (const row of logisticsForeignKeys.rows) {
+    assert(
+      ["identity", "logistics"].includes(row.target_schema),
+      `logistics FK ${row.conname} targets an approved schema (${row.target_schema}.${row.target_table})`,
+    )
+    assert(row.confdeltype === "r", `logistics FK ${row.conname} uses on delete restrict`)
+  }
+  const logisticsIndexes = await testClient.query(
+    "select indexname from pg_indexes where schemaname = 'logistics'",
+  )
+  const logisticsIndexNames = new Set(logisticsIndexes.rows.map((row) => row.indexname))
+  for (const index of [
+    "provider_profiles_availability_idx",
+    "provider_availability_events_profile_idx",
+    "assignments_one_offered_per_provider_context_idx",
+    "assignments_one_active_per_context_idx",
+    "assignments_one_active_per_provider_idx",
+    "assignments_context_idx",
+    "assignments_provider_idx",
+    "assignments_expiry_idx",
+    "deliveries_context_idx",
+    "deliveries_provider_idx",
+    "deliveries_requester_idx",
+    "delivery_stops_delivery_status_idx",
+    "delivery_legs_one_active_per_delivery_idx",
+    "delivery_legs_delivery_status_idx",
+    "delivery_events_delivery_time_idx",
+    "delivery_evidence_delivery_idx",
+    "delivery_evidence_scan_queue_idx",
+    "delivery_confirmation_codes_locked_idx",
+  ]) {
+    assert(logisticsIndexNames.has(index), `logistics index ${index} exists`)
+  }
+  const logisticsTriggers = await testClient.query(
+    `select tgname from pg_trigger
+      where tgrelid in (
+        select c.oid from pg_class c
+         where c.relnamespace = 'logistics'::regnamespace and c.relkind = 'r'
+      ) and not tgisinternal`,
+  )
+  const logisticsTriggerNames = new Set(logisticsTriggers.rows.map((row) => row.tgname))
+  for (const trigger of [
+    "provider_profiles_touch_updated_at",
+    "provider_profiles_validate",
+    "provider_availability_events_validate",
+    "provider_availability_events_append_only",
+    "provider_profiles_retain",
+    "assignments_touch_updated_at",
+    "assignments_validate",
+    "assignments_retain",
+    "deliveries_touch_updated_at",
+    "deliveries_validate",
+    "deliveries_retain",
+    "delivery_stops_touch_updated_at",
+    "delivery_stops_validate",
+    "delivery_stops_retain",
+    "delivery_legs_touch_updated_at",
+    "delivery_legs_validate",
+    "delivery_legs_retain",
+    "delivery_events_validate",
+    "delivery_events_append_only",
+    "delivery_evidence_validate",
+    "delivery_evidence_retain",
+    "delivery_confirmation_codes_validate",
+    "delivery_confirmation_codes_retain",
+  ]) {
+    assert(logisticsTriggerNames.has(trigger), `logistics trigger ${trigger} exists`)
+  }
+  const logisticsTablePrivileges = await testClient.query(
+    `select t.table_name,
+            has_table_privilege('hivorr_api', 'logistics.' || t.table_name, 'select') as api_select,
+            has_table_privilege('hivorr_api', 'logistics.' || t.table_name, 'insert') as api_insert,
+            has_table_privilege('hivorr_api', 'logistics.' || t.table_name, 'update') as api_update,
+            has_table_privilege('hivorr_api', 'logistics.' || t.table_name, 'delete') as api_delete,
+            has_table_privilege('hivorr_api', 'logistics.' || t.table_name, 'truncate') as api_truncate,
+            has_table_privilege('hivorr_readonly', 'logistics.' || t.table_name, 'select') as readonly_select,
+            has_table_privilege('hivorr_worker', 'logistics.' || t.table_name, 'select') as worker_select
+       from information_schema.tables t
+      where t.table_schema = 'logistics' and t.table_type = 'BASE TABLE'`,
+  )
+  const logisticsPrivilegesByTable = new Map(
+    logisticsTablePrivileges.rows.map((row) => [row.table_name, row]),
+  )
+  for (const table of expectedLogisticsTables) {
+    const privileges = logisticsPrivilegesByTable.get(table)
+    if (table === "delivery_confirmation_codes") {
+      assert(
+        privileges?.api_select === false,
+        "api has no table-level select on logistics.delivery_confirmation_codes (column grants only)",
+      )
+      assert(
+        privileges?.api_insert === false,
+        "api has no table-level insert on logistics.delivery_confirmation_codes (column grants only)",
+      )
+      assert(
+        privileges?.api_update === false,
+        "api has no table-level update on logistics.delivery_confirmation_codes (column grants only)",
+      )
+      assert(
+        privileges?.api_delete === false,
+        "api cannot delete logistics.delivery_confirmation_codes",
+      )
+      assert(
+        privileges?.api_truncate === false,
+        "api cannot truncate logistics.delivery_confirmation_codes",
+      )
+      assert(
+        privileges?.readonly_select === false,
+        "readonly cannot select logistics.delivery_confirmation_codes",
+      )
+      assert(
+        privileges?.worker_select === false,
+        "worker cannot select logistics.delivery_confirmation_codes",
+      )
+      continue
+    }
+    assert(privileges?.api_select === true, `api may select logistics.${table}`)
+    assert(
+      privileges?.api_insert === false,
+      `api insert on logistics.${table} is column-scoped only`,
+    )
+    assert(
+      privileges?.api_update === false,
+      `api update on logistics.${table} is column-scoped only`,
+    )
+    assert(privileges?.api_delete === false, `api cannot delete logistics.${table}`)
+    assert(privileges?.api_truncate === false, `api cannot truncate logistics.${table}`)
+    assert(privileges?.readonly_select === false, `readonly cannot select logistics.${table}`)
+    assert(privileges?.worker_select === false, `worker cannot select logistics.${table}`)
+  }
+  for (const [table, column, operation, allowed] of [
+    ["provider_profiles", "account_id", "insert", true],
+    ["provider_profiles", "display_name", "insert", true],
+    ["provider_profiles", "service_area_text", "insert", true],
+    ["provider_profiles", "transport_type", "insert", true],
+    ["provider_profiles", "availability", "insert", true],
+    ["provider_profiles", "active", "insert", false],
+    ["provider_profiles", "availability_changed_at", "insert", false],
+    ["provider_profiles", "display_name", "update", true],
+    ["provider_profiles", "service_area_text", "update", true],
+    ["provider_profiles", "transport_type", "update", true],
+    ["provider_profiles", "availability", "update", true],
+    ["provider_profiles", "account_id", "update", false],
+    ["provider_profiles", "active", "update", false],
+    ["provider_profiles", "created_at", "update", false],
+    ["provider_availability_events", "provider_profile_id", "insert", true],
+    ["provider_availability_events", "provider_account_id", "insert", true],
+    ["provider_availability_events", "availability", "insert", true],
+    ["provider_availability_events", "previous_availability", "insert", true],
+    ["provider_availability_events", "actor_account_id", "insert", true],
+    ["provider_availability_events", "occurred_at", "insert", false],
+    ["provider_availability_events", "availability", "update", false],
+    ["provider_availability_events", "provider_profile_id", "update", false],
+    ["assignments", "context_type", "insert", true],
+    ["assignments", "context_id", "insert", true],
+    ["assignments", "provider_account_id", "insert", true],
+    ["assignments", "requester_account_id", "insert", true],
+    ["assignments", "seller_account_id", "insert", true],
+    ["assignments", "status", "insert", true],
+    ["assignments", "expires_at", "insert", true],
+    ["assignments", "id", "insert", false],
+    ["assignments", "accepted_at", "insert", false],
+    ["assignments", "started_at", "insert", false],
+    ["assignments", "completed_at", "insert", false],
+    ["assignments", "cancelled_at", "insert", false],
+    ["delivery_confirmation_codes", "delivery_id", "select", true],
+    ["delivery_confirmation_codes", "code_hash", "select", true],
+    ["delivery_confirmation_codes", "key_id", "select", true],
+    ["delivery_confirmation_codes", "failed_attempts", "select", true],
+    ["delivery_confirmation_codes", "locked_until", "select", true],
+    ["delivery_confirmation_codes", "used_at", "select", true],
+    ["delivery_confirmation_codes", "invalidated_at", "select", true],
+    ["delivery_confirmation_codes", "created_at", "select", false],
+    ["delivery_confirmation_codes", "delivery_id", "insert", true],
+    ["delivery_confirmation_codes", "code_hash", "insert", true],
+    ["delivery_confirmation_codes", "key_id", "insert", true],
+    ["delivery_confirmation_codes", "failed_attempts", "insert", false],
+    ["delivery_confirmation_codes", "failed_attempts", "update", true],
+    ["delivery_confirmation_codes", "locked_until", "update", true],
+    ["delivery_confirmation_codes", "used_at", "update", true],
+    ["delivery_confirmation_codes", "invalidated_at", "update", true],
+    ["delivery_confirmation_codes", "code_hash", "update", false],
+    ["delivery_confirmation_codes", "key_id", "update", false],
+    ["delivery_confirmation_codes", "delivery_id", "update", false],
+    ["assignments", "status", "update", true],
+    ["assignments", "accepted_at", "update", false],
+    ["assignments", "cancelled_at", "update", false],
+    ["assignments", "expires_at", "update", false],
+    ["deliveries", "assignment_id", "insert", true],
+    ["deliveries", "context_type", "insert", true],
+    ["deliveries", "context_id", "insert", true],
+    ["deliveries", "requester_account_id", "insert", true],
+    ["deliveries", "provider_account_id", "insert", true],
+    ["deliveries", "status", "insert", false],
+    ["deliveries", "proof_note", "insert", false],
+    ["deliveries", "completed_at", "insert", false],
+    ["deliveries", "status", "update", true],
+    ["deliveries", "proof_note", "update", true],
+    ["deliveries", "completed_at", "update", false],
+    ["deliveries", "proof_recorded_at", "update", false],
+    ["deliveries", "provider_account_id", "update", false],
+    ["delivery_stops", "delivery_id", "insert", true],
+    ["delivery_stops", "sequence", "insert", true],
+    ["delivery_stops", "label", "insert", true],
+    ["delivery_stops", "status", "insert", false],
+    ["delivery_stops", "completed_at", "insert", false],
+    ["delivery_stops", "status", "update", true],
+    ["delivery_stops", "label", "update", false],
+    ["delivery_legs", "delivery_id", "insert", true],
+    ["delivery_legs", "sequence", "insert", true],
+    ["delivery_legs", "status", "insert", false],
+    ["delivery_legs", "started_at", "insert", false],
+    ["delivery_legs", "status", "update", true],
+    ["delivery_legs", "started_at", "update", false],
+    ["delivery_events", "delivery_id", "insert", true],
+    ["delivery_events", "context_type", "insert", true],
+    ["delivery_events", "context_id", "insert", true],
+    ["delivery_events", "sequence", "insert", true],
+    ["delivery_events", "event_type", "insert", true],
+    ["delivery_events", "delivery_status", "insert", true],
+    ["delivery_events", "stop_sequence", "insert", true],
+    ["delivery_events", "occurred_at", "insert", false],
+    ["delivery_events", "event_type", "update", false],
+    ["delivery_evidence", "delivery_id", "insert", true],
+    ["delivery_evidence", "uploader_account_id", "insert", true],
+    ["delivery_evidence", "bucket", "insert", true],
+    ["delivery_evidence", "object_key", "insert", true],
+    ["delivery_evidence", "content_type", "insert", true],
+    ["delivery_evidence", "size_bytes", "insert", true],
+    ["delivery_evidence", "sha256", "insert", true],
+    ["delivery_evidence", "scan_state", "insert", false],
+    ["delivery_evidence", "scanned_at", "insert", false],
+    ["delivery_evidence", "scan_state", "update", false],
+    ["delivery_evidence", "object_key", "update", false],
+  ]) {
+    const result = await testClient.query(
+      `select has_column_privilege('hivorr_api', 'logistics.${table}', '${column}', '${operation}') as allowed`,
+    )
+    assert(
+      result.rows[0].allowed === allowed,
+      `api ${operation} on logistics.${table}.${column} is ${allowed}`,
+    )
+  }
+
+  await testClient.query("begin")
+  const lgpOwner = await testClient.query(
+    "insert into identity.accounts (legal_name, kyc_tier) values ('Logistics Provider Probe', 'tier_1') returning id",
+  )
+  const lgpOwnerId = lgpOwner.rows[0].id
+  const lgpOwnerUser = await testClient.query(
+    "insert into identity.users (account_id, email) values ($1, 'logistics-probe@example.test') returning id",
+    [lgpOwnerId],
+  )
+  const lgpOwnerUserId = lgpOwnerUser.rows[0].id
+  const lgpOutsider = await testClient.query(
+    "insert into identity.accounts (legal_name, kyc_tier) values ('Logistics Outsider Probe', 'tier_1') returning id",
+  )
+  const lgpOutsiderId = lgpOutsider.rows[0].id
+  const lgpOutsiderUser = await testClient.query(
+    "insert into identity.users (account_id, email) values ($1, 'logistics-outsider-probe@example.test') returning id",
+    [lgpOutsiderId],
+  )
+  const lgpOutsiderUserId = lgpOutsiderUser.rows[0].id
+
+  await testClient.query("savepoint logistics_profile_probe")
+  await testClient.query("set local role hivorr_api")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    lgpOwnerId,
+    lgpOwnerUserId,
+  ])
+  const lgpProfile = await testClient.query(
+    `insert into logistics.provider_profiles
+       (account_id, display_name, service_area_text, transport_type, availability)
+     values ($1, '  Kemi Adisa  ', '  Lagos Island  ', 'MOTORCYCLE', 'AVAILABLE')
+     returning id, account_id, display_name, active, availability_changed_at`,
+    [lgpOwnerId],
+  )
+  const lgpProfileId = lgpProfile.rows[0].id
+  assert(lgpProfile.rows[0].active === true, "provider profile active flag is server-owned true")
+  assert(
+    lgpProfile.rows[0].display_name === "Kemi Adisa" &&
+      lgpProfile.rows[0].availability_changed_at !== null,
+    "provider profile text is trimmed and status timestamp is server-stamped",
+  )
+  const lgpInitialEvent = await testClient.query(
+    `insert into logistics.provider_availability_events
+       (provider_profile_id, provider_account_id, availability, previous_availability, actor_account_id)
+     values ($1, $2, 'AVAILABLE', null, $2) returning id`,
+    [lgpProfileId, lgpOwnerId],
+  )
+  const lgpEventId = lgpInitialEvent.rows[0].id
+  assert(
+    (
+      await testClient.query(
+        "select count(*)::int as count from logistics.provider_profiles where id = $1",
+        [lgpProfileId],
+      )
+    ).rows[0].count === 1,
+    "provider owner reads own profile",
+  )
+  await testClient.query(
+    "update logistics.provider_profiles set availability = 'BUSY' where id = $1",
+    [lgpProfileId],
+  )
+  await testClient.query(
+    `insert into logistics.provider_availability_events
+       (provider_profile_id, provider_account_id, availability, previous_availability, actor_account_id)
+     values ($1, $2, 'BUSY', 'AVAILABLE', $2)`,
+    [lgpProfileId, lgpOwnerId],
+  )
+  let lgpInvalidAvailabilityRejected = false
+  await testClient.query("savepoint logistics_availability_check_guard")
+  try {
+    await testClient.query(
+      "update logistics.provider_profiles set availability = 'ONLINE' where id = $1",
+      [lgpProfileId],
+    )
+  } catch (error) {
+    lgpInvalidAvailabilityRejected = error?.code === "23514"
+    await testClient.query("rollback to savepoint logistics_availability_check_guard")
+  }
+  assert(
+    lgpInvalidAvailabilityRejected,
+    "provider availability state constraint rejects unknown values",
+  )
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    lgpOutsiderId,
+    lgpOutsiderUserId,
+  ])
+  assert(
+    (
+      await testClient.query(
+        "select count(*)::int as count from logistics.provider_profiles where id = $1",
+        [lgpProfileId],
+      )
+    ).rows[0].count === 0,
+    "rls hides provider profiles from another account",
+  )
+  assert(
+    (
+      await testClient.query(
+        "select count(*)::int as count from logistics.provider_availability_events",
+      )
+    ).rows[0].count === 0,
+    "rls hides provider availability events from another account",
+  )
+  const lgpOutsiderUpdate = await testClient.query(
+    "update logistics.provider_profiles set display_name = 'Hijacked' where id = $1",
+    [lgpProfileId],
+  )
+  assert(lgpOutsiderUpdate.rowCount === 0, "rls refuses another account's provider profile update")
+  assert(
+    (
+      await testClient.query(
+        "select display_name from logistics.provider_profiles where id is not null",
+      )
+    ).rowCount === 0,
+    "rls hides all rows from an account without a profile",
+  )
+  let lgpOutsiderProfileInsertRejected = false
+  await testClient.query("savepoint logistics_profile_outsider_insert_guard")
+  try {
+    await testClient.query(
+      `insert into logistics.provider_profiles
+         (account_id, display_name, service_area_text, transport_type, availability)
+       values ($1, 'Forged Provider', 'Lagos Island', 'MOTORCYCLE', 'AVAILABLE')`,
+      [lgpOwnerId],
+    )
+  } catch (error) {
+    lgpOutsiderProfileInsertRejected = error?.code === "42501"
+    await testClient.query("rollback to savepoint logistics_profile_outsider_insert_guard")
+  }
+  assert(lgpOutsiderProfileInsertRejected, "rls refuses forging a profile for another account")
+  let lgpOutsiderEventInsertRejected = false
+  await testClient.query("savepoint logistics_event_outsider_insert_guard")
+  try {
+    await testClient.query(
+      `insert into logistics.provider_availability_events
+         (provider_profile_id, provider_account_id, availability, previous_availability, actor_account_id)
+       values ($1, $2, 'OFFLINE', 'BUSY', $2)`,
+      [lgpProfileId, lgpOutsiderId],
+    )
+  } catch (error) {
+    lgpOutsiderEventInsertRejected = error?.code === "42501" || error?.code === "23514"
+    await testClient.query("rollback to savepoint logistics_event_outsider_insert_guard")
+  }
+  assert(
+    lgpOutsiderEventInsertRejected,
+    "rls refuses availability events for another account's profile",
+  )
+
+  await testClient.query("reset role")
+  const lgpActiveGuard = async (sql, params, expectedMessage) => {
+    let rejected = false
+    await testClient.query("savepoint logistics_guard")
+    try {
+      await testClient.query(sql, params)
+    } catch (error) {
+      rejected = error?.code === "23514" && String(error?.message).includes(expectedMessage)
+      await testClient.query("rollback to savepoint logistics_guard")
+    }
+    assert(rejected, `logistics guard rejected with ${expectedMessage}`)
+  }
+  await lgpActiveGuard(
+    "update logistics.provider_profiles set active = false where id = $1",
+    [lgpProfileId],
+    "provider_profile_active_immutable",
+  )
+  await lgpActiveGuard(
+    "update logistics.provider_profiles set account_id = $2 where id = $1",
+    [lgpProfileId, lgpOutsiderId],
+    "provider_profile_identity_immutable",
+  )
+  await lgpActiveGuard(
+    `insert into logistics.provider_availability_events
+       (provider_profile_id, provider_account_id, availability, previous_availability, actor_account_id)
+     values ($1, $2, 'OFFLINE', 'BUSY', $2)`,
+    [lgpProfileId, lgpOwnerId],
+    "provider_availability_state_mismatch",
+  )
+  await lgpActiveGuard(
+    `insert into logistics.provider_availability_events
+       (provider_profile_id, provider_account_id, availability, previous_availability, actor_account_id)
+     values ($1, $2, 'BUSY', 'OFFLINE', $2)`,
+    [lgpProfileId, lgpOwnerId],
+    "provider_availability_previous_invalid",
+  )
+  let lgpEventUpdateRejected = false
+  await testClient.query("savepoint logistics_event_update_guard")
+  try {
+    await testClient.query(
+      "update logistics.provider_availability_events set availability = 'OFFLINE' where id = $1",
+      [lgpEventId],
+    )
+  } catch (error) {
+    lgpEventUpdateRejected =
+      error?.code === "42501" && String(error?.message).includes("logistics_record_append_only")
+    await testClient.query("rollback to savepoint logistics_event_update_guard")
+  }
+  assert(lgpEventUpdateRejected, "logistics availability events are append-only")
+  let lgpEventDeleteRejected = false
+  await testClient.query("savepoint logistics_event_delete_guard")
+  try {
+    await testClient.query("delete from logistics.provider_availability_events where id = $1", [
+      lgpEventId,
+    ])
+  } catch (error) {
+    lgpEventDeleteRejected = error?.code === "42501"
+    await testClient.query("rollback to savepoint logistics_event_delete_guard")
+  }
+  assert(lgpEventDeleteRejected, "logistics availability events cannot be deleted")
+  let lgpProfileDeleteRejected = false
+  await testClient.query("savepoint logistics_profile_delete_guard")
+  try {
+    await testClient.query("delete from logistics.provider_profiles where id = $1", [lgpProfileId])
+  } catch (error) {
+    lgpProfileDeleteRejected =
+      error?.code === "42501" && String(error?.message).includes("logistics_record_retained")
+    await testClient.query("rollback to savepoint logistics_profile_delete_guard")
+  }
+  assert(lgpProfileDeleteRejected, "logistics provider profiles are retained; no delete path")
+  await testClient.query("rollback")
+
+  // ---- Market order delivery-pool snapshot fields (EP-04-015) ----
+  const orderSnapshotColumns = await testClient.query(
+    `select column_name, is_nullable
+       from information_schema.columns
+      where table_schema = 'market' and table_name = 'orders'
+        and column_name in ('delivery_distance_km', 'delivery_weight_kg', 'pickup_area', 'quoted_rider_payout')
+      order by column_name`,
+  )
+  assert(
+    JSON.stringify(orderSnapshotColumns.rows.map((row) => row.column_name)) ===
+      JSON.stringify([
+        "delivery_distance_km",
+        "delivery_weight_kg",
+        "pickup_area",
+        "quoted_rider_payout",
+      ]),
+    "market.orders carries the four delivery-pool snapshot columns",
+  )
+  for (const row of orderSnapshotColumns.rows) {
+    assert(
+      row.is_nullable === "YES",
+      `market.orders.${row.column_name} is nullable for legacy rows`,
+    )
+  }
+  const orderSnapshotIndex = await testClient.query(
+    "select indexname from pg_indexes where schemaname = 'market' and indexname = 'orders_pool_dispatch_idx'",
+  )
+  assert(orderSnapshotIndex.rowCount === 1, "market orders pool dispatch partial index exists")
+  const orderSnapshotTrigger = await testClient.query(
+    `select tgname from pg_trigger
+      where tgrelid = 'market.orders'::regclass and tgname = 'orders_pool_snapshot_guard'`,
+  )
+  assert(orderSnapshotTrigger.rowCount === 1, "market order snapshot immutability trigger exists")
+  const orderPoolFunction = await testClient.query(
+    `select p.prosecdef as secdef,
+            exists (
+              select 1 from unnest(p.proconfig) as cfg
+               where cfg like 'search_path=%'
+            ) as pinned,
+            has_function_privilege(
+              'hivorr_api',
+              'market.delivery_request_pool_page(uuid, timestamptz, uuid, integer)',
+              'execute'
+            ) as api_execute,
+            has_function_privilege(
+              'hivorr_readonly',
+              'market.delivery_request_pool_page(uuid, timestamptz, uuid, integer)',
+              'execute'
+            ) as readonly_execute
+       from pg_proc p
+       join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'market' and p.proname = 'delivery_request_pool_page'`,
+  )
+  assert(
+    orderPoolFunction.rows[0]?.secdef === true &&
+      orderPoolFunction.rows[0]?.pinned === true &&
+      orderPoolFunction.rows[0]?.api_execute === true &&
+      orderPoolFunction.rows[0]?.readonly_execute === false,
+    "market delivery pool function is security definer with pinned search_path and API-only execute",
+  )
+  for (const column of [
+    "delivery_distance_km",
+    "delivery_weight_kg",
+    "pickup_area",
+    "quoted_rider_payout",
+  ]) {
+    const insertAllowed = await testClient.query(
+      `select has_column_privilege('hivorr_api', 'market.orders', '${column}', 'insert') as allowed`,
+    )
+    const updateAllowed = await testClient.query(
+      `select has_column_privilege('hivorr_api', 'market.orders', '${column}', 'update') as allowed`,
+    )
+    assert(insertAllowed.rows[0].allowed === true, `api may insert market.orders.${column}`)
+    assert(updateAllowed.rows[0].allowed === false, `api cannot update market.orders.${column}`)
+  }
+
+  await testClient.query("begin")
+  const mktSnapBuyer = await testClient.query(
+    "insert into identity.accounts (legal_name) values ('Snapshot Buyer') returning id",
+  )
+  const mktSnapBuyerId = mktSnapBuyer.rows[0].id
+  const mktSnapSeller = await testClient.query(
+    "insert into identity.accounts (legal_name) values ('Snapshot Seller') returning id",
+  )
+  const mktSnapSellerId = mktSnapSeller.rows[0].id
+  const mktSnapStore = await testClient.query(
+    "insert into market.stores (owner_account_id, name) values ($1, 'Snapshot Store') returning id",
+    [mktSnapSellerId],
+  )
+  const mktSnapStoreId = mktSnapStore.rows[0].id
+  const mktSnapOrder = await testClient.query(
+    `insert into market.orders
+       (buyer_account_id, store_id, item_subtotal, delivery_fee, buyer_payment, delivery_address)
+     values ($1, $2, 100.0000, 10.0000, 110.0000, '{}'::jsonb)
+     returning id`,
+    [mktSnapBuyerId, mktSnapStoreId],
+  )
+  const mktSnapOrderId = mktSnapOrder.rows[0].id
+  await testClient.query(
+    `update market.orders
+        set delivery_distance_km = 5.000,
+            delivery_weight_kg = 1.500,
+            pickup_area = 'Snapshot Store',
+            quoted_rider_payout = 8.0000
+      where id = $1`,
+    [mktSnapOrderId],
+  )
+  let orderSnapshotImmutableRejected = false
+  await testClient.query("savepoint market_order_snapshot_immutable_guard")
+  try {
+    await testClient.query("update market.orders set quoted_rider_payout = 9.0000 where id = $1", [
+      mktSnapOrderId,
+    ])
+  } catch (error) {
+    orderSnapshotImmutableRejected =
+      error?.code === "23514" && String(error?.message).includes("order_pool_snapshot_immutable")
+    await testClient.query("rollback to savepoint market_order_snapshot_immutable_guard")
+  }
+  assert(orderSnapshotImmutableRejected, "order pool snapshot is immutable once populated")
+  let orderSnapshotPartialRejected = false
+  await testClient.query("savepoint market_order_snapshot_partial_guard")
+  try {
+    await testClient.query(
+      `insert into market.orders
+         (buyer_account_id, store_id, item_subtotal, delivery_fee, buyer_payment,
+          delivery_address, delivery_distance_km)
+       values ($1, $2, 100.0000, 10.0000, 110.0000, '{}'::jsonb, 5.000)`,
+      [mktSnapBuyerId, mktSnapStoreId],
+    )
+  } catch (error) {
+    orderSnapshotPartialRejected =
+      error?.code === "23514" &&
+      String(error?.message).includes("orders_delivery_pool_snapshot_complete")
+    await testClient.query("rollback to savepoint market_order_snapshot_partial_guard")
+  }
+  assert(
+    orderSnapshotPartialRejected,
+    "order pool snapshot columns must be all-null or all-present",
+  )
+  await testClient.query("rollback")
+
+  // ---- Dispatch and assignment helper functions (EP-04-020) ----
+  const dispatchHelperFunctions = [
+    ["profile.public_logistics_eligibility(uuid[])", true],
+    ["finance.public_verified_payout_account_ids(uuid[])", true],
+    ["market.order_dispatch_context(uuid)", false],
+    ["market.assign_order_rider(uuid, uuid)", false],
+    ["market.release_order_inventory(uuid)", false],
+    ["errands.errand_dispatch_context(uuid)", false],
+    ["errands.assign_errand_provider(uuid, uuid)", false],
+    ["errands.record_delivery_progress(uuid, uuid)", false],
+    ["errands.record_delivery_completion(uuid, uuid)", false],
+    ["errands.errand_participant_lifecycle(uuid)", false],
+    ["errands.errand_participant_events(uuid)", false],
+    ["profile.public_seller_eligibility(uuid[])", true],
+    ["admin.activity_has_open_dispute(text, uuid)", true],
+    ["market.record_order_delivery_completed(uuid, uuid)", false],
+    ["finance.split_settlement_summary(text, uuid[])", true],
+    ["finance.list_split_settlement_reconciliation(uuid, text, uuid, integer)", false],
+    ["finance.split_release_reversal_target(uuid)", false],
+    ["market.order_release_context(uuid, uuid)", true],
+    ["errands.errand_release_context(uuid, uuid)", true],
+    [
+      "admin.request_split_refund(uuid, uuid, text, numeric, numeric, numeric, numeric, text)",
+      false,
+    ],
+    ["admin.decide_split_refund(uuid, uuid, text, text)", false],
+    ["logistics.public_dispatch_provider_profiles()", false],
+    ["logistics.public_active_assignment_provider_ids(uuid[])", false],
+    ["logistics.public_context_active_assignment(text, uuid)", false],
+    ["logistics.cancel_competing_dispatch_offers(uuid)", false],
+    ["logistics.expire_due_dispatch_offers(text, uuid, timestamptz, integer)", true],
+    ["private.logistics_delivery_participant(uuid)", false],
+    ["private.logistics_delivery_provider(uuid)", false],
+    ["logistics.claim_evidence_for_scan(text, integer, bigint)", true],
+    ["logistics.record_evidence_scan(uuid, text, text, text)", true],
+    ["logistics.release_evidence_scan(uuid, text, text)", true],
+  ]
+  for (const [signature, workerAllowed] of dispatchHelperFunctions) {
+    const metadata = await testClient.query(
+      `select p.prosecdef as secdef,
+              exists (
+                select 1 from unnest(coalesce(p.proconfig, array[]::text[])) as cfg
+                 where cfg like 'search_path=%'
+              ) as pinned,
+              has_function_privilege('hivorr_api', p.oid, 'execute') as api_execute,
+              has_function_privilege('hivorr_readonly', p.oid, 'execute') as readonly_execute,
+              has_function_privilege('hivorr_worker', p.oid, 'execute') as worker_execute
+         from pg_proc p
+        where p.oid = $1::regprocedure`,
+      [signature],
+    )
+    const row = metadata.rows[0]
+    assert(
+      row?.secdef === true &&
+        row?.pinned === true &&
+        row?.api_execute === true &&
+        row?.readonly_execute === false &&
+        row?.worker_execute === workerAllowed,
+      `${signature} is security definer with pinned search_path and least-privilege execute`,
+    )
+  }
+
+  // ---- Logistics assignments RLS, constraints and lifecycle (EP-04-020) ----
+  await testClient.query("begin")
+  const asgProviderA = await testClient.query(
+    "insert into identity.accounts (legal_name, kyc_tier) values ('Assignment Provider A', 'tier_1') returning id",
+  )
+  const asgProviderAId = asgProviderA.rows[0].id
+  const asgProviderB = await testClient.query(
+    "insert into identity.accounts (legal_name, kyc_tier) values ('Assignment Provider B', 'tier_1') returning id",
+  )
+  const asgProviderBId = asgProviderB.rows[0].id
+  const asgRequester = await testClient.query(
+    "insert into identity.accounts (legal_name, kyc_tier) values ('Assignment Requester', 'tier_1') returning id",
+  )
+  const asgRequesterId = asgRequester.rows[0].id
+  const asgSeller = await testClient.query(
+    "insert into identity.accounts (legal_name, kyc_tier) values ('Assignment Seller', 'tier_1') returning id",
+  )
+  const asgSellerId = asgSeller.rows[0].id
+  const asgOutsider = await testClient.query(
+    "insert into identity.accounts (legal_name, kyc_tier) values ('Assignment Outsider', 'tier_1') returning id",
+  )
+  const asgOutsiderId = asgOutsider.rows[0].id
+  const asgUser = async (accountId, email) => {
+    const user = await testClient.query(
+      "insert into identity.users (account_id, email) values ($1, $2) returning id",
+      [accountId, email],
+    )
+    return user.rows[0].id
+  }
+  const asgRequesterUserId = await asgUser(asgRequesterId, "assignment-requester@example.test")
+  const asgProviderAUserId = await asgUser(asgProviderAId, "assignment-provider-a@example.test")
+  const asgProviderBUserId = await asgUser(asgProviderBId, "assignment-provider-b@example.test")
+  const asgOutsiderUserId = await asgUser(asgOutsiderId, "assignment-outsider@example.test")
+
+  const asgContext1 = "01900000-0000-7000-8000-00000000a101"
+  const asgContext2 = "01900000-0000-7000-8000-00000000a102"
+  const asgContext3 = "01900000-0000-7000-8000-00000000a103"
+
+  await testClient.query("set local role hivorr_api")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    asgRequesterId,
+    asgRequesterUserId,
+  ])
+  const asgOfferA = await testClient.query(
+    `insert into logistics.assignments
+       (context_type, context_id, provider_account_id, requester_account_id,
+        seller_account_id, status, expires_at)
+     values ('order', $1, $2, $3, $4, 'OFFERED', now() + interval '2 minutes')
+     returning id, status, accepted_at`,
+    [asgContext1, asgProviderAId, asgRequesterId, asgSellerId],
+  )
+  const asgOfferAId = asgOfferA.rows[0].id
+  const asgOfferB = await testClient.query(
+    `insert into logistics.assignments
+       (context_type, context_id, provider_account_id, requester_account_id,
+        seller_account_id, status, expires_at)
+     values ('order', $1, $2, $3, $4, 'OFFERED', now() + interval '2 minutes')
+     returning id`,
+    [asgContext1, asgProviderBId, asgRequesterId, asgSellerId],
+  )
+  const asgOfferBId = asgOfferB.rows[0].id
+  assert(
+    asgOfferA.rows[0].status === "OFFERED" && asgOfferA.rows[0].accepted_at === null,
+    "dispatch offers start OFFERED without acceptance timestamps",
+  )
+  assert(
+    (
+      await testClient.query(
+        "select count(*)::int as count from logistics.assignments where id = any($1::uuid[])",
+        [[asgOfferAId, asgOfferBId]],
+      )
+    ).rows[0].count === 2,
+    "requester identity sees its request's dispatch offers",
+  )
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    asgProviderAId,
+    asgProviderAUserId,
+  ])
+  assert(
+    (
+      await testClient.query(
+        "select count(*)::int as count from logistics.assignments where context_id = $1",
+        [asgContext1],
+      )
+    ).rows[0].count === 1,
+    "provider A sees only its own offer, not the competing provider's offer",
+  )
+  const asgAcceptedA = await testClient.query(
+    `update logistics.assignments
+        set status = 'ACCEPTED'
+      where id = $1
+      returning status, accepted_at`,
+    [asgOfferAId],
+  )
+  assert(
+    asgAcceptedA.rows[0].status === "ACCEPTED" && asgAcceptedA.rows[0].accepted_at !== null,
+    "provider acceptance transitions its own offer and stamps accepted_at server-side",
+  )
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    asgProviderBId,
+    asgProviderBUserId,
+  ])
+  let asgContextUniqueRejected = false
+  await testClient.query("savepoint assignment_context_unique_guard")
+  try {
+    await testClient.query("update logistics.assignments set status = 'ACCEPTED' where id = $1", [
+      asgOfferBId,
+    ])
+  } catch (error) {
+    asgContextUniqueRejected =
+      error?.code === "23505" &&
+      String(error?.constraint ?? error?.message).includes("assignments_one_active_per_context_idx")
+    await testClient.query("rollback to savepoint assignment_context_unique_guard")
+  }
+  assert(
+    asgContextUniqueRejected,
+    "only one active assignment per order/errand is enforceable by partial unique index",
+  )
+
+  const asgCompeting = await testClient.query(
+    "select * from logistics.cancel_competing_dispatch_offers($1)",
+    [asgOfferAId],
+  )
+  assert(
+    asgCompeting.rowCount === 1 &&
+      asgCompeting.rows[0].id === asgOfferBId &&
+      asgCompeting.rows[0].cancelled_at !== null,
+    "winning acceptance cancels competing offers atomically",
+  )
+  const asgCancelledFresh = await testClient.query(
+    "select status, cancelled_at from logistics.assignments where id = $1",
+    [asgOfferBId],
+  )
+  assert(
+    asgCancelledFresh.rows[0].status === "CANCELLED" &&
+      asgCancelledFresh.rows[0].cancelled_at !== null,
+    "competing offer is CANCELLED with a server timestamp",
+  )
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    asgRequesterId,
+    asgRequesterUserId,
+  ])
+  const asgOfferSecond = await testClient.query(
+    `insert into logistics.assignments
+       (context_type, context_id, provider_account_id, requester_account_id,
+        seller_account_id, status, expires_at)
+     values ('order', $1, $2, $3, $4, 'OFFERED', now() + interval '2 minutes')
+     returning id`,
+    [asgContext2, asgProviderAId, asgRequesterId, asgSellerId],
+  )
+  const asgOfferSecondId = asgOfferSecond.rows[0].id
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    asgProviderAId,
+    asgProviderAUserId,
+  ])
+  let asgProviderUniqueRejected = false
+  await testClient.query("savepoint assignment_provider_unique_guard")
+  try {
+    await testClient.query("update logistics.assignments set status = 'ACCEPTED' where id = $1", [
+      asgOfferSecondId,
+    ])
+  } catch (error) {
+    asgProviderUniqueRejected =
+      error?.code === "23505" &&
+      String(error?.constraint ?? error?.message).includes(
+        "assignments_one_active_per_provider_idx",
+      )
+    await testClient.query("rollback to savepoint assignment_provider_unique_guard")
+  }
+  assert(asgProviderUniqueRejected, "one provider cannot hold two active assignments concurrently")
+
+  let asgInvalidTransitionRejected = false
+  await testClient.query("savepoint assignment_transition_guard")
+  try {
+    await testClient.query("update logistics.assignments set status = 'EXPIRED' where id = $1", [
+      asgOfferAId,
+    ])
+  } catch (error) {
+    asgInvalidTransitionRejected =
+      error?.code === "23514" &&
+      String(error?.message).includes("logistics_assignment_transition_invalid")
+    await testClient.query("rollback to savepoint assignment_transition_guard")
+  }
+  assert(asgInvalidTransitionRejected, "illegal assignment transitions are refused by trigger")
+
+  let asgServerStampRejected = false
+  await testClient.query("savepoint assignment_timestamp_guard")
+  try {
+    await testClient.query("update logistics.assignments set accepted_at = now() where id = $1", [
+      asgOfferAId,
+    ])
+  } catch (error) {
+    asgServerStampRejected = error?.code === "42501" || error?.code === "23514"
+    await testClient.query("rollback to savepoint assignment_timestamp_guard")
+  }
+  assert(asgServerStampRejected, "clients cannot stamp assignment lifecycle timestamps")
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    asgOutsiderId,
+    asgOutsiderUserId,
+  ])
+  assert(
+    (await testClient.query("select count(*)::int as count from logistics.assignments")).rows[0]
+      .count === 0,
+    "rls hides all assignments from non-participant accounts",
+  )
+  const asgOutsiderUpdate = await testClient.query(
+    "update logistics.assignments set status = 'CANCELLED' where id = $1",
+    [asgOfferSecondId],
+  )
+  assert(asgOutsiderUpdate.rowCount === 0, "rls refuses another account's assignment status update")
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    asgRequesterId,
+    asgRequesterUserId,
+  ])
+  let asgSelfOfferRejected = false
+  await testClient.query("savepoint assignment_self_offer_guard")
+  try {
+    await testClient.query(
+      `insert into logistics.assignments
+         (context_type, context_id, provider_account_id, requester_account_id,
+          seller_account_id, status, expires_at)
+       values ('order', $1, $2, $2, $3, 'OFFERED', now() + interval '2 minutes')`,
+      [asgContext3, asgRequesterId, asgSellerId],
+    )
+  } catch (error) {
+    asgSelfOfferRejected = error?.code === "23514"
+    await testClient.query("rollback to savepoint assignment_self_offer_guard")
+  }
+  assert(asgSelfOfferRejected, "requester/buyer account cannot be offered its own request")
+  let asgSelfSellerRejected = false
+  await testClient.query("savepoint assignment_self_seller_guard")
+  try {
+    await testClient.query(
+      `insert into logistics.assignments
+         (context_type, context_id, provider_account_id, requester_account_id,
+          seller_account_id, status, expires_at)
+       values ('order', $1, $2, $3, $2, 'OFFERED', now() + interval '2 minutes')`,
+      [asgContext3, asgSellerId, asgRequesterId],
+    )
+  } catch (error) {
+    asgSelfSellerRejected = error?.code === "23514"
+    await testClient.query("rollback to savepoint assignment_self_seller_guard")
+  }
+  assert(asgSelfSellerRejected, "order seller account cannot be offered its own order")
+
+  const asgExpiredOffer = await testClient.query(
+    `insert into logistics.assignments
+       (context_type, context_id, provider_account_id, requester_account_id,
+        seller_account_id, status, offered_at, expires_at)
+     values ('order', $1, $2, $3, $4, 'OFFERED',
+             now() - interval '5 minutes', now() - interval '1 minute')
+     returning id`,
+    [asgContext3, asgProviderBId, asgRequesterId, asgSellerId],
+  )
+  assert(asgExpiredOffer.rowCount === 1, "due offer fixture is recorded")
+  const asgExpiredRows = await testClient.query(
+    `select id, provider_account_id, reassignment_hint_needed
+       from logistics.expire_due_dispatch_offers('order', $1, now(), 100)`,
+    [asgContext3],
+  )
+  assert(
+    asgExpiredRows.rowCount === 1 &&
+      asgExpiredRows.rows[0].provider_account_id === asgProviderBId &&
+      asgExpiredRows.rows[0].reassignment_hint_needed === true,
+    "expiry function transitions due offers and reports hint eligibility",
+  )
+  const asgExpiredReplay = await testClient.query(
+    "select * from logistics.expire_due_dispatch_offers('order', $1, now(), 100)",
+    [asgContext3],
+  )
+  assert(asgExpiredReplay.rowCount === 0, "dispatch-offer expiry is idempotent on replay")
+  const asgExpiredStatus = await testClient.query(
+    "select status from logistics.assignments where id = $1",
+    [asgExpiredOffer.rows[0].id],
+  )
+  assert(asgExpiredStatus.rows[0].status === "EXPIRED", "due offer is marked EXPIRED")
+  const asgActiveExpiry = await testClient.query(
+    "select * from logistics.expire_due_dispatch_offers('order', $1, now(), 100)",
+    [asgContext1],
+  )
+  assert(asgActiveExpiry.rowCount === 0, "expiry never touches already active/cancelled offers")
+
+  await testClient.query("reset role")
+  let asgDeleteRejected = false
+  await testClient.query("savepoint assignment_delete_guard")
+  try {
+    await testClient.query("delete from logistics.assignments where id = $1", [asgOfferAId])
+  } catch (error) {
+    asgDeleteRejected =
+      error?.code === "42501" && String(error?.message).includes("logistics_record_retained")
+    await testClient.query("rollback to savepoint assignment_delete_guard")
+  }
+  assert(asgDeleteRejected, "assignments are retained; no delete path")
+  await testClient.query("rollback")
+
+  // ---- Delivery legs, stops, tracking and private proof metadata (EP-04-021) ----
+  await testClient.query("begin")
+  const dlvRequester = await testClient.query(
+    "insert into identity.accounts (legal_name, kyc_tier) values ('Delivery Requester', 'tier_1') returning id",
+  )
+  const dlvRequesterId = dlvRequester.rows[0].id
+  const dlvProvider = await testClient.query(
+    "insert into identity.accounts (legal_name, kyc_tier) values ('Delivery Rider', 'tier_1') returning id",
+  )
+  const dlvProviderId = dlvProvider.rows[0].id
+  const dlvSeller = await testClient.query(
+    "insert into identity.accounts (legal_name, kyc_tier) values ('Delivery Seller', 'tier_1') returning id",
+  )
+  const dlvSellerId = dlvSeller.rows[0].id
+  const dlvOutsider = await testClient.query(
+    "insert into identity.accounts (legal_name, kyc_tier) values ('Delivery Outsider', 'tier_1') returning id",
+  )
+  const dlvOutsiderId = dlvOutsider.rows[0].id
+  const dlvUser = async (accountId, email) => {
+    const user = await testClient.query(
+      "insert into identity.users (account_id, email) values ($1, $2) returning id",
+      [accountId, email],
+    )
+    return user.rows[0].id
+  }
+  const dlvRequesterUserId = await dlvUser(dlvRequesterId, "delivery-probe-requester@example.test")
+  const dlvProviderUserId = await dlvUser(dlvProviderId, "delivery-probe-rider@example.test")
+  const dlvOutsiderUserId = await dlvUser(dlvOutsiderId, "delivery-probe-outsider@example.test")
+  const dlvContextId = "01900000-0000-7000-8000-00000000d501"
+  const dlvAssignment = await testClient.query(
+    `insert into logistics.assignments
+       (context_type, context_id, provider_account_id, requester_account_id,
+        seller_account_id, status, offered_at, expires_at)
+     values ('order', $1, $2, $3, $4, 'OFFERED', now(), now() + interval '10 minutes')
+     returning id`,
+    [dlvContextId, dlvProviderId, dlvRequesterId, dlvSellerId],
+  )
+  const dlvAssignmentId = dlvAssignment.rows[0].id
+
+  await testClient.query("set local role hivorr_api")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    dlvProviderId,
+    dlvProviderUserId,
+  ])
+  await testClient.query("update logistics.assignments set status = 'ACCEPTED' where id = $1", [
+    dlvAssignmentId,
+  ])
+  const dlvDelivery = await testClient.query(
+    `insert into logistics.deliveries
+       (assignment_id, context_type, context_id, requester_account_id, provider_account_id)
+     values ($1, 'order', $2, $3, $4)
+     returning id, status`,
+    [dlvAssignmentId, dlvContextId, dlvRequesterId, dlvProviderId],
+  )
+  const dlvDeliveryId = dlvDelivery.rows[0].id
+  assert(
+    dlvDelivery.rows[0].status === "ASSIGNED",
+    "delivery starts in server-owned ASSIGNED state",
+  )
+  await testClient.query(
+    `insert into logistics.delivery_confirmation_codes (delivery_id, code_hash, key_id)
+     values ($1, $2, $3)`,
+    [dlvDeliveryId, "a".repeat(64), "v1"],
+  )
+  const dlvConfirmationRiderRead = await testClient.query(
+    "select code_hash, key_id, failed_attempts from logistics.delivery_confirmation_codes where delivery_id = $1",
+    [dlvDeliveryId],
+  )
+  assert(
+    dlvConfirmationRiderRead.rows[0]?.key_id === "v1" &&
+      dlvConfirmationRiderRead.rows[0]?.failed_attempts === 0,
+    "assigned rider reads own confirmation state through forced RLS",
+  )
+  let dlvConfirmationCodeHashUpdateRejected = false
+  await testClient.query("savepoint delivery_confirmation_hash_guard")
+  try {
+    await testClient.query(
+      "update logistics.delivery_confirmation_codes set code_hash = $2 where delivery_id = $1",
+      [dlvDeliveryId, "b".repeat(64)],
+    )
+  } catch (error) {
+    dlvConfirmationCodeHashUpdateRejected = error?.code === "42501"
+    await testClient.query("rollback to savepoint delivery_confirmation_hash_guard")
+  }
+  assert(
+    dlvConfirmationCodeHashUpdateRejected,
+    "api cannot update confirmation code hash or key identity columns",
+  )
+  let dlvDuplicateDeliveryRejected = false
+  await testClient.query("savepoint delivery_duplicate_guard")
+  try {
+    await testClient.query(
+      `insert into logistics.deliveries
+         (assignment_id, context_type, context_id, requester_account_id, provider_account_id)
+       values ($1, 'order', $2, $3, $4)`,
+      [dlvAssignmentId, dlvContextId, dlvRequesterId, dlvProviderId],
+    )
+  } catch (error) {
+    dlvDuplicateDeliveryRejected = error?.code === "23505"
+    await testClient.query("rollback to savepoint delivery_duplicate_guard")
+  }
+  assert(dlvDuplicateDeliveryRejected, "one delivery per accepted assignment is enforced")
+  const dlvStopOne = await testClient.query(
+    `insert into logistics.delivery_stops (delivery_id, sequence, label)
+     values ($1, 1, '  Lagos Storefront  ') returning id, sequence, label, status`,
+    [dlvDeliveryId],
+  )
+  const dlvStopOneId = dlvStopOne.rows[0].id
+  assert(
+    dlvStopOne.rows[0].label === "Lagos Storefront" && dlvStopOne.rows[0].status === "PENDING",
+    "stop label is trimmed and stop starts PENDING",
+  )
+  const dlvStopTwo = await testClient.query(
+    `insert into logistics.delivery_stops (delivery_id, sequence, label)
+     values ($1, 2, 'Lagos, Lagos') returning id`,
+    [dlvDeliveryId],
+  )
+  const dlvStopTwoId = dlvStopTwo.rows[0].id
+  const dlvLeg = await testClient.query(
+    `insert into logistics.delivery_legs (delivery_id, sequence)
+     values ($1, 1) returning id, status`,
+    [dlvDeliveryId],
+  )
+  const dlvLegId = dlvLeg.rows[0].id
+  assert(dlvLeg.rows[0].status === "PENDING", "delivery leg starts PENDING")
+  const dlvEventOne = await testClient.query(
+    `insert into logistics.delivery_events
+       (delivery_id, context_type, context_id, sequence, event_type,
+        delivery_status, stop_sequence)
+     values ($1, 'order', $2, 1, 'DELIVERY_STATUS_CHANGED', 'ASSIGNED', null)
+     returning id, sequence, occurred_at`,
+    [dlvDeliveryId, dlvContextId],
+  )
+  assert(
+    dlvEventOne.rows[0].sequence === 1 && dlvEventOne.rows[0].occurred_at !== null,
+    "initial delivery tracking event is sequence 1 with server timestamp",
+  )
+  let dlvEventSequenceRejected = false
+  await testClient.query("savepoint delivery_event_sequence_guard")
+  try {
+    await testClient.query(
+      `insert into logistics.delivery_events
+         (delivery_id, context_type, context_id, sequence, event_type,
+          delivery_status, stop_sequence)
+       values ($1, 'order', $2, 3, 'DELIVERY_PROGRESS', 'ASSIGNED', null)`,
+      [dlvDeliveryId, dlvContextId],
+    )
+  } catch (error) {
+    dlvEventSequenceRejected =
+      error?.code === "23514" && String(error?.message).includes("delivery_event_sequence_invalid")
+    await testClient.query("rollback to savepoint delivery_event_sequence_guard")
+  }
+  assert(dlvEventSequenceRejected, "delivery tracking event sequence must be contiguous")
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    dlvRequesterId,
+    dlvRequesterUserId,
+  ])
+  assert(
+    (
+      await testClient.query(
+        "select count(*)::int as count from logistics.deliveries where id = $1",
+        [dlvDeliveryId],
+      )
+    ).rows[0].count === 1,
+    "requester/buyer participant reads the delivery",
+  )
+  assert(
+    (
+      await testClient.query(
+        "select count(*)::int as count from logistics.delivery_stops where delivery_id = $1",
+        [dlvDeliveryId],
+      )
+    ).rows[0].count === 2 &&
+      (
+        await testClient.query(
+          "select count(*)::int as count from logistics.delivery_legs where delivery_id = $1",
+          [dlvDeliveryId],
+        )
+      ).rows[0].count === 1 &&
+      (
+        await testClient.query(
+          "select count(*)::int as count from logistics.delivery_events where delivery_id = $1",
+          [dlvDeliveryId],
+        )
+      ).rows[0].count === 1,
+    "requester participant reads delivery stops, legs and tracking events",
+  )
+  assert(
+    (
+      await testClient.query("update logistics.deliveries set status = 'PICKED_UP' where id = $1", [
+        dlvDeliveryId,
+      ])
+    ).rowCount === 0 &&
+      (
+        await testClient.query(
+          "update logistics.delivery_stops set status = 'ARRIVED' where id = $1",
+          [dlvStopOneId],
+        )
+      ).rowCount === 0,
+    "rls refuses requester/buyer delivery or stop progression updates",
+  )
+  assert(
+    (
+      await testClient.query(
+        "select count(*)::int as count from logistics.delivery_confirmation_codes where delivery_id = $1",
+        [dlvDeliveryId],
+      )
+    ).rows[0].count === 1,
+    "requester participant reads confirmation key-id metadata under forced RLS",
+  )
+  assert(
+    (
+      await testClient.query(
+        "update logistics.delivery_confirmation_codes set failed_attempts = 1 where delivery_id = $1",
+        [dlvDeliveryId],
+      )
+    ).rowCount === 0,
+    "rls refuses requester confirmation-state update",
+  )
+  let dlvRequesterConfirmationInsertRejected = false
+  await testClient.query("savepoint delivery_confirmation_requester_insert_guard")
+  try {
+    await testClient.query(
+      `insert into logistics.delivery_confirmation_codes (delivery_id, code_hash, key_id)
+       values ($1, $2, $3)`,
+      [dlvDeliveryId, "d".repeat(64), "v1"],
+    )
+  } catch (error) {
+    dlvRequesterConfirmationInsertRejected = error?.code === "42501"
+    await testClient.query("rollback to savepoint delivery_confirmation_requester_insert_guard")
+  }
+  assert(dlvRequesterConfirmationInsertRejected, "rls refuses requester confirmation-state insert")
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    dlvOutsiderId,
+    dlvOutsiderUserId,
+  ])
+  for (const table of [
+    "deliveries",
+    "delivery_stops",
+    "delivery_legs",
+    "delivery_events",
+    "delivery_evidence",
+    "delivery_confirmation_codes",
+  ]) {
+    assert(
+      (await testClient.query(`select count(*)::int as count from logistics.${table}`)).rows[0]
+        .count === 0,
+      `rls hides logistics.${table} from non-participants`,
+    )
+  }
+  assert(
+    (
+      await testClient.query("update logistics.deliveries set status = 'CANCELLED' where id = $1", [
+        dlvDeliveryId,
+      ])
+    ).rowCount === 0,
+    "rls refuses another account's delivery update",
+  )
+  assert(
+    (
+      await testClient.query(
+        "update logistics.delivery_confirmation_codes set failed_attempts = 1 where delivery_id = $1",
+        [dlvDeliveryId],
+      )
+    ).rowCount === 0,
+    "rls refuses non-rider confirmation-state update",
+  )
+  let dlvOutsiderConfirmationInsertRejected = false
+  await testClient.query("savepoint delivery_confirmation_outsider_insert_guard")
+  try {
+    await testClient.query(
+      `insert into logistics.delivery_confirmation_codes (delivery_id, code_hash, key_id)
+       values ($1, $2, $3)`,
+      [dlvDeliveryId, "e".repeat(64), "v1"],
+    )
+  } catch (error) {
+    dlvOutsiderConfirmationInsertRejected = error?.code === "42501"
+    await testClient.query("rollback to savepoint delivery_confirmation_outsider_insert_guard")
+  }
+  assert(dlvOutsiderConfirmationInsertRejected, "rls refuses non-rider confirmation-state insert")
+  let dlvOutsiderStopInsertRejected = false
+  await testClient.query("savepoint delivery_outsider_stop_insert_guard")
+  try {
+    await testClient.query(
+      "insert into logistics.delivery_stops (delivery_id, sequence, label) values ($1, 3, 'Forged')",
+      [dlvDeliveryId],
+    )
+  } catch (error) {
+    dlvOutsiderStopInsertRejected = error?.code === "42501"
+    await testClient.query("rollback to savepoint delivery_outsider_stop_insert_guard")
+  }
+  assert(dlvOutsiderStopInsertRejected, "rls refuses another account's stop insert")
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    dlvProviderId,
+    dlvProviderUserId,
+  ])
+  let dlvOutOfOrderStopRejected = false
+  await testClient.query("savepoint delivery_stop_order_guard")
+  try {
+    await testClient.query("update logistics.delivery_stops set status = 'ARRIVED' where id = $1", [
+      dlvStopTwoId,
+    ])
+  } catch (error) {
+    dlvOutOfOrderStopRejected =
+      error?.code === "23514" && String(error?.message).includes("delivery_stop_out_of_order")
+    await testClient.query("rollback to savepoint delivery_stop_order_guard")
+  }
+  assert(
+    dlvOutOfOrderStopRejected,
+    "later delivery stop cannot arrive before earlier stops complete",
+  )
+  await testClient.query("update logistics.delivery_stops set status = 'ARRIVED' where id = $1", [
+    dlvStopOneId,
+  ])
+  await testClient.query("update logistics.delivery_stops set status = 'COMPLETED' where id = $1", [
+    dlvStopOneId,
+  ])
+  const dlvStoppedOne = await testClient.query(
+    "select status, completed_at from logistics.delivery_stops where id = $1",
+    [dlvStopOneId],
+  )
+  assert(
+    dlvStoppedOne.rows[0].status === "COMPLETED" && dlvStoppedOne.rows[0].completed_at !== null,
+    "stop completion stamps completed_at server-side",
+  )
+  let dlvIllegalDeliveryTransitionRejected = false
+  await testClient.query("savepoint delivery_transition_guard")
+  try {
+    await testClient.query("update logistics.deliveries set status = 'DELIVERED' where id = $1", [
+      dlvDeliveryId,
+    ])
+  } catch (error) {
+    dlvIllegalDeliveryTransitionRejected =
+      error?.code === "23514" && String(error?.message).includes("delivery_transition_invalid")
+    await testClient.query("rollback to savepoint delivery_transition_guard")
+  }
+  assert(dlvIllegalDeliveryTransitionRejected, "illegal delivery status transitions are refused")
+
+  await testClient.query("update logistics.deliveries set status = 'PICKED_UP' where id = $1", [
+    dlvDeliveryId,
+  ])
+  await testClient.query("update logistics.deliveries set status = 'IN_TRANSIT' where id = $1", [
+    dlvDeliveryId,
+  ])
+  await testClient.query(
+    "update logistics.delivery_legs set status = 'IN_PROGRESS' where id = $1",
+    [dlvLegId],
+  )
+  const dlvLegStarted = await testClient.query(
+    "select status, started_at from logistics.delivery_legs where id = $1",
+    [dlvLegId],
+  )
+  assert(
+    dlvLegStarted.rows[0].status === "IN_PROGRESS" && dlvLegStarted.rows[0].started_at !== null,
+    "delivery leg start stamps started_at server-side",
+  )
+  const dlvLegTwo = await testClient.query(
+    "insert into logistics.delivery_legs (delivery_id, sequence) values ($1, 2) returning id",
+    [dlvDeliveryId],
+  )
+  let dlvActiveLegUniqueRejected = false
+  await testClient.query("savepoint delivery_leg_active_guard")
+  try {
+    await testClient.query(
+      "update logistics.delivery_legs set status = 'IN_PROGRESS' where id = $1",
+      [dlvLegTwo.rows[0].id],
+    )
+  } catch (error) {
+    dlvActiveLegUniqueRejected =
+      error?.code === "23505" &&
+      String(error?.constraint ?? error?.message).includes(
+        "delivery_legs_one_active_per_delivery_idx",
+      )
+    await testClient.query("rollback to savepoint delivery_leg_active_guard")
+  }
+  assert(dlvActiveLegUniqueRejected, "one active delivery leg per delivery/assignment is enforced")
+  await testClient.query("update logistics.delivery_stops set status = 'ARRIVED' where id = $1", [
+    dlvStopTwoId,
+  ])
+  await testClient.query("update logistics.delivery_stops set status = 'COMPLETED' where id = $1", [
+    dlvStopTwoId,
+  ])
+  await testClient.query("update logistics.delivery_legs set status = 'COMPLETED' where id = $1", [
+    dlvLegId,
+  ])
+  await testClient.query("update logistics.deliveries set status = 'ARRIVED' where id = $1", [
+    dlvDeliveryId,
+  ])
+  let dlvProofRequiredRejected = false
+  await testClient.query("savepoint delivery_proof_required_guard")
+  try {
+    await testClient.query("update logistics.deliveries set status = 'DELIVERED' where id = $1", [
+      dlvDeliveryId,
+    ])
+  } catch (error) {
+    dlvProofRequiredRejected =
+      error?.code === "23514" && String(error?.message).includes("proof_of_delivery_photo_required")
+    await testClient.query("rollback to savepoint delivery_proof_required_guard")
+  }
+  assert(dlvProofRequiredRejected, "completion requires clean JPEG/PNG proof-of-delivery photo")
+
+  const dlvEvidence = await testClient.query(
+    `insert into logistics.delivery_evidence
+       (delivery_id, uploader_account_id, bucket, object_key,
+        content_type, size_bytes, sha256)
+     values ($1, $2, 'private-documents', $3, 'image/jpeg', 2048, $4)
+     returning id, scan_state, scan_attempts, scanned_at`,
+    [
+      dlvDeliveryId,
+      dlvProviderId,
+      `logistics/${dlvDeliveryId}/${dlvProviderId}/probe-evidence`,
+      "c".repeat(64),
+    ],
+  )
+  const dlvEvidenceId = dlvEvidence.rows[0].id
+  assert(
+    dlvEvidence.rows[0].scan_state === "PENDING" &&
+      dlvEvidence.rows[0].scan_attempts === 0 &&
+      dlvEvidence.rows[0].scanned_at === null,
+    "delivery evidence starts server-owned PENDING with no scan result",
+  )
+  let dlvEvidencePdfRejected = false
+  await testClient.query("savepoint delivery_evidence_pdf_guard")
+  try {
+    await testClient.query(
+      `insert into logistics.delivery_evidence
+         (delivery_id, uploader_account_id, bucket, object_key,
+          content_type, size_bytes, sha256)
+       values ($1, $2, 'private-documents', $3, 'application/pdf', 2048, $4)`,
+      [
+        dlvDeliveryId,
+        dlvProviderId,
+        `logistics/${dlvDeliveryId}/${dlvProviderId}/probe-pdf`,
+        "f".repeat(64),
+      ],
+    )
+  } catch (error) {
+    dlvEvidencePdfRejected =
+      error?.code === "23514" && String(error?.message).includes("delivery_evidence_photo_only")
+    await testClient.query("rollback to savepoint delivery_evidence_pdf_guard")
+  }
+  assert(dlvEvidencePdfRejected, "new delivery evidence refuses non-JPEG/PNG photos")
+  let dlvEvidenceDirectUpdateRejected = false
+  await testClient.query("savepoint delivery_evidence_update_guard")
+  try {
+    await testClient.query(
+      "update logistics.delivery_evidence set scan_state = 'CLEAN' where id = $1",
+      [dlvEvidenceId],
+    )
+  } catch (error) {
+    dlvEvidenceDirectUpdateRejected = error?.code === "42501"
+    await testClient.query("rollback to savepoint delivery_evidence_update_guard")
+  }
+  assert(dlvEvidenceDirectUpdateRejected, "api role cannot directly update evidence scan state")
+  let dlvEvidenceOutsideInsertRejected = false
+  await testClient.query("savepoint delivery_evidence_outside_insert_guard")
+  try {
+    await testClient.query(
+      `insert into logistics.delivery_evidence
+         (delivery_id, uploader_account_id, bucket, object_key,
+          content_type, size_bytes, sha256)
+       values ($1, $2, 'private-documents', $3, 'application/pdf', 1024, $4)`,
+      [
+        dlvDeliveryId,
+        dlvOutsiderId,
+        `logistics/${dlvDeliveryId}/${dlvOutsiderId}/forged`,
+        "d".repeat(64),
+      ],
+    )
+  } catch (error) {
+    dlvEvidenceOutsideInsertRejected = error?.code === "42501" || error?.code === "23514"
+    await testClient.query("rollback to savepoint delivery_evidence_outside_insert_guard")
+  }
+  assert(dlvEvidenceOutsideInsertRejected, "evidence cannot be inserted for a non-rider uploader")
+
+  await testClient.query("set local role hivorr_worker")
+  const dlvClaim = await testClient.query(
+    "select id, attempts from logistics.claim_evidence_for_scan('probe-delivery-worker', 10, 60000)",
+  )
+  assert(
+    dlvClaim.rows.some((row) => row.id === dlvEvidenceId && row.attempts === 1),
+    "worker-like role claims pending delivery evidence through narrow function",
+  )
+  await testClient.query("select logistics.record_evidence_scan($1, $2, $3, $4)", [
+    dlvEvidenceId,
+    "probe-delivery-worker",
+    "INFECTED",
+    "probe signature",
+  ])
+  await testClient.query("reset role")
+  const dlvDecided = await testClient.query(
+    "select scan_state, scanned_at, scan_detail from logistics.delivery_evidence where id = $1",
+    [dlvEvidenceId],
+  )
+  assert(
+    dlvDecided.rows[0].scan_state === "INFECTED" &&
+      dlvDecided.rows[0].scanned_at !== null &&
+      dlvDecided.rows[0].scan_detail === "probe signature",
+    "scan worker decision records terminal state and timestamp",
+  )
+  await testClient.query("set local role hivorr_worker")
+  let dlvEvidenceReplayRejected = false
+  await testClient.query("savepoint delivery_evidence_replay_guard")
+  try {
+    await testClient.query("select logistics.record_evidence_scan($1, $2, $3, $4)", [
+      dlvEvidenceId,
+      "probe-delivery-worker",
+      "CLEAN",
+      "late",
+    ])
+  } catch (error) {
+    dlvEvidenceReplayRejected =
+      error?.code === "23514" && String(error?.message).includes("evidence_scan_already_decided")
+    await testClient.query("rollback to savepoint delivery_evidence_replay_guard")
+  }
+  assert(dlvEvidenceReplayRejected, "decided evidence scan state cannot be overwritten")
+
+  await testClient.query("set local role hivorr_api")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    dlvProviderId,
+    dlvProviderUserId,
+  ])
+  const dlvCleanEvidence = await testClient.query(
+    `insert into logistics.delivery_evidence
+       (delivery_id, uploader_account_id, bucket, object_key,
+        content_type, size_bytes, sha256)
+     values ($1, $2, 'private-documents', $3, 'image/png', 4096, $4)
+     returning id`,
+    [
+      dlvDeliveryId,
+      dlvProviderId,
+      `logistics/${dlvDeliveryId}/${dlvProviderId}/probe-clean`,
+      "e".repeat(64),
+    ],
+  )
+  await testClient.query("set local role hivorr_worker")
+  await testClient.query(
+    "select logistics.claim_evidence_for_scan('probe-delivery-worker', 10, 60000)",
+  )
+  await testClient.query("select logistics.record_evidence_scan($1, $2, $3, $4)", [
+    dlvCleanEvidence.rows[0].id,
+    "probe-delivery-worker",
+    "CLEAN",
+    "clean",
+  ])
+  await testClient.query("set local role hivorr_api")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    dlvRequesterId,
+    dlvRequesterUserId,
+  ])
+  assert(
+    (
+      await testClient.query(
+        "select count(*)::int as count from logistics.delivery_evidence where delivery_id = $1",
+        [dlvDeliveryId],
+      )
+    ).rows[0].count === 2,
+    "requester participant reads delivery evidence metadata",
+  )
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    dlvProviderId,
+    dlvProviderUserId,
+  ])
+  let dlvActivePhotoCapRejected = false
+  await testClient.query("savepoint delivery_photo_slot_cap_guard")
+  try {
+    for (let index = 0; index < 4; index += 1) {
+      await testClient.query(
+        `insert into logistics.delivery_evidence
+           (delivery_id, uploader_account_id, bucket, object_key,
+            content_type, size_bytes, sha256)
+         values ($1, $2, 'private-documents', $3, 'image/png', 2048, $4)`,
+        [
+          dlvDeliveryId,
+          dlvProviderId,
+          `logistics/${dlvDeliveryId}/${dlvProviderId}/probe-active-${index}`,
+          "1".repeat(64),
+        ],
+      )
+    }
+    await testClient.query("savepoint delivery_photo_slot_reject_guard")
+    try {
+      await testClient.query(
+        `insert into logistics.delivery_evidence
+           (delivery_id, uploader_account_id, bucket, object_key,
+            content_type, size_bytes, sha256)
+         values ($1, $2, 'private-documents', $3, 'image/png', 2048, $4)`,
+        [
+          dlvDeliveryId,
+          dlvProviderId,
+          `logistics/${dlvDeliveryId}/${dlvProviderId}/probe-active-overflow`,
+          "2".repeat(64),
+        ],
+      )
+    } catch (error) {
+      dlvActivePhotoCapRejected =
+        error?.code === "23514" &&
+        String(error?.message).includes("delivery_evidence_limit_exceeded")
+      await testClient.query("rollback to savepoint delivery_photo_slot_reject_guard")
+    }
+  } finally {
+    await testClient.query("rollback to savepoint delivery_photo_slot_cap_guard")
+  }
+  assert(dlvActivePhotoCapRejected, "database enforces the five active/clean proof-photo cap")
+
+  let dlvFailedPhotoSlotReuse = false
+  await testClient.query("savepoint delivery_photo_failed_slot_guard")
+  try {
+    for (let index = 0; index < 5; index += 1) {
+      const failed = await testClient.query(
+        `insert into logistics.delivery_evidence
+           (delivery_id, uploader_account_id, bucket, object_key,
+            content_type, size_bytes, sha256)
+         values ($1, $2, 'private-documents', $3, 'image/jpeg', 2048, $4)
+         returning id`,
+        [
+          dlvDeliveryId,
+          dlvProviderId,
+          `logistics/${dlvDeliveryId}/${dlvProviderId}/probe-failed-${index}`,
+          "3".repeat(64),
+        ],
+      )
+      await testClient.query("reset role")
+      await testClient.query(
+        "update logistics.delivery_evidence set scan_state = 'FAILED', scanned_at = now(), scan_detail = 'probe failed' where id = $1",
+        [failed.rows[0].id],
+      )
+      await testClient.query("set local role hivorr_api")
+      await testClient.query("select platform.set_identity_context($1, $2)", [
+        dlvProviderId,
+        dlvProviderUserId,
+      ])
+    }
+    const replacement = await testClient.query(
+      `insert into logistics.delivery_evidence
+         (delivery_id, uploader_account_id, bucket, object_key,
+          content_type, size_bytes, sha256)
+       values ($1, $2, 'private-documents', $3, 'image/png', 2048, $4)
+       returning id`,
+      [
+        dlvDeliveryId,
+        dlvProviderId,
+        `logistics/${dlvDeliveryId}/${dlvProviderId}/probe-replacement`,
+        "4".repeat(64),
+      ],
+    )
+    dlvFailedPhotoSlotReuse = replacement.rows[0]?.id !== undefined
+  } finally {
+    await testClient.query("rollback to savepoint delivery_photo_failed_slot_guard")
+  }
+  assert(
+    dlvFailedPhotoSlotReuse,
+    "database permits a new proof photo after five FAILED rows without consuming a photo slot",
+  )
+
+  let dlvUploadAttemptCapRejected = false
+  await testClient.query("savepoint delivery_photo_attempt_cap_guard")
+  try {
+    for (let index = 0; index < 13; index += 1) {
+      const attempt = await testClient.query(
+        `insert into logistics.delivery_evidence
+           (delivery_id, uploader_account_id, bucket, object_key,
+            content_type, size_bytes, sha256)
+         values ($1, $2, 'private-documents', $3, 'image/jpeg', 2048, $4)
+         returning id`,
+        [
+          dlvDeliveryId,
+          dlvProviderId,
+          `logistics/${dlvDeliveryId}/${dlvProviderId}/probe-attempt-${index}`,
+          "5".repeat(64),
+        ],
+      )
+      await testClient.query("reset role")
+      await testClient.query(
+        "update logistics.delivery_evidence set scan_state = 'FAILED', scanned_at = now(), scan_detail = 'probe failed' where id = $1",
+        [attempt.rows[0].id],
+      )
+      await testClient.query("set local role hivorr_api")
+      await testClient.query("select platform.set_identity_context($1, $2)", [
+        dlvProviderId,
+        dlvProviderUserId,
+      ])
+    }
+    await testClient.query("savepoint delivery_photo_attempt_reject_guard")
+    try {
+      await testClient.query(
+        `insert into logistics.delivery_evidence
+           (delivery_id, uploader_account_id, bucket, object_key,
+            content_type, size_bytes, sha256)
+         values ($1, $2, 'private-documents', $3, 'image/png', 2048, $4)`,
+        [
+          dlvDeliveryId,
+          dlvProviderId,
+          `logistics/${dlvDeliveryId}/${dlvProviderId}/probe-attempt-overflow`,
+          "6".repeat(64),
+        ],
+      )
+    } catch (error) {
+      dlvUploadAttemptCapRejected =
+        error?.code === "23514" &&
+        String(error?.message).includes("delivery_evidence_upload_limit_exceeded")
+      await testClient.query("rollback to savepoint delivery_photo_attempt_reject_guard")
+    }
+  } finally {
+    await testClient.query("rollback to savepoint delivery_photo_attempt_cap_guard")
+  }
+  assert(
+    dlvUploadAttemptCapRejected,
+    "database enforces the fifteen-attempt lifetime upload cap per delivery",
+  )
+
+  let dlvConfirmationRequiredRejected = false
+  await testClient.query("savepoint delivery_confirmation_required_guard")
+  try {
+    await testClient.query(
+      `update logistics.deliveries
+          set status = 'DELIVERED', proof_note = '  Probe completed  '
+        where id = $1`,
+      [dlvDeliveryId],
+    )
+  } catch (error) {
+    dlvConfirmationRequiredRejected =
+      error?.code === "23514" &&
+      String(error?.message).includes("delivery_confirmation_not_consumed")
+    await testClient.query("rollback to savepoint delivery_confirmation_required_guard")
+  }
+  assert(dlvConfirmationRequiredRejected, "completion requires a consumed confirmation code")
+  let dlvConfirmationLockProbe = false
+  await testClient.query("savepoint delivery_confirmation_lock_guard")
+  try {
+    for (let attempt = 1; attempt <= 5; attempt += 1) {
+      await testClient.query(
+        `update logistics.delivery_confirmation_codes
+            set failed_attempts = $2,
+                locked_until = case
+                  when $2 >= 5 then now() + interval '15 minutes'
+                  else null
+                end
+          where delivery_id = $1
+            and used_at is null
+            and invalidated_at is null`,
+        [dlvDeliveryId, attempt],
+      )
+    }
+    const dlvLockedConsume = await testClient.query(
+      `update logistics.delivery_confirmation_codes
+          set used_at = now(),
+              failed_attempts = 0,
+              locked_until = null
+        where delivery_id = $1
+          and used_at is null
+          and invalidated_at is null
+          and (locked_until is null or locked_until <= now())`,
+      [dlvDeliveryId],
+    )
+    const dlvLockedState = await testClient.query(
+      `select failed_attempts, locked_until,
+              (locked_until is not null and locked_until > now()) as is_locked,
+              locked_until > now() + interval '14 minutes' as at_least_14m,
+              locked_until < now() + interval '16 minutes' as at_most_16m
+         from logistics.delivery_confirmation_codes
+        where delivery_id = $1`,
+      [dlvDeliveryId],
+    )
+    dlvConfirmationLockProbe =
+      dlvLockedConsume.rowCount === 0 &&
+      dlvLockedState.rows[0].failed_attempts === 5 &&
+      dlvLockedState.rows[0].locked_until !== null &&
+      dlvLockedState.rows[0].is_locked === true &&
+      dlvLockedState.rows[0].at_least_14m === true &&
+      dlvLockedState.rows[0].at_most_16m === true
+  } finally {
+    await testClient.query("rollback to savepoint delivery_confirmation_lock_guard")
+  }
+  assert(
+    dlvConfirmationLockProbe,
+    "five failed confirmation attempts lock verification for fifteen minutes on the database clock",
+  )
+  await testClient.query(
+    `update logistics.delivery_confirmation_codes
+        set failed_attempts = 5,
+            locked_until = now() - interval '1 second'
+      where delivery_id = $1`,
+    [dlvDeliveryId],
+  )
+  const dlvConsumed = await testClient.query(
+    `update logistics.delivery_confirmation_codes
+        set used_at = now(),
+            failed_attempts = 0,
+            locked_until = null
+      where delivery_id = $1
+        and used_at is null
+        and invalidated_at is null
+        and (locked_until is null or locked_until <= now())`,
+    [dlvDeliveryId],
+  )
+  assert(dlvConsumed.rowCount === 1, "confirmation code is consumed once after lock expiry")
+  const dlvConsumedAgain = await testClient.query(
+    `update logistics.delivery_confirmation_codes
+        set used_at = now(),
+            failed_attempts = 0,
+            locked_until = null
+      where delivery_id = $1
+        and used_at is null
+        and invalidated_at is null
+        and (locked_until is null or locked_until <= now())`,
+    [dlvDeliveryId],
+  )
+  assert(dlvConsumedAgain.rowCount === 0, "consumed confirmation code cannot be reused")
+  await testClient.query(
+    `update logistics.deliveries
+        set status = 'DELIVERED', proof_note = '  Probe completed  '
+      where id = $1`,
+    [dlvDeliveryId],
+  )
+  const dlvCompleted = await testClient.query(
+    `select status, proof_note, completed_at, proof_recorded_at,
+            proof_recorded_by_account_id
+       from logistics.deliveries where id = $1`,
+    [dlvDeliveryId],
+  )
+  assert(
+    dlvCompleted.rows[0].status === "DELIVERED" &&
+      dlvCompleted.rows[0].proof_note === "Probe completed" &&
+      dlvCompleted.rows[0].completed_at !== null &&
+      dlvCompleted.rows[0].proof_recorded_at !== null &&
+      dlvCompleted.rows[0].proof_recorded_by_account_id === dlvProviderId,
+    "completion with clean evidence stamps proof timestamps and recorder",
+  )
+  let dlvEventUpdateRejected = false
+  await testClient.query("savepoint delivery_event_append_only_guard")
+  try {
+    await testClient.query(
+      "update logistics.delivery_events set event_type = 'DELIVERY_FAILED' where id = $1",
+      [dlvEventOne.rows[0].id],
+    )
+  } catch (error) {
+    dlvEventUpdateRejected = error?.code === "42501"
+    await testClient.query("rollback to savepoint delivery_event_append_only_guard")
+  }
+  assert(dlvEventUpdateRejected, "delivery tracking events are append-only")
+  let dlvEvidenceDeleteRejected = false
+  await testClient.query("savepoint delivery_evidence_delete_guard")
+  try {
+    await testClient.query("delete from logistics.delivery_evidence where id = $1", [
+      dlvCleanEvidence.rows[0].id,
+    ])
+  } catch (error) {
+    dlvEvidenceDeleteRejected =
+      error?.code === "42501" &&
+      (String(error?.message).includes("permission denied") ||
+        String(error?.message).includes("logistics_record_retained"))
+    await testClient.query("rollback to savepoint delivery_evidence_delete_guard")
+  }
+  assert(dlvEvidenceDeleteRejected, "delivery evidence is retained; no delete path")
+  let dlvDeliveryDeleteRejected = false
+  await testClient.query("savepoint delivery_delete_guard")
+  try {
+    await testClient.query("delete from logistics.deliveries where id = $1", [dlvDeliveryId])
+  } catch (error) {
+    dlvDeliveryDeleteRejected =
+      error?.code === "42501" &&
+      (String(error?.message).includes("permission denied") ||
+        String(error?.message).includes("logistics_record_retained"))
+    await testClient.query("rollback to savepoint delivery_delete_guard")
+  }
+  assert(dlvDeliveryDeleteRejected, "deliveries are retained; no delete path")
+
+  // Terminal invalidation: an unused confirmation code is invalidated when the
+  // delivery becomes FAILED/CANCELLED, clearing attempts/lock and refusing use.
+  await testClient.query("reset role")
+  const dlvCancelContextId = "01900000-0000-7000-8000-00000000d502"
+  const dlvCancelAssignment = await testClient.query(
+    `insert into logistics.assignments
+       (context_type, context_id, provider_account_id, requester_account_id,
+        seller_account_id, status, offered_at, expires_at)
+     values ('order', $1, $2, $3, $4, 'OFFERED', now(), now() + interval '10 minutes')
+     returning id`,
+    [dlvCancelContextId, dlvOutsiderId, dlvRequesterId, dlvSellerId],
+  )
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    dlvOutsiderId,
+    dlvOutsiderUserId,
+  ])
+  await testClient.query("update logistics.assignments set status = 'ACCEPTED' where id = $1", [
+    dlvCancelAssignment.rows[0].id,
+  ])
+  const dlvCancelDelivery = await testClient.query(
+    `insert into logistics.deliveries
+       (assignment_id, context_type, context_id, requester_account_id, provider_account_id)
+     values ($1, 'order', $2, $3, $4)
+     returning id`,
+    [dlvCancelAssignment.rows[0].id, dlvCancelContextId, dlvRequesterId, dlvOutsiderId],
+  )
+  const dlvCancelDeliveryId = dlvCancelDelivery.rows[0].id
+  await testClient.query("set local role hivorr_api")
+  await testClient.query(
+    `insert into logistics.delivery_confirmation_codes (delivery_id, code_hash, key_id)
+     values ($1, $2, $3)`,
+    [dlvCancelDeliveryId, "c".repeat(64), "v1"],
+  )
+  for (let attempt = 1; attempt <= 5; attempt += 1) {
+    await testClient.query(
+      `update logistics.delivery_confirmation_codes
+          set failed_attempts = $2,
+              locked_until = case
+                when $2 >= 5 then now() + interval '15 minutes'
+                else null
+              end
+        where delivery_id = $1
+          and used_at is null
+          and invalidated_at is null`,
+      [dlvCancelDeliveryId, attempt],
+    )
+  }
+  await testClient.query("update logistics.deliveries set status = 'CANCELLED' where id = $1", [
+    dlvCancelDeliveryId,
+  ])
+  const dlvInvalidated = await testClient.query(
+    `select failed_attempts, locked_until, used_at, invalidated_at
+       from logistics.delivery_confirmation_codes
+      where delivery_id = $1`,
+    [dlvCancelDeliveryId],
+  )
+  assert(
+    dlvInvalidated.rows[0].invalidated_at !== null &&
+      dlvInvalidated.rows[0].used_at === null &&
+      dlvInvalidated.rows[0].failed_attempts === 0 &&
+      dlvInvalidated.rows[0].locked_until === null,
+    "terminal FAILED/CANCELLED transition invalidates an unused confirmation code and clears attempts/lock",
+  )
+  const dlvInvalidatedConsume = await testClient.query(
+    `update logistics.delivery_confirmation_codes
+        set used_at = now(),
+            failed_attempts = 0,
+            locked_until = null
+      where delivery_id = $1
+        and used_at is null
+        and invalidated_at is null
+        and (locked_until is null or locked_until <= now())`,
+    [dlvCancelDeliveryId],
+  )
+  assert(dlvInvalidatedConsume.rowCount === 0, "invalidated confirmation code cannot be consumed")
+  let dlvInvalidatedReuseRejected = false
+  await testClient.query("savepoint delivery_confirmation_invalidated_guard")
+  try {
+    await testClient.query(
+      "update logistics.delivery_confirmation_codes set used_at = now() where delivery_id = $1",
+      [dlvCancelDeliveryId],
+    )
+  } catch (error) {
+    dlvInvalidatedReuseRejected =
+      error?.code === "23514" &&
+      String(error?.message).includes("delivery_confirmation_terminal_conflict")
+    await testClient.query("rollback to savepoint delivery_confirmation_invalidated_guard")
+  }
+  assert(dlvInvalidatedReuseRejected, "invalidated confirmation code cannot be marked used")
+  await testClient.query("rollback")
+
+  // ---- Multi-party escrow funding and split settlement (EP-04-030) ----
+  await testClient.query("begin")
+  try {
+    const splAccount = async (label) => {
+      const row = await testClient.query(
+        "insert into identity.accounts (legal_name, kyc_tier) values ($1, 'tier_1') returning id",
+        [`Split probe ${label}`],
+      )
+      return row.rows[0].id
+    }
+    const splBuyerId = await splAccount("buyer")
+    const splSellerId = await splAccount("seller")
+    const splRiderId = await splAccount("rider")
+    const splOutsiderId = await splAccount("outsider")
+    const splAdminUser = await testClient.query(
+      `insert into identity.users (account_id, email)
+       values ($1, $2) returning id`,
+      [splOutsiderId, `split-probe-admin-${Date.now()}@example.test`],
+    )
+    const splAdminUserId = splAdminUser.rows[0].id
+    const splNoPermUser = await testClient.query(
+      `insert into identity.users (account_id, email)
+       values ($1, $2) returning id`,
+      [splOutsiderId, `split-probe-noperm-${Date.now()}@example.test`],
+    )
+    const splNoPermUserId = splNoPermUser.rows[0].id
+    await testClient.query(
+      `insert into admin.permission_grants (user_id, permission_key, scope_type, reason)
+       values ($1, 'admin.report.read', 'platform', 'split probe')`,
+      [splAdminUserId],
+    )
+    await testClient.query(
+      `insert into profile.activity_activations (account_id, activity_id, state)
+       values ($1, 'market.sell', 'ACTIVE')`,
+      [splSellerId],
+    )
+    await testClient.query(
+      `insert into profile.verification_cases (account_id, lane, state)
+       values ($1, 'identity', 'APPROVED'), ($1, 'seller', 'APPROVED')`,
+      [splSellerId],
+    )
+
+    const splMetadata = await testClient.query(
+      `select c.relrowsecurity as enabled, c.relforcerowsecurity as forced
+         from pg_class c where c.oid = 'finance.split_settlements'::regclass`,
+    )
+    assert(
+      splMetadata.rows[0]?.enabled === true && splMetadata.rows[0]?.forced === true,
+      "finance.split_settlements enables and forces row level security",
+    )
+    const splComment = await testClient.query(
+      "select obj_description('finance.split_settlements'::regclass, 'pg_class') as comment",
+    )
+    assert(
+      typeof splComment.rows[0]?.comment === "string" &&
+        splComment.rows[0].comment.trim().length > 0,
+      "finance.split_settlements has a table comment",
+    )
+    const splPolicies = await testClient.query(
+      `select policyname, cmd from pg_policies
+        where schemaname = 'finance' and tablename = 'split_settlements'
+        order by policyname`,
+    )
+    const splApiPolicies = splPolicies.rows
+      .filter(
+        (row) => !row.policyname.includes("_definer_") && !row.policyname.includes("_worker_"),
+      )
+      .map((row) => row.cmd)
+      .sort()
+    assert(
+      JSON.stringify(splApiPolicies) === JSON.stringify(["INSERT", "SELECT", "UPDATE"]),
+      "split settlements expose one policy per permitted API operation",
+    )
+    const splDefinerPolicies = splPolicies.rows.filter((row) =>
+      row.policyname.includes("_definer_"),
+    )
+    assert(
+      splDefinerPolicies.length === 3,
+      "split settlements have narrow definer select/insert/update policies",
+    )
+    for (const [column, privilege, expected] of [
+      ["activity_id", "insert", true],
+      ["funding_entry_id", "insert", true],
+      ["buyer_payment", "insert", true],
+      ["status", "insert", false],
+      ["status", "update", true],
+      ["release_entry_id", "update", true],
+      ["buyer_payment", "update", false],
+      ["funding_entry_id", "update", false],
+      ["activity_id", "update", false],
+    ]) {
+      const check = await testClient.query(
+        `select has_column_privilege('hivorr_api', 'finance.split_settlements', '${column}', '${privilege}') as allowed`,
+      )
+      assert(
+        check.rows[0]?.allowed === expected,
+        `split settlements ${privilege} on ${column} matches the least-privilege grant`,
+      )
+    }
+    for (const privilege of ["delete", "truncate"]) {
+      const denied = await testClient.query(
+        `select has_table_privilege('hivorr_api', 'finance.split_settlements', '${privilege}') as allowed`,
+      )
+      assert(denied.rows[0]?.allowed === false, `api cannot ${privilege} split settlements`)
+    }
+    const splTriggers = await testClient.query(
+      `select tgname from pg_trigger
+        where tgrelid = 'finance.split_settlements'::regclass and not tgisinternal`,
+    )
+    const splTriggerNames = new Set(splTriggers.rows.map((row) => row.tgname))
+    for (const trigger of [
+      "split_settlements_validate",
+      "split_settlements_no_delete",
+      "split_settlements_no_truncate",
+    ]) {
+      assert(splTriggerNames.has(trigger), `split settlement trigger ${trigger} exists`)
+    }
+    const splIndexes = await testClient.query(
+      "select indexname from pg_indexes where schemaname = 'finance' and tablename = 'split_settlements'",
+    )
+    const splIndexNames = new Set(splIndexes.rows.map((row) => row.indexname))
+    for (const index of [
+      "split_settlements_buyer_idx",
+      "split_settlements_seller_idx",
+      "split_settlements_rider_idx",
+    ]) {
+      assert(splIndexNames.has(index), `split settlement index ${index} exists`)
+    }
+    const splConstraints = await testClient.query(
+      "select count(*)::int as count from pg_constraint where conrelid = 'finance.split_settlements'::regclass",
+    )
+    assert(splConstraints.rows[0].count >= 12, "split settlements declare shape/sum/linkage checks")
+
+    const splLedger = async (kind, ownerType, ownerId) =>
+      (
+        await testClient.query(
+          `insert into finance.ledger_accounts (kind, owner_type, owner_id, currency)
+           values ($1, $2, $3, 'NGN') returning id`,
+          [kind, ownerType, ownerId],
+        )
+      ).rows[0].id
+    const splBuyerWallet = await splLedger("user_wallet", "account", splBuyerId)
+    const splSellerWallet = await splLedger("user_wallet", "account", splSellerId)
+    const splRef = "00000000-0000-7000-8000-00000000f501"
+    const splRef2 = "00000000-0000-7000-8000-00000000f502"
+    const splEscrowLedger = await splLedger("escrow", "activity", splRef)
+    await testClient.query(
+      `insert into finance.escrow_accounts
+         (ledger_account_id, payer_account_id, activity_id, activity_ref, currency)
+       values ($1, $2, 'market.buy', $3, 'NGN') returning id`,
+      [splEscrowLedger, splBuyerId, splRef],
+    )
+    const splFundEntry = await testClient.query(
+      `insert into finance.journal_entries
+         (kind, reference, currency, activity_id, idempotency_key)
+       values ('escrow_hold', $1, 'NGN', 'market.buy', $2)
+       returning id`,
+      [`SPL-FUND-${Date.now()}`, `spl-fund-${Date.now()}`],
+    )
+    await testClient.query(
+      `insert into finance.postings
+         (entry_id, ledger_account_id, direction, amount, currency, activity_id)
+       values ($1, $2, 'debit', 100.0000, 'NGN', 'market.buy'),
+              ($1, $3, 'credit', 100.0000, 'NGN', 'market.buy')`,
+      [splFundEntry.rows[0].id, splEscrowLedger, splBuyerWallet],
+    )
+    const splRelEntry = await testClient.query(
+      `insert into finance.journal_entries
+         (kind, reference, currency, activity_id, idempotency_key)
+       values ('escrow_release', $1, 'NGN', 'market.buy', $2)
+       returning id`,
+      [`SPL-REL-${Date.now()}`, `spl-rel-${Date.now()}`],
+    )
+    await testClient.query(
+      `insert into finance.postings
+         (entry_id, ledger_account_id, direction, amount, currency, activity_id)
+       values ($1, $2, 'debit', 100.0000, 'NGN', 'market.buy'),
+              ($1, $3, 'credit', 100.0000, 'NGN', 'market.buy')`,
+      [splRelEntry.rows[0].id, splSellerWallet, splEscrowLedger],
+    )
+    const splSecondFund = await testClient.query(
+      `insert into finance.journal_entries
+         (kind, reference, currency, activity_id, idempotency_key)
+       values ('escrow_hold', $1, 'NGN', 'market.buy', $2)
+       returning id`,
+      [`SPL-FUND2-${Date.now()}`, `spl-fund2-${Date.now()}`],
+    )
+    await testClient.query(
+      `insert into finance.postings
+         (entry_id, ledger_account_id, direction, amount, currency, activity_id)
+       values ($1, $2, 'debit', 50.0000, 'NGN', 'market.buy'),
+              ($1, $3, 'credit', 50.0000, 'NGN', 'market.buy')`,
+      [splSecondFund.rows[0].id, splBuyerWallet, clearingLedgerId],
+    )
+    await testClient.query("set constraints all immediate")
+
+    // Admin dispute helper on a probe dispute row.
+    const splCase = await testClient.query(
+      `insert into admin.cases (reference, case_type, title)
+       values ($1, 'dispute', 'Split probe dispute') returning id`,
+      [`SPL-CASE-${Date.now()}`],
+    )
+    await testClient.query(
+      `insert into admin.disputes
+         (reference, case_id, activity_id, activity_ref, opened_by_account_id,
+          currency, claimed_amount, opened_by_user_id)
+       values ($1, $2, 'market.buy', $3, $4, 'NGN', 100.0000, $5)`,
+      [`SPL-DISPUTE-${Date.now()}`, splCase.rows[0].id, splRef, splBuyerId, splAdminUserId],
+    )
+    const splDispute = await testClient.query(
+      `select admin.activity_has_open_dispute('market.buy', $1) as open,
+              admin.activity_has_open_dispute('market.buy', $2) as other`,
+      [splRef, splRef2],
+    )
+    assert(
+      splDispute.rows[0]?.open === true && splDispute.rows[0]?.other === false,
+      "open dispute helper returns boolean existence without exposing dispute rows",
+    )
+    const splSellerEligibility = await testClient.query(
+      `select account_id, seller_active, identity_approved, seller_approved
+         from profile.public_seller_eligibility($1::uuid[]) order by account_id`,
+      [[splSellerId, splRiderId]],
+    )
+    const splSellerFlags = splSellerEligibility.rows.find((row) => row.account_id === splSellerId)
+    const splRiderFlags = splSellerEligibility.rows.find((row) => row.account_id === splRiderId)
+    assert(
+      splSellerFlags?.seller_active === true &&
+        splSellerFlags?.identity_approved === true &&
+        splSellerFlags?.seller_approved === true &&
+        splRiderFlags?.seller_active === false &&
+        splRiderFlags?.seller_approved === false,
+      "seller eligibility lookup returns boolean flags only",
+    )
+
+    await testClient.query("set local role hivorr_api")
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      splBuyerId,
+      splAdminUserId,
+    ])
+    const splInserted = await testClient.query(
+      `insert into finance.split_settlements
+         (activity_id, activity_ref, currency, buyer_account_id, seller_account_id,
+          item_subtotal, delivery_fee, buyer_payment, funding_entry_id)
+       values ('market.buy', $1, 'NGN', $2, $3, 100.0000, 0.0000, 100.0000, $4)
+       returning id`,
+      [splRef, splBuyerId, splSellerId, splFundEntry.rows[0].id],
+    )
+    const splId = splInserted.rows[0].id
+    assert(splInserted.rowCount === 1, "buyer may insert its funded split settlement")
+    const splBuyerVisible = await testClient.query(
+      "select count(*)::int as count from finance.split_settlements where id = $1",
+      [splId],
+    )
+    assert(splBuyerVisible.rows[0].count === 1, "buyer participant can read split settlement")
+
+    await testClient.query("savepoint spl_invalid_insert")
+    let splInvalidPaymentRejected = false
+    try {
+      await testClient.query(
+        `insert into finance.split_settlements
+           (activity_id, activity_ref, currency, buyer_account_id, seller_account_id,
+            item_subtotal, delivery_fee, buyer_payment, funding_entry_id)
+         values ('market.buy', $1, 'NGN', $2, $3, 100.0000, 0.0000, 120.0000, $4)`,
+        [splRef2, splBuyerId, splSellerId, splSecondFund.rows[0].id],
+      )
+    } catch (error) {
+      splInvalidPaymentRejected = error?.code === "23514"
+      await testClient.query("rollback to savepoint spl_invalid_insert")
+    }
+    assert(
+      splInvalidPaymentRejected,
+      "split settlement rejects buyer_payment != item_subtotal + delivery_fee",
+    )
+
+    await testClient.query("savepoint spl_funding_update")
+    let splFundingImmutableRejected = false
+    try {
+      await testClient.query(
+        "update finance.split_settlements set buyer_payment = 90.0000 where id = $1",
+        [splId],
+      )
+    } catch (error) {
+      splFundingImmutableRejected = error?.code === "42501"
+      await testClient.query("rollback to savepoint spl_funding_update")
+    }
+    assert(splFundingImmutableRejected, "api cannot rewrite funding terms on split settlement")
+
+    await testClient.query("savepoint spl_release_transition")
+    const splReleased = await testClient.query(
+      `update finance.split_settlements
+          set status = 'released', rider_account_id = $2, release_entry_id = $3,
+              release_trigger = 'CONFIRMED', seller_commission_bps = 0, rider_share_bps = 8000,
+              seller_commission = 0.0000, seller_payout = 100.0000, rider_payout = 0.0000,
+              platform_delivery_margin = 0.0000, platform_fee = 0.0000
+        where id = $1
+        returning status, released_at`,
+      [splId, splRiderId, splRelEntry.rows[0].id],
+    )
+    assert(
+      splReleased.rowCount === 1 &&
+        splReleased.rows[0].status === "released" &&
+        splReleased.rows[0].released_at !== null,
+      "buyer may apply the single funded -> released transition",
+    )
+    const splSummary = await testClient.query(
+      `select status, escrow_in::text as escrow_in, held::text as held,
+              released::text as released, seller_payout::text as seller_payout,
+              rider_payout::text as rider_payout, platform_fee::text as platform_fee
+         from finance.split_settlement_summary('market.buy', $1::uuid[])`,
+      [[splRef]],
+    )
+    assert(
+      splSummary.rows[0]?.status === "released" &&
+        splSummary.rows[0]?.escrow_in === "100.0000" &&
+        splSummary.rows[0]?.held === "0.0000" &&
+        splSummary.rows[0]?.released === "100.0000" &&
+        splSummary.rows[0]?.seller_payout === "100.0000" &&
+        splSummary.rows[0]?.rider_payout === "0.0000" &&
+        splSummary.rows[0]?.platform_fee === "0.0000",
+      "split settlement summary derives escrow/payee amounts from linked postings",
+    )
+    const splReconciliation = await testClient.query(
+      `select status, seller_payout::text as seller_payout, platform_fee::text as platform_fee
+         from finance.list_split_settlement_reconciliation($1, 'market.buy', $2, 10)`,
+      [splAdminUserId, splRef],
+    )
+    assert(
+      splReconciliation.rows[0]?.status === "released" &&
+        splReconciliation.rows[0]?.seller_payout === "100.0000",
+      "control split reconciliation returns ledger-derived allocation",
+    )
+
+    for (const [label, accountId] of [
+      ["seller", splSellerId],
+      ["rider", splRiderId],
+    ]) {
+      await testClient.query("select platform.set_identity_context($1, $2)", [
+        accountId,
+        splAdminUserId,
+      ])
+      const visible = await testClient.query(
+        "select count(*)::int as count from finance.split_settlements where id = $1",
+        [splId],
+      )
+      assert(visible.rows[0].count === 1, `${label} participant can read split settlement`)
+      const outsiderUpdate = await testClient.query(
+        "update finance.split_settlements set status = 'funded' where id = $1",
+        [splId],
+      )
+      assert(outsiderUpdate.rowCount === 0, `${label} cannot rewrite released split settlement`)
+    }
+
+    // Earnings read-model ledger probe (EP-04-032): a payee can sum only its
+    // own wallet debit on the release entry through RLS; a non-owner cannot.
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      splSellerId,
+      splAdminUserId,
+    ])
+    const splSellerEarningsLedger = await testClient.query(
+      `select coalesce((
+         select sum(p.amount)
+           from finance.postings p
+           join finance.ledger_accounts la on la.id = p.ledger_account_id
+          where p.entry_id = $1
+            and p.direction = 'debit'
+            and la.kind = 'user_wallet'
+            and la.owner_type = 'account'
+            and la.owner_id = $2
+       ), 0)::numeric(20,4)::text as payout`,
+      [splRelEntry.rows[0].id, splSellerId],
+    )
+    assert(
+      splSellerEarningsLedger.rows[0]?.payout === "100.0000",
+      "seller can read its own release payout posting for the earnings read model",
+    )
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      splBuyerId,
+      splAdminUserId,
+    ])
+    const splBuyerSellerLedger = await testClient.query(
+      `select coalesce((
+         select sum(p.amount)
+           from finance.postings p
+           join finance.ledger_accounts la on la.id = p.ledger_account_id
+          where p.entry_id = $1
+            and p.direction = 'debit'
+            and la.kind = 'user_wallet'
+            and la.owner_type = 'account'
+            and la.owner_id = $2
+       ), 0)::numeric(20,4)::text as payout`,
+      [splRelEntry.rows[0].id, splSellerId],
+    )
+    assert(
+      splBuyerSellerLedger.rows[0]?.payout === "0.0000",
+      "a non-owner cannot read another payee's release payout posting under RLS",
+    )
+
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      splOutsiderId,
+      splAdminUserId,
+    ])
+    const splOutsiderVisible = await testClient.query(
+      "select count(*)::int as count from finance.split_settlements where id = $1",
+      [splId],
+    )
+    assert(
+      splOutsiderVisible.rows[0].count === 0,
+      "rls hides split settlements from a non-participant",
+    )
+    await testClient.query("savepoint spl_outsider_insert")
+    let splOutsiderInsertRejected = false
+    try {
+      await testClient.query(
+        `insert into finance.split_settlements
+           (activity_id, activity_ref, currency, buyer_account_id, seller_account_id,
+            item_subtotal, delivery_fee, buyer_payment, funding_entry_id)
+         values ('market.buy', $1, 'NGN', $2, $3, 50.0000, 0.0000, 50.0000, $4)`,
+        [splRef2, splBuyerId, splSellerId, splSecondFund.rows[0].id],
+      )
+    } catch (error) {
+      splOutsiderInsertRejected = error?.code === "42501"
+      await testClient.query("rollback to savepoint spl_outsider_insert")
+    }
+    assert(splOutsiderInsertRejected, "rls refuses a split settlement written for another buyer")
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      splBuyerId,
+      splAdminUserId,
+    ])
+    await testClient.query("savepoint spl_immutable_after_release")
+    let splReleasedImmutable = false
+    try {
+      await testClient.query(
+        `update finance.split_settlements
+            set status = 'funded', release_entry_id = null, released_at = null,
+                release_trigger = null
+          where id = $1`,
+        [splId],
+      )
+    } catch (error) {
+      splReleasedImmutable = error?.code === "42501" || error?.code === "23514"
+      await testClient.query("rollback to savepoint spl_immutable_after_release")
+    }
+    assert(splReleasedImmutable, "released split settlement is immutable")
+    await testClient.query("savepoint spl_delete_guard")
+    let splDeleteRejected = false
+    try {
+      await testClient.query("delete from finance.split_settlements where id = $1", [splId])
+    } catch (error) {
+      splDeleteRejected = error?.code === "42501"
+      await testClient.query("rollback to savepoint spl_delete_guard")
+    }
+    assert(splDeleteRejected, "split settlements have no delete path")
+
+    await testClient.query("savepoint spl_report_denied")
+    let splDeniedReport = false
+    try {
+      await testClient.query(
+        `select * from finance.list_split_settlement_reconciliation($1, null, null, 10)`,
+        [splNoPermUserId],
+      )
+    } catch (error) {
+      splDeniedReport = error?.code === "42501"
+    }
+    assert(splDeniedReport === true, "control split reconciliation permission is enforced")
+    await testClient.query("rollback to savepoint spl_report_denied")
+
+    await testClient.query("reset role")
+    await testClient.query("rollback")
+  } catch (error) {
+    await testClient.query("rollback").catch(() => undefined)
+    throw error
+  }
+
+  // ---- Refund/reversal and auto-release schema probes (EP-04-033) ----
+  const refundTable = await testClient.query(
+    `select c.relrowsecurity as enabled, c.relforcerowsecurity as forced,
+            obj_description(c.oid, 'pg_class') as comment
+       from pg_class c
+      where c.oid = 'finance.split_refunds'::regclass`,
+  )
+  assert(
+    refundTable.rows[0]?.enabled === true && refundTable.rows[0]?.forced === true,
+    "finance.split_refunds enables and forces row level security",
+  )
+  assert(
+    typeof refundTable.rows[0]?.comment === "string" &&
+      refundTable.rows[0].comment.trim().length > 0,
+    "finance.split_refunds has a table comment",
+  )
+  const refundPolicies = await testClient.query(
+    `select policyname, roles::text as roles, cmd
+       from pg_policies
+      where schemaname = 'finance' and tablename = 'split_refunds'
+      order by policyname`,
+  )
+  const refundApiPolicies = refundPolicies.rows
+    .filter((row) => !row.policyname.includes("_definer_") && row.roles.includes("hivorr_api"))
+    .map((row) => row.cmd)
+    .sort()
+  assert(
+    JSON.stringify(refundApiPolicies) === JSON.stringify(["INSERT", "SELECT"]),
+    "split_refunds exposes only participant select/insert to the API role",
+  )
+  assert(
+    refundPolicies.rows.filter((row) => row.policyname.includes("_definer_")).length === 3,
+    "split_refunds has narrow definer select/insert/update policies",
+  )
+  for (const [privilege, expected] of [
+    ["select", true],
+    ["insert", false],
+    ["update", false],
+    ["delete", false],
+    ["truncate", false],
+  ]) {
+    const check = await testClient.query(
+      `select has_table_privilege('hivorr_api', 'finance.split_refunds', '${privilege}') as allowed`,
+    )
+    assert(
+      check.rows[0]?.allowed === expected,
+      `api ${privilege} grant on split_refunds is ${expected}`,
+    )
+  }
+  for (const [column, privilege, expected] of [
+    ["buyer_refund", "insert", true],
+    ["approval_request_id", "insert", true],
+    ["created_by_user_id", "insert", true],
+    ["buyer_refund", "update", false],
+    ["settlement_id", "update", false],
+  ]) {
+    const check = await testClient.query(
+      `select has_column_privilege('hivorr_api', 'finance.split_refunds', '${column}', '${privilege}') as allowed`,
+    )
+    assert(
+      check.rows[0]?.allowed === expected,
+      `split_refunds ${privilege} on ${column} matches the least-privilege grant`,
+    )
+  }
+  for (const privilege of ["select", "insert"]) {
+    const worker = await testClient.query(
+      `select has_table_privilege('hivorr_worker', 'finance.split_refunds', '${privilege}') as allowed`,
+    )
+    assert(worker.rows[0]?.allowed === false, `worker has no direct ${privilege} on split_refunds`)
+  }
+  const refundTriggers = await testClient.query(
+    `select tgname from pg_trigger
+      where tgrelid = 'finance.split_refunds'::regclass and not tgisinternal`,
+  )
+  const refundTriggerNames = new Set(refundTriggers.rows.map((row) => row.tgname))
+  for (const trigger of [
+    "split_refunds_no_update",
+    "split_refunds_no_delete",
+    "split_refunds_no_truncate",
+  ]) {
+    assert(refundTriggerNames.has(trigger), `split_refunds trigger ${trigger} exists`)
+  }
+  for (const index of ["split_refunds_activity_idx", "split_refunds_approval_idx"]) {
+    const found = await testClient.query(
+      "select 1 from pg_indexes where schemaname = 'finance' and indexname = $1",
+      [index],
+    )
+    assert(found.rowCount === 1, `split_refunds index ${index} exists`)
+  }
+  for (const [column, privilege, expected] of [
+    ["auto_release_attempts", "select", true],
+    ["status", "update", true],
+    ["release_entry_id", "update", true],
+    ["buyer_payment", "update", false],
+    ["auto_release_lease_owner", "update", false],
+  ]) {
+    const check = await testClient.query(
+      `select has_column_privilege('hivorr_worker', 'finance.split_settlements', '${column}', '${privilege}') as allowed`,
+    )
+    assert(
+      check.rows[0]?.allowed === expected,
+      `worker ${privilege} grant on split_settlements.${column} is ${expected}`,
+    )
+  }
+  for (const [column, privilege, expected] of [
+    ["auto_release_lease_owner", "update", false],
+    ["auto_release_attempts", "insert", false],
+  ]) {
+    const check = await testClient.query(
+      `select has_column_privilege('hivorr_api', 'finance.split_settlements', '${column}', '${privilege}') as allowed`,
+    )
+    assert(
+      check.rows[0]?.allowed === expected,
+      `api ${privilege} grant on split_settlements.${column} is ${expected}`,
+    )
+  }
+  for (const signature of [
+    "finance.claim_due_auto_releases(text, integer, bigint)",
+    "finance.finish_auto_release_attempt(text, uuid, text, boolean, text, integer)",
+  ]) {
+    const metadata = await testClient.query(
+      `select p.prosecdef as secdef,
+              exists (
+                select 1 from unnest(coalesce(p.proconfig, array[]::text[])) as cfg
+                 where cfg like 'search_path=%'
+              ) as pinned,
+              has_function_privilege('hivorr_api', p.oid, 'execute') as api_execute,
+              has_function_privilege('hivorr_readonly', p.oid, 'execute') as readonly_execute,
+              has_function_privilege('hivorr_worker', p.oid, 'execute') as worker_execute
+         from pg_proc p
+        where p.oid = $1::regprocedure`,
+      [signature],
+    )
+    const row = metadata.rows[0]
+    assert(
+      row?.secdef === true &&
+        row?.pinned === true &&
+        row?.api_execute === false &&
+        row?.readonly_execute === false &&
+        row?.worker_execute === true,
+      `${signature} is security definer with pinned search_path and worker-only execute`,
+    )
+  }
+
+  await testClient.query("begin")
+  try {
+    const refundBuyer = await testClient.query(
+      "insert into identity.accounts (legal_name, kyc_tier) values ('Refund Probe Buyer', 'tier_1') returning id",
+    )
+    const refundSeller = await testClient.query(
+      "insert into identity.accounts (legal_name, kyc_tier) values ('Refund Probe Seller', 'tier_1') returning id",
+    )
+    const refundRider = await testClient.query(
+      "insert into identity.accounts (legal_name, kyc_tier) values ('Refund Probe Rider', 'tier_1') returning id",
+    )
+    const refundOutsider = await testClient.query(
+      "insert into identity.accounts (legal_name, kyc_tier) values ('Refund Probe Outsider', 'tier_1') returning id",
+    )
+    const refundBuyerId = refundBuyer.rows[0].id
+    const refundSellerId = refundSeller.rows[0].id
+    const refundRiderId = refundRider.rows[0].id
+    const refundOutsiderId = refundOutsider.rows[0].id
+    const refundBuyerUser = await testClient.query(
+      "insert into identity.users (account_id, email) values ($1, $2) returning id",
+      [refundBuyerId, `refund-probe-buyer-${Date.now()}@example.test`],
+    )
+    const refundBuyerUserId = refundBuyerUser.rows[0].id
+    const refundRef = "00000000-0000-7000-8000-00000000f601"
+    const refundLedger = async (kind, ownerType, ownerId) =>
+      (
+        await testClient.query(
+          `insert into finance.ledger_accounts (kind, owner_type, owner_id, currency)
+           values ($1, $2, $3, 'NGN') returning id`,
+          [kind, ownerType, ownerId],
+        )
+      ).rows[0].id
+    const refundEscrowLedger = await refundLedger("escrow", "activity", refundRef)
+    const refundBuyerWallet = await refundLedger("user_wallet", "account", refundBuyerId)
+    const refundHoldEntry = await testClient.query(
+      `insert into finance.journal_entries
+         (kind, reference, currency, activity_id, idempotency_key)
+       values ('escrow_hold', $1, 'NGN', 'market.buy', $2)
+       returning id`,
+      [`REF-PROBE-HOLD-${Date.now()}`, `ref-probe-hold-${Date.now()}`],
+    )
+    await testClient.query(
+      `insert into finance.postings
+         (entry_id, ledger_account_id, direction, amount, currency, activity_id)
+       values ($1, $2, 'debit', 100.0000, 'NGN', 'market.buy'),
+              ($1, $3, 'credit', 100.0000, 'NGN', 'market.buy')`,
+      [refundHoldEntry.rows[0].id, refundEscrowLedger, refundBuyerWallet],
+    )
+    const refundEntry = await testClient.query(
+      `insert into finance.journal_entries
+         (kind, reference, currency, activity_id, idempotency_key)
+       values ('escrow_refund', $1, 'NGN', 'market.buy', $2)
+       returning id`,
+      [`REF-PROBE-REF-${Date.now()}`, `ref-probe-ref-${Date.now()}`],
+    )
+    await testClient.query(
+      `insert into finance.postings
+         (entry_id, ledger_account_id, direction, amount, currency, activity_id)
+       values ($1, $2, 'debit', 100.0000, 'NGN', 'market.buy'),
+              ($1, $3, 'credit', 100.0000, 'NGN', 'market.buy')`,
+      [refundEntry.rows[0].id, refundBuyerWallet, refundEscrowLedger],
+    )
+    const refundSettlement = await testClient.query(
+      `insert into finance.split_settlements
+         (activity_id, activity_ref, currency, buyer_account_id, seller_account_id,
+          rider_account_id, item_subtotal, delivery_fee, buyer_payment, funding_entry_id)
+       values ('market.buy', $1, 'NGN', $2, $3, $5, 100.0000, 0.0000, 100.0000, $4)
+       returning id`,
+      [refundRef, refundBuyerId, refundSellerId, refundHoldEntry.rows[0].id, refundRiderId],
+    )
+    const refundSettlementId = refundSettlement.rows[0].id
+    await testClient.query("set constraints all immediate")
+
+    await testClient.query("set local role hivorr_api")
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      refundBuyerId,
+      refundBuyerUserId,
+    ])
+    const refundInserted = await testClient.query(
+      `insert into finance.split_refunds
+         (settlement_id, activity_id, activity_ref, currency, source, split_state,
+          outcome, buyer_refund, seller_payout, rider_payout, platform_fee,
+          seller_reversal, rider_reversal, platform_reversal, refund_entry_id,
+          release_entry_id, reversal_entry_id, approval_request_id, reason,
+          created_by_user_id)
+       values ($1, 'market.buy', $2, 'NGN', 'PRE_DISPATCH_CANCELLATION', 'held',
+               'FULL_REFUND', 100.0000, 0, 0, 0, 0, 0, 0, $3, null, null, null,
+               'Synthetic DB probe refund', $4)
+       returning id`,
+      [refundSettlementId, refundRef, refundEntry.rows[0].id, refundBuyerUserId],
+    )
+    assert(refundInserted.rowCount === 1, "buyer participant can insert its held refund record")
+    const refundBuyerVisible = await testClient.query(
+      "select count(*)::int as count from finance.split_refunds where settlement_id = $1",
+      [refundSettlementId],
+    )
+    assert(refundBuyerVisible.rows[0].count === 1, "buyer participant can read its refund record")
+
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      refundSellerId,
+      refundBuyerUserId,
+    ])
+    const refundSellerVisible = await testClient.query(
+      "select count(*)::int as count from finance.split_refunds where settlement_id = $1",
+      [refundSettlementId],
+    )
+    assert(refundSellerVisible.rows[0].count === 1, "seller participant can read the refund record")
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      refundRiderId,
+      refundBuyerUserId,
+    ])
+    const refundRiderVisible = await testClient.query(
+      "select count(*)::int as count from finance.split_refunds where settlement_id = $1",
+      [refundSettlementId],
+    )
+    assert(refundRiderVisible.rows[0].count === 1, "rider participant can read the refund record")
+
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      refundOutsiderId,
+      refundBuyerUserId,
+    ])
+    const refundOutsiderVisible = await testClient.query(
+      "select count(*)::int as count from finance.split_refunds where settlement_id = $1",
+      [refundSettlementId],
+    )
+    assert(
+      refundOutsiderVisible.rows[0].count === 0,
+      "rls hides refund records from a non-participant",
+    )
+    await testClient.query("savepoint refund_outside_insert_guard")
+    let refundOutsiderInsertRejected = false
+    try {
+      await testClient.query(
+        `insert into finance.split_refunds
+           (settlement_id, activity_id, activity_ref, currency, source, split_state,
+            outcome, buyer_refund, refund_entry_id, reason, created_by_user_id)
+         values ($1, 'market.buy', $2, 'NGN', 'PRE_DISPATCH_CANCELLATION', 'held',
+                 'FULL_REFUND', 50.0000, $3, 'Synthetic outsider refund', $4)`,
+        [refundSettlementId, refundRef, refundEntry.rows[0].id, refundBuyerUserId],
+      )
+    } catch (error) {
+      refundOutsiderInsertRejected = error?.code === "42501"
+      await testClient.query("rollback to savepoint refund_outside_insert_guard")
+    }
+    assert(
+      refundOutsiderInsertRejected,
+      "rls refuses a refund record inserted by a non-participant",
+    )
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      refundBuyerId,
+      refundBuyerUserId,
+    ])
+    await testClient.query("savepoint refund_shape_guard")
+    let refundShapeRejected = false
+    try {
+      await testClient.query(
+        `insert into finance.split_refunds
+           (settlement_id, activity_id, activity_ref, currency, source, split_state,
+            outcome, buyer_refund, refund_entry_id, reason, created_by_user_id)
+         values ($1, 'market.buy', $2, 'NGN', 'DUAL_CONTROL', 'held',
+                 'FULL_REFUND', 100.0000, $3, 'Synthetic shape violation', $4)`,
+        [refundSettlementId, refundRef, refundEntry.rows[0].id, refundBuyerUserId],
+      )
+    } catch (error) {
+      refundShapeRejected =
+        error?.code === "23514" &&
+        String(error?.constraint ?? error?.message).includes("split_refunds_shape_check")
+      await testClient.query("rollback to savepoint refund_shape_guard")
+    }
+    assert(
+      refundShapeRejected,
+      "split_refunds refuses a dual-control row without an approval request",
+    )
+    await testClient.query("savepoint refund_duplicate_guard")
+    let refundDuplicateRejected = false
+    try {
+      await testClient.query(
+        `insert into finance.split_refunds
+           (settlement_id, activity_id, activity_ref, currency, source, split_state,
+            outcome, buyer_refund, refund_entry_id, reason, created_by_user_id)
+         values ($1, 'market.buy', $2, 'NGN', 'PRE_DISPATCH_CANCELLATION', 'held',
+                 'FULL_REFUND', 100.0000, $3, 'Synthetic duplicate refund', $4)`,
+        [refundSettlementId, refundRef, refundEntry.rows[0].id, refundBuyerUserId],
+      )
+    } catch (error) {
+      refundDuplicateRejected = error?.code === "23505"
+      await testClient.query("rollback to savepoint refund_duplicate_guard")
+    }
+    assert(refundDuplicateRejected, "split_refunds allows one refund record per settlement")
+    await testClient.query("savepoint refund_update_guard")
+    let refundUpdateRejected = false
+    try {
+      await testClient.query(
+        "update finance.split_refunds set buyer_refund = 50.0000 where settlement_id = $1",
+        [refundSettlementId],
+      )
+    } catch (error) {
+      refundUpdateRejected = error?.code === "42501"
+      await testClient.query("rollback to savepoint refund_update_guard")
+    }
+    assert(refundUpdateRejected, "refund records have no API update path")
+    await testClient.query("savepoint refund_delete_guard")
+    let refundDeleteRejected = false
+    try {
+      await testClient.query("delete from finance.split_refunds where settlement_id = $1", [
+        refundSettlementId,
+      ])
+    } catch (error) {
+      refundDeleteRejected = error?.code === "42501"
+      await testClient.query("rollback to savepoint refund_delete_guard")
+    }
+    assert(refundDeleteRejected, "refund records have no API delete path")
+    await testClient.query("reset role")
+    await testClient.query("rollback")
+  } catch (error) {
+    await testClient.query("rollback").catch(() => undefined)
+    throw error
+  }
+
+  // ---- Fee configuration write path and metadata (EP-04-031) ----
+  const feeReasonColumns = await testClient.query(
+    `select table_name, data_type, is_nullable
+       from information_schema.columns
+      where table_schema = 'market'
+        and column_name = 'reason'
+        and table_name in ('delivery_fee_configurations', 'seller_commission_configurations')
+      order by table_name`,
+  )
+  assert(
+    feeReasonColumns.rowCount === 2 &&
+      feeReasonColumns.rows.every((row) => row.data_type === "text" && row.is_nullable === "YES"),
+    "market fee configuration tables carry nullable operator reason metadata",
+  )
+  for (const [table, constraint] of [
+    ["delivery_fee_configurations", "delivery_fee_configurations_reason_length"],
+    ["seller_commission_configurations", "seller_commission_configurations_reason_length"],
+  ]) {
+    const found = await testClient.query(
+      `select count(*)::int as count from pg_constraint
+        where conrelid = $1::regclass and conname = $2`,
+      [`market.${table}`, constraint],
+    )
+    assert(found.rows[0].count === 1, `market.${table} reason length constraint exists`)
+  }
+  for (const [table, trigger] of [
+    ["delivery_fee_configurations", "delivery_fee_configurations_validate_window"],
+    ["seller_commission_configurations", "seller_commission_configurations_validate_window"],
+  ]) {
+    const found = await testClient.query(
+      `select count(*)::int as count from pg_trigger
+        where tgrelid = $1::regclass and tgname = $2 and not tgisinternal`,
+      [`market.${table}`, trigger],
+    )
+    assert(found.rows[0].count === 1, `market.${table} overlap trigger exists`)
+    const policies = await testClient.query(
+      `select policyname from pg_policies
+        where schemaname = 'market' and tablename = $1
+          and policyname in ($2, $3)
+        order by policyname`,
+      [table, `${table}_definer_select`, `${table}_definer_insert`],
+    )
+    assert(
+      policies.rowCount === 2,
+      `market.${table} has narrow definer select/insert policies for its write function`,
+    )
+  }
+  for (const [signature, apiAllowed] of [
+    [
+      "market.create_delivery_fee_configuration(uuid, numeric, numeric, numeric, numeric, numeric, integer, timestamptz, timestamptz, text)",
+      true,
+    ],
+    [
+      "market.create_seller_commission_configuration(uuid, integer, timestamptz, timestamptz, text)",
+      true,
+    ],
+    ["market.validate_delivery_fee_configuration_window()", false],
+    ["market.validate_seller_commission_configuration_window()", false],
+  ]) {
+    const metadata = await testClient.query(
+      `select p.prosecdef as secdef,
+              exists (
+                select 1 from unnest(coalesce(p.proconfig, array[]::text[])) as cfg
+                 where cfg like 'search_path=%'
+              ) as pinned,
+              has_function_privilege('hivorr_api', p.oid, 'execute') as api_execute,
+              has_function_privilege('hivorr_readonly', p.oid, 'execute') as readonly_execute,
+              has_function_privilege('hivorr_worker', p.oid, 'execute') as worker_execute
+         from pg_proc p
+        where p.oid = $1::regprocedure`,
+      [signature],
+    )
+    const row = metadata.rows[0]
+    assert(
+      row?.secdef === true &&
+        row?.pinned === true &&
+        row?.api_execute === apiAllowed &&
+        row?.readonly_execute === false &&
+        row?.worker_execute === false,
+      `${signature} is security definer with pinned search_path and least-privilege execute`,
+    )
+  }
+
+  await testClient.query("begin")
+  try {
+    const feeAdminAccount = await testClient.query(
+      "insert into identity.accounts (legal_name, kyc_tier) values ('Fee Probe Admin', 'tier_1') returning id",
+    )
+    const feeAdminAccountId = feeAdminAccount.rows[0].id
+    const feeAdminUser = await testClient.query(
+      "insert into identity.users (account_id, email) values ($1, $2) returning id",
+      [feeAdminAccountId, `fee-probe-admin-${Date.now()}@example.test`],
+    )
+    const feeAdminUserId = feeAdminUser.rows[0].id
+    const feeNoPermUser = await testClient.query(
+      "insert into identity.users (account_id, email) values ($1, $2) returning id",
+      [feeAdminAccountId, `fee-probe-noperm-${Date.now()}@example.test`],
+    )
+    const feeNoPermUserId = feeNoPermUser.rows[0].id
+    await testClient.query(
+      `insert into admin.permission_grants (user_id, permission_key, scope_type, reason)
+       values ($1, 'admin.configuration.write', 'platform', 'fee configuration DB probe')`,
+      [feeAdminUserId],
+    )
+
+    await testClient.query("set local role hivorr_api")
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      feeAdminAccountId,
+      feeAdminUserId,
+    ])
+
+    await testClient.query("savepoint fee_probe_no_permission")
+    let feeDenied = false
+    try {
+      await testClient.query(
+        `select * from market.create_seller_commission_configuration(
+           $1::uuid, 0::integer, '2026-01-01T00:00:00.000Z'::timestamptz,
+           '2026-07-01T00:00:00.000Z'::timestamptz, 'Synthetic probe reason'::text
+         )`,
+        [feeNoPermUserId],
+      )
+    } catch (error) {
+      feeDenied = error?.code === "42501"
+      await testClient.query("rollback to savepoint fee_probe_no_permission")
+    }
+    assert(feeDenied, "fee configuration write functions enforce admin.configuration.write")
+
+    await testClient.query("savepoint fee_probe_short_reason")
+    let feeShortReasonRejected = false
+    try {
+      await testClient.query(
+        `select * from market.create_seller_commission_configuration(
+           $1::uuid, 0::integer, '2026-01-01T00:00:00.000Z'::timestamptz,
+           null::timestamptz, ' x '::text
+         )`,
+        [feeAdminUserId],
+      )
+    } catch (error) {
+      feeShortReasonRejected = error?.code === "22023"
+      await testClient.query("rollback to savepoint fee_probe_short_reason")
+    }
+    assert(feeShortReasonRejected, "fee configuration writes require a reason")
+
+    const feeCreated = await testClient.query(
+      `select id, currency, base_fee::text as base_fee, rider_share_bps,
+              effective_to, reason, created_by
+         from market.create_delivery_fee_configuration(
+           $1::uuid, 500.0000::numeric, 3.000::numeric, 100.0000::numeric,
+           5.000::numeric, 50.0000::numeric, 8000::integer,
+           '2026-01-01T00:00:00.000Z'::timestamptz, null::timestamptz,
+           '  Synthetic probe delivery fee  '::text
+         )`,
+      [feeAdminUserId],
+    )
+    const feeCreatedRow = feeCreated.rows[0]
+    assert(
+      feeCreatedRow?.currency === "NGN" &&
+        feeCreatedRow?.base_fee === "500.0000" &&
+        feeCreatedRow?.rider_share_bps === 8000 &&
+        feeCreatedRow?.effective_to === null &&
+        feeCreatedRow?.reason === "Synthetic probe delivery fee" &&
+        feeCreatedRow?.created_by === feeAdminUserId,
+      "privileged delivery fee write stores NGN row, actor and trimmed reason",
+    )
+
+    await testClient.query("savepoint fee_probe_overlap")
+    let feeOverlapRejected = false
+    try {
+      await testClient.query(
+        `select * from market.create_delivery_fee_configuration(
+           $1::uuid, 600.0000::numeric, 3.000::numeric, 100.0000::numeric,
+           5.000::numeric, 50.0000::numeric, 8000::integer,
+           '2026-06-01T00:00:00.000Z'::timestamptz, null::timestamptz,
+           'Synthetic overlapping fee attempt'::text
+         )`,
+        [feeAdminUserId],
+      )
+    } catch (error) {
+      feeOverlapRejected =
+        error?.code === "23514" &&
+        String(error?.message).includes("delivery_fee_configuration_overlap")
+      await testClient.query("rollback to savepoint fee_probe_overlap")
+    }
+    assert(feeOverlapRejected, "fee configuration writes reject overlapping effective windows")
+
+    const commissionLaunch = await testClient.query(
+      `select seller_commission_bps, currency, reason, created_by
+         from market.create_seller_commission_configuration(
+           $1::uuid, 0::integer, '2026-01-01T00:00:00.000Z'::timestamptz,
+           '2026-07-01T00:00:00.000Z'::timestamptz,
+           'Synthetic launch zero-commission window'::text
+         )`,
+      [feeAdminUserId],
+    )
+    assert(
+      commissionLaunch.rows[0]?.seller_commission_bps === 0 &&
+        commissionLaunch.rows[0]?.currency === "NGN" &&
+        commissionLaunch.rows[0]?.reason === "Synthetic launch zero-commission window" &&
+        commissionLaunch.rows[0]?.created_by === feeAdminUserId,
+      "privileged seller commission write stores launch 0 bps row with actor and reason",
+    )
+    const commissionPostLaunch = await testClient.query(
+      `select seller_commission_bps, currency
+         from market.create_seller_commission_configuration(
+           $1::uuid, 500::integer, '2026-07-01T00:00:00.000Z'::timestamptz,
+           null::timestamptz, 'Synthetic post-launch five percent window'::text
+         )`,
+      [feeAdminUserId],
+    )
+    assert(
+      commissionPostLaunch.rows[0]?.seller_commission_bps === 500,
+      "adjacent non-overlapping commission window is appended",
+    )
+
+    await testClient.query("savepoint fee_probe_commission_overlap")
+    let commissionOverlapRejected = false
+    try {
+      await testClient.query(
+        `select * from market.create_seller_commission_configuration(
+           $1::uuid, 500::integer, '2026-03-01T00:00:00.000Z'::timestamptz,
+           null::timestamptz, 'Synthetic overlapping commission attempt'::text
+         )`,
+        [feeAdminUserId],
+      )
+    } catch (error) {
+      commissionOverlapRejected =
+        error?.code === "23514" &&
+        String(error?.message).includes("seller_commission_configuration_overlap")
+      await testClient.query("rollback to savepoint fee_probe_commission_overlap")
+    }
+    assert(
+      commissionOverlapRejected,
+      "seller commission writes reject overlapping effective windows",
+    )
+
+    await testClient.query("savepoint fee_probe_direct_update")
+    let directUpdateRejected = false
+    try {
+      await testClient.query(
+        "update market.delivery_fee_configurations set reason = null where id = $1",
+        [feeCreatedRow.id],
+      )
+    } catch (error) {
+      directUpdateRejected = error?.code === "42501"
+      await testClient.query("rollback to savepoint fee_probe_direct_update")
+    }
+    assert(directUpdateRejected, "api role cannot directly rewrite fee configuration rows")
+
+    await testClient.query("reset role")
+    await testClient.query("rollback")
+  } catch (error) {
+    await testClient.query("rollback").catch(() => undefined)
+    throw error
+  }
+
+  // ---- Commerce and errand dispute schema, RLS, constraints and grants ----
+  const disputeEvidenceMeta = await testClient.query(
+    `select c.relrowsecurity as rls, c.relforcerowsecurity as forced,
+            obj_description(c.oid, 'pg_class') as comment
+       from pg_class c
+       join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'admin' and c.relname = 'dispute_evidence'`,
+  )
+  assert(
+    disputeEvidenceMeta.rows[0]?.rls === true &&
+      disputeEvidenceMeta.rows[0]?.forced === true &&
+      String(disputeEvidenceMeta.rows[0]?.comment ?? "").includes("Private evidence"),
+    "admin.dispute_evidence enables and forces row level security with a metadata comment",
+  )
+  const disputeEvidencePolicies = await testClient.query(
+    `select policyname, cmd, array_to_string(roles, ',') as roles
+       from pg_policies
+      where schemaname = 'admin' and tablename = 'dispute_evidence'
+      order by cmd, policyname`,
+  )
+  assert(
+    disputeEvidencePolicies.rowCount === 3 &&
+      JSON.stringify([...new Set(disputeEvidencePolicies.rows.map((row) => row.cmd))].sort()) ===
+        JSON.stringify(["INSERT", "SELECT", "UPDATE"]) &&
+      disputeEvidencePolicies.rows.every(
+        (row) =>
+          row.policyname.startsWith("dispute_evidence_definer_") &&
+          row.roles === "hivorr_migrator,postgres",
+      ),
+    "admin.dispute_evidence exposes only migration-owner definer policies",
+  )
+  for (const role of ["hivorr_api", "hivorr_worker", "hivorr_readonly"]) {
+    for (const privilege of ["SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE"]) {
+      const held = await testClient.query(
+        `select has_table_privilege($1, 'admin.dispute_evidence', $2) as allowed`,
+        [role, privilege],
+      )
+      assert(
+        held.rows[0]?.allowed === false,
+        `${role} has no direct ${privilege} privilege on admin.dispute_evidence`,
+      )
+    }
+  }
+  for (const trigger of ["dispute_evidence_no_delete", "dispute_evidence_no_truncate"]) {
+    const found = await testClient.query(
+      `select count(*)::int as count from pg_trigger
+        where tgrelid = 'admin.dispute_evidence'::regclass
+          and tgname = $1 and not tgisinternal`,
+      [trigger],
+    )
+    assert(found.rows[0].count === 1, `admin.dispute_evidence trigger ${trigger} exists`)
+  }
+  for (const index of [
+    "disputes_commerce_active_activity_idx",
+    "approval_requests_pending_commerce_dispute_outcome_idx",
+    "dispute_evidence_dispute_idx",
+    "dispute_evidence_scan_queue_idx",
+  ]) {
+    const found = await testClient.query(
+      "select indexname from pg_indexes where schemaname in ('admin') and indexname = $1",
+      [index],
+    )
+    assert(found.rowCount === 1, `commerce dispute index ${index} exists`)
+  }
+  const disputeColumns = await testClient.query(
+    `select column_name from information_schema.columns
+      where table_schema = 'admin' and table_name = 'disputes'
+        and column_name = 'delivery_id'`,
+  )
+  assert(disputeColumns.rowCount === 1, "admin.disputes carries the delivery linkage column")
+
+  for (const spec of [
+    {
+      signature: "admin.party_commerce_dispute_view(uuid,uuid)",
+      api: true,
+      worker: false,
+    },
+    {
+      signature: "admin.list_party_commerce_disputes(uuid,text,uuid)",
+      api: true,
+      worker: false,
+    },
+    {
+      signature: "admin.commerce_dispute_view(uuid,uuid)",
+      api: true,
+      worker: false,
+    },
+    {
+      signature: "admin.list_commerce_disputes(uuid,text,uuid,text,integer)",
+      api: true,
+      worker: false,
+    },
+    {
+      signature: "admin.open_party_commerce_dispute(uuid,text,uuid,text)",
+      api: true,
+      worker: false,
+    },
+    {
+      signature: "admin.set_commerce_dispute_status(uuid,uuid,text,text)",
+      api: true,
+      worker: false,
+    },
+    {
+      signature: "admin.add_party_commerce_dispute_evidence(uuid,uuid,text,text,text,bigint,text)",
+      api: true,
+      worker: false,
+    },
+    {
+      signature: "admin.party_commerce_dispute_evidence_metadata(uuid)",
+      api: true,
+      worker: false,
+    },
+    {
+      signature: "admin.party_commerce_dispute_evidence_read(uuid,uuid)",
+      api: true,
+      worker: false,
+    },
+    {
+      signature:
+        "admin.request_commerce_dispute_outcome(uuid,uuid,text,numeric,numeric,numeric,numeric,text)",
+      api: true,
+      worker: false,
+    },
+    {
+      signature: "admin.decide_commerce_dispute_outcome(uuid,uuid,text,text)",
+      api: true,
+      worker: false,
+    },
+    {
+      signature: "admin.claim_dispute_evidence_for_scan(text,integer,bigint)",
+      api: false,
+      worker: true,
+    },
+    {
+      signature: "admin.record_dispute_evidence_scan(uuid,text,text,text)",
+      api: false,
+      worker: true,
+    },
+    {
+      signature: "admin.release_dispute_evidence_scan(uuid,text,text)",
+      api: false,
+      worker: true,
+    },
+    { signature: "admin.commerce_dispute_parties(text,uuid)", api: false, worker: false },
+    {
+      signature: "admin.is_commerce_dispute_party(text,uuid,uuid)",
+      api: false,
+      worker: false,
+    },
+  ]) {
+    const metadata = await testClient.query(
+      `select p.oid, p.prosecdef as secdef,
+              exists (
+                select 1 from unnest(coalesce(p.proconfig, array[]::text[])) as cfg
+                 where cfg like 'search_path=%'
+              ) as pinned,
+              has_function_privilege('hivorr_api', p.oid, 'execute') as api_execute,
+              has_function_privilege('hivorr_worker', p.oid, 'execute') as worker_execute,
+              has_function_privilege('hivorr_readonly', p.oid, 'execute') as readonly_execute,
+              has_function_privilege('public', $2, 'execute') as public_execute
+         from pg_proc p
+        where p.oid = $1::regprocedure`,
+      [spec.signature, spec.signature],
+    )
+    const row = metadata.rows[0]
+    assert(
+      row?.secdef === true &&
+        row?.pinned === true &&
+        row?.api_execute === spec.api &&
+        row?.worker_execute === spec.worker &&
+        row?.readonly_execute === false &&
+        row?.public_execute === false,
+      `${spec.signature} is security definer with pinned search_path and least-privilege execute`,
+    )
+  }
+
+  await testClient.query("begin")
+  try {
+    const probeAccount = await testClient.query(
+      "insert into identity.accounts (legal_name, kyc_tier) values ('Commerce Dispute Probe', 'tier_1') returning id",
+    )
+    const probeAccountId = probeAccount.rows[0].id
+    const probeUser = await testClient.query(
+      "insert into identity.users (account_id, email) values ($1, $2) returning id",
+      [probeAccountId, `commerce-dispute-probe-${Date.now()}@example.test`],
+    )
+    const probeUserId = probeUser.rows[0].id
+    const probeCase = await testClient.query(
+      `insert into admin.cases (reference, case_type, title, activity_id)
+       values ($1, 'dispute', 'Commerce dispute probe', 'market.buy') returning id`,
+      [`CASE-CD-PROBE-${Date.now()}`],
+    )
+    const probeCaseId = probeCase.rows[0].id
+    const probeActivityRef = "01900000-0000-7000-8000-000000000999"
+    const probeDispute = await testClient.query(
+      `insert into admin.disputes
+         (reference, case_id, activity_id, activity_ref, opened_by_account_id,
+          respondent_account_id, currency, claimed_amount, opened_by_user_id)
+       values ($1, $2, 'market.buy', $3::uuid, $4, null, 'NGN', 25700.0000, $5)
+       returning id`,
+      [`DSP-CD-PROBE-${Date.now()}`, probeCaseId, probeActivityRef, probeAccountId, probeUserId],
+    )
+    const probeDisputeId = probeDispute.rows[0].id
+
+    const invalidOutcome = await testClient.query("savepoint commerce_dispute_invalid_outcome")
+    void invalidOutcome
+    let badOutcomeRejected = false
+    try {
+      await testClient.query(
+        "update admin.disputes set outcome = 'BAD_OUTCOME', release_amount = 0, refund_amount = 25700, resolved_at = now() where id = $1",
+        [probeDisputeId],
+      )
+    } catch (error) {
+      badOutcomeRejected = error?.code === "23514"
+    }
+    await testClient.query("rollback to savepoint commerce_dispute_invalid_outcome")
+
+    let duplicateActiveRejected = false
+    await testClient.query("savepoint commerce_dispute_duplicate_active")
+    try {
+      const secondCase = await testClient.query(
+        `insert into admin.cases (reference, case_type, title, activity_id)
+         values ($1, 'dispute', 'Duplicate probe', 'market.buy') returning id`,
+        [`CASE-CD-DUP-${Date.now()}`],
+      )
+      try {
+        await testClient.query(
+          `insert into admin.disputes
+             (reference, case_id, activity_id, activity_ref, opened_by_account_id,
+              respondent_account_id, currency, claimed_amount, opened_by_user_id)
+           values ($1, $2, 'market.buy', $3::uuid, $4, null, 'NGN', 25700.0000, $5)`,
+          [
+            `DSP-CD-DUP-${Date.now()}`,
+            secondCase.rows[0].id,
+            probeActivityRef,
+            probeAccountId,
+            probeUserId,
+          ],
+        )
+      } catch (error) {
+        duplicateActiveRejected = error?.code === "23505"
+      }
+    } finally {
+      await testClient.query("rollback to savepoint commerce_dispute_duplicate_active")
+    }
+    assert(duplicateActiveRejected, "one active commerce dispute exists per activity reference")
+
+    const resolved = await testClient.query(
+      `update admin.disputes
+          set outcome = 'FULL_RELEASE', release_amount = 25700.0000,
+              refund_amount = 0, resolved_at = now()
+        where id = $1 returning outcome, resolved_at`,
+      [probeDisputeId],
+    )
+    assert(
+      resolved.rows[0]?.outcome === "FULL_RELEASE" && resolved.rows[0]?.resolved_at !== null,
+      "a commerce dispute outcome requires resolved_at and conserves claimed amount",
+    )
+    const activityOutcome = await testClient.query(
+      `select admin.activity_has_open_dispute('market.buy', $1::uuid) as open`,
+      [probeActivityRef],
+    )
+    assert(
+      activityOutcome.rows[0]?.open === false,
+      "resolved commerce disputes no longer count as open for auto-release",
+    )
+
+    const approvalOne = await testClient.query(
+      `insert into admin.approval_requests
+         (reference, action_type, target_type, target_id, requester_user_id, reason,
+          payload)
+       values ($1, 'commerce.dispute_outcome', 'commerce_dispute', $2::text, $3,
+               'Probe pending approval', '{}'::jsonb)
+       returning id`,
+      [`APR-CD-PROBE-${Date.now()}`, probeDisputeId, probeUserId],
+    )
+    assert(approvalOne.rowCount === 1, "a commerce dispute outcome approval row inserts")
+    let duplicatePendingRejected = false
+    await testClient.query("savepoint commerce_dispute_duplicate_pending")
+    try {
+      await testClient.query(
+        `insert into admin.approval_requests
+           (reference, action_type, target_type, target_id, requester_user_id, reason,
+            payload)
+         values ($1, 'commerce.dispute_outcome', 'commerce_dispute', $2::text, $3,
+                 'Probe duplicate pending approval', '{}'::jsonb)`,
+        [`APR-CD-PROBE-DUP-${Date.now()}`, probeDisputeId, probeUserId],
+      )
+    } catch (error) {
+      duplicatePendingRejected = error?.code === "23505"
+    }
+    await testClient.query("rollback to savepoint commerce_dispute_duplicate_pending")
+    assert(
+      duplicatePendingRejected,
+      "only one pending commerce dispute outcome request exists per dispute",
+    )
+    assert(badOutcomeRejected, "commerce dispute outcomes reject unknown outcomes")
+
+    const probeEvidence = await testClient.query(
+      `insert into admin.case_evidence
+         (case_id, storage_key, file_name, mime_type, size_bytes, sha256,
+          classification, retention_class, uploaded_by)
+       values ($1, $2, 'probe.pdf', 'application/pdf', 1024, $3,
+               'sensitive', 'retain_and_hold', $4)
+       returning id`,
+      [
+        probeCaseId,
+        `commerce/disputes/${probeDisputeId}/probe/${Date.now()}`,
+        "d".repeat(64),
+        probeUserId,
+      ],
+    )
+    const probeEvidenceId = probeEvidence.rows[0].id
+    const disposition = await testClient.query(
+      `insert into admin.dispute_evidence
+         (dispute_id, evidence_id, uploaded_by_account_id, retention_class)
+       values ($1, $2, $3, 'retain_and_hold')
+       returning id, scan_state, scan_attempts`,
+      [probeDisputeId, probeEvidenceId, probeAccountId],
+    )
+    assert(
+      disposition.rows[0]?.scan_state === "PENDING" && disposition.rows[0]?.scan_attempts === 0,
+      "dispute evidence starts PENDING with zero scan attempts",
+    )
+    let evidenceDeleteRejected = false
+    await testClient.query("savepoint commerce_dispute_evidence_delete")
+    try {
+      await testClient.query("delete from admin.dispute_evidence where id = $1", [
+        disposition.rows[0].id,
+      ])
+    } catch (error) {
+      evidenceDeleteRejected = error?.code === "42501"
+    }
+    await testClient.query("rollback to savepoint commerce_dispute_evidence_delete")
+    assert(evidenceDeleteRejected, "dispute evidence cannot be deleted (retain-and-hold)")
+
+    await testClient.query("savepoint commerce_dispute_evidence_role")
+    await testClient.query("set local role hivorr_api")
+    let apiEvidenceReadDenied = false
+    let apiEvidenceReadSucceeded = false
+    try {
+      await testClient.query("select count(*) from admin.dispute_evidence")
+      apiEvidenceReadSucceeded = true
+    } catch (error) {
+      apiEvidenceReadDenied = error?.code === "42501"
+      await testClient.query("rollback to savepoint commerce_dispute_evidence_role")
+    }
+    await testClient.query("reset role")
+    if (apiEvidenceReadSucceeded) {
+      await testClient.query("rollback to savepoint commerce_dispute_evidence_role")
+    }
+    assert(apiEvidenceReadDenied, "the api role cannot directly read admin.dispute_evidence")
+
+    await testClient.query("savepoint commerce_dispute_evidence_worker")
+    await testClient.query("set local role hivorr_worker")
+    let workerTableDenied = false
+    try {
+      await testClient.query("select count(*) from admin.dispute_evidence")
+    } catch (error) {
+      workerTableDenied = error?.code === "42501"
+      await testClient.query("rollback to savepoint commerce_dispute_evidence_worker")
+    }
+    await testClient.query("reset role")
+    assert(workerTableDenied, "the worker role cannot directly read admin.dispute_evidence")
+    await testClient.query("set local role hivorr_worker")
+    const claimed = await testClient.query(
+      `select id, attempts from admin.claim_dispute_evidence_for_scan('dispute-probe-worker', 10, 60000)
+       where id = $1`,
+      [probeEvidenceId],
+    )
+    assert(
+      claimed.rowCount === 1 && claimed.rows[0].attempts === 1,
+      "the worker claims pending dispute evidence through the definer queue function",
+    )
+    const recorded = await testClient.query(
+      `select admin.record_dispute_evidence_scan($1::uuid, 'dispute-probe-worker', 'CLEAN', 'probe clean') as state`,
+      [probeEvidenceId],
+    )
+    assert(recorded.rows[0]?.state === "CLEAN", "the worker records a terminal dispute scan state")
+    await testClient.query("reset role")
+    const decided = await testClient.query(
+      `select scan_state, scanned_at is not null as stamped, scan_detail
+         from admin.dispute_evidence where evidence_id = $1`,
+      [probeEvidenceId],
+    )
+    assert(
+      decided.rows[0]?.scan_state === "CLEAN" &&
+        decided.rows[0]?.stamped === true &&
+        decided.rows[0]?.scan_detail === "probe clean",
+      "recorded dispute evidence scan state, timestamp and detail persist",
+    )
+
+    await testClient.query("rollback")
+  } catch (error) {
+    await testClient.query("rollback").catch(() => undefined)
+    throw error
+  }
+
   console.log(
-    "database: OK â€” schemas, platform tables, identity spine, roles, append-only audit, services and messaging schema verified",
+    "database: OK â€” schemas, platform tables, identity spine, roles, append-only audit, services, messaging, market commerce, errands, logistics and split settlement schema verified",
   )
 } finally {
   if (testClient) await testClient.end()

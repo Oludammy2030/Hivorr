@@ -1202,7 +1202,15 @@ describe("EP-03 services contracts", () => {
 
 describe("EP-03 messaging and ranking contracts", () => {
   it("scopes threads to a context and keeps attachments private", () => {
-    expect(MESSAGE_THREAD_CONTEXTS).toEqual(["job", "engagement", "milestone", "dispute"])
+    expect(MESSAGE_THREAD_CONTEXTS).toEqual([
+      "job",
+      "engagement",
+      "milestone",
+      "dispute",
+      "order",
+      "errand",
+      "delivery",
+    ])
     expect(MESSAGING_ENCRYPTION_SCOPE).toBe("transport_and_storage_at_rest")
     expect(MESSAGING_E2E_ENCRYPTION_CLAIMED).toBe(false)
     expect(

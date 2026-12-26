@@ -17,14 +17,16 @@ import { IdentityService, accessToken, requestContext } from "../modules/identit
 import { MessagingService } from "../modules/messaging"
 
 /**
- * Context-scoped messaging API (EP-03-040, G0-05/G0-08 recorded 2026-12-20).
+ * Context-scoped messaging API (EP-03-040, G0-05/G0-08 recorded 2026-12-20;
+ * EP-04-042 commerce contexts).
  *
- * Threads are scoped to a job, engagement, milestone or services dispute and
- * only participants may read or send; non-participants receive not-found.
- * Attachments are private-documents references with pre-signed uploads,
- * asynchronous scanning, short-lived signed reads and audit. Encryption scope
- * is transport (TLS) plus encrypted storage at rest with server-side scanning
- * access; no end-to-end encryption is claimed.
+ * Threads are scoped to a job, engagement, milestone, services dispute, order,
+ * errand or delivery and only derived participants may read or send;
+ * non-participants receive not-found. Attachments are private-documents
+ * references with pre-signed uploads, asynchronous scanning, short-lived
+ * signed reads and audit. Encryption scope is transport (TLS) plus encrypted
+ * storage at rest with server-side scanning access; no end-to-end encryption
+ * is claimed.
  */
 const LIMITS = {
   read: { windowMs: 60_000, max: 60 },

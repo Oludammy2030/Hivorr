@@ -372,6 +372,62 @@
       "description": "Preferred bank slug for a Paystack dedicated virtual account. Defaults to titan-paystack."
     },
     {
+      "name": "MAPBOX_ACCESS_TOKEN",
+      "source": "config",
+      "classification": "secret",
+      "requiredIn": [],
+      "description": "Mapbox API token for the platform GeoProvider adapter. Optional at boot so the API/worker start; geo calls fail closed (GEO_PROVIDER_UNAVAILABLE) while unset. Supplied by the deployment secret store only; never logged, echoed in errors, committed or placed in client bundles."
+    },
+    {
+      "name": "MAPBOX_BASE_URL",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "HTTPS Mapbox API origin for the GeoProvider adapter. Defaults to https://api.mapbox.com."
+    },
+    {
+      "name": "MAPBOX_REQUEST_TIMEOUT_MS",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Per-attempt Mapbox request timeout in milliseconds, 500-30000. Defaults to 5000."
+    },
+    {
+      "name": "MAPBOX_MAX_RETRIES",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Bounded Mapbox retries with exponential backoff, 0-3. Defaults to 1; unbounded retry is never allowed."
+    },
+    {
+      "name": "DISPATCH_RADIUS_METRES",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Server-owned logistics dispatch broadcast radius in whole metres, 100-100000. Defaults to 5000; provider candidates outside the inclusive radius are excluded and client radius input is rejected."
+    },
+    {
+      "name": "DISPATCH_OFFER_TTL_SECONDS",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Server-owned dispatch offer validity window in whole seconds, 1-3600. Defaults to 120; expired offers are excluded from acceptance and swept deterministically."
+    },
+    {
+      "name": "LOGISTICS_POD_CONFIRMATION_KEY",
+      "source": "config",
+      "classification": "secret",
+      "requiredIn": ["staging", "production"],
+      "description": "Dedicated 32-byte base64 HMAC key for keyed proof-of-delivery confirmation-code derivation and hashes (D-04-11). Required in staging and production; distinct from MFA and payout keys; never logged, returned or audited."
+    },
+    {
+      "name": "LOGISTICS_POD_CONFIRMATION_KEY_ID",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Version label stored with proof-of-delivery confirmation-code hashes. Defaults to v1; rotating the key requires a new label and controlled delivery handling."
+    },
+    {
       "name": "R2_ACCOUNT_ID",
       "source": "config",
       "classification": "public",

@@ -1,7 +1,8 @@
 # Secret Management and Rotation
 
 **Status:** Configuration contract enforced; secret inventory recorded. Provider ruling remains open as
-`F-04`. Last reviewed 2026-11-10 (`EP-01-043`).
+`F-04`. Last reviewed 2026-12-25 (`EP-04-053`: `LOGISTICS_POD_CONFIRMATION_KEY` inventory, injection
+and drain-rotation procedure added).
 
 This document is the operational half of `EP-01-043`. The committed contract in
 `config/configuration-contract.json` is the technical half: it names every configuration key, says
@@ -32,9 +33,10 @@ The contract is authoritative. Re-derive this summary with `pnpm config:check`.
 
 | Class | Keys | Where stored |
 | --- | --- | --- |
-| Secret, runtime | `DATABASE_URL`, `MFA_ENCRYPTION_KEY`, `WORKER_DATABASE_URL`, `EDGE_SHARED_SECRET` | GitHub environment secret → Fly secret at deploy |
+| Secret, runtime | `DATABASE_URL`, `MFA_ENCRYPTION_KEY`, `PAYOUT_ENCRYPTION_KEY`, `PAYOUT_FINGERPRINT_KEY`, `LOGISTICS_POD_CONFIRMATION_KEY`, `WORKER_DATABASE_URL`, `EDGE_SHARED_SECRET` | GitHub environment secret → Fly secret at deploy |
 | Secret, runtime (optional) | `ZEPTOMAIL_TOKEN` | GitHub environment secret → Fly secret at deploy; unset keeps transactional email off |
 | Secret, runtime (optional) | `PAYSTACK_SECRET_KEY_TEST`, `PAYSTACK_SECRET_KEY_LIVE` | Fly secret on the app that needs it; the mode in `platform.payment_provider_setting` selects which key is used |
+| Secret, runtime (optional) | `MAPBOX_ACCESS_TOKEN` | Fly secret on the app that needs geo (EP-04-013); unset lets the API/worker boot while every geo call fails closed with `GEO_PROVIDER_UNAVAILABLE`. Staging uses a limited/test token only; CI uses the deterministic fake. |
 | Secret, deployment | `FLY_API_TOKEN` | GitHub environment secret; read only by the deploy workflow |
 | Public, runtime | `HIVORR_ENV`, `BACKEND_ENVIRONMENT`, `SUPABASE_PROJECT_REF`, `API_*`, `LOG_LEVEL`, `SESSION_ISSUER`, `TRUST_PROXY`, `CORS_ALLOWED_ORIGINS`, `AUTH_*`, `WORKER_*`, `DATABASE_SSL_CA` | GitHub environment variable or Fly environment |
 | Public, tooling | `EXPECTED_SUPABASE_PROJECT_REF`, `STAGING_SUPABASE_PROJECT_REF`, `PRODUCTION_SUPABASE_PROJECT_REF` | GitHub environment variable |
@@ -43,11 +45,24 @@ Rules:
 
 - `DATABASE_URL` and `MFA_ENCRYPTION_KEY` are mandatory in staging and production; startup fails
   without them and the error names the key, never the value.
+- `LOGISTICS_POD_CONFIRMATION_KEY` is a dedicated 32-byte canonical base64 HMAC key for the
+  D-04-11 proof-of-delivery confirmation code, required by the API in staging and production,
+  injected only into the API app (never the worker), and distinct from the MFA and payout keys.
+  `LOGISTICS_POD_CONFIRMATION_KEY_ID` is the public key-version label (default `v1`; injected from
+  the deployment variable or `v1`). Rotating the key requires a new key id and the controlled
+  drain procedure in §4.8 because existing active deliveries store their key id; the key is never
+  logged, audited, returned to a client or copied between environments.
 - `WORKER_DATABASE_URL` falls back to `DATABASE_URL`; use a dedicated least-privilege role where one
   is provisioned.
 - `EDGE_SHARED_SECRET` is optional but required before the edge proxy may forward a browser host.
 - `ZEPTOMAIL_TOKEN` is optional; when set, it must be a send-only Mail Agent token paired with a
   verified sender (`MAIL_FROM_ADDRESS`) and `PUBLIC_APP_ORIGIN`.
+- `MAPBOX_ACCESS_TOKEN` is optional at boot and classified secret. When unset the API/worker start
+  normally and every geo call fails closed (`GEO_PROVIDER_UNAVAILABLE`). It is injected only into
+  the server runtime secret store, never logged, echoed in errors, placed in client bundles or
+  copied into evidence; staging uses a limited/test token and CI uses the deterministic fake.
+  `MAPBOX_BASE_URL` (HTTPS, default `https://api.mapbox.com`), `MAPBOX_REQUEST_TIMEOUT_MS`
+  (500–30000, default 5000) and `MAPBOX_MAX_RETRIES` (0–3, default 1) are public contract keys.
 - Staging and production never share a value, including `MFA_ENCRYPTION_KEY`. A staging ciphertext
   must not be readable in production.
 - The **active mode** in `platform.payment_provider_setting` selects the Paystack key, not the
@@ -141,6 +156,52 @@ the API also uses the role.
 3. Set the new token as the GitHub environment secret and deploy.
 4. Send one invitation to an address the operator controls and confirm delivery.
 5. Record the rotation. The token is send-only; it must never be reused as a mailbox password.
+
+### 4.7 `MAPBOX_ACCESS_TOKEN`
+
+The token is optional at boot (`requiredIn: []`): without it the API/worker still start and every
+geo call fails closed with `GEO_PROVIDER_UNAVAILABLE`. Rotate on schedule, on suspicion and
+immediately after any exposure (`API-35`); if exposed, report only the location and key type, then
+rotate.
+
+1. Create a replacement token in the Mapbox account with the minimum scopes needed for geocoding
+   and static maps; staging uses a limited/test token only.
+2. Set the new value as the GitHub environment secret and Fly secret for the target staging/production
+   app; never commit, print or copy the value into evidence.
+3. Deploy and verify a synthetic geocode/static-map call succeeds; existing orders/errands/deliveries
+   stay readable if the provider is unavailable.
+4. Revoke the previous token in Mapbox.
+5. Record the rotation (date, key, environment, reason, operator; no value).
+6. Confirm logs, errors and bundles contain no token, address or coordinate value.
+
+### 4.8 `LOGISTICS_POD_CONFIRMATION_KEY` / `LOGISTICS_POD_CONFIRMATION_KEY_ID`
+
+The key derives and verifies the single-use D-04-11 proof-of-delivery confirmation code. Each
+delivery's confirmation row stores the `key_id` that created it; completion and the recipient code
+view fail closed (`503 SERVICE_UNAVAILABLE`) when the stored key id differs from the configured key
+id. There is no multi-key keyring in this release, so rotation must drain or explicitly handle
+active deliveries:
+
+1. **Planned rotation:** choose a new key id (for example `v2`) and generate a new key with
+   `openssl rand -base64 32` (canonical 32-byte base64, 44 characters ending `=`). Never reuse an
+   old key value under a new id.
+2. Freeze new delivery creation (or wait for all active `ASSIGNED`/`PICKED_UP`/`IN_TRANSIT`/
+   `ARRIVED` deliveries to reach a terminal state). Do not rotate while active deliveries are
+   awaiting completion: their recipient view and completion would return `503` and lock out
+   attempts.
+3. Set the new `LOGISTICS_POD_CONFIRMATION_KEY` as the GitHub environment secret and the new
+   `LOGISTICS_POD_CONFIRMATION_KEY_ID` as the environment variable (or Fly variable). The deploy
+   workflow injects both into `hivorr-staging-api` only; the worker does not receive the key.
+4. Deploy the API and verify a synthetic delivery can be created, the recipient can view the code,
+   and the rider can complete with a CLEAN photo. Confirm logs, audit and errors contain no key,
+   code or hash.
+5. Revoke the previous key material in the secret store and record the rotation (date, key ids,
+   environment, reason, operator; no values). Any delivery left active from the old key id must be
+   resolved under the incident/drain plan before the old key is destroyed.
+6. **Incident rotation after suspected exposure:** immediately freeze confirmation-code completion
+   and new delivery creation, rotate the key and key id, and handle affected active deliveries under
+   the founder/incident runbook (re-issue/refund/dispute decision; do not bypass D-04-11 controls).
+   Record the incident separately.
 
 ## 5. Break-glass
 

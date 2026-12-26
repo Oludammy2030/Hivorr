@@ -53,6 +53,8 @@ export interface ExecutePayoutInput {
   readonly tier?: string | null
   readonly requestId: string
   readonly context: RequestContext
+  /** Revalidates role/eligibility inside the reserve transaction. */
+  readonly authorizeInTransaction?: (transaction: TransactionContext) => Promise<void>
 }
 
 interface ExecutionRow extends PayoutRequestRow {
@@ -194,6 +196,8 @@ export class PayoutExecutionService {
               403,
             )
           }
+
+          await input.authorizeInTransaction?.(transaction)
 
           // Serialise reserves for one account so the limit and balance reads and
           // the reserve posting cannot interleave. Without this lock two READ

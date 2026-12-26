@@ -1,0 +1,45 @@
+{
+  "task": "EP-04-054",
+  "generated": "2026-12-25",
+  "environment": {
+    "platform": "win32",
+    "playwright": "1.64.1",
+    "chromium": "156.0.8078.4",
+    "viewportHeight": 900,
+    "widths": [
+      375,
+      768,
+      1280
+    ]
+  },
+  "baseline": {
+    "directory": "visual/slice-baseline",
+    "screens": 79,
+    "pngs": 237,
+    "priorScreens": 32,
+    "priorPngs": 96,
+    "ep04Captures": 47,
+    "ep04Pngs": 141,
+    "priorSha256File": "visual/slice-baseline/prior-sha256.json",
+    "priorAggregateSha256": "37a977ec12b9b880f93b047c2f81e75e2597c748e506fa03f42c9e6ba8c9eaa4",
+    "baselineAggregateSha256": "be8b0a507a1bd726f20958ab4b2caf7f9a0ba92ea6208ea9f1ce6923f8558f4d"
+  },
+  "repeatCapture": {
+    "currentDirectory": "visual/slice-current",
+    "pngs": 237,
+    "currentAggregateSha256": "be8b0a507a1bd726f20958ab4b2caf7f9a0ba92ea6208ea9f1ce6923f8558f4d",
+    "byteIdentical": true,
+    "command": "node scripts/slice-e2e.mjs --out visual/slice-baseline && node scripts/slice-e2e.mjs --out visual/slice-current && pnpm visual:identity"
+  },
+  "visualGate": {
+    "threshold": 0,
+    "pixelTolerance": 2,
+    "differences": 0,
+    "command": "pnpm visual:check -- --baseline visual/slice-baseline --current visual/slice-current --threshold 0 --pixel-tolerance 2 --fail-on-diff"
+  },
+  "seededProof": {
+    "target": "market-home-768.png",
+    "description": "Copy of the real baseline with one hard-changed pixel at 768px fails both visual-diff (Differences: **1**, naming only that image) and verify-slice-identity; clean copy passes both; exercised by pnpm test:gates (33/33)."
+  },
+  "approvalRoute": "Visible PR diff review by founder/architect per EP-02-063/EP-03-053; no separate baseline sign-off fabricated; baseline approval route confirmed by founder together with completion approval 2026-12-26 (FOUNDER-EP-04-054-2026-12-26)."
+}

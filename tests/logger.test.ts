@@ -126,6 +126,40 @@ describe("structured logger", () => {
     expect(line.reference).toBe("keep-me")
   })
 
+  it("redacts addresses, coordinates and Mapbox token shapes", () => {
+    const { logger, lines } = loggerWith()
+    const mapboxToken = [
+      "pk",
+      "eyJmYWtlIiwidHlwZSI6ImZha2UifQ",
+      "ZmFrZV9zaWduYXR1cmVfZm9yX3Rlc3Rz",
+    ].join(".")
+    logger.error("geo.failed", {
+      address: "12 Marina Road, Lagos",
+      formattedAddress: "12 Marina Road, Lagos",
+      latitude: 6.4541,
+      longitude: 3.3947,
+      coordinate: { latitude: 6.4541, longitude: 3.3947 },
+      center: [6.4541, 3.3947],
+      markers: [{ latitude: 6.4541, longitude: 3.3947 }],
+      message: `provider failed for ${mapboxToken} at https://api.mapbox.com/geocoding?access_token=${mapboxToken}`,
+    })
+    const line = JSON.parse(lines[0]!)
+    expect(line.address).toBe("[redacted]")
+    expect(line.formattedAddress).toBe("[redacted]")
+    expect(line.latitude).toBe("[redacted]")
+    expect(line.longitude).toBe("[redacted]")
+    expect(line.coordinate).toBe("[redacted]")
+    expect(line.center).toBe("[redacted]")
+    expect(line.markers).toBe("[redacted]")
+    expect(line.message).toContain("[redacted-url]")
+    expect(line.message).toContain("[redacted-token]")
+    expect(lines[0]).not.toContain("12 Marina Road")
+    expect(lines[0]).not.toContain("6.4541")
+    expect(lines[0]).not.toContain("3.3947")
+    expect(lines[0]).not.toContain(mapboxToken)
+    expect(lines[0]).not.toContain("access_token")
+  })
+
   it("honours the configured level", () => {
     const { logger, lines } = loggerWith("error")
     logger.info("hidden")

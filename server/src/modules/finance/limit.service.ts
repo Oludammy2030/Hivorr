@@ -14,6 +14,7 @@ import { appendAudit } from "../platform"
 import {
   FINANCE_LIMIT_PERIODS,
   FINANCE_LIMIT_TYPES,
+  FINANCIALLY_ELIGIBLE_TIERS,
   evaluateFinanceLimit,
   financeLimitPeriodStart,
   selectFinanceLimit,
@@ -58,6 +59,14 @@ export interface FinanceLimitCheckInput {
   readonly currency: string
   readonly amount: string
   readonly direction: "in" | "out"
+  readonly at?: string
+}
+
+export interface FinanceLimitRuleLookupInput {
+  readonly accountId: string
+  readonly tier?: string | null
+  readonly limitType: string
+  readonly currency: string
   readonly at?: string
 }
 
@@ -352,6 +361,42 @@ export class FinanceLimitService {
     return this.evaluate(transaction, input)
   }
 
+  /**
+   * Reports whether a positive/unlimited effective rule exists for a limit type
+   * at `at`, without an amount. Used by eligibility projections (for example
+   * seller/rider withdrawal eligibility); an actual withdrawal still evaluates
+   * its amount against the selected rule through `assertWithin`.
+   */
+  async hasEffectiveRuleInTransaction(
+    transaction: TransactionContext,
+    input: FinanceLimitRuleLookupInput,
+  ): Promise<boolean> {
+    const tier = input.tier ?? "tier_0"
+    if (!FINANCIALLY_ELIGIBLE_TIERS.has(tier)) return false
+    if (!currencyCodeSchema.safeParse(input.currency).success) {
+      throw new ApiError(
+        "VALIDATION_FAILED",
+        "A limit currency must be an ISO-4217-shaped code.",
+        400,
+      )
+    }
+    if (!(FINANCE_LIMIT_TYPES as readonly string[]).includes(input.limitType)) {
+      throw new ApiError("VALIDATION_FAILED", "The limit type is not defined.", 400)
+    }
+    const at = input.at ? new Date(input.at) : new Date()
+    if (Number.isNaN(at.getTime())) {
+      throw new ApiError("VALIDATION_FAILED", "The limit check timestamp is not a date.", 400)
+    }
+    const rule = await this.loadEffectiveRule(transaction, {
+      accountId: input.accountId,
+      tier,
+      limitType: input.limitType,
+      currency: input.currency,
+      at,
+    })
+    return rule !== null && (rule.isUnlimited || rule.amountMinor > 0n)
+  }
+
   /** Read-only check in its own transaction, for a preflight or a test. */
   async check(input: FinanceLimitCheckInput): Promise<void> {
     try {
@@ -397,30 +442,13 @@ export class FinanceLimitService {
     }
 
     const tier = input.tier ?? "tier_0"
-    const rules = await transaction.query<FinanceLimitRow>(
-      `select id, tier, account_id, limit_type, period, currency,
-              amount::text as amount, is_unlimited, effective_from,
-              effective_to, created_at
-         from finance.limits
-        where currency = $1
-          and limit_type = $2
-          and (tier = $3 or account_id = $4)`,
-      [input.currency, input.limitType, tier, input.accountId],
-    )
-
-    const rule = selectFinanceLimit(
-      rules.rows.flatMap((row) => {
-        const parsed = toRule(row)
-        return parsed ? [parsed] : []
-      }),
-      {
-        tier,
-        accountId: input.accountId,
-        limitType: input.limitType,
-        currency: input.currency,
-        at,
-      },
-    )
+    const rule = await this.loadEffectiveRule(transaction, {
+      accountId: input.accountId,
+      tier,
+      limitType: input.limitType,
+      currency: input.currency,
+      at,
+    })
 
     if (!rule) {
       return evaluateFinanceLimit({
@@ -481,5 +509,41 @@ export class FinanceLimitService {
       amountMinor,
       usedMinor,
     })
+  }
+
+  private async loadEffectiveRule(
+    transaction: TransactionContext,
+    input: {
+      readonly accountId: string
+      readonly tier: string
+      readonly limitType: string
+      readonly currency: string
+      readonly at: Date
+    },
+  ): Promise<FinanceLimitRule | null> {
+    const rules = await transaction.query<FinanceLimitRow>(
+      `select id, tier, account_id, limit_type, period, currency,
+              amount::text as amount, is_unlimited, effective_from,
+              effective_to, created_at
+         from finance.limits
+        where currency = $1
+          and limit_type = $2
+          and (tier = $3 or account_id = $4)`,
+      [input.currency, input.limitType, input.tier, input.accountId],
+    )
+
+    return selectFinanceLimit(
+      rules.rows.flatMap((row) => {
+        const parsed = toRule(row)
+        return parsed ? [parsed] : []
+      }),
+      {
+        tier: input.tier,
+        accountId: input.accountId,
+        limitType: input.limitType,
+        currency: input.currency,
+        at: input.at,
+      },
+    )
   }
 }

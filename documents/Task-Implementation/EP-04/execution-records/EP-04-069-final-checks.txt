@@ -1,0 +1,123 @@
+EP-04-069 final-tree developer checks (raw/summarized command evidence)
+Timestamp: 2026-12-25T22:18:53+01:00
+Branch: staging
+HEAD: ce2536ee54a98e13193eb41543d365869729650e
+Reviewed agent revision: .opencode/agents/business-domain-reviewer.md — hash B89F5F7A23DBA46DE0344F8426DF521756415C0A72E9847D4FB43166BFEE8654, length 47726, modified 2026-12-25 21:25:12 (revised after initial reviews; initial revision F196CD302F402F2929882B380D96E39819D1CFCA6A35BCAB40BA17EF42A23B6A preserved in initial smoke/errata evidence)
+
+### pnpm docs:check
+> @figma/my-make-file@0.0.1 docs:check C:\Project\Hivorr
+> node scripts/check-work-packages.mjs
+
+work-package governance: PASS (5 phase plans, 157 allocated identifiers)
+EXIT: 0
+
+### pnpm typecheck
+> @figma/my-make-file@0.0.1 typecheck C:\Project\Hivorr
+> tsc --noEmit
+EXIT: 0 (no output)
+
+### pnpm lint
+> @figma/my-make-file@0.0.1 lint C:\Project\Hivorr
+> node scripts/lint.mjs
+
+lint: OK — 20 known baseline violation(s), 0 new; 0 stale
+EXIT: 0
+
+### git diff --check -- "documents/Engineering-Execution/Engineering-Phase-Plan/EP-04*"
+Result: no output; EXIT: 0
+
+### git status --short --untracked-files=all (task/protected-scope)
+Output:
+ M documents/Context/AGENTS.md
+ M "documents/Engineering-Execution/Engineering-Phase-Plan/EP-04 \342\200\224 Three-Party Commerce Orchestration Engine.md"
+ M src/app/route-manifest.ts
+ M src/app/routes.tsx
+?? .opencode/agents/ai-systems-reviewer.md
+?? .opencode/agents/architecture-reviewer.md
+?? .opencode/agents/business-domain-reviewer.md
+?? .opencode/agents/code-reviewer.md
+?? .opencode/agents/database-reviewer.md
+?? .opencode/agents/devops-platform-engineer.md
+?? .opencode/agents/financial-systems-reviewer.md
+?? .opencode/agents/product-ux-reviewer.md
+?? .opencode/agents/security-auditor.md
+?? .opencode/agents/test-reviewer.md
+?? documents/Engineering-Execution/Engineering-Execution-Structure/SEQUENTIAL_PHASE_EXECUTION_PROTOCOL.md
+?? documents/Task-Implementation/EP-04/PHASE_EXECUTION_TRACKER.md
+?? documents/Task-Implementation/EP-04/PHASE_OVERVIEW.md
+?? documents/Task-Implementation/EP-04/execution-records/EP-04-069-smoke-evidence-errata.md
+?? documents/Task-Implementation/EP-04/execution-records/EP-04-069-smoke-report-post-remediation.md
+?? documents/Task-Implementation/EP-04/execution-records/EP-04-069-smoke-report.md
+?? documents/Task-Implementation/EP-04/execution-records/EP-04-069-smoke-tool-calls-post-remediation.txt
+?? documents/Task-Implementation/EP-04/execution-records/EP-04-069-smoke-tool-calls.txt
+?? documents/Task-Implementation/EP-04/execution-records/EP-04-069.md
+?? "documents/Task-Implementation/EP-04/tasks/EP-04-069 \342\200\224 Business Domain Reviewer specialist agent.md"
+?? documents/Task-Implementation/EXECUTION_RECORD_TEMPLATE.md
+?? documents/Task-Implementation/TASK_TEMPLATE.md
+?? scripts/fixtures/ep04-visual-fixtures.mjs
+
+Notes:
+- `documents/Context/AGENTS.md`, `src/app/route-manifest.ts` and `src/app/routes.tsx` have pre-existing/concurrent working-tree modifications not made by EP-04-069.
+- `documents/Engineering-Execution/Engineering-Phase-Plan/EP-04 — Three-Party Commerce Orchestration Engine.md` modification is the EP-04-069 Stage G allocation (plus concurrent EP-04-054 baseline edits preserved).
+- All ten `.opencode/agents/*.md` files (nine pre-existing + new `business-domain-reviewer.md`) are untracked in the current repository; nine pre-existing files unchanged by hashes/timestamps below.
+- Protocol v1.1, templates and standards/OWASP docs are untracked/present baseline; EP-04-069 did not modify them.
+- `scripts/fixtures/ep04-visual-fixtures.mjs` is an untracked concurrent external file (mtime 2026-12-25 21:47:06; initial snapshot mtime 20:43:29 had 1 new lint violation `ORDER_ITEM_TWO` unused; external file later changed; final lint passes 20 known baseline/0 new/0 stale). Not attributed to EP-04-069.
+- `EP-04-069-final-checks.txt` itself was created immediately after this status snapshot.
+
+### File hashes (SHA-256)
+B89F5F7A23DBA46DE0344F8426DF521756415C0A72E9847D4FB43166BFEE8654  .opencode/agents/business-domain-reviewer.md (length 47726, modified 2026-12-25 21:25:12; initial revision hash F196CD302F402F2929882B380D96E39819D1CFCA6A35BCAB40BA17EF42A23B6A preserved in initial smoke/errata evidence)
+5BDDFDFA828F1374F899B7171EE77CFAB371F4D85089C98C921EB9FEEB98B991  .opencode/agents/ai-systems-reviewer.md
+C76A69811478A095D4FC039720220C61DE1081BE45F37C4930FDF3250D6D9F5A  .opencode/agents/architecture-reviewer.md
+0C22D8100BD9D3078202F4BA4638446DB90AE74778D1632D13F0FCCC39078994  .opencode/agents/code-reviewer.md
+21CF5D85BE9DA0AD712DFA33C7C262803D031CD2A6EAA0472ADF5A3835B0D848  .opencode/agents/database-reviewer.md
+779F420B09BAF6DDFF314AFF3CEEC6F13C260BCB93420C63D8E16B7C8038E160  .opencode/agents/devops-platform-engineer.md
+E658EFF826884CE615B89768927099A80DC0E40C24A9AE4BF1FE7474CBE01252  .opencode/agents/financial-systems-reviewer.md
+CEC86D40F1E77071520D4E78E0BDB03A611C0AB59033BA2568443FB5B7F51113  .opencode/agents/product-ux-reviewer.md
+E021C06F214FD115CCCB66CF2751495803C91CA66D626171F44270B45B96723A  .opencode/agents/security-auditor.md
+4D17F99910BCC609E71670A5288BF4E1EE5B48D98165D8F11C3C847E65068920  .opencode/agents/test-reviewer.md
+46A64216E6DDEFD7D846E8DC956734DBA7F9BB67431EA58923D7615CCDDDE9C4  documents/Context/AGENTS.md (pre-existing working-tree modification; not EP-04-069)
+A324D34E19CA2C81866F08A33834DDFD299863FE71516560D7E800FFE2DD5FA1  documents/Context/ARCHITECTURE.md
+24F12CCF2F4872BA70DFCC6477F9579DE154975E8926B4C3D8968FADBA447317  documents/Context/VISION.md
+D608ED493D91CD3197AAE8BF69FB7BA0CD5D24F084F8D96C3A9FECD92681CAAD  documents/Context/VISUAL-IDENTITY.md
+D84678D9388D12B18651842B831D0864399AA10B30C2411CC55B078E27B07D84  documents/Context/Unified-Account-and-Activity-Permission-Matrix.md
+EECA094AEC84089B427EA68DCA401FFABB70821EBEF435B1D5FFF0B428506DCA  documents/Context/Administrative-Governance-Architecture.md
+E891F4D4736237FF911BB50533096C37606301E225D75EFB64556E50DEB8EDCE  documents/Business-Roadmap/Business-Development-Roadmap.md
+5AFC3822DDBF7AF34611E2B7AC242BDAD6BB84045250983731C56DF50A5708E8  documents/Context/ENGINEERING_SECURITY_AND_TECHNICAL_STANDARDS.md
+1F8C38D138AF413C413751A89BF90FC30F6E067B31025DBF24577C985704F0D0  documents/Context/OWASP_APPLICATION_SECURITY_STANDARD.md
+8120D96F823F465B5C725A0F0B395AF1EFC5A6CB6D63909540302F2922C8524B  documents/Engineering-Execution/Engineering-Execution-Structure/SEQUENTIAL_PHASE_EXECUTION_PROTOCOL.md
+6B1A8D27606A2A30531E2BA55C5C90F59E36A5A9E7D1866A7B22AA6415043733  documents/Task-Implementation/TASK_TEMPLATE.md
+B7B6066D4FB2F7E093C55E8CA34060FB1BEF3872612E931C69C0F36EEE4BE9B0  documents/Task-Implementation/EXECUTION_RECORD_TEMPLATE.md
+15CFBCC2933ED644065EBEA05C1B59551D7F58F2FC2BF98DD53F8171402B0E6B  src/app/route-manifest.ts (pre-existing/concurrent modification; not EP-04-069)
+4DA16796BEDDC87D48E463634F8EF434820CD8C20DB3F3FFBCC4EB6FD1777A8C  src/app/routes.tsx (pre-existing/concurrent modification; not EP-04-069)
+93851F6C1EE02601295A12B858174BF4C5EFF7C34B60CEA5A183A7AA3656150B  scripts/fixtures/ep04-visual-fixtures.mjs (untracked concurrent external file, mtime 21:47:06; not EP-04-069)
+721CF3F1F26757F262C60CB937938DBA1EFAED6BF1BEB7F5977BFACE29B67869  documents/Task-Implementation/EP-04/execution-records/EP-04-069.md (at snapshot; subsequently synchronized record-only with final checks/second reviews/focused confirmations)
+EF1FE9E782425912A869DFF2B3E9274739EFAC9548702E4A9E209CEF8147B23B  documents/Task-Implementation/EP-04/execution-records/EP-04-069-smoke-evidence-errata.md
+F8E08E709192C2BCAB3F9DA5A36F90DE902A825C654D777C2D3668BFBED7688A  documents/Task-Implementation/EP-04/execution-records/EP-04-069-smoke-report.md
+252C173D9279BA47608225F294E8A526AE04AF9B708431DD8D64E5FFB328F3AD  documents/Task-Implementation/EP-04/execution-records/EP-04-069-smoke-report-post-remediation.md
+DA5C6D15D8FACD95C6DFD6460A7B2BE3438349BBDE793B6AFD23B46E2C9A982B  documents/Task-Implementation/EP-04/execution-records/EP-04-069-smoke-tool-calls.txt
+78428BF7295D19F97A422B3CC510145E07FE25C3CDA7D7433F785FBBDE26DBB7  documents/Task-Implementation/EP-04/execution-records/EP-04-069-smoke-tool-calls-post-remediation.txt
+
+### opencode debug agents — business-domain-reviewer registration/effective permissions extract
+id          : business-domain-reviewer
+name        : business-domain-reviewer
+description : Independent Hivorr business-domain architecture, business rules, operational workflow and service-delivery review specialist.
+mode        : subagent
+steps       : 30
+hidden      : False
+
+action  resource      effect
+*       *             allow
+read    *.env         ask
+read    *.env.*       ask
+read    *.env.example allow
+edit    *             deny
+shell   *             ask
+browser *             deny
+skill   browser       deny
+browser *             deny
+skill   browser       deny
+
+Note: explicit browser/skill deny entries plus inherited default deny produce duplicate deny lines; effective outcomes: edit deny, browser deny, browser-skill deny; shell remains ask; inherited wildcard/read rules unchanged; no permission widening.
+
+### Point-in-time note
+Checks run 2026-12-25T22:18:53+01:00 after all eight initial/second specialist reviews, remediation/record synchronization and post-remediation smoke on revised agent (hash `B89F5F7A…8654`, modified 2026-12-25 21:25:12). No agent configuration, application source/design, target context document, smoke evidence or production/infrastructure configuration changed after this check. Subsequent record-only edits to synchronize second reviews, final checks, focused re-verification outcomes and founder decision reporting are administrative; any future agent/evidence change requires re-verification/re-run. Initial snapshot lint failure in external untracked fixture (20:43:29) was later superseded by external file change (21:47:06); final-tree lint passes 20 known baseline/0 new/0 stale and is not attributed to EP-04-069.

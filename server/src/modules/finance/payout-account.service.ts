@@ -1,4 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common"
+import type { PoolClient } from "pg"
 
 import { ApiError } from "../../common/errors"
 import { API_CONFIG, type ApiConfig } from "../../config"
@@ -55,6 +56,22 @@ export async function hasVerifiedPayoutDestinationInTransaction(
     [accountId],
   )
   return result.rows[0]?.bound === true
+}
+
+/**
+ * Batch dispatch-eligibility read: returns the supplied account ids that have
+ * a verified bound payout destination, without exposing any payout details.
+ */
+export async function listVerifiedPayoutAccountIds(
+  client: PoolClient,
+  accountIds: readonly string[],
+): Promise<Set<string>> {
+  if (accountIds.length === 0) return new Set()
+  const result = await client.query<{ account_id: string }>(
+    "select account_id from finance.public_verified_payout_account_ids($1::uuid[])",
+    [accountIds],
+  )
+  return new Set(result.rows.map((row) => row.account_id))
 }
 
 export interface BindPayoutAccountInput {

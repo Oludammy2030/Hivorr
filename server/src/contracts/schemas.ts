@@ -16,6 +16,12 @@ import {
   engagementDetailSchema,
   engagementReviewsSchema,
   engagementSchema,
+  errandEventSchema,
+  errandLifecycleSchema,
+  errandPageSchema,
+  errandReleaseEligibilitySchema,
+  errandRequestSchema,
+  errandReviewSchema,
   escrowStatementSchema,
   milestoneWorkflowSchema,
   ratingSummarySchema,
@@ -37,10 +43,38 @@ import {
   notificationSchema,
   portfolioItemSchema,
   portfolioMediaUploadSchema,
+  cartSchema,
+  checkoutSummarySchema,
+  fulfilmentSchema,
+  inventorySchema,
+  orderDetailSchema,
+  orderEventSchema,
+  orderInvoiceSchema,
+  orderSchema,
+  sellerOrderDetailSchema,
+  deliveryFeeConfigurationRecordSchema,
+  sellerCommissionConfigurationRecordSchema,
+  feeConfigurationRegistrySchema,
+  sellerEarningsEntrySchema,
+  sellerEarningsViewSchema,
+  riderEarningsEntrySchema,
+  riderEarningsViewSchema,
+  earningsWithdrawalEligibilitySchema,
+  splitSettlementSchema,
+  splitRefundViewSchema,
+  splitRefundRequestViewSchema,
+  splitRefundDecisionViewSchema,
+  SPLIT_SETTLEMENT_ACTIVITIES,
+  productMediaSchema,
+  productMediaUploadSchema,
+  productSchema,
+  publicProductSchema,
+  publicStoreSchema,
   publicJobSchema,
   publicPortfolioItemSchema,
   publicServiceListingSchema,
   serviceListingSchema,
+  storeSchema,
   jobSchema,
   taxonomyAttributeSchema,
   taxonomyAttributeTypeSchema,
@@ -53,8 +87,31 @@ import {
   servicesEarningsViewSchema,
   serviceDisputeSchema,
   serviceEvidenceMetadataSchema,
+  commerceDisputeSchema,
+  commerceDisputeEvidenceMetadataSchema,
+  commerceDisputeEvidenceUploadSchema,
+  commerceDisputeEvidenceReadSchema,
+  commerceDisputeOutcomeRequestViewSchema,
+  commerceDisputeOutcomeDecisionViewSchema,
+  commerceRatingSchema,
+  commerceRatingDetailSchema,
+  commerceRatingResponseSchema,
+  commerceRatingsViewSchema,
+  marketRatingSummarySchema,
+  errandRatingSummarySchema,
   walletBalanceViewSchema,
   walletStatementEntrySchema,
+  providerProfileSchema,
+  requestPoolPageSchema,
+  dispatchBroadcastSchema,
+  assignmentSchema,
+  deliverySchema,
+  trackingEventSchema,
+  trackingStreamContextTypeSchema,
+  trackingStreamEventSchema,
+  trackingStreamQuerySchema,
+  proofOfDeliveryViewSchema,
+  deliveryConfirmationCodeViewSchema,
 } from "@hivorr/shared"
 import { z } from "zod"
 
@@ -1258,6 +1315,167 @@ export const publicPortfolioItemListResponse = z.array(publicPortfolioItemSchema
 
 export const portfolioMediaUploadResponse = portfolioMediaUploadSchema
 
+// --- EP-04 Local Market responses -------------------------------------------
+
+export const myStoreResponse = storeSchema.nullable()
+
+export const storeResponse = storeSchema
+
+export const publicStoreResponse = publicStoreSchema
+
+export const publicStorePageResponse = z.object({
+  data: z.array(publicStoreSchema),
+  page: z.object({
+    hasMore: z.boolean(),
+    nextCursor: z.string().nullable(),
+  }),
+})
+
+export const productResponse = productSchema
+
+export const productListResponse = z.array(productSchema)
+
+export const productMediaResponse = productMediaSchema
+
+export const productMediaUploadResponse = productMediaUploadSchema
+
+export const publicProductResponse = publicProductSchema
+
+export const publicProductPageResponse = z.object({
+  data: z.array(publicProductSchema),
+  page: z.object({
+    hasMore: z.boolean(),
+    nextCursor: z.string().nullable(),
+  }),
+})
+
+export const inventoryResponse = inventorySchema
+
+export const cartResponse = cartSchema
+
+export const cartOrNullResponse = cartSchema.nullable()
+
+export const checkoutSummaryResponse = checkoutSummarySchema
+
+export const orderResponse = orderSchema
+
+export const orderDetailResponse = orderDetailSchema
+
+export const orderPageResponse = z.object({
+  data: z.array(orderSchema),
+  page: z.object({
+    hasMore: z.boolean(),
+    nextCursor: z.string().nullable(),
+  }),
+})
+
+export const orderEventListResponse = z.array(orderEventSchema)
+
+export const orderInvoiceResponse = orderInvoiceSchema
+
+export const fulfilmentResponse = fulfilmentSchema
+
+export const sellerOrderDetailResponse = sellerOrderDetailSchema
+
+export const splitSettlementResponse = splitSettlementSchema
+
+export const splitSettlementListResponse = z.array(splitSettlementSchema)
+
+export const splitRefundViewResponse = splitRefundViewSchema
+
+export const splitRefundRequestViewResponse = splitRefundRequestViewSchema
+
+export const splitRefundDecisionViewResponse = splitRefundDecisionViewSchema
+
+export const deliveryFeeConfigurationRecordResponse = deliveryFeeConfigurationRecordSchema
+
+export const sellerCommissionConfigurationRecordResponse = sellerCommissionConfigurationRecordSchema
+
+export const feeConfigurationRegistryResponse = feeConfigurationRegistrySchema
+
+export const sellerEarningsEntryResponse = sellerEarningsEntrySchema
+
+export const sellerEarningsViewResponse = sellerEarningsViewSchema
+
+export const riderEarningsEntryResponse = riderEarningsEntrySchema
+
+export const riderEarningsViewResponse = riderEarningsViewSchema
+
+export const earningsWithdrawalEligibilityResponse = earningsWithdrawalEligibilitySchema
+
+export const earningsListQuerySchema = z
+  .strictObject({
+    from: z.string().datetime().optional(),
+    to: z.string().datetime().optional(),
+    before: z.string().datetime().optional(),
+    beforeId: z.string().uuid().optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+  })
+  .superRefine((value, context) => {
+    if ((value.before === undefined) !== (value.beforeId === undefined)) {
+      context.addIssue({
+        code: "custom",
+        path: ["before"],
+        message: "before and beforeId must be supplied together.",
+      })
+    }
+    if (value.from !== undefined && value.to !== undefined) {
+      const from = Date.parse(value.from)
+      const to = Date.parse(value.to)
+      if (Number.isFinite(from) && Number.isFinite(to) && to <= from) {
+        context.addIssue({
+          code: "custom",
+          path: ["to"],
+          message: "The period end must be later than its start.",
+        })
+      }
+    }
+  })
+
+export const splitSettlementReconciliationQuerySchema = z.strictObject({
+  activityId: z.enum(SPLIT_SETTLEMENT_ACTIVITIES).optional(),
+  activityRef: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+})
+
+export const errandResponse = errandRequestSchema
+
+export const errandPageResponse = errandPageSchema
+
+export const errandEventListResponse = z.array(errandEventSchema)
+
+export const errandReviewResponse = errandReviewSchema
+
+export const errandLifecycleResponse = errandLifecycleSchema
+
+export const errandReleaseEligibilityResponse = errandReleaseEligibilitySchema
+
+export const providerProfileResponse = providerProfileSchema
+
+export const myProviderProfileResponse = providerProfileSchema.nullable()
+
+export const requestPoolResponse = requestPoolPageSchema
+
+export const dispatchBroadcastResponse = dispatchBroadcastSchema
+
+export const assignmentResponse = assignmentSchema
+
+export const assignmentListResponse = z.array(assignmentSchema)
+
+export const deliveryResponse = deliverySchema
+
+export const trackingEventListResponse = z.array(trackingEventSchema)
+
+export const trackingStreamResponse = trackingStreamEventSchema
+
+export const trackingStreamContextType = trackingStreamContextTypeSchema
+
+export const trackingStreamQuery = trackingStreamQuerySchema
+
+export const proofOfDeliveryViewResponse = proofOfDeliveryViewSchema
+
+export const deliveryConfirmationCodeResponse = deliveryConfirmationCodeViewSchema
+
 export const messageThreadListResponse = z.array(messageThreadSchema)
 
 export const messageListResponse = z.array(messageSchema)
@@ -1299,6 +1517,38 @@ export const serviceDisputeOutcomeDecisionResponse = z.object({
   decision: z.enum(["approve", "reject"]),
   dispute: serviceDisputeSchema,
 })
+
+export const commerceDisputeResponse = commerceDisputeSchema
+
+export const commerceDisputeListResponse = z.array(commerceDisputeSchema)
+
+export const commerceDisputeEvidenceListResponse = z.array(commerceDisputeEvidenceMetadataSchema)
+
+export const commerceDisputeEvidenceUploadResponse = commerceDisputeEvidenceUploadSchema
+
+export const commerceDisputeEvidenceReadResponse = commerceDisputeEvidenceReadSchema
+
+export const commerceDisputeOutcomeRequestResponse = commerceDisputeOutcomeRequestViewSchema
+
+export const commerceDisputeOutcomeDecisionResponse = commerceDisputeOutcomeDecisionViewSchema
+
+export const commerceRatingResponse = commerceRatingSchema
+
+export const commerceRatingDetailResponse = commerceRatingDetailSchema
+
+export const commerceRatingResponseCreatedResponse = commerceRatingResponseSchema
+
+export const commerceRatingsViewResponse = commerceRatingsViewSchema
+
+export const marketRatingSummaryResponse = marketRatingSummarySchema
+
+export const errandRatingSummaryResponse = errandRatingSummarySchema
+
+/** EP-04-041 analytics response aliases. */
+export {
+  merchantSalesSummarySchema as merchantSalesSummaryResponse,
+  riderPerformanceSummarySchema as riderPerformanceSummaryResponse,
+} from "@hivorr/shared"
 
 // --- EP-03 shared services, messaging and ranking contracts -----------------
 
@@ -1436,4 +1686,213 @@ export {
   updateJobRequest,
   updatePortfolioItemRequest,
   updateServiceListingRequest,
+  // EP-04 geo, commerce, errand, logistics and split contracts
+  COMMERCE_DISPUTE_ACTIVITIES,
+  COMMERCE_DISPUTE_OUTCOMES,
+  commerceDisputeActivitySchema,
+  commerceDisputeOutcomeSchema,
+  commerceDisputeSchema,
+  openCommerceDisputeRequest,
+  commerceDisputeEvidenceUploadRequest,
+  commerceDisputeEvidenceMetadataSchema,
+  commerceDisputeEvidenceUploadSchema,
+  commerceDisputeEvidenceReadSchema,
+  changeCommerceDisputeStatusRequest,
+  requestCommerceDisputeOutcomeRequest,
+  decideCommerceDisputeOutcomeRequest,
+  commerceDisputeOutcomeRequestViewSchema,
+  commerceDisputeOutcomeDecisionViewSchema,
+  listCommerceDisputesQuerySchema,
+  COMMERCE_RATING_MIN,
+  COMMERCE_RATING_MAX,
+  COMMERCE_RATING_WINDOW_DAYS,
+  COMMERCE_RATING_RESPONSE_MAX_LENGTH,
+  COMMERCE_RATING_MODERATION_REASON_MAX_LENGTH,
+  COMMERCE_RATING_OUTBOX_EVENT_TYPES,
+  commerceRatingOutboxEventTypeSchema,
+  commerceRatingSchema,
+  commerceRatingResponseSchema,
+  commerceRatingDetailSchema,
+  commerceRatingsViewSchema,
+  createCommerceRatingRequest,
+  createCommerceRatingResponseRequest,
+  moderateCommerceRatingRequest,
+  commerceRatingAggregateSchema,
+  marketRatingSummarySchema,
+  errandRatingSummarySchema,
+  GEO_PROVIDER_IDS,
+  geoProviderIdSchema,
+  geoCoordinateSchema,
+  postalAddressSchema,
+  geocodingQuerySchema,
+  geocodingResultSchema,
+  geocodingResponseSchema,
+  geoDistanceQuerySchema,
+  geoDistanceResultSchema,
+  geoRadiusInputSchema,
+  geoRadiusResultSchema,
+  staticMapRequestSchema,
+  staticMapResultSchema,
+  NGN_CURRENCY,
+  ngnCurrencySchema,
+  distanceKmSchema,
+  weightKgSchema,
+  sellerCommissionConfigurationSchema,
+  deliveryFeeConfigurationSchema,
+  deliveryFeeConfigurationRecordSchema,
+  sellerCommissionConfigurationRecordSchema,
+  feeConfigurationRegistrySchema,
+  createDeliveryFeeConfigurationRequest,
+  createSellerCommissionConfigurationRequest,
+  splitBreakdownSchema,
+  STORE_STATUSES,
+  PRODUCT_STATUSES,
+  PRODUCT_MEDIA_CONTENT_TYPES,
+  PRODUCT_MEDIA_MAX_BYTES,
+  CART_STATUSES,
+  ORDER_STATUSES,
+  FULFILMENT_STATUSES,
+  INVENTORY_ADJUSTMENT_REASONS,
+  COMMERCE_RATING_ROLES,
+  COMMERCE_RATING_CONTEXTS,
+  COMMERCE_RATING_STATUSES,
+  storeStatusSchema,
+  productStatusSchema,
+  productMediaContentTypeSchema,
+  cartStatusSchema,
+  orderStatusSchema,
+  fulfilmentStatusSchema,
+  inventoryAdjustmentReasonSchema,
+  commerceRatingRoleSchema,
+  commerceRatingContextSchema,
+  commerceRatingStatusSchema,
+  storeSchema,
+  publicStoreSchema,
+  createStoreRequest,
+  updateStoreRequest,
+  catalogueStoreQuerySchema,
+  catalogueProductQuerySchema,
+  productAttributesSchema,
+  productTaxonomyBindingSchema,
+  productMediaSchema,
+  productMediaUploadRequest,
+  productMediaUploadSchema,
+  addProductMediaRequest,
+  productSchema,
+  publicProductSchema,
+  createProductRequest,
+  updateProductRequest,
+  inventorySchema,
+  adjustInventoryRequest,
+  cartItemSchema,
+  cartSchema,
+  addCartItemRequest,
+  updateCartItemRequest,
+  checkoutRequest,
+  checkoutSummarySchema,
+  placeOrderRequest,
+  orderItemSchema,
+  orderSchema,
+  orderDetailSchema,
+  orderEventSchema,
+  orderListQuerySchema,
+  cancelOrderRequest,
+  confirmOrderRequest,
+  fundOrderRequest,
+  orderInvoiceSchema,
+  fulfilmentSchema,
+  sellerOrderDetailSchema,
+  sellerOrderActionRequest,
+  splitSettlementSchema,
+  splitRefundViewSchema,
+  splitRefundRequestViewSchema,
+  splitRefundDecisionViewSchema,
+  splitRefundSourceSchema,
+  splitRefundOutcomeSchema,
+  splitRefundSplitStateSchema,
+  requestSplitRefundRequest,
+  decideSplitRefundRequest,
+  SPLIT_REFUND_SOURCES,
+  SPLIT_REFUND_OUTCOMES,
+  SPLIT_REFUND_SPLIT_STATES,
+  SPLIT_SETTLEMENT_ACTIVITIES,
+  MARKET_OUTBOX_EVENT_TYPES,
+  marketOutboxEventTypeSchema,
+  merchantAnalyticsQuerySchema,
+  merchantBestSellerSchema,
+  merchantOrderStatusCountsSchema,
+  merchantSalesSummarySchema,
+  ERRAND_STATUSES,
+  ERRAND_REFUND_ROUTES,
+  ERRAND_OUTBOX_EVENT_TYPES,
+  errandStatusSchema,
+  errandRefundRouteSchema,
+  errandOutboxEventTypeSchema,
+  errandRequestSchema,
+  errandSummarySchema,
+  errandPageSchema,
+  errandEventSchema,
+  errandReviewSchema,
+  createErrandRequest,
+  updateErrandDraftRequest,
+  submitErrandRequest,
+  cancelErrandRequest,
+  confirmErrandCompletionRequest,
+  fundErrandRequest,
+  errandListQuerySchema,
+  PROVIDER_TRANSPORT_TYPES,
+  PROVIDER_AVAILABILITY_STATES,
+  providerTransportTypeSchema,
+  providerAvailabilityStateSchema,
+  providerProfileSchema,
+  upsertProviderProfileRequest,
+  updateProviderAvailabilityRequest,
+  SHARED_REQUEST_POOL_KINDS,
+  sharedRequestPoolKindSchema,
+  sharedRequestPoolItemSchema,
+  requestPoolQuerySchema,
+  requestPoolPageSchema,
+  DISPATCH_SPEC_VERSION,
+  DISPATCH_EXCLUSION_REASONS,
+  dispatchExclusionReasonSchema,
+  dispatchCandidateInputSchema,
+  dispatchEngineInputSchema,
+  dispatchEligibilityDecisionSchema,
+  dispatchRankedCandidateSchema,
+  dispatchResultSchema,
+  ASSIGNMENT_CONTEXT_TYPES,
+  ASSIGNMENT_STATUSES,
+  assignmentContextTypeSchema,
+  assignmentStatusSchema,
+  assignmentSchema,
+  acceptAssignmentRequest,
+  createDispatchRequest,
+  dispatchBroadcastSchema,
+  assignmentListQuerySchema,
+  DELIVERY_STATUSES,
+  DELIVERY_LEG_STATUSES,
+  DELIVERY_STOP_STATUSES,
+  DELIVERY_PROGRESS_ACTIONS,
+  TRACKING_EVENT_TYPES,
+  deliveryStatusSchema,
+  deliveryLegStatusSchema,
+  deliveryStopStatusSchema,
+  deliveryProgressActionSchema,
+  trackingEventTypeSchema,
+  deliveryLegSchema,
+  deliveryStopSchema,
+  deliverySchema,
+  progressDeliveryRequest,
+  completeDeliveryStopRequest,
+  completeDeliveryRequest,
+  PROOF_OF_DELIVERY_MAX_BYTES,
+  proofOfDeliveryUploadRequest,
+  proofOfDeliveryEvidenceSchema,
+  proofOfDeliveryViewSchema,
+  deliveryConfirmationCodeViewSchema,
+  trackingEventSchema,
+  trackingEventListQuerySchema,
+  riderCompletedDeliverySchema,
+  riderPerformanceQuerySchema,
+  riderPerformanceSummarySchema,
 } from "@hivorr/shared"

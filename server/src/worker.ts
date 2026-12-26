@@ -16,22 +16,31 @@ import {
   UnconfiguredObjectStorage,
   type ObjectStorage,
 } from "./integrations/storage"
-import { EscrowService, LedgerService, WalletService } from "./modules/finance"
+import {
+  EscrowService,
+  LedgerService,
+  SplitSettlementService,
+  WalletService,
+} from "./modules/finance"
 import {
   ReconciliationService,
   type ReconciliationDatabase,
 } from "./modules/finance/reconciliation.service"
 import type { IdentityService } from "./modules/identity"
 import { ServicesEscrowService, ServicesFeesService } from "./modules/services"
+import { MarketOrdersService, type MarketCheckoutService } from "./modules/market"
+import { ErrandsService } from "./modules/errands"
+import type { GeoService } from "./modules/platform"
+import { AutoReleaseRepository } from "./worker/auto-release-repository"
+import { AutoReleaseWorker } from "./worker/auto-release-worker"
 import { EvidenceScanRepository } from "./worker/evidence-scan-repository"
 import { EvidenceScanWorker } from "./worker/evidence-scan-worker"
-import { OutboxHandlers, type OutboxLogger } from "./worker/outbox"
+import type { OutboxLogger } from "./worker/outbox"
 import { OutboxRepository } from "./worker/outbox-repository"
 import { OutboxWorker } from "./worker/outbox-worker"
-import {
-  NotificationDispatcher,
-  registerNotificationHandlers,
-} from "./worker/notification-dispatcher"
+import { NotificationDispatcher } from "./worker/notification-dispatcher"
+import { createHandlerRegistry } from "./worker/handler-registry"
+import { LogisticsAssignmentExpiryService } from "./modules/logistics"
 import { ReconciliationRepository } from "./worker/reconciliation-repository"
 import {
   ReconciliationWorker,
@@ -40,17 +49,6 @@ import {
 import { ServicesReleaseRepository } from "./worker/services-release-repository"
 import { ServicesReleaseWorker } from "./worker/services-release-worker"
 import { startWorkerHealthServer, stopWorkerHealthServer } from "./worker/health"
-
-/**
- * Worker entry point.
- *
- * Every EP-03 notification event type is registered on the existing outbox
- * handler registry. An event of an unregistered type is dead-lettered with a
- * clear error rather than silently dropped.
- */
-export function createHandlerRegistry(dispatcher: NotificationDispatcher): OutboxHandlers {
-  return registerNotificationHandlers(new OutboxHandlers(), dispatcher)
-}
 
 /**
  * Evidence scanning is optional and fails closed in two ways: without storage or
@@ -93,8 +91,18 @@ function outboxLoggerFor(logger: ReturnType<typeof createLogger>): OutboxLogger 
   }
 }
 
+/**
+ * Worker entry point.
+ *
+ * Every EP-03 service notification event type and EP-04 commerce, errand,
+ * logistics, settlement and rating event type is registered on the existing
+ * outbox handler registry (plus the internal logistics timeout/reassignment
+ * signals). An event of an unregistered type is dead-lettered with a clear
+ * error rather than silently dropped.
+ */
 async function bootstrap(): Promise<void> {
-  const config = loadConfig()
+  // The worker never holds the API-only POD confirmation key.
+  const config = loadConfig({ role: "worker" })
   if (!config.worker.databaseUrl) {
     throw new ConfigurationError("WORKER_DATABASE_URL or DATABASE_URL is required for the worker")
   }
@@ -123,11 +131,22 @@ async function bootstrap(): Promise<void> {
     emailAdapter,
     smsAdapter,
   })
-  const worker = new OutboxWorker(repository, createHandlerRegistry(notifications), {
-    batchSize: config.worker.batchSize,
-    pollIntervalMs: config.worker.pollIntervalMs,
-    logger: outboxLogger,
-  })
+  const workerDatabase = {
+    withTransaction: <T>(
+      options: TransactionOptions,
+      work: (transaction: TransactionContext) => Promise<T>,
+    ) => withTransaction(pool, options, work),
+  } as unknown as DatabaseService
+  const expiry = new LogisticsAssignmentExpiryService(workerDatabase)
+  const worker = new OutboxWorker(
+    repository,
+    createHandlerRegistry(notifications, expiry, config.environment),
+    {
+      batchSize: config.worker.batchSize,
+      pollIntervalMs: config.worker.pollIntervalMs,
+      logger: outboxLogger,
+    },
+  )
 
   const health = await startWorkerHealthServer({
     repository,
@@ -227,10 +246,52 @@ async function bootstrap(): Promise<void> {
     },
   )
 
+  const autoReleaseSplit = new SplitSettlementService(
+    servicesReleaseDatabase,
+    new LedgerService(servicesReleaseDatabase),
+    new EscrowService(servicesReleaseDatabase),
+    new WalletService(servicesReleaseDatabase),
+  )
+  const autoReleaseOrders = new MarketOrdersService(
+    servicesReleaseDatabase,
+    {} as unknown as MarketCheckoutService,
+    autoReleaseSplit,
+  )
+  const autoReleaseErrands = new ErrandsService(
+    servicesReleaseDatabase,
+    {} as unknown as GeoService,
+    autoReleaseSplit,
+  )
+  const autoRelease = new AutoReleaseWorker(
+    new AutoReleaseRepository(pool, config.worker.workerId, config.worker.leaseMs),
+    {
+      releaseDue: (input) =>
+        input.activityId === "market.buy"
+          ? autoReleaseOrders.releaseOrderAsSystem({
+              orderId: input.activityRef,
+              buyerAccountId: input.buyerAccountId,
+              environment: input.environment,
+            })
+          : autoReleaseErrands.releaseErrandAsSystem({
+              errandId: input.activityRef,
+              requesterAccountId: input.buyerAccountId,
+              environment: input.environment,
+            }),
+    },
+    {
+      intervalMs: config.worker.pollIntervalMs,
+      batchSize: config.worker.batchSize,
+      retryBaseMs: config.worker.retryBaseMs,
+      environment: config.environment,
+      logger: outboxLogger,
+    },
+  )
+
   worker.start()
   evidenceScan?.start()
   reconciliation?.start()
   servicesRelease.start()
+  autoRelease.start()
   if (!evidenceScan) {
     logger.warn("worker.evidence_scan_disabled", {
       storage: storage.configured,
@@ -247,6 +308,7 @@ async function bootstrap(): Promise<void> {
     evidenceScan: evidenceScan !== undefined,
     reconciliation: reconciliation !== undefined,
     servicesRelease: true,
+    autoRelease: true,
     notifications: true,
     smsConfigured: smsAdapter.configured,
   })
@@ -257,6 +319,7 @@ async function bootstrap(): Promise<void> {
     await evidenceScan?.stop()
     await reconciliation?.stop()
     await servicesRelease.stop()
+    await autoRelease.stop()
     await stopWorkerHealthServer(health.server, outboxLogger)
     await pool.end()
     process.exit(0)

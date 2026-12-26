@@ -90,6 +90,9 @@ jobs:
       - name: Work-package governance
         run: pnpm docs:check
 
+      - name: Agent governance
+        run: pnpm agents:check
+
   typecheck:
     name: typecheck
     needs: lint
@@ -283,6 +286,9 @@ jobs:
           name: slice-e2e
           path: visual/slice-current
           if-no-files-found: warn
+
+      - name: Verify slice capture byte identity
+        run: pnpm visual:identity
 
       - name: Compare the slice against its baseline
         shell: bash

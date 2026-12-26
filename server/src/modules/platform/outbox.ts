@@ -1,15 +1,56 @@
 import type { PoolClient } from "pg"
-import { notificationEventTypeSchema, type NotificationEventType } from "@hivorr/shared"
+import {
+  commerceRatingOutboxEventTypeSchema,
+  errandOutboxEventTypeSchema,
+  logisticsOutboxEventTypeSchema,
+  marketOutboxEventTypeSchema,
+  notificationEventTypeSchema,
+  splitSettlementOutboxEventTypeSchema,
+  type CommerceRatingOutboxEventType,
+  type ErrandOutboxEventType,
+  type LogisticsOutboxEventType,
+  type MarketOutboxEventType,
+  type NotificationEventType,
+  type SplitSettlementOutboxEventType,
+} from "@hivorr/shared"
 
 /**
  * Transactional outbox writer (EP-03-021).
  *
  * The platform module owns `platform.outbox`. Other modules write events
  * through this helper with the client that holds their transaction, so the
- * event commits or rolls back with the state change it describes.
+ * event commits or rolls back with the state change it describes. EP-04 adds
+ * the declared errand, logistics dispatch/assignment, market order and split
+ * settlement domain event vocabularies; their notification handlers/templates
+ * are registered by the worker family handlers (EP-04-043), while the dispatch
+ * timeout event is consumed by the worker's idempotent expiry handler.
  */
+export type OutboxEventType =
+  | NotificationEventType
+  | CommerceRatingOutboxEventType
+  | ErrandOutboxEventType
+  | LogisticsOutboxEventType
+  | MarketOutboxEventType
+  | SplitSettlementOutboxEventType
+
+function parseOutboxEventType(eventType: OutboxEventType): OutboxEventType {
+  const notification = notificationEventTypeSchema.safeParse(eventType)
+  if (notification.success) return notification.data
+  const commerceRating = commerceRatingOutboxEventTypeSchema.safeParse(eventType)
+  if (commerceRating.success) return commerceRating.data
+  const errand = errandOutboxEventTypeSchema.safeParse(eventType)
+  if (errand.success) return errand.data
+  const logistics = logisticsOutboxEventTypeSchema.safeParse(eventType)
+  if (logistics.success) return logistics.data
+  const market = marketOutboxEventTypeSchema.safeParse(eventType)
+  if (market.success) return market.data
+  const split = splitSettlementOutboxEventTypeSchema.safeParse(eventType)
+  if (split.success) return split.data
+  throw new Error("Unsupported outbox event type.")
+}
+
 export interface OutboxEntryInput {
-  readonly eventType: NotificationEventType
+  readonly eventType: OutboxEventType
   readonly aggregateType: string
   readonly aggregateId: string
   readonly payload: Readonly<Record<string, unknown>>
@@ -27,7 +68,7 @@ export interface AppendOutboxOptions {
 }
 
 export interface SupersedeOutboxInput {
-  readonly eventType: NotificationEventType
+  readonly eventType: OutboxEventType
   readonly aggregateType: string
   readonly aggregateId: string
 }
@@ -37,7 +78,7 @@ export async function appendOutbox(
   input: OutboxEntryInput,
   options: AppendOutboxOptions = {},
 ): Promise<string> {
-  const eventType = notificationEventTypeSchema.parse(input.eventType)
+  const eventType = parseOutboxEventType(input.eventType)
   const payload = JSON.stringify(input.payload)
   if (options.viaFunction) {
     const result = await client.query<{ id: string }>(
@@ -69,7 +110,7 @@ export async function replacePendingOutbox(
   client: PoolClient,
   input: OutboxEntryInput & { readonly availableAt: string },
 ): Promise<{ readonly id: string; readonly replaced: boolean }> {
-  const eventType = notificationEventTypeSchema.parse(input.eventType)
+  const eventType = parseOutboxEventType(input.eventType)
   const payload = JSON.stringify(input.payload)
   const updated = await client.query<{ id: string }>(
     `update platform.outbox
@@ -105,7 +146,7 @@ export async function supersedePendingOutbox(
   client: PoolClient,
   input: SupersedeOutboxInput,
 ): Promise<number> {
-  const eventType = notificationEventTypeSchema.parse(input.eventType)
+  const eventType = parseOutboxEventType(input.eventType)
   const result = await client.query(
     `update platform.outbox
         set superseded_at = now()

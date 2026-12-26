@@ -12,9 +12,28 @@ import { evidenceScanStateSchema } from "./verification.js"
  * object key or a public URL. Encryption scope follows the G0-05 decision and
  * is not claimed by this module.
  */
-export const MESSAGE_THREAD_CONTEXTS = ["job", "engagement", "milestone", "dispute"] as const
+export const MESSAGE_THREAD_CONTEXTS = [
+  "job",
+  "engagement",
+  "milestone",
+  "dispute",
+  "order",
+  "errand",
+  "delivery",
+] as const
 
 export type MessageThreadContext = (typeof MESSAGE_THREAD_CONTEXTS)[number]
+
+/** Three-party commerce contexts derive two or three participants server-side. */
+export const COMMERCE_MESSAGE_THREAD_CONTEXTS = ["order", "errand", "delivery"] as const
+
+export type CommerceMessageThreadContext = (typeof COMMERCE_MESSAGE_THREAD_CONTEXTS)[number]
+
+export function isCommerceMessageThreadContext(
+  value: string,
+): value is CommerceMessageThreadContext {
+  return (COMMERCE_MESSAGE_THREAD_CONTEXTS as readonly string[]).includes(value)
+}
 
 /**
  * G0-05 (2026-12-20): transport encryption (TLS) and encrypted storage at
@@ -27,7 +46,8 @@ export const MESSAGING_E2E_ENCRYPTION_CLAIMED = false as const
 export const MESSAGE_BODY_MAX_LENGTH = 4000
 export const MESSAGE_ATTACHMENT_MAX_BYTES = 25 * 1024 * 1024
 
-export const NOTIFICATION_EVENT_TYPES = [
+/** Existing EP-03 service notifications (16 event types). */
+export const EP03_NOTIFICATION_EVENT_TYPES = [
   "job.application_submitted",
   "application.decided",
   "engagement.created",
@@ -44,6 +64,62 @@ export const NOTIFICATION_EVENT_TYPES = [
   "dispute.updated",
   "message.received",
   "appointment.reminder",
+] as const
+
+export type Ep03NotificationEventType = (typeof EP03_NOTIFICATION_EVENT_TYPES)[number]
+
+/**
+ * EP-04 commerce, errand, logistics, settlement and rating notifications.
+ * `logistics.dispatch_timeout_scheduled` (worker expiry scheduler) and
+ * `logistics.dispatch_reassignment_hint` (dispatch-operations signal with no
+ * user recipient) are internal outbox events and intentionally absent.
+ */
+export const COMMERCE_NOTIFICATION_EVENT_TYPES = [
+  "market.order_placed",
+  "market.order_paid",
+  "market.order_accepted",
+  "market.order_ready_for_dispatch",
+  "market.order_dispatched",
+  "market.order_delivered",
+  "market.order_completed",
+  "market.order_cancelled",
+  "market.invoice_issued",
+  "errand.draft_created",
+  "errand.draft_updated",
+  "errand.submitted",
+  "errand.assigned",
+  "errand.progressed",
+  "errand.delivered",
+  "errand.cancelled",
+  "errand.completed",
+  "logistics.dispatch_offered",
+  "logistics.assignment_accepted",
+  "logistics.assignment_started",
+  "logistics.assignment_completed",
+  "logistics.assignment_cancelled",
+  "logistics.assignment_expired",
+  "logistics.delivery_progressed",
+  "logistics.delivery_completed",
+  "escrow.split_funded",
+  "escrow.split_released",
+  "escrow.split_funding_denied",
+  "escrow.split_release_denied",
+  "escrow.split_refund_requested",
+  "escrow.split_refund_rejected",
+  "escrow.split_refunded",
+  "escrow.split_reversed",
+  "commerce.rating_submitted",
+  "commerce.rating_revealed",
+  "commerce.rating_response_posted",
+  "commerce.rating_moderated",
+] as const
+
+export type CommerceNotificationEventType = (typeof COMMERCE_NOTIFICATION_EVENT_TYPES)[number]
+
+/** Complete notification event vocabulary returned by the owner feed. */
+export const NOTIFICATION_EVENT_TYPES = [
+  ...EP03_NOTIFICATION_EVENT_TYPES,
+  ...COMMERCE_NOTIFICATION_EVENT_TYPES,
 ] as const
 
 export type NotificationEventType = (typeof NOTIFICATION_EVENT_TYPES)[number]

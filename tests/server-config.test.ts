@@ -5,6 +5,7 @@ import { ConfigurationError, databaseUrlMatchesProjectRef, parseConfig } from ".
 const MFA_KEY = `${"A".repeat(43)}=`
 const PAYOUT_KEY = `${"B".repeat(43)}=`
 const PAYOUT_FINGERPRINT_KEY = `${"C".repeat(43)}=`
+const POD_CONFIRMATION_KEY = `${"D".repeat(43)}=`
 
 describe("API configuration", () => {
   it("parses a test environment with development defaults", () => {
@@ -73,6 +74,7 @@ describe("API configuration", () => {
         MFA_ENCRYPTION_KEY: Buffer.from("too-short").toString("base64"),
         PAYOUT_ENCRYPTION_KEY: PAYOUT_KEY,
         PAYOUT_FINGERPRINT_KEY: PAYOUT_FINGERPRINT_KEY,
+        LOGISTICS_POD_CONFIRMATION_KEY: POD_CONFIRMATION_KEY,
       }),
     ).toThrow(ConfigurationError)
   })
@@ -88,6 +90,7 @@ describe("API configuration", () => {
       MFA_ENCRYPTION_KEY: MFA_KEY,
       PAYOUT_ENCRYPTION_KEY: PAYOUT_KEY,
       PAYOUT_FINGERPRINT_KEY: PAYOUT_FINGERPRINT_KEY,
+      LOGISTICS_POD_CONFIRMATION_KEY: POD_CONFIRMATION_KEY,
       API_PORT: "8080",
       CORS_ALLOWED_ORIGINS: "https://hivorr.com, https://control.hivorr.com",
     })
@@ -109,6 +112,7 @@ describe("API configuration", () => {
         MFA_ENCRYPTION_KEY: MFA_KEY,
         PAYOUT_ENCRYPTION_KEY: PAYOUT_KEY,
         PAYOUT_FINGERPRINT_KEY: PAYOUT_FINGERPRINT_KEY,
+        LOGISTICS_POD_CONFIRMATION_KEY: POD_CONFIRMATION_KEY,
       }),
     ).toThrow(/DATABASE_SSL_CA/)
   })
@@ -123,6 +127,7 @@ describe("API configuration", () => {
       MFA_ENCRYPTION_KEY: MFA_KEY,
       PAYOUT_ENCRYPTION_KEY: PAYOUT_KEY,
       PAYOUT_FINGERPRINT_KEY: PAYOUT_FINGERPRINT_KEY,
+      LOGISTICS_POD_CONFIRMATION_KEY: POD_CONFIRMATION_KEY,
     })
     expect(config.databaseSslCa).toBeUndefined()
   })
@@ -211,6 +216,7 @@ describe("API configuration", () => {
       MFA_ENCRYPTION_KEY: MFA_KEY,
       PAYOUT_ENCRYPTION_KEY: PAYOUT_KEY,
       PAYOUT_FINGERPRINT_KEY: PAYOUT_FINGERPRINT_KEY,
+      LOGISTICS_POD_CONFIRMATION_KEY: POD_CONFIRMATION_KEY,
     })
     expect(config.worker.databaseUrl).toBe(workerUrl)
 
@@ -227,8 +233,73 @@ describe("API configuration", () => {
         MFA_ENCRYPTION_KEY: MFA_KEY,
         PAYOUT_ENCRYPTION_KEY: PAYOUT_KEY,
         PAYOUT_FINGERPRINT_KEY: PAYOUT_FINGERPRINT_KEY,
+        LOGISTICS_POD_CONFIRMATION_KEY: POD_CONFIRMATION_KEY,
       }),
     ).toThrow(ConfigurationError)
+  })
+})
+
+describe("Mapbox configuration", () => {
+  it("defaults to the public Mapbox origin with bounded timeout and retries and no token", () => {
+    const config = parseConfig({ HIVORR_ENV: "test" })
+    expect(config.mapbox).toEqual({
+      accessToken: undefined,
+      baseUrl: "https://api.mapbox.com",
+      requestTimeoutMs: 5_000,
+      maxRetries: 1,
+    })
+  })
+
+  it("treats an empty or blank Mapbox token placeholder as unset", () => {
+    for (const MAPBOX_ACCESS_TOKEN of ["", "   "]) {
+      expect(
+        parseConfig({ HIVORR_ENV: "test", MAPBOX_ACCESS_TOKEN }).mapbox.accessToken,
+      ).toBeUndefined()
+    }
+  })
+
+  it("accepts the entry-record ranges and an injected token", () => {
+    const config = parseConfig({
+      HIVORR_ENV: "test",
+      MAPBOX_ACCESS_TOKEN: "mapbox-fake-token-for-tests",
+      MAPBOX_BASE_URL: "https://geo.example.test",
+      MAPBOX_REQUEST_TIMEOUT_MS: "30000",
+      MAPBOX_MAX_RETRIES: "3",
+    })
+    expect(config.mapbox).toEqual({
+      accessToken: "mapbox-fake-token-for-tests",
+      baseUrl: "https://geo.example.test",
+      requestTimeoutMs: 30_000,
+      maxRetries: 3,
+    })
+    expect(
+      parseConfig({
+        HIVORR_ENV: "test",
+        MAPBOX_REQUEST_TIMEOUT_MS: "500",
+        MAPBOX_MAX_RETRIES: "0",
+      }).mapbox,
+    ).toMatchObject({ requestTimeoutMs: 500, maxRetries: 0 })
+  })
+
+  it("rejects non-https base URLs and out-of-range timeout or retry values without echoing a token", () => {
+    const token = "mapbox-fake-secret-never-echo"
+    for (const bad of [
+      { MAPBOX_BASE_URL: "http://api.mapbox.com" },
+      { MAPBOX_BASE_URL: "api.mapbox.com" },
+      { MAPBOX_REQUEST_TIMEOUT_MS: "499" },
+      { MAPBOX_REQUEST_TIMEOUT_MS: "30001" },
+      { MAPBOX_REQUEST_TIMEOUT_MS: "1.5" },
+      { MAPBOX_MAX_RETRIES: "-1" },
+      { MAPBOX_MAX_RETRIES: "4" },
+    ]) {
+      try {
+        parseConfig({ HIVORR_ENV: "test", MAPBOX_ACCESS_TOKEN: token, ...bad })
+        throw new Error("expected configuration failure")
+      } catch (error) {
+        expect(error).toBeInstanceOf(ConfigurationError)
+        expect(String(error)).not.toContain(token)
+      }
+    }
   })
 })
 
@@ -325,6 +396,7 @@ describe("payout configuration", () => {
         MFA_ENCRYPTION_KEY: MFA_KEY,
         PAYOUT_ENCRYPTION_KEY: "not-base64-32-bytes",
         PAYOUT_FINGERPRINT_KEY: PAYOUT_FINGERPRINT_KEY,
+        LOGISTICS_POD_CONFIRMATION_KEY: POD_CONFIRMATION_KEY,
       }),
     ).toThrow(/PAYOUT_ENCRYPTION_KEY/)
   })
@@ -341,6 +413,7 @@ describe("payout configuration", () => {
         MFA_ENCRYPTION_KEY: MFA_KEY,
         PAYOUT_ENCRYPTION_KEY: PAYOUT_KEY,
         PAYOUT_FINGERPRINT_KEY: PAYOUT_KEY,
+        LOGISTICS_POD_CONFIRMATION_KEY: POD_CONFIRMATION_KEY,
       }),
     ).toThrow(/PAYOUT_FINGERPRINT_KEY/)
   })
@@ -357,6 +430,7 @@ describe("payout configuration", () => {
         SESSION_ISSUER: "hivorr-production",
         MFA_ENCRYPTION_KEY: MFA_KEY,
         PAYOUT_ENCRYPTION_KEY: PAYOUT_KEY,
+        LOGISTICS_POD_CONFIRMATION_KEY: POD_CONFIRMATION_KEY,
       }),
     ).toThrow(/PAYOUT_FINGERPRINT_KEY/)
   })
@@ -367,6 +441,38 @@ describe("payout configuration", () => {
       PAYOUT_ACCOUNT_MAX_ACTIVE: "",
     })
     expect(config.payout.maxActiveAccounts).toBeUndefined()
+  })
+
+  it("refuses a POD confirmation key that is missing, malformed or reused", () => {
+    const base = {
+      HIVORR_ENV: "staging",
+      BACKEND_ENVIRONMENT: "staging",
+      SUPABASE_PROJECT_REF: "abcdefghijklmnopqrst",
+      DATABASE_URL: "postgresql://postgres:fake@db.abcdefghijklmnopqrst.supabase.co:5432/postgres",
+      SESSION_ISSUER: "hivorr-staging",
+      MFA_ENCRYPTION_KEY: MFA_KEY,
+      PAYOUT_ENCRYPTION_KEY: PAYOUT_KEY,
+      PAYOUT_FINGERPRINT_KEY: PAYOUT_FINGERPRINT_KEY,
+      LOGISTICS_POD_CONFIRMATION_KEY: POD_CONFIRMATION_KEY,
+    }
+    expect(() => parseConfig({ ...base, LOGISTICS_POD_CONFIRMATION_KEY: undefined })).toThrow(
+      /LOGISTICS_POD_CONFIRMATION_KEY/,
+    )
+    expect(() =>
+      parseConfig({ ...base, LOGISTICS_POD_CONFIRMATION_KEY: "not-base64-32-bytes" }),
+    ).toThrow(/LOGISTICS_POD_CONFIRMATION_KEY/)
+    expect(() =>
+      parseConfig({ ...base, LOGISTICS_POD_CONFIRMATION_KEY: PAYOUT_FINGERPRINT_KEY }),
+    ).toThrow(/LOGISTICS_POD_CONFIRMATION_KEY/)
+    expect(() => parseConfig({ ...base, LOGISTICS_POD_CONFIRMATION_KEY: "D".repeat(43) })).toThrow(
+      /LOGISTICS_POD_CONFIRMATION_KEY/,
+    )
+    const worker = parseConfig(
+      { ...base, LOGISTICS_POD_CONFIRMATION_KEY: undefined },
+      { role: "worker" },
+    )
+    expect(worker.podConfirmation.key).toBeUndefined()
+    expect(parseConfig(base).podConfirmation.key).toBe(POD_CONFIRMATION_KEY)
   })
 
   it("accepts a configured destination cap", () => {

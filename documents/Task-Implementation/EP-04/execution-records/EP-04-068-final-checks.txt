@@ -1,0 +1,106 @@
+EP-04-068 final-tree developer checks (raw/summarized command evidence)
+Timestamp: 2026-12-25T19:41:54+01:00
+Branch: staging
+HEAD: ce2536ee54a98e13193eb41543d365869729650e
+Reviewed agent revision: .opencode/agents/product-ux-reviewer.md — hash CEC86D40F1E77071520D4E78E0BDB03A611C0AB59033BA2568443FB5B7F51113, length 44389, modified 2026-12-25 19:27:45 (revised after initial reviews)
+
+### pnpm docs:check
+> @figma/my-make-file@0.0.1 docs:check C:\Project\Hivorr
+> node scripts/check-work-packages.mjs
+
+work-package governance: PASS (5 phase plans, 156 allocated identifiers)
+EXIT: 0
+
+### pnpm typecheck
+> @figma/my-make-file@0.0.1 typecheck C:\Project\Hivorr
+> tsc --noEmit
+EXIT: 0 (no output)
+
+### pnpm lint
+> @figma/my-make-file@0.0.1 lint C:\Project\Hivorr
+> node scripts/lint.mjs
+
+lint: OK — 20 known baseline violation(s), 0 new; 0 stale
+EXIT: 0
+
+### git diff --check -- "documents/Engineering-Execution/Engineering-Phase-Plan/EP-04*"
+Result: no output; EXIT: 0
+
+### git status --short --untracked-files=all (task/protected-scope)
+Command: git status --short --untracked-files=all -- ".opencode/agents" "documents/Engineering-Execution/Engineering-Phase-Plan/EP-04*" "documents/Task-Implementation/EP-04/execution-records/EP-04-068*" "documents/Task-Implementation/EP-04/tasks/EP-04-068*" "documents/Task-Implementation/EP-04/PHASE_EXECUTION_TRACKER.md" "documents/Task-Implementation/EP-04/PHASE_OVERVIEW.md" "documents/Context/AGENTS.md" "documents/Context/ARCHITECTURE.md" "documents/Context/VISION.md" "documents/Context/VISUAL-IDENTITY.md" "documents/Context/Unified-Account-and-Activity-Permission-Matrix.md" "src/app/route-manifest.ts" "src/app/routes.tsx" "documents/Engineering-Execution/Engineering-Execution-Structure/SEQUENTIAL_PHASE_EXECUTION_PROTOCOL.md" "documents/Task-Implementation/TASK_TEMPLATE.md" "documents/Task-Implementation/EXECUTION_RECORD_TEMPLATE.md"
+Output:
+ M documents/Context/AGENTS.md
+ M "documents/Engineering-Execution/Engineering-Phase-Plan/EP-04 \342\200\224 Three-Party Commerce Orchestration Engine.md"
+ M src/app/route-manifest.ts
+ M src/app/routes.tsx
+?? .opencode/agents/ai-systems-reviewer.md
+?? .opencode/agents/architecture-reviewer.md
+?? .opencode/agents/code-reviewer.md
+?? .opencode/agents/database-reviewer.md
+?? .opencode/agents/devops-platform-engineer.md
+?? .opencode/agents/financial-systems-reviewer.md
+?? .opencode/agents/product-ux-reviewer.md
+?? .opencode/agents/security-auditor.md
+?? .opencode/agents/test-reviewer.md
+?? documents/Engineering-Execution/Engineering-Execution-Structure/SEQUENTIAL_PHASE_EXECUTION_PROTOCOL.md
+?? documents/Task-Implementation/EP-04/PHASE_EXECUTION_TRACKER.md
+?? documents/Task-Implementation/EP-04/PHASE_OVERVIEW.md
+?? documents/Task-Implementation/EP-04/execution-records/EP-04-068-smoke-report-post-remediation.md
+?? documents/Task-Implementation/EP-04/execution-records/EP-04-068-smoke-report.md
+?? documents/Task-Implementation/EP-04/execution-records/EP-04-068-smoke-tool-calls-post-remediation.txt
+?? documents/Task-Implementation/EP-04/execution-records/EP-04-068-smoke-tool-calls.txt
+?? documents/Task-Implementation/EP-04/execution-records/EP-04-068.md
+?? "documents/Task-Implementation/EP-04/tasks/EP-04-068 \342\200\224 Product UX Reviewer specialist agent.md"
+?? documents/Task-Implementation/EXECUTION_RECORD_TEMPLATE.md
+?? documents/Task-Implementation/TASK_TEMPLATE.md
+
+Notes:
+- `documents/Context/AGENTS.md`, `src/app/route-manifest.ts` and `src/app/routes.tsx` have pre-existing working-tree modifications from before EP-04-068; not modified by this task.
+- `EP-04 phase plan` modification is the EP-04-068 Stage G allocation made by this task (concurrent EP-04-053 edits also present in working tree baseline; preserved).
+- All nine `.opencode/agents/*.md` files (eight pre-existing + new `product-ux-reviewer.md`) are untracked in the current repository; eight pre-existing files unchanged by hashes/timestamps below.
+- Protocol v1.1, templates and standards/OWASP docs are untracked/present baseline; EP-04-068 did not modify them.
+- `EP-04-068-final-checks.txt` itself was created immediately after this status snapshot.
+
+### File hashes (SHA-256)
+CEC86D40F1E77071520D4E78E0BDB03A611C0AB59033BA2568443FB5B7F51113  .opencode/agents/product-ux-reviewer.md (length 44389, modified 2026-12-25 19:27:45; initial revision hash 04B3C6D03C86D577031151807E422EDC0053B4C1AA41755D014D4B9D9544F8C7 preserved in initial smoke evidence)
+5BDDFDFA828F1374F899B7171EE77CFAB371F4D85089C98C921EB9FEEB98B991  .opencode/agents/ai-systems-reviewer.md
+C76A69811478A095D4FC039720220C61DE1081BE45F37C4930FDF3250D6D9F5A  .opencode/agents/architecture-reviewer.md
+0C22D8100BD9D3078202F4BA4638446DB90AE74778D1632D13F0FCCC39078994  .opencode/agents/code-reviewer.md
+21CF5D85BE9DA0AD712DFA33C7C262803D031CD2A6EAA0472ADF5A3835B0D848  .opencode/agents/database-reviewer.md
+779F420B09BAF6DDFF314AFF3CEEC6F13C260BCB93420C63D8E16B7C8038E160  .opencode/agents/devops-platform-engineer.md
+E658EFF826884CE615B89768927099A80DC0E40C24A9AE4BF1FE7474CBE01252  .opencode/agents/financial-systems-reviewer.md
+E021C06F214FD115CCCB66CF2751495803C91CA66D626171F44270B45B96723A  .opencode/agents/security-auditor.md
+4D17F99910BCC609E71670A5288BF4E1EE5B48D98165D8F11C3C847E65068920  .opencode/agents/test-reviewer.md
+46A64216E6DDEFD7D846E8DC956734DBA7F9BB67431EA58923D7615CCDDDE9C4  documents/Context/AGENTS.md (pre-existing working-tree modification; not EP-04-068)
+A324D34E19CA2C81866F08A33834DDFD299863FE71516560D7E800FFE2DD5FA1  documents/Context/ARCHITECTURE.md
+24F12CCF2F4872BA70DFCC6477F9579DE154975E8926B4C3D8968FADBA447317  documents/Context/VISION.md
+D608ED493D91CD3197AAE8BF69FB7BA0CD5D24F084F8D96C3A9FECD92681CAAD  documents/Context/VISUAL-IDENTITY.md
+D84678D9388D12B18651842B831D0864399AA10B30C2411CC55B078E27B07D84  documents/Context/Unified-Account-and-Activity-Permission-Matrix.md
+1D3F15A34C1D56A91B3440E30F97F64E26E35A78C9051697C9DE19DDB24E96D9  src/app/route-manifest.ts (pre-existing working-tree modification; not EP-04-068)
+F57F5330DBF510617157FD0C9C3F908C84ADAFB6AF7AFCBE2A06EB82EFEAE428  src/app/routes.tsx (pre-existing working-tree modification; not EP-04-068)
+
+### opencode debug agents — product-ux-reviewer registration/effective permissions extract (raw JSON object excluding `system` body, which duplicates the hash-verified agent file)
+{
+    "id":  "product-ux-reviewer",
+    "name":  "product-ux-reviewer",
+    "description":  "Independent Hivorr product experience, user journey, usability, accessibility and interface design review specialist.",
+    "mode":  "subagent",
+    "hidden":  false,
+    "steps":  30,
+    "permissions":  [
+                        { "action":  "*", "resource":  "*", "effect":  "allow" },
+                        { "action":  "read", "resource":  "*.env", "effect":  "ask" },
+                        { "action":  "read", "resource":  "*.env.*", "effect":  "ask" },
+                        { "action":  "read", "resource":  "*.env.example", "effect":  "allow" },
+                        { "action":  "edit", "resource":  "*", "effect":  "deny" },
+                        { "action":  "shell", "resource":  "*", "effect":  "ask" },
+                        { "action":  "browser", "resource":  "*", "effect":  "deny" },
+                        { "action":  "skill", "resource":  "browser", "effect":  "deny" },
+                        { "action":  "browser", "resource":  "*", "effect":  "deny" },
+                        { "action":  "skill", "resource":  "browser", "effect":  "deny" }
+                    ]
+}
+Note: explicit browser/skill deny entries plus inherited default deny produce duplicate deny lines; effective outcomes: edit deny, browser deny, browser-skill deny; shell remains ask; inherited wildcard/read rules unchanged; no permission widening.
+
+### Point-in-time note
+Checks run 2026-12-25T19:41:54+01:00 after all six initial/second independent reviews and remediation/record synchronization on revised agent (hash `CEC86D40…1113`, modified 2026-12-25 19:27:45). No agent configuration, application source/design, target context document, smoke evidence or production/infrastructure configuration changed after this check. Subsequent record-only edits to synchronize these results, focused re-verification outcomes and founder decision reporting are administrative; any future agent/evidence change requires re-verification/re-run.

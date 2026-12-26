@@ -15,11 +15,19 @@
 
 import { randomBytes } from "node:crypto"
 import { spawnSync } from "node:child_process"
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 
-import { encodePng } from "./lib/png.mjs"
+import { decodePng, encodePng } from "./lib/png.mjs"
 
 const root = process.cwd()
 const temp = mkdtempSync(path.join(tmpdir(), "hivorr-gates-"))
@@ -498,6 +506,94 @@ check("slice gate blocks a single changed pixel at its wired tolerance", () => {
   )
 })
 
+check("slice gate passes a clean copy and fails a 1 px mutation of the real baseline", () => {
+  const realBaseline = path.join(root, "visual", "slice-baseline")
+  assert(existsSync(realBaseline), "real slice baseline directory is missing")
+  const baselineCopy = path.join(temp, "real-slice-baseline")
+  const currentCopy = path.join(temp, "real-slice-current")
+  const mutatedCopy = path.join(temp, "real-slice-mutated")
+  cpSync(realBaseline, baselineCopy, { recursive: true })
+  cpSync(realBaseline, currentCopy, { recursive: true })
+  cpSync(realBaseline, mutatedCopy, { recursive: true })
+
+  const target = "market-home-768.png"
+  const targetFile = path.join(mutatedCopy, target)
+  assert(existsSync(targetFile), `real baseline image ${target} is missing`)
+  const image = decodePng(readFileSync(targetFile))
+  const mutated = new Uint8Array(image.data)
+  mutated[0] = mutated[0] > 127 ? 0 : 255
+  writeFileSync(
+    targetFile,
+    encodePng({
+      width: image.width,
+      height: image.height,
+      channels: image.channels,
+      data: mutated,
+    }),
+  )
+
+  const cleanDiffOut = path.join(temp, "real-clean-diff.md")
+  const clean = nodeRun("scripts/visual-diff.mjs", [
+    "--baseline",
+    baselineCopy,
+    "--current",
+    currentCopy,
+    "--threshold",
+    "0",
+    "--pixel-tolerance",
+    "2",
+    "--fail-on-diff",
+    "--out",
+    cleanDiffOut,
+  ])
+  expectExit(clean, 0, "clean copy of the real slice baseline")
+  assert(clean.stdout.includes("no visual change"), "clean real baseline reported a visual change")
+  assert(existsSync(cleanDiffOut), "clean diff report was not written")
+
+  const seededDiffOut = path.join(temp, "real-seeded-diff.md")
+  const seeded = nodeRun("scripts/visual-diff.mjs", [
+    "--baseline",
+    baselineCopy,
+    "--current",
+    mutatedCopy,
+    "--threshold",
+    "0",
+    "--pixel-tolerance",
+    "2",
+    "--fail-on-diff",
+    "--out",
+    seededDiffOut,
+  ])
+  expectExit(seeded, 1, "seeded 1 px mutation of the real slice baseline")
+  assert(
+    seeded.stdout.includes(target) && seeded.stdout.includes("Differences: **1**"),
+    "seeded proof did not name exactly the mutated image",
+  )
+
+  const identityClean = nodeRun("scripts/verify-slice-identity.mjs", [
+    "--baseline",
+    baselineCopy,
+    "--current",
+    currentCopy,
+  ])
+  expectExit(identityClean, 0, "clean real baseline byte identity")
+  assert(
+    identityClean.stdout.includes("byte-identical"),
+    "clean identity proof did not report byte identity",
+  )
+  const identityMutated = nodeRun("scripts/verify-slice-identity.mjs", [
+    "--baseline",
+    baselineCopy,
+    "--current",
+    mutatedCopy,
+  ])
+  expectExit(identityMutated, 1, "seeded 1 px mutation byte identity")
+  assert(
+    identityMutated.stderr.includes(target) || identityMutated.stdout.includes(target),
+    "identity proof did not name the mutated image",
+  )
+})
+
 // --- Bundle targets --------------------------------------------------------
 
 function bundleFixture(name, { noindexControl = true, payload } = {}) {
@@ -683,13 +779,13 @@ check("module boundary blocks a dependency cycle", () => {
   )
 })
 
-check("module boundary blocks code in an activity module", () => {
+check("module boundary blocks code outside a registered module", () => {
   const directory = boundaryFixture("boundary-activity")
-  write(modulePath(directory, "market", "service.ts"), "export const market = 1\n")
+  write(modulePath(directory, "analytics", "service.ts"), "export const analytics = 1\n")
   expectExit(
     nodeRun("scripts/lint-boundaries.mjs", ["--root", directory]),
     1,
-    "activity module code",
+    "unregistered module code",
   )
 })
 
@@ -738,6 +834,137 @@ check("frontend boundary blocks an extra workspace package", () => {
     nodeRun("scripts/lint-boundaries.mjs", ["--root", directory]),
     1,
     "extra workspace package",
+  )
+})
+
+check("shared commerce boundary blocks feature internals and the dormant kit", () => {
+  const directory = frontendBoundaryFixture("commerce-boundary")
+  write(
+    path.join(directory, "src", "components", "commerce", "index.ts"),
+    'export { market } from "../../features/market/index"\n' +
+      'export { button } from "../ui/button"\n',
+  )
+  expectExit(
+    nodeRun("scripts/lint-boundaries.mjs", ["--root", directory]),
+    1,
+    "shared commerce boundary violation",
+  )
+})
+
+check("frontend boundary blocks deep imports of shared commerce internals", () => {
+  const directory = frontendBoundaryFixture("commerce-deep-import")
+  write(
+    path.join(directory, "src", "components", "commerce", "index.ts"),
+    "export const commerceValue = 1\n",
+  )
+  write(
+    path.join(directory, "src", "features", "market", "index.ts"),
+    'export { commerceValue } from "../../components/commerce/index"\n' +
+      'export { deep } from "../../components/commerce/ratings-panel"\n',
+  )
+  expectExit(
+    nodeRun("scripts/lint-boundaries.mjs", ["--root", directory]),
+    1,
+    "deep shared commerce import violation",
+  )
+})
+
+// --- Agent governance ------------------------------------------------------
+
+const AGENT_GOVERNANCE_FIXTURE_PATHS = [
+  ".opencode/agents",
+  "documents/Engineering-Execution/Agent-Governance-Layer",
+  "documents/Engineering-Execution/Engineering-Execution-Structure/SEQUENTIAL_PHASE_EXECUTION_PROTOCOL.md",
+  "documents/Task-Implementation/EP-04/execution-records/EP-04-064.md",
+  "documents/Task-Implementation/EP-04/execution-records/EP-04-065.md",
+  "documents/Task-Implementation/EP-04/execution-records/EP-04-066.md",
+  "documents/Task-Implementation/EP-04/execution-records/EP-04-067.md",
+  "documents/Task-Implementation/EP-04/execution-records/EP-04-068.md",
+  "documents/Task-Implementation/EP-04/execution-records/EP-04-069.md",
+  "documents/Task-Implementation/EP-04/execution-records/EP-04-070.md",
+  "documents/Task-Implementation/EP-04/execution-records/EP-04-070-final-checks.txt",
+]
+
+function agentGovernanceFixture(name) {
+  const directory = path.join(temp, name)
+  for (const relativePath of AGENT_GOVERNANCE_FIXTURE_PATHS) {
+    const destination = path.join(directory, relativePath)
+    mkdirSync(path.dirname(destination), { recursive: true })
+    cpSync(path.join(root, relativePath), destination, { recursive: true })
+  }
+  return directory
+}
+
+check("agent governance accepts the approved baseline", () => {
+  const fixture = agentGovernanceFixture("agent-governance-good")
+  expectExit(
+    nodeRun("scripts/check-agent-governance.mjs", ["--root", fixture]),
+    0,
+    "clean AGL baseline",
+  )
+})
+
+check("agent governance blocks agent file hash drift", () => {
+  const fixture = agentGovernanceFixture("agent-governance-hash")
+  const agentFile = path.join(fixture, ".opencode", "agents", "code-reviewer.md")
+  writeFileSync(agentFile, `${readFileSync(agentFile, "utf8")}\n`)
+  const result = nodeRun("scripts/check-agent-governance.mjs", ["--root", fixture])
+  expectExit(result, 1, "tampered agent hash")
+  assert(result.stderr.includes("SHA-256 drift"), "hash drift proof did not report SHA-256 drift")
+})
+
+check("agent governance blocks a missing registered specialist", () => {
+  const fixture = agentGovernanceFixture("agent-governance-missing")
+  rmSync(path.join(fixture, ".opencode", "agents", "test-reviewer.md"), { force: true })
+  const result = nodeRun("scripts/check-agent-governance.mjs", ["--root", fixture])
+  expectExit(result, 1, "missing specialist file")
+  assert(
+    result.stderr.includes("missing registered specialist test-reviewer.md"),
+    "missing specialist proof did not name the missing agent",
+  )
+})
+
+check("agent governance blocks an unregistered specialist file", () => {
+  const fixture = agentGovernanceFixture("agent-governance-unregistered")
+  write(path.join(fixture, ".opencode", "agents", "unregistered-reviewer.md"), "---\n---\n")
+  const result = nodeRun("scripts/check-agent-governance.mjs", ["--root", fixture])
+  expectExit(result, 1, "unregistered specialist file")
+  assert(
+    result.stderr.includes("unregistered specialist agent file"),
+    "unregistered specialist proof did not report the extra file",
+  )
+})
+
+check("agent governance blocks permission widening", () => {
+  const fixture = agentGovernanceFixture("agent-governance-permission")
+  const agentFile = path.join(fixture, ".opencode", "agents", "code-reviewer.md")
+  writeFileSync(agentFile, readFileSync(agentFile, "utf8").replace("effect: deny", "effect: allow"))
+  const result = nodeRun("scripts/check-agent-governance.mjs", ["--root", fixture])
+  expectExit(result, 1, "widened permission")
+  assert(
+    result.stderr.includes("permission entry not allowed"),
+    "permission proof did not report the disallowed entry",
+  )
+})
+
+check("agent governance blocks missing AGL baseline approval metadata", () => {
+  const fixture = agentGovernanceFixture("agent-governance-approval")
+  const readme = path.join(
+    fixture,
+    "documents",
+    "Engineering-Execution",
+    "Agent-Governance-Layer",
+    "README.md",
+  )
+  writeFileSync(
+    readme,
+    readFileSync(readme, "utf8").replaceAll("FOUNDER-EP-04-070-2026-12-26", "REMOVED-APPROVAL"),
+  )
+  const result = nodeRun("scripts/check-agent-governance.mjs", ["--root", fixture])
+  expectExit(result, 1, "missing baseline approval metadata")
+  assert(
+    result.stderr.includes("baseline approval reference"),
+    "approval metadata proof did not report the missing approval reference",
   )
 })
 

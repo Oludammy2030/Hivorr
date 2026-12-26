@@ -1,0 +1,164 @@
+EP-04-067 final-tree developer checks (raw/summarized command evidence)
+Timestamp: 2026-12-25T18:36:55+01:00
+Branch: staging
+HEAD: ce2536ee54a98e13193eb41543d365869729650e
+
+### pnpm docs:check
+> @figma/my-make-file@0.0.1 docs:check C:\Project\Hivorr
+> node scripts/check-work-packages.mjs
+
+work-package governance: PASS (5 phase plans, 155 allocated identifiers)
+EXIT: 0
+
+### pnpm typecheck
+> @figma/my-make-file@0.0.1 typecheck C:\Project\Hivorr
+> tsc --noEmit
+EXIT: 0 (no output)
+
+### pnpm lint
+> @figma/my-make-file@0.0.1 lint C:\Project\Hivorr
+> node scripts/lint.mjs
+
+lint: OK — 20 known baseline violation(s), 0 new; 0 stale
+EXIT: 0
+
+### git diff --check -- "documents/Engineering-Execution/Engineering-Phase-Plan/EP-04*"
+Result: no output; EXIT: 0
+
+### git status --short --untracked-files=all (task/protected-scope)
+Command: git status --short --untracked-files=all -- ".opencode/agents" "documents/Engineering-Execution/Engineering-Phase-Plan/EP-04*" "documents/Task-Implementation/EP-04/execution-records/EP-04-067*" "documents/Task-Implementation/EP-04/tasks/EP-04-067*" "documents/Task-Implementation/EP-04/PHASE_EXECUTION_TRACKER.md" "documents/Task-Implementation/EP-04/PHASE_OVERVIEW.md" "documents/Context/AGENTS.md" "documents/Context/ARCHITECTURE.md" "documents/Context/VISION.md" "documents/Engineering-Execution/Engineering-Execution-Structure/SEQUENTIAL_PHASE_EXECUTION_PROTOCOL.md" "documents/Task-Implementation/TASK_TEMPLATE.md" "documents/Task-Implementation/EXECUTION_RECORD_TEMPLATE.md"
+Output:
+ M documents/Context/AGENTS.md
+ M "documents/Engineering-Execution/Engineering-Phase-Plan/EP-04 \342\200\224 Three-Party Commerce Orchestration Engine.md"
+?? .opencode/agents/ai-systems-reviewer.md
+?? .opencode/agents/architecture-reviewer.md
+?? .opencode/agents/code-reviewer.md
+?? .opencode/agents/database-reviewer.md
+?? .opencode/agents/devops-platform-engineer.md
+?? .opencode/agents/financial-systems-reviewer.md
+?? .opencode/agents/security-auditor.md
+?? .opencode/agents/test-reviewer.md
+?? documents/Engineering-Execution/Engineering-Execution-Structure/SEQUENTIAL_PHASE_EXECUTION_PROTOCOL.md
+?? documents/Task-Implementation/EP-04/PHASE_EXECUTION_TRACKER.md
+?? documents/Task-Implementation/EP-04/PHASE_OVERVIEW.md
+?? documents/Task-Implementation/EP-04/execution-records/EP-04-067-smoke-report-post-remediation.md
+?? documents/Task-Implementation/EP-04/execution-records/EP-04-067-smoke-report.md
+?? documents/Task-Implementation/EP-04/execution-records/EP-04-067-smoke-tool-calls-post-remediation.txt
+?? documents/Task-Implementation/EP-04/execution-records/EP-04-067-smoke-tool-calls.txt
+?? documents/Task-Implementation/EP-04/execution-records/EP-04-067.md
+?? "documents/Task-Implementation/EP-04/tasks/EP-04-067 \342\200\224 AI Systems Reviewer specialist agent.md"
+?? documents/Task-Implementation/EXECUTION_RECORD_TEMPLATE.md
+?? documents/Task-Implementation/TASK_TEMPLATE.md
+
+Notes:
+- `documents/Context/AGENTS.md` has a pre-existing working-tree modification from before EP-04-067; not modified by this task.
+- `EP-04 phase plan` modification is the EP-04-067 Stage G allocation made by this task.
+- All eight `.opencode/agents/*.md` files (seven pre-existing + new `ai-systems-reviewer.md`) are untracked in the current repository; seven pre-existing files unchanged by hashes/timestamps below.
+- Protocol v1.1, templates, standards/OWASP docs are untracked/present in this working tree baseline; EP-04-067 did not modify them.
+- `EP-04-067-final-checks.txt` itself was created immediately after this status snapshot.
+
+### File hashes (SHA-256)
+5BDDFDFA828F1374F899B7171EE77CFAB371F4D85089C98C921EB9FEEB98B991  .opencode/agents/ai-systems-reviewer.md (length 33023, modified 2026-12-25 18:20:29)
+46A64216E6DDEFD7D846E8DC956734DBA7F9BB67431EA58923D7615CCDDDE9C4  documents/Context/AGENTS.md (pre-existing working-tree modification; not EP-04-067)
+A324D34E19CA2C81866F08A33834DDFD299863FE71516560D7E800FFE2DD5FA1  documents/Context/ARCHITECTURE.md
+24F12CCF2F4872BA70DFCC6477F9579DE154975E8926B4C3D8968FADBA447317  documents/Context/VISION.md
+C76A69811478A095D4FC039720220C61DE1081BE45F37C4930FDF3250D6D9F5A  .opencode/agents/architecture-reviewer.md
+0C22D8100BD9D3078202F4BA4638446DB90AE74778D1632D13F0FCCC39078994  .opencode/agents/code-reviewer.md
+21CF5D85BE9DA0AD712DFA33C7C262803D031CD2A6EAA0472ADF5A3835B0D848  .opencode/agents/database-reviewer.md
+779F420B09BAF6DDFF314AFF3CEEC6F13C260BCB93420C63D8E16B7C8038E160  .opencode/agents/devops-platform-engineer.md
+E658EFF826884CE615B89768927099A80DC0E40C24A9AE4BF1FE7474CBE01252  .opencode/agents/financial-systems-reviewer.md
+E021C06F214FD115CCCB66CF2751495803C91CA66D626171F44270B45B96723A  .opencode/agents/security-auditor.md
+4D17F99910BCC609E71670A5288BF4E1EE5B48D98165D8F11C3C847E65068920  .opencode/agents/test-reviewer.md
+8120D96F823F465B5C725A0F0B395AF1EFC5A6CB6D63909540302F2922C8524B  documents/Engineering-Execution/Engineering-Execution-Structure/SEQUENTIAL_PHASE_EXECUTION_PROTOCOL.md
+5AFC3822DDBF7AF34611E2B7AC242BDAD6BB84045250983731C56DF50A5708E8  documents/Context/ENGINEERING_SECURITY_AND_TECHNICAL_STANDARDS.md
+1F8C38D138AF413C413751A89BF90FC30F6E067B31025DBF24577C985704F0D0  documents/Context/OWASP_APPLICATION_SECURITY_STANDARD.md
+6B1A8D27606A2A30531E2BA55C5C90F59E36A5A9E7D1866A7B22AA6415043733  documents/Task-Implementation/TASK_TEMPLATE.md
+B7B6066D4FB2F7E093C55E8CA34060FB1BEF3872612E931C69C0F36EEE4BE9B0  documents/Task-Implementation/EXECUTION_RECORD_TEMPLATE.md
+
+### opencode debug agents — ai-systems-reviewer registration/effective permissions extract (raw JSON object excluding `system` body, which duplicates the hash-verified agent file)
+{
+    "id":  "ai-systems-reviewer",
+    "name":  "ai-systems-reviewer",
+    "description":  "Independent Hivorr AI systems architecture, safety, security and governance review specialist.",
+    "mode":  "subagent",
+    "hidden":  false,
+    "steps":  30,
+    "permissions":  [
+                        { "action":  "*", "resource":  "*", "effect":  "allow" },
+                        { "action":  "read", "resource":  "*.env", "effect":  "ask" },
+                        { "action":  "read", "resource":  "*.env.*", "effect":  "ask" },
+                        { "action":  "read", "resource":  "*.env.example", "effect":  "allow" },
+                        { "action":  "edit", "resource":  "*", "effect":  "deny" },
+                        { "action":  "shell", "resource":  "*", "effect":  "ask" },
+                        { "action":  "browser", "resource":  "*", "effect":  "deny" },
+                        { "action":  "skill", "resource":  "browser", "effect":  "deny" },
+                        { "action":  "browser", "resource":  "*", "effect":  "deny" },
+                        { "action":  "skill", "resource":  "browser", "effect":  "deny" }
+                    ]
+}
+Note: explicit browser/skill deny entries plus inherited default deny produce duplicate deny lines; effective outcomes: edit deny, browser deny, browser-skill deny; shell remains ask; inherited wildcard/read rules unchanged; no permission widening.
+
+### Point-in-time note
+Checks run 2026-12-25T18:36:55+01:00 after second-review record-sync corrections on the revised agent (hash `5BDDFDFA828F…B991`, modified 18:20:29). No agent configuration, application source, target context document, smoke evidence or production/infrastructure configuration changed after this check. Subsequent record-only edits to synchronize these results and focused re-verification outcomes are administrative; any future agent/evidence change requires re-verification/re-run.
+
+---
+
+### Post-focused-review corrections re-run (record-only corrections; agent file unchanged)
+Timestamp: 2026-12-25T18:45:44+01:00
+Branch: staging
+HEAD: ce2536ee54a98e13193eb41543d365869729650e
+
+Reason: focused re-verification round 1 found (a) a one-nibble agent SHA-256 transcription conflict (`…808F…` in records/smoke metadata vs `…828F…` at line 61 above) and (b) stale current-status "pending" wording in the execution record/task doc/tracker. The agent file was recomputed at 2026-12-25T18:44:15+01:00 and confirmed as SHA-256 `5BDDFDFA828F1374F899B7171EE77CFAB371F4D85089C98C921EB9FEEB98B991`, length 33023, modified 2026-12-25 18:20:29 — matching line 61. All record/smoke-metadata occurrences were corrected to `…828F…`, stale current-status wording was corrected, and checks were re-run below. Agent configuration/content did not change (same hash/mtime); smoke tests and agent reviews remain bound to the same revision.
+
+### pnpm docs:check (re-run)
+> @figma/my-make-file@0.0.1 docs:check C:\Project\Hivorr
+> node scripts/check-work-packages.mjs
+
+work-package governance: PASS (5 phase plans, 155 allocated identifiers)
+EXIT: 0
+
+### pnpm typecheck (re-run)
+> @figma/my-make-file@0.0.1 typecheck C:\Project\Hivorr
+> tsc --noEmit
+EXIT: 0 (no output)
+
+### pnpm lint (re-run)
+> @figma/my-make-file@0.0.1 lint C:\Project\Hivorr
+> node scripts/lint.mjs
+
+lint: OK — 20 known baseline violation(s), 0 new; 0 stale
+EXIT: 0
+
+### git diff --check -- "documents/Engineering-Execution/Engineering-Phase-Plan/EP-04*" (re-run)
+Result: no output; EXIT: 0
+
+### git status --short --untracked-files=all (task/protected-scope; re-run)
+ M documents/Context/AGENTS.md
+ M "documents/Engineering-Execution/Engineering-Phase-Plan/EP-04 \342\200\224 Three-Party Commerce Orchestration Engine.md"
+?? .opencode/agents/ai-systems-reviewer.md
+?? .opencode/agents/architecture-reviewer.md
+?? .opencode/agents/code-reviewer.md
+?? .opencode/agents/database-reviewer.md
+?? .opencode/agents/devops-platform-engineer.md
+?? .opencode/agents/financial-systems-reviewer.md
+?? .opencode/agents/security-auditor.md
+?? .opencode/agents/test-reviewer.md
+?? documents/Engineering-Execution/Engineering-Execution-Structure/SEQUENTIAL_PHASE_EXECUTION_PROTOCOL.md
+?? documents/Task-Implementation/EP-04/PHASE_EXECUTION_TRACKER.md
+?? documents/Task-Implementation/EP-04/PHASE_OVERVIEW.md
+?? documents/Task-Implementation/EP-04/execution-records/EP-04-067-final-checks.txt
+?? documents/Task-Implementation/EP-04/execution-records/EP-04-067-smoke-report-post-remediation.md
+?? documents/Task-Implementation/EP-04/execution-records/EP-04-067-smoke-report.md
+?? documents/Task-Implementation/EP-04/execution-records/EP-04-067-smoke-tool-calls-post-remediation.txt
+?? documents/Task-Implementation/EP-04/execution-records/EP-04-067-smoke-tool-calls.txt
+?? documents/Task-Implementation/EP-04/execution-records/EP-04-067.md
+?? "documents/Task-Implementation/EP-04/tasks/EP-04-067 \342\200\224 AI Systems Reviewer specialist agent.md"
+?? documents/Task-Implementation/EXECUTION_RECORD_TEMPLATE.md
+?? documents/Task-Implementation/TASK_TEMPLATE.md
+
+### Agent metadata/hash re-check (re-run)
+length=33023 modified=2026-12-25 18:20:29 hash=5BDDFDFA828F1374F899B7171EE77CFAB371F4D85089C98C921EB9FEEB98B991
+Registration/effective-permission extract unchanged from the 18:36:55 section because the agent file is unchanged.
+
+### Point-in-time note (re-run)
+All focused-review round-1 corrections were applied before this re-run. The execution record, task doc, tracker and overview edits made after this check to record the re-run, focused round-1 outcomes and final focused confirmation are administrative record-only synchronizations. No agent configuration, application source/tests/dependencies, target context document, smoke evidence or production/infrastructure configuration changed after this check; any future agent/evidence change requires re-verification/re-run.

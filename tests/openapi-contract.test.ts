@@ -118,7 +118,18 @@ describe("OpenAPI 3.1 contract", () => {
     expect(committedClient).toContain(
       'requestWithdrawal: (input: RequestWithdrawalRequest, headers: { "Idempotency-Key": string }) =>',
     )
-    expect(committedClient).toContain("headers?: Record<string, string>,")
+    expect(committedClient).toContain("headers?: Record<string, string | undefined>,")
+  })
+
+  it("documents the optional Last-Event-ID header on the SSE tracking stream", () => {
+    const operation = document.paths["/v1/logistics/tracking/stream/{contextType}/{contextId}"]?.get
+    expect(operation?.responses["200"]?.content?.["text/event-stream"]).toBeDefined()
+    const header = operation?.parameters?.find((parameter) => parameter.name === "Last-Event-ID")
+    expect(header?.in).toBe("header")
+    expect(header?.required).toBe(false)
+    const cursor = operation?.parameters?.find((parameter) => parameter.name === "cursor")
+    expect(cursor?.in).toBe("query")
+    expect(cursor?.required).toBe(false)
   })
 
   it("sends only the query values the caller provides", async () => {

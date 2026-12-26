@@ -39,27 +39,24 @@ export function FinancialActionDialog({
   onClose,
 }: FinancialActionDialogProps) {
   const panel = useRef<HTMLElement | null>(null)
+  const busyRef = useRef(busy)
+  const onCloseRef = useRef(onClose)
+  busyRef.current = busy
+  onCloseRef.current = onClose
 
   // A dialog that opens without taking focus leaves a keyboard user behind the
-  // overlay. Move focus in, keep Tab inside, and give it back on close.
+  // overlay. Move focus in, keep Tab inside (even when all controls are
+  // disabled during a request), pull any escaped focus back, and give focus
+  // back to the opener on close.
   useEffect(() => {
     const previouslyFocused = document.activeElement as HTMLElement | null
     panel.current?.focus()
-    return () => previouslyFocused?.focus?.()
-  }, [])
 
-  // A refusal replaces the confirm button, so focus must follow it rather than
-  // fall to the page behind the dialog.
-  useEffect(() => {
-    if (denial) panel.current?.focus()
-  }, [denial])
-
-  useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
-        if (busy) return
+        if (busyRef.current) return
         event.preventDefault()
-        onClose()
+        onCloseRef.current()
         return
       }
       if (event.key !== "Tab" || !panel.current) return
@@ -69,22 +66,53 @@ export function FinancialActionDialog({
           'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
         ),
       )
-      if (focusable.length === 0) return
+      if (focusable.length === 0) {
+        event.preventDefault()
+        panel.current.focus()
+        return
+      }
 
       const first = focusable[0]
       const last = focusable[focusable.length - 1]
-      if (!event.shiftKey && document.activeElement === last) {
+      const active = document.activeElement
+      // The panel itself receives initial focus. Handle both directions from
+      // the panel and from any escaped focus so Tab never leaves the dialog.
+      if (active === panel.current || !panel.current.contains(active)) {
+        event.preventDefault()
+        ;(event.shiftKey ? last : first).focus()
+        return
+      }
+      if (!event.shiftKey && active === last) {
         event.preventDefault()
         first.focus()
-      } else if (event.shiftKey && document.activeElement === first) {
+      } else if (event.shiftKey && active === first) {
         event.preventDefault()
         last.focus()
       }
     }
 
+    function onFocusIn(event: FocusEvent) {
+      if (!panel.current) return
+      const target = event.target
+      if (target instanceof Node && !panel.current.contains(target)) {
+        panel.current.focus()
+      }
+    }
+
     document.addEventListener("keydown", onKeyDown)
-    return () => document.removeEventListener("keydown", onKeyDown)
-  }, [busy, onClose])
+    document.addEventListener("focusin", onFocusIn)
+    return () => {
+      document.removeEventListener("keydown", onKeyDown)
+      document.removeEventListener("focusin", onFocusIn)
+      previouslyFocused?.focus?.()
+    }
+  }, [])
+
+  // A refusal replaces the confirm button, so focus must follow it rather than
+  // fall to the page behind the dialog.
+  useEffect(() => {
+    if (denial) panel.current?.focus()
+  }, [denial])
 
   return (
     <div

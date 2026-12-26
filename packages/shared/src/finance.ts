@@ -1,6 +1,7 @@
 import { z } from "zod"
 
 import { activityIdSchema } from "./activities.js"
+import { kycTierSchema, evidenceScanStateSchema } from "./verification.js"
 
 /**
  * Ledger, wallet, escrow and payout vocabulary.
@@ -125,6 +126,26 @@ export const depositMatchStateSchema = z.enum(DEPOSIT_MATCH_STATES)
 export const currencyCodeSchema = z.string().regex(/^[A-Z]{3}$/)
 
 export type CurrencyCode = z.infer<typeof currencyCodeSchema>
+
+/** D-04-08: EP-04 launches in NGN only; no conversion or FX field exists. */
+export const NGN_CURRENCY = "NGN" as const
+
+export const ngnCurrencySchema = z.literal(NGN_CURRENCY)
+
+export type NgnCurrency = z.infer<typeof ngnCurrencySchema>
+
+/**
+ * Non-negative decimal measure strings used by the D-04-05 delivery fee
+ * formula. They avoid floating-point drift; the exact unit conversion `ceil`
+ * rules live in the EP-04-003 pure engine.
+ */
+export const distanceKmSchema = z.string().regex(/^(0|[1-9]\d{0,4})(\.\d{1,3})?$/)
+
+export type DistanceKm = z.infer<typeof distanceKmSchema>
+
+export const weightKgSchema = z.string().regex(/^(0|[1-9]\d{0,4})(\.\d{1,3})?$/)
+
+export type WeightKg = z.infer<typeof weightKgSchema>
 
 /**
  * `numeric(20,4)`-shaped amount. A string avoids floating-point drift in the
@@ -301,6 +322,183 @@ export const disputeSchema = z.strictObject({
 
 export type Dispute = z.infer<typeof disputeSchema>
 
+// --- EP-04 commerce and errand disputes ------------------------------------
+
+export const COMMERCE_DISPUTE_ACTIVITIES = ["market.buy", "errands.request"] as const
+
+export type CommerceDisputeActivity = (typeof COMMERCE_DISPUTE_ACTIVITIES)[number]
+
+export const commerceDisputeActivitySchema = z.enum(COMMERCE_DISPUTE_ACTIVITIES)
+
+/** D-04-06 commerce/errand outcomes. Amounts remain server-validated and dual-controlled. */
+export const COMMERCE_DISPUTE_OUTCOMES = ["FULL_RELEASE", "FULL_REFUND", "PARTIAL_REFUND"] as const
+
+export type CommerceDisputeOutcome = (typeof COMMERCE_DISPUTE_OUTCOMES)[number]
+
+export const commerceDisputeOutcomeSchema = z.enum(COMMERCE_DISPUTE_OUTCOMES)
+
+export const commerceDisputeSchema = z.strictObject({
+  id: z.string().uuid(),
+  reference: z.string().min(1).max(64),
+  caseId: z.string().uuid(),
+  caseReference: z.string().min(1).max(64),
+  caseStatus: z.string().min(1).max(40),
+  activityId: commerceDisputeActivitySchema,
+  activityRef: z.string().uuid(),
+  escrowId: z.string().uuid().nullable(),
+  deliveryId: z.string().uuid().nullable(),
+  openedByAccountId: z.string().uuid(),
+  respondentAccountId: z.string().uuid().nullable(),
+  currency: currencyCodeSchema,
+  disputedAmount: moneyAmountSchema,
+  status: disputeStatusSchema,
+  outcome: commerceDisputeOutcomeSchema.nullable(),
+  releaseAmount: moneyAmountSchema.nullable(),
+  refundAmount: moneyAmountSchema.nullable(),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+  resolvedAt: z.string().datetime().nullable(),
+})
+
+export type CommerceDispute = z.infer<typeof commerceDisputeSchema>
+
+export const openCommerceDisputeRequest = z.strictObject({
+  reason: z.string().min(5).max(2000),
+})
+
+export type OpenCommerceDisputeRequest = z.infer<typeof openCommerceDisputeRequest>
+
+export const COMMERCE_DISPUTE_EVIDENCE_MAX_BYTES = 25 * 1024 * 1024
+
+export const commerceDisputeEvidenceUploadRequest = z.strictObject({
+  contentType: z.string().min(3).max(120),
+  sizeBytes: z.number().int().min(1).max(COMMERCE_DISPUTE_EVIDENCE_MAX_BYTES),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+})
+
+export type CommerceDisputeEvidenceUploadRequest = z.infer<
+  typeof commerceDisputeEvidenceUploadRequest
+>
+
+export const commerceDisputeEvidenceMetadataSchema = z.strictObject({
+  evidenceId: z.string().uuid(),
+  contentType: z.string().min(1).max(120),
+  sizeBytes: z.number().int().positive().max(COMMERCE_DISPUTE_EVIDENCE_MAX_BYTES),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  scanState: evidenceScanStateSchema,
+  uploadedAt: z.string().datetime(),
+})
+
+export type CommerceDisputeEvidenceMetadata = z.infer<typeof commerceDisputeEvidenceMetadataSchema>
+
+export const commerceDisputeEvidenceUploadSchema = z.strictObject({
+  evidenceId: z.string().uuid(),
+  uploadUrl: z.string().min(1),
+  headers: z.record(z.string(), z.string()),
+  expiresAt: z.string().datetime(),
+  scanState: z.literal("PENDING"),
+})
+
+export type CommerceDisputeEvidenceUpload = z.infer<typeof commerceDisputeEvidenceUploadSchema>
+
+export const commerceDisputeEvidenceReadSchema = z.strictObject({
+  url: z.string().min(1),
+  expiresAt: z.string().datetime(),
+})
+
+export type CommerceDisputeEvidenceRead = z.infer<typeof commerceDisputeEvidenceReadSchema>
+
+export const changeCommerceDisputeStatusRequest = z.strictObject({
+  status: disputeStatusSchema,
+  reason: z.string().min(5).max(1000),
+})
+
+export type ChangeCommerceDisputeStatusRequest = z.infer<typeof changeCommerceDisputeStatusRequest>
+
+/**
+ * Control-side dual-control outcome request. Full release and full refund
+ * reject an allocation; a partial refund requires all four conserved legs.
+ */
+export const requestCommerceDisputeOutcomeRequest = z
+  .strictObject({
+    outcome: commerceDisputeOutcomeSchema,
+    buyerRefund: moneyAmountSchema.optional(),
+    sellerPayout: moneyAmountSchema.optional(),
+    riderPayout: moneyAmountSchema.optional(),
+    platformFee: moneyAmountSchema.optional(),
+    reason: z.string().min(5).max(1000),
+  })
+  .superRefine((value, ctx) => {
+    const legs = [value.buyerRefund, value.sellerPayout, value.riderPayout, value.platformFee]
+    const provided = legs.filter((leg) => leg !== undefined).length
+    if (value.outcome === "PARTIAL_REFUND" && provided !== 4) {
+      ctx.addIssue({
+        code: "custom",
+        message:
+          "A partial refund requires buyerRefund, sellerPayout, riderPayout and platformFee.",
+      })
+    }
+    if (value.outcome !== "PARTIAL_REFUND" && provided !== 0) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Full release and full refund amounts are derived on the server.",
+      })
+    }
+  })
+
+export type RequestCommerceDisputeOutcomeRequest = z.infer<
+  typeof requestCommerceDisputeOutcomeRequest
+>
+
+export const decideCommerceDisputeOutcomeRequest = z.strictObject({
+  decision: z.enum(["approve", "reject"]),
+  reason: z.string().min(5).max(1000),
+})
+
+export type DecideCommerceDisputeOutcomeRequest = z.infer<
+  typeof decideCommerceDisputeOutcomeRequest
+>
+
+export const commerceDisputeOutcomeRequestViewSchema = z.strictObject({
+  id: z.string().uuid(),
+  reference: z.string().min(1).max(64),
+  actionType: z.string().min(1).max(80),
+  targetType: z.string().min(1).max(80),
+  targetId: z.string().min(1).max(64),
+  status: z.string().min(1).max(40),
+  reason: z.string().min(1).max(1000),
+  requesterUserId: z.string().uuid(),
+  requesterName: z.string().nullable(),
+  requesterEmail: z.string().nullable(),
+  createdAt: z.string().datetime(),
+  decidedAt: z.string().datetime().nullable(),
+})
+
+export type CommerceDisputeOutcomeRequestView = z.infer<
+  typeof commerceDisputeOutcomeRequestViewSchema
+>
+
+export const commerceDisputeOutcomeDecisionViewSchema = z.strictObject({
+  requestId: z.string().uuid(),
+  requestReference: z.string().min(1).max(64),
+  requestStatus: z.enum(["approved", "rejected"]),
+  decision: z.enum(["approve", "reject"]),
+  dispute: commerceDisputeSchema,
+})
+
+export type CommerceDisputeOutcomeDecisionView = z.infer<
+  typeof commerceDisputeOutcomeDecisionViewSchema
+>
+
+export const listCommerceDisputesQuerySchema = z.strictObject({
+  activityId: commerceDisputeActivitySchema.optional(),
+  activityRef: z.string().uuid().optional(),
+  status: disputeStatusSchema.optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+})
+
+export type ListCommerceDisputesQuery = z.infer<typeof listCommerceDisputesQuerySchema>
+
 export const payoutAccountSchema = z.strictObject({
   id: z.string().uuid(),
   bankCode: z.string().min(1).max(20),
@@ -352,6 +550,446 @@ export const escrowReservationSchema = z.strictObject({
 })
 
 export type EscrowReservation = z.infer<typeof escrowReservationSchema>
+
+/**
+ * EP-04 effective-dated fee configuration and split breakdown (D-04-05).
+ *
+ * These are server-owned view/config shapes: no request contract accepts a
+ * rate, fee parameter or split amount from a client. Exact production values
+ * and effective dates are operator-seeded (G0-02); no value is defaulted here.
+ */
+export const sellerCommissionConfigurationSchema = z.strictObject({
+  id: z.string().uuid(),
+  sellerCommissionBps: z.number().int().min(0).max(10000),
+  currency: ngnCurrencySchema,
+  effectiveFrom: z.string().datetime(),
+  effectiveTo: z.string().datetime().nullable(),
+  createdAt: z.string().datetime(),
+})
+
+export type SellerCommissionConfiguration = z.infer<typeof sellerCommissionConfigurationSchema>
+
+export const deliveryFeeConfigurationSchema = z.strictObject({
+  id: z.string().uuid(),
+  currency: ngnCurrencySchema,
+  baseFee: moneyAmountSchema,
+  includedKm: distanceKmSchema,
+  perKmFee: moneyAmountSchema,
+  includedKg: weightKgSchema,
+  perKgFee: moneyAmountSchema,
+  riderShareBps: z.number().int().min(0).max(10000),
+  effectiveFrom: z.string().datetime(),
+  effectiveTo: z.string().datetime().nullable(),
+  createdAt: z.string().datetime(),
+})
+
+export type DeliveryFeeConfiguration = z.infer<typeof deliveryFeeConfigurationSchema>
+
+/**
+ * EP-04-031 operator configuration records add the append-only audit metadata
+ * stored with each effective-dated row. The pure pricing engine still accepts
+ * the compact `DeliveryFeeConfiguration` / `SellerCommissionConfiguration`
+ * shapes; these wider shapes are only for privileged control reads.
+ */
+export const deliveryFeeConfigurationRecordSchema = deliveryFeeConfigurationSchema.extend({
+  reason: z.string().max(500).nullable(),
+  createdBy: z.string().uuid().nullable(),
+})
+
+export type DeliveryFeeConfigurationRecord = z.infer<typeof deliveryFeeConfigurationRecordSchema>
+
+export const sellerCommissionConfigurationRecordSchema = sellerCommissionConfigurationSchema.extend(
+  {
+    reason: z.string().max(500).nullable(),
+    createdBy: z.string().uuid().nullable(),
+  },
+)
+
+export type SellerCommissionConfigurationRecord = z.infer<
+  typeof sellerCommissionConfigurationRecordSchema
+>
+
+export const feeConfigurationRegistrySchema = z.strictObject({
+  deliveryFeeConfigurations: z.array(deliveryFeeConfigurationRecordSchema),
+  sellerCommissionConfigurations: z.array(sellerCommissionConfigurationRecordSchema),
+})
+
+export type FeeConfigurationRegistry = z.infer<typeof feeConfigurationRegistrySchema>
+
+/**
+ * Privileged control requests for an effective-dated fee/commission row. They
+ * carry parameters, effective dates and a reason only: currency is always NGN,
+ * the actor/createdBy comes from the control session, and fee/split/amount
+ * outputs are server-derived and rejected as unknown fields.
+ */
+export const createDeliveryFeeConfigurationRequest = z.strictObject({
+  baseFee: moneyAmountSchema,
+  includedKm: distanceKmSchema,
+  perKmFee: moneyAmountSchema,
+  includedKg: weightKgSchema,
+  perKgFee: moneyAmountSchema,
+  riderShareBps: z.number().int().min(0).max(10000),
+  effectiveFrom: z.string().datetime(),
+  effectiveTo: z.string().datetime().nullable().optional(),
+  reason: z.string().trim().min(5).max(500),
+})
+
+export type CreateDeliveryFeeConfigurationRequest = z.infer<
+  typeof createDeliveryFeeConfigurationRequest
+>
+
+export const createSellerCommissionConfigurationRequest = z.strictObject({
+  sellerCommissionBps: z.number().int().min(0).max(10000),
+  effectiveFrom: z.string().datetime(),
+  effectiveTo: z.string().datetime().nullable().optional(),
+  reason: z.string().trim().min(5).max(500),
+})
+
+export type CreateSellerCommissionConfigurationRequest = z.infer<
+  typeof createSellerCommissionConfigurationRequest
+>
+
+/** Server-computed multi-payee split breakdown; never a client request. */
+export const splitBreakdownSchema = z.strictObject({
+  itemSubtotal: moneyAmountSchema,
+  sellerCommissionBps: z.number().int().min(0).max(10000),
+  sellerCommission: moneyAmountSchema,
+  sellerPayout: moneyAmountSchema,
+  deliveryFee: moneyAmountSchema,
+  riderShareBps: z.number().int().min(0).max(10000),
+  riderPayout: moneyAmountSchema,
+  platformDeliveryMargin: moneyAmountSchema,
+  platformFee: moneyAmountSchema,
+  buyerPayment: moneyAmountSchema,
+  currency: ngnCurrencySchema,
+})
+
+export type SplitBreakdown = z.infer<typeof splitBreakdownSchema>
+
+/**
+ * EP-04 multi-party escrow split settlement vocabulary (EP-04-030).
+ *
+ * One buyer payment is funded once, held in the existing finance escrow
+ * account and released once by buyer/requester confirmation or an eligible
+ * 48-hour auto-release. No client supplies an allocation, rate or release
+ * authority; amounts are server-derived from effective-dated configuration.
+ */
+export const SPLIT_SETTLEMENT_ACTIVITIES = ["market.buy", "errands.request"] as const
+
+export type SplitSettlementActivity = (typeof SPLIT_SETTLEMENT_ACTIVITIES)[number]
+
+export const SPLIT_SETTLEMENT_STATUSES = [
+  "funded",
+  "released",
+  "refunded",
+  "partially_refunded",
+] as const
+
+export type SplitSettlementStatus = (typeof SPLIT_SETTLEMENT_STATUSES)[number]
+
+export const SPLIT_RELEASE_TRIGGERS = [
+  "CONFIRMED",
+  "AUTO_RELEASE_DUE",
+  "DUAL_CONTROL_OUTCOME",
+] as const
+
+export type SplitReleaseTrigger = (typeof SPLIT_RELEASE_TRIGGERS)[number]
+
+export const SPLIT_SETTLEMENT_OUTBOX_EVENT_TYPES = [
+  "escrow.split_funded",
+  "escrow.split_released",
+  "escrow.split_funding_denied",
+  "escrow.split_release_denied",
+  "escrow.split_refund_requested",
+  "escrow.split_refund_rejected",
+  "escrow.split_refunded",
+  "escrow.split_reversed",
+] as const
+
+export type SplitSettlementOutboxEventType = (typeof SPLIT_SETTLEMENT_OUTBOX_EVENT_TYPES)[number]
+
+export const splitSettlementActivitySchema = z.enum(SPLIT_SETTLEMENT_ACTIVITIES)
+export const splitSettlementStatusSchema = z.enum(SPLIT_SETTLEMENT_STATUSES)
+export const splitReleaseTriggerSchema = z.enum(SPLIT_RELEASE_TRIGGERS)
+export const splitSettlementOutboxEventTypeSchema = z.enum(SPLIT_SETTLEMENT_OUTBOX_EVENT_TYPES)
+
+/**
+ * Ledger-derived settlement statement. Amounts are derived from the linked
+ * funding/release journal postings; allocation fields stay explicit so the
+ * D-04-05 breakdown and its sum invariant can be verified without client
+ * calculation.
+ */
+export const splitSettlementSchema = z.strictObject({
+  id: z.string().uuid(),
+  activityId: splitSettlementActivitySchema,
+  activityRef: z.string().uuid(),
+  escrowId: z.string().uuid(),
+  escrowState: escrowStateSchema,
+  status: splitSettlementStatusSchema,
+  currency: ngnCurrencySchema,
+  itemSubtotal: moneyAmountSchema,
+  deliveryFee: moneyAmountSchema,
+  buyerPayment: moneyAmountSchema,
+  escrowIn: moneyAmountSchema,
+  held: moneyAmountSchema,
+  released: moneyAmountSchema,
+  refunded: moneyAmountSchema,
+  sellerCommissionBps: z.number().int().min(0).max(10000).nullable(),
+  sellerCommission: moneyAmountSchema,
+  sellerPayout: moneyAmountSchema,
+  riderShareBps: z.number().int().min(0).max(10000).nullable(),
+  riderPayout: moneyAmountSchema,
+  platformDeliveryMargin: moneyAmountSchema,
+  platformFee: moneyAmountSchema,
+  releaseTrigger: splitReleaseTriggerSchema.nullable(),
+  fundedAt: z.string().datetime(),
+  releasedAt: z.string().datetime().nullable(),
+  fundingEntryId: z.string().uuid(),
+  releaseEntryId: z.string().uuid().nullable(),
+})
+
+export type SplitSettlement = z.infer<typeof splitSettlementSchema>
+
+/**
+ * EP-04 refund and reversal execution (EP-04-033).
+ *
+ * Pre-dispatch cancellation refunds a held settlement once without approval
+ * (D-04-06/D-04-10). Every other refund/reversal outcome — including any
+ * partial refund, a full refund outside the cancellation path, or a reversal
+ * of an already released split — is requested by one control operator and
+ * executed only after a second operator approves it on the existing approval
+ * spine. All amounts are server-derived or server-validated NGN values.
+ */
+export const SPLIT_REFUND_SOURCES = ["PRE_DISPATCH_CANCELLATION", "DUAL_CONTROL"] as const
+
+export type SplitRefundSource = (typeof SPLIT_REFUND_SOURCES)[number]
+
+export const SPLIT_REFUND_OUTCOMES = ["FULL_REFUND", "PARTIAL_REFUND", "FULL_REVERSAL"] as const
+
+export type SplitRefundOutcome = (typeof SPLIT_REFUND_OUTCOMES)[number]
+
+export const SPLIT_REFUND_SPLIT_STATES = ["held", "released"] as const
+
+export type SplitRefundSplitState = (typeof SPLIT_REFUND_SPLIT_STATES)[number]
+
+export const splitRefundSourceSchema = z.enum(SPLIT_REFUND_SOURCES)
+export const splitRefundOutcomeSchema = z.enum(SPLIT_REFUND_OUTCOMES)
+export const splitRefundSplitStateSchema = z.enum(SPLIT_REFUND_SPLIT_STATES)
+
+export const splitRefundViewSchema = z.strictObject({
+  id: z.string().uuid(),
+  settlementId: z.string().uuid(),
+  activityId: splitSettlementActivitySchema,
+  activityRef: z.string().uuid(),
+  currency: ngnCurrencySchema,
+  source: splitRefundSourceSchema,
+  splitState: splitRefundSplitStateSchema,
+  outcome: splitRefundOutcomeSchema,
+  buyerRefund: moneyAmountSchema,
+  sellerPayout: moneyAmountSchema,
+  riderPayout: moneyAmountSchema,
+  platformFee: moneyAmountSchema,
+  sellerReversal: moneyAmountSchema,
+  riderReversal: moneyAmountSchema,
+  platformReversal: moneyAmountSchema,
+  refundEntryId: z.string().uuid(),
+  releaseEntryId: z.string().uuid().nullable(),
+  reversalEntryId: z.string().uuid().nullable(),
+  approvalRequestId: z.string().uuid().nullable(),
+  reason: z.string().min(5).max(1000),
+  createdAt: z.string().datetime(),
+})
+
+export type SplitRefundView = z.infer<typeof splitRefundViewSchema>
+
+export const requestSplitRefundRequest = z
+  .strictObject({
+    outcome: splitRefundOutcomeSchema,
+    buyerRefund: moneyAmountSchema.optional(),
+    sellerPayout: moneyAmountSchema.optional(),
+    riderPayout: moneyAmountSchema.optional(),
+    platformFee: moneyAmountSchema.optional(),
+    reason: z.string().trim().min(5).max(1000),
+  })
+  .superRefine((value, context) => {
+    const amounts = [value.buyerRefund, value.sellerPayout, value.riderPayout, value.platformFee]
+    if (value.outcome === "PARTIAL_REFUND") {
+      if (amounts.some((amount) => amount === undefined)) {
+        context.addIssue({
+          code: "custom",
+          path: ["buyerRefund"],
+          message:
+            "A partial refund requires buyerRefund, sellerPayout, riderPayout and platformFee.",
+        })
+      }
+      return
+    }
+    if (amounts.some((amount) => amount !== undefined)) {
+      context.addIssue({
+        code: "custom",
+        path: ["buyerRefund"],
+        message: "Full refunds and reversals derive their amounts on the server.",
+      })
+    }
+  })
+
+export type RequestSplitRefundRequest = z.infer<typeof requestSplitRefundRequest>
+
+export const decideSplitRefundRequest = z.strictObject({
+  decision: z.enum(["approve", "reject"]),
+  reason: z.string().trim().min(5).max(1000),
+})
+
+export type DecideSplitRefundRequest = z.infer<typeof decideSplitRefundRequest>
+
+export const splitRefundRequestViewSchema = z.strictObject({
+  id: z.string().uuid(),
+  reference: z.string().min(1),
+  status: z.enum(["pending", "approved", "rejected", "cancelled", "expired"]),
+  settlementId: z.string().uuid(),
+  activityId: splitSettlementActivitySchema,
+  activityRef: z.string().uuid(),
+  currency: ngnCurrencySchema,
+  splitState: splitRefundSplitStateSchema,
+  outcome: splitRefundOutcomeSchema,
+  buyerRefund: moneyAmountSchema,
+  sellerPayout: moneyAmountSchema,
+  riderPayout: moneyAmountSchema,
+  platformFee: moneyAmountSchema,
+  sellerReversal: moneyAmountSchema,
+  riderReversal: moneyAmountSchema,
+  platformReversal: moneyAmountSchema,
+  reason: z.string().min(5).max(1000),
+  requesterUserId: z.string().uuid(),
+  requesterName: z.string().nullable(),
+  requesterEmail: z.string().nullable(),
+  createdAt: z.string().datetime(),
+  decidedAt: z.string().datetime().nullable(),
+})
+
+export type SplitRefundRequestView = z.infer<typeof splitRefundRequestViewSchema>
+
+export const splitRefundDecisionViewSchema = z.strictObject({
+  requestId: z.string().uuid(),
+  requestReference: z.string().min(1),
+  requestStatus: z.enum(["approved", "rejected"]),
+  decision: z.enum(["approve", "reject"]),
+  settlementId: z.string().uuid(),
+  activityId: splitSettlementActivitySchema,
+  activityRef: z.string().uuid(),
+  currency: ngnCurrencySchema,
+  settlementStatus: splitSettlementStatusSchema,
+  outcome: splitRefundOutcomeSchema,
+  refund: splitRefundViewSchema.nullable(),
+})
+
+export type SplitRefundDecisionView = z.infer<typeof splitRefundDecisionViewSchema>
+
+/**
+ * EP-04 seller/rider earnings read models and KYC-gated withdrawal projection
+ * (EP-04-032).
+ *
+ * Entry amounts are ledger-derived: gross and fee come from the immutable split
+ * allocation and net is the payee's wallet debit posting on the release entry.
+ * No client supplies an earnings amount, balance or split field. WITHDRAWAL is
+ * the existing EP-02 payout request/execution path; these shapes only project
+ * eligibility and outcomes.
+ */
+export const EARNINGS_ROLES = ["seller", "rider"] as const
+
+export type EarningsRole = (typeof EARNINGS_ROLES)[number]
+
+export const earningsRoleSchema = z.enum(EARNINGS_ROLES)
+
+export const EARNINGS_WITHDRAWAL_REASON_CODES = [
+  "ACCOUNT_INACTIVE",
+  "ACTIVITY_INACTIVE",
+  "IDENTITY_NOT_APPROVED",
+  "LANE_NOT_APPROVED",
+  "KYC_REQUIRED",
+  "PAYOUT_ACCOUNT_REQUIRED",
+  "INSUFFICIENT_FUNDS",
+  "LIMIT_NOT_CONFIGURED",
+] as const
+
+export type EarningsWithdrawalReasonCode = (typeof EARNINGS_WITHDRAWAL_REASON_CODES)[number]
+
+export const earningsWithdrawalReasonCodeSchema = z.enum(EARNINGS_WITHDRAWAL_REASON_CODES)
+
+export const earningsSummarySchema = z.strictObject({
+  currency: ngnCurrencySchema,
+  /** Seller: item subtotal. Rider: delivery/errand fee base. */
+  gross: moneyAmountSchema,
+  /** Seller: seller commission. Rider: platform delivery margin. */
+  fee: moneyAmountSchema,
+  /** Seller: seller payout. Rider: rider payout. */
+  net: moneyAmountSchema,
+})
+
+export type EarningsSummary = z.infer<typeof earningsSummarySchema>
+
+export const sellerEarningsEntrySchema = z.strictObject({
+  settlementId: z.string().uuid(),
+  orderId: z.string().uuid(),
+  ledgerEntryId: z.string().uuid(),
+  currency: ngnCurrencySchema,
+  itemSubtotal: moneyAmountSchema,
+  sellerCommissionBps: z.number().int().min(0).max(10000),
+  sellerCommission: moneyAmountSchema,
+  sellerPayout: moneyAmountSchema,
+  releaseTrigger: splitReleaseTriggerSchema,
+  releasedAt: z.string().datetime(),
+})
+
+export type SellerEarningsEntry = z.infer<typeof sellerEarningsEntrySchema>
+
+export const sellerEarningsViewSchema = z.strictObject({
+  summary: earningsSummarySchema,
+  entries: z.array(sellerEarningsEntrySchema),
+})
+
+export type SellerEarningsView = z.infer<typeof sellerEarningsViewSchema>
+
+export const riderEarningsEntrySchema = z.strictObject({
+  settlementId: z.string().uuid(),
+  activityId: z.enum(["market.buy", "errands.request"]),
+  activityRef: z.string().uuid(),
+  ledgerEntryId: z.string().uuid(),
+  currency: ngnCurrencySchema,
+  deliveryFee: moneyAmountSchema,
+  riderShareBps: z.number().int().min(0).max(10000),
+  riderPayout: moneyAmountSchema,
+  platformDeliveryMargin: moneyAmountSchema,
+  releaseTrigger: splitReleaseTriggerSchema,
+  releasedAt: z.string().datetime(),
+})
+
+export type RiderEarningsEntry = z.infer<typeof riderEarningsEntrySchema>
+
+export const riderEarningsViewSchema = z.strictObject({
+  summary: earningsSummarySchema,
+  entries: z.array(riderEarningsEntrySchema),
+})
+
+export type RiderEarningsView = z.infer<typeof riderEarningsViewSchema>
+
+export const earningsWithdrawalEligibilitySchema = z.strictObject({
+  role: earningsRoleSchema,
+  eligible: z.boolean(),
+  tier: kycTierSchema,
+  accountActive: z.boolean(),
+  activityActive: z.boolean(),
+  identityApproved: z.boolean(),
+  laneApproved: z.boolean(),
+  payoutDestinationVerified: z.boolean(),
+  payoutAccountRequired: z.boolean(),
+  financialHold: z.boolean(),
+  withdrawableBalance: moneyAmountSchema,
+  withdrawalLimitConfigured: z.boolean(),
+  reasons: z.array(earningsWithdrawalReasonCodeSchema),
+})
+
+export type EarningsWithdrawalEligibility = z.infer<typeof earningsWithdrawalEligibilitySchema>
 
 export function isLedgerAccountKind(value: string): value is LedgerAccountKind {
   return (LEDGER_ACCOUNT_KINDS as readonly string[]).includes(value)
