@@ -2392,14 +2392,13 @@ try {
          join pg_roles r on r.oid = am.roleid
          join pg_roles m on m.oid = am.member
         where m.rolname = $1
-          and r.rolname like 'hivorr_%'
         order by r.rolname`,
       [loginRole],
     )
     assert(
       memberships.rowCount === 1 &&
         memberships.rows[0].role === expectedLoginMembership.get(loginRole),
-      `${loginRole} inherits only ${expectedLoginMembership.get(loginRole)}`,
+      `${loginRole} has only the expected single role membership (${expectedLoginMembership.get(loginRole)}) and no membership drift`,
     )
   }
 
