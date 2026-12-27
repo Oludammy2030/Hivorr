@@ -1,11 +1,13 @@
 /**
- * The EP-02 audit list (EP-02-056).
+ * The platform audit catalogue (EP-02-056; extended for EP-04 `market.*`,
+ * `errands.*` and `logistics.*` namespaces by G4-002).
  *
- * One declared entry per verification or financial action. The list is the
- * contract that `tests/audit-coverage.test.ts` enforces in both directions: an
- * EP-02 action emitted without a declaration fails the test, and a declaration
- * with no emit site fails it too. A new financial or verification mutation
- * therefore cannot reach `main` without an audit record and a declared owner.
+ * One declared entry per verification, financial or EP-04 commerce action. The
+ * list is the contract that `tests/audit-coverage.test.ts` enforces in both
+ * directions: a declared-namespace action emitted without a declaration fails
+ * the test, and a declaration with no emit site fails it too. A new financial,
+ * verification or EP-04 commerce mutation therefore cannot reach `main`
+ * without an audit record and a declared owner.
  *
  * `authority` records what allowed the action:
  *
@@ -917,6 +919,8 @@ const EP02_AUDIT_ACTIONS: readonly Ep02AuditAction[] = [
     beforeSummary: "not_applicable",
   },
   {
+    // Upsert-style event: creating an item has no prior state, while merging an
+    // existing item also records the prior quantity in beforeSummary.
     action: "market.cart_item_added",
     targetType: "market_cart_item",
     authority: { kind: "capability", capability: "market.cart.manage" },
@@ -1439,7 +1443,7 @@ const EP02_AUDIT_ACTIONS: readonly Ep02AuditAction[] = [
 
 const BY_ACTION = new Map(EP02_AUDIT_ACTIONS.map((entry) => [entry.action, entry]))
 
-/** Every declared EP-02 audit action, in declaration order. */
+/** Every declared platform audit action, in declaration order (name retained for compatibility). */
 export const EP02_AUDIT_ACTION_LIST = EP02_AUDIT_ACTIONS
 
 /** The declared action names, for the coverage test and for documentation. */
@@ -1447,7 +1451,7 @@ export const EP02_AUDIT_ACTION_NAMES: readonly string[] = EP02_AUDIT_ACTIONS.map
   (entry) => entry.action,
 )
 
-/** The declaration for an action, or undefined when it is not an EP-02 action. */
+/** The declaration for an action, or undefined when it is not declared. */
 export function findEp02AuditAction(action: string): Ep02AuditAction | undefined {
   return BY_ACTION.get(action)
 }

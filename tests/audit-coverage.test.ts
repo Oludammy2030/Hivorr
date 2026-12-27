@@ -36,16 +36,16 @@ const CATALOGUE = path.join(SOURCE_ROOT, "modules", "platform", "audit-actions.t
  *   scopes, deliberately namespaced like the action they accompany;
  * - `verification.review` is the capability id whose permission key is
  *   `admin.verification.review`; it is an authority name, not an event;
- * - `market.order_paid` and `logistics.dispatch_timeout_scheduled` are
- *   outbox/notification event types only (their audit actions are
- *   `market.order_funded` and `logistics.dispatch_offered`; no audit event
- *   with these names is emitted);
+ * - `market.order_paid` is an outbox/notification event type only (the audit
+ *   action is `market.order_funded`);
+ * - `logistics.dispatch_timeout_scheduled` is the worker/outbox timeout signal;
+ *   offer expiry emits the audit actions `logistics.assignment_expired` and
+ *   `logistics.dispatch_reassignment_hint`;
  * - `logistics.record_evidence_scan` and `logistics.release_evidence_scan`
  *   are SQL function identifiers called by the worker, not audit actions;
- * - `market.order.fund` and `errands.request.fund` are idempotency scopes
- *   (like `finance.ledger.post` above), and
- *   `logistics.delivery.stop_complete` is an outbox/tracking event name whose
- *   audit action is `logistics.delivery_stop_completed`.
+ * - `market.order.fund`, `errands.request.fund` and
+ *   `logistics.delivery.stop_complete` are idempotency scopes (like
+ *   `finance.ledger.post` above), not audit events.
  *
  * Capability ids and activity ids are excluded programmatically below: they
  * share the EP-04 dotted prefixes but are authority names, not events.
@@ -192,6 +192,23 @@ describe("EP-02 and EP-04 audit coverage", () => {
   it("agrees with the reason guard for every declared action", () => {
     for (const entry of EP02_AUDIT_ACTION_LIST) {
       expect(requiresReason(entry.action), entry.action).toBe(entry.reason === "required")
+    }
+  })
+
+  it("keeps non-action exclusions disjoint from declared actions and direct action literals", () => {
+    for (const excluded of NON_ACTION_STRINGS) {
+      expect(declared.has(excluded), excluded).toBe(false)
+    }
+    for (const authority of NON_ACTION_AUTHORITIES) {
+      expect(declared.has(authority), authority).toBe(false)
+    }
+    const directActionLiteral = /\baction:\s*"([^"]+)"/g
+    for (const file of sourceFiles(SOURCE_ROOT)) {
+      const text = readFileSync(file, "utf8")
+      for (const match of text.matchAll(directActionLiteral)) {
+        const action = match[1]!
+        expect(NON_ACTION_STRINGS.has(action), action).toBe(false)
+      }
     }
   })
 })

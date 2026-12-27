@@ -284,6 +284,21 @@ describe("EP-04 declared audit actions", () => {
       (
         await failureOf(
           entry({
+            action: "market.order_placed",
+            targetType: "market_order",
+            targetId: "order-1",
+            beforeSummary: undefined,
+            afterSummary: undefined,
+            capability: "market.order.place",
+          }),
+        )
+      ).message,
+    ).toMatch(/outcome summary required/)
+
+    expect(
+      (
+        await failureOf(
+          entry({
             action: "market.order_funded",
             targetType: "market_order",
             targetId: "order-1",
