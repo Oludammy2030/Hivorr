@@ -57,12 +57,14 @@ disclosed). Staging HEAD also includes the unrelated EP-UPD-004 merge (`a384af0`
 `20261227000100`); G4-001's own diff remains workflow/scripts/tests. Focused specialist re-reviews
 are complete against the final revision: `code-reviewer` and `database-reviewer` **PASS**;
 `devops-platform-engineer`, `architecture-reviewer`, `security-auditor` and `test-reviewer`
-**PASS WITH CONDITIONS**; no BLOCKING/CRITICAL/HIGH finding. Explicit founder completion
-confirmation and disposition of remaining conditions/follow-ups remain pending before
-`G4-001`/`C19` closure: acceptance of E2E runtime-equivalence on `28f583b…` for G4-001's
-tooling-only diff (or fresh E2E on `8a26e10…`), staging `DATABASE_SSL_CA` (`F-08`), production
-workflow role-guard gap, runtime pool URL-override hardening, privileged fixture seeding and
-E2E/visual refresh for later digests. No production/G4 approval and no EP-05 opening.
+**PASS WITH CONDITIONS**; no BLOCKING/CRITICAL/HIGH finding. **Founder written instruction
+`approve` 2026-12-27** closed `G4-001` (`CLOSED — VERIFIED`), updated `C19` to **Met** (current
+EP-04 tally **23 Met / 1 Partial (`C18`) / 0 N/A / 0 Unmet**; `EP-04-G5-CLOSURE.md` §9), accepted
+E2E runtime-equivalence on `28f583b…` for G4-001's tooling-only diff, and recorded the following
+follow-ups as tracked before production/G4: staging `DATABASE_SSL_CA` (`F-08`), production workflow
+role-guard gap, runtime pool URL-override hardening, privileged fixture seeding and E2E/visual
+refresh for later digests. These follow-ups are not waived for production/G4. No production/G4
+approval and no EP-05 opening; `C18` and other G4 items remain open.
 
 ### Options
 
@@ -215,7 +217,9 @@ Refresh current state from authoritative release/config records; produce/verify 
 
 - [x] Approve `G4-001` Option A (constrained runtime role without `BYPASSRLS`) and name role/secret
       owner/window (`approved` + `execute G4-00`, 2026-12-26; staging execution/evidence recorded).
-      Explicit founder completion confirmation before closing `G4-001`/`C19` remains pending.
+      Founder written instruction `approve` 2026-12-27 closed `G4-001` and updated `C19` to **Met**
+      (current EP-04 tally 23 Met / 1 Partial (`C18`) / 0 N/A / 0 Unmet); recorded follow-ups remain
+      tracked before production/G4; no production/G4 approval and no EP-05 opening.
 - [ ] Approve scoping of `G4-004`–`G4-007` and `G4-002` implementation tasks (or record deferral).
 - [ ] Decide `G4-003` and `G4-008` fix vs residual acceptance.
 - [ ] Start R1/R2 counsel pack (`G4-011`) and decide independent review/VAPT (`G4-012`).

@@ -7,6 +7,7 @@
 | **Prepared** | 2026-12-26 under `documents/Engineering-Execution/Engineering-Execution-Structure/SEQUENTIAL_PHASE_EXECUTION_PROTOCOL.md` v1.1 |
 | **Evidence state at closure** | Final implemented packages, staging verification, visual verification, and governance packages complete; `EP-04-061` completed with founder approval 2026-12-26 `FOUNDER-EP-04-061-2026-12-26`; `EP-04-062` phase security/quality review complete (`C23` Met; six initial + six second specialist reviews, all second PASS WITH CONDITIONS, no unresolved critical/high; high findings remediated) and `COMPLETED` 2026-12-26 with founder approval `FOUNDER-EP-04-062-2026-12-26`; `EP-04-063` G5 closure record **signed by the founder 2026-12-26** via explicit written instruction `1` (Close EP-04 through G5, explicitly accepting/dispositioning `C18`/`C19` as partial and the recorded residual/condition register); phase **`Closed` through G5 on staging evidence**; `C18`/`C19` remain Partial accepted as disclosed with conditions |
 | **Criteria tally at closure** | **22 Met, 2 Partial (`C18`, `C19`, accepted as disclosed with conditions), 0 Not applicable, 0 Unmet** |
+| **Current criteria tally (post-closure addendum 2026-12-27)** | **23 Met, 1 Partial (`C18`, accepted as disclosed with condition), 0 Not applicable, 0 Unmet** — `C19` updated to **Met** after `G4-001` runtime-role RLS remediation and focused specialist re-review, closed by founder written instruction `approve` 2026-12-27 (`EP-04-G5-CLOSURE.md` §9; `G4-001-RUNTIME-RLS-REMEDIATION-EXECUTION.md`); `C18` and other conditions remain carried; no production/G4 approval; EP-05 not opened |
 | **Staging evidence digest** | `1ef2cf92497ce12b170ced3daf060b93943cf8e6` (closure evidence: final deployed staging release verified by `EP-04-060`; staging test mode only). Post-closure current staging `1206c205deb8df478f70f2be6386681633badb63` was re-verified with fresh E2E 233 PASS / 0 FAIL (see §6 post-closure verification row); signed G5 evidence base unchanged |
 | **Status** | Evidence pack and traceability index; founder-approved task completion 2026-12-26 `FOUNDER-EP-04-061-2026-12-26`; records **EP-04 Closed through G5** on staging evidence (2026-12-26); not production/G4 approval and does not open EP-05 |
 
@@ -19,6 +20,17 @@
 > reflects the inherited staging API runtime database role `rolbypassrls = true`, even though EP-04
 > tables have forced RLS, grants and passing allow/deny probes under `hivorr_api` and EP-04 services
 > carry explicit participant filters.
+
+> **Post-closure addendum (2026-12-27).** The signed 2026-12-26 G5 closure decision and its
+> G5-time states below are historical record and are not rewritten. After `G4-001` remediated the
+> staging runtime DB role (constrained `hivorr_api_login`/`hivorr_worker_login`, `NOBYPASSRLS`),
+> passed final TLS-verified direct probes on staging `8a26e10…` (API 26/0, worker 18/0) and combined
+> E2E on `28f583b…` (233/0 + seed 8/0), and completed focused specialist re-review (no
+> BLOCKING/CRITICAL/HIGH), founder written instruction **`approve`** on 2026-12-27 records
+> `G4-001` closed and `C19` **Met**. Current tally: **23 Met / 1 Partial (`C18`) / 0 Not applicable
+> / 0 Unmet**. `C18`/M-01 and all other residual/condition rows below remain carried before
+> production/G4; EP-04 remains Closed through G5; EP-05 not opened; production/G4 separate and not
+> approved. See `EP-04-G5-CLOSURE.md` §9.
 
 ---
 
