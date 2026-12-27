@@ -123,18 +123,21 @@ and does not make any Telegram network call.
   stored as `held` and are **not** sent individually. Pending non-bypass alerts
   are also suppressed at delivery time during quiet hours and resume after 07:00
   WAT.
-- **Daily digest:** created once per Africa/Lagos calendar day at or after
-  `ENGINEERING_TELEGRAM_DIGEST_HOUR` (default 07:00 WAT) while outside quiet
-  hours. If the configured hour falls inside quiet hours, creation is deferred
-  until quiet hours end. It summarises current active critical/high advisories,
-  pending decision requests, unhealthy sources, alerts recorded today and held
-  items; held rows are marked `digested` only after the digest is successfully
-  sent, so a failed digest leaves them available for the next digest.
+- **Daily digest:** configured `ENGINEERING_TELEGRAM_DIGEST_HOUR` (default 07:00
+  WAT) must be outside quiet hours; configuration and staging preflight reject or
+  disable a digest hour inside the quiet window. One digest is created per
+  Africa/Lagos calendar day at or after the configured hour while outside quiet
+  hours. If the worker is not running during that non-quiet window, that day's
+  digest is skipped and held alerts roll into the next successful digest. The
+  digest summarises current active critical/high advisories, pending decision
+  requests, unhealthy sources, alerts recorded today and held items; held rows
+  are marked `digested` only after the digest is successfully sent, so a failed
+  digest leaves them available for the next digest.
 - **Delivery state:** `engineering.telegram_alerts` stores deduplicated bounded
   alert/digest rows with `pending`, `held`, `sent`, `failed` or `digested`
-  status and a `digested_at` timestamp. Delivery attempts are leased with a lease
-  sized from `batchSize × (requestTimeout + 1s) + 60s`, with a minimum of the
-  five-minute job lease; rates are bounded; failures record stable error codes
+  status and a `digested_at` timestamp. Delivery attempts are leased with the
+  full formula `max(5 minutes, WORKER_LEASE_MS, pollInterval × 5, batchSize × (requestTimeout + 1s) + 60s)`
+  (minimum five minutes; default 300 seconds); failures record stable error codes
   and exponential backoff (rate-limit `retry_after` is honoured and stops the
   current batch). Delivery is at-least-once: a crash between Telegram acceptance
   and `markSent` can resend after the lease expires. No delete grant exists for
@@ -177,11 +180,15 @@ founder-authorised deployment step.
 
 - **Deactivate staging:** remove both Telegram GitHub environment secrets, merge
   the change through staging so the workflow preflight accepts disabled delivery,
-  then explicitly remove any previously staged Fly secrets on the worker app:
-  `bash scripts/flyctl-ci.sh secrets unset --app hivorr-staging-worker --stage ENGINEERING_TELEGRAM_BOT_TOKEN ENGINEERING_TELEGRAM_CHAT_ID ENGINEERING_TELEGRAM_POLL_INTERVAL_MS ENGINEERING_TELEGRAM_REQUEST_TIMEOUT_MS ENGINEERING_TELEGRAM_MAX_ATTEMPTS ENGINEERING_TELEGRAM_QUIET_START_HOUR ENGINEERING_TELEGRAM_QUIET_END_HOUR ENGINEERING_TELEGRAM_DIGEST_HOUR`
-  (add `--stage` semantics appropriate to the Fly app; `flyctl-ci.sh` passes
-  arguments directly). Removing GitHub secrets alone does not clear stale Fly
-  secrets because staging secret staging is snapshot-based.
+  then immediately remove the previously staged Fly secrets on the worker app
+  **without `--stage`** so the change applies to the app and its stopped/running
+  Machines:
+  `bash scripts/flyctl-ci.sh secrets unset --app hivorr-staging-worker ENGINEERING_TELEGRAM_BOT_TOKEN ENGINEERING_TELEGRAM_CHAT_ID ENGINEERING_TELEGRAM_POLL_INTERVAL_MS ENGINEERING_TELEGRAM_REQUEST_TIMEOUT_MS ENGINEERING_TELEGRAM_MAX_ATTEMPTS ENGINEERING_TELEGRAM_QUIET_START_HOUR ENGINEERING_TELEGRAM_QUIET_END_HOUR ENGINEERING_TELEGRAM_DIGEST_HOUR`
+  (`flyctl-ci.sh` passes arguments directly; do not add `--stage`, which would
+  defer the removal until a later deploy). Removing GitHub secrets alone does not
+  clear stale Fly secrets because staging secret staging is snapshot-based.
+  Verify the next worker start logs `worker.engineering_telegram_disabled`; if
+  the bot was compromised, rotate/revoke it in Telegram BotFather as well.
 - **Rotate:** update both GitHub secrets to the new pair, redeploy, restart the
   worker and verify a fresh alert/digest is delivered. Revoke the old token in
   Telegram BotFather after the new pair is confirmed.

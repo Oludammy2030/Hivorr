@@ -153,7 +153,19 @@ describe("CI pipeline contract", () => {
     )
     expect(stagingDeploy).toContain("ENGINEERING_TELEGRAM_BOT_TOKEN has invalid syntax.")
     expect(stagingDeploy).toContain("ENGINEERING_TELEGRAM_CHAT_ID has invalid syntax.")
-    expect(stagingDeploy).toContain("check_telegram_range ENGINEERING_TELEGRAM_POLL_INTERVAL_MS")
+    for (const key of [
+      "ENGINEERING_TELEGRAM_POLL_INTERVAL_MS",
+      "ENGINEERING_TELEGRAM_REQUEST_TIMEOUT_MS",
+      "ENGINEERING_TELEGRAM_MAX_ATTEMPTS",
+      "ENGINEERING_TELEGRAM_QUIET_START_HOUR",
+      "ENGINEERING_TELEGRAM_QUIET_END_HOUR",
+      "ENGINEERING_TELEGRAM_DIGEST_HOUR",
+    ]) {
+      expect(stagingDeploy).toContain(`check_telegram_range ${key}`)
+    }
+    expect(stagingDeploy).toContain(
+      "ENGINEERING_TELEGRAM_DIGEST_HOUR must be outside the configured quiet-hours window.",
+    )
     expect(productionDeploy).not.toContain("ENGINEERING_TELEGRAM")
 
     const preflightStart = stagingDeploy.indexOf(

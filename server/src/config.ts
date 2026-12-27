@@ -231,6 +231,13 @@ const baseConfigSchema = z.object({
  * cannot stop the API or the unrelated worker services from booting. Only the
  * worker role receives the values; API configuration never carries the token.
  */
+function telegramNumber(min: number, max: number, fallback: number) {
+  return z.preprocess(
+    (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+    z.coerce.number().int().min(min).max(max).default(fallback),
+  )
+}
+
 const engineeringTelegramEnvSchema = z.object({
   ENGINEERING_TELEGRAM_BOT_TOKEN: z.preprocess(
     (value) => {
@@ -254,22 +261,12 @@ const engineeringTelegramEnvSchema = z.object({
       .regex(/^(?:-?[0-9]{1,20}|@[A-Za-z][A-Za-z0-9_]{4,31})$/)
       .optional(),
   ),
-  ENGINEERING_TELEGRAM_POLL_INTERVAL_MS: z.coerce
-    .number()
-    .int()
-    .min(10_000)
-    .max(3_600_000)
-    .default(60_000),
-  ENGINEERING_TELEGRAM_REQUEST_TIMEOUT_MS: z.coerce
-    .number()
-    .int()
-    .min(500)
-    .max(30_000)
-    .default(5_000),
-  ENGINEERING_TELEGRAM_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(50).default(5),
-  ENGINEERING_TELEGRAM_QUIET_START_HOUR: z.coerce.number().int().min(0).max(23).default(22),
-  ENGINEERING_TELEGRAM_QUIET_END_HOUR: z.coerce.number().int().min(0).max(23).default(7),
-  ENGINEERING_TELEGRAM_DIGEST_HOUR: z.coerce.number().int().min(0).max(23).default(7),
+  ENGINEERING_TELEGRAM_POLL_INTERVAL_MS: telegramNumber(10_000, 3_600_000, 60_000),
+  ENGINEERING_TELEGRAM_REQUEST_TIMEOUT_MS: telegramNumber(500, 30_000, 5_000),
+  ENGINEERING_TELEGRAM_MAX_ATTEMPTS: telegramNumber(1, 50, 5),
+  ENGINEERING_TELEGRAM_QUIET_START_HOUR: telegramNumber(0, 23, 22),
+  ENGINEERING_TELEGRAM_QUIET_END_HOUR: telegramNumber(0, 23, 7),
+  ENGINEERING_TELEGRAM_DIGEST_HOUR: telegramNumber(0, 23, 7),
 })
 
 /**
@@ -568,6 +565,12 @@ function disabledEngineeringTelegramConfig(): EngineeringTelegramConfig {
   }
 }
 
+function hourInQuietWindow(hour: number, startHour: number, endHour: number): boolean {
+  if (startHour === endHour) return false
+  if (startHour < endHour) return hour >= startHour && hour < endHour
+  return hour >= startHour || hour < endHour
+}
+
 export function parseEngineeringTelegramConfig(
   environment: NodeJS.ProcessEnv,
   role: "api" | "worker" = "api",
@@ -576,6 +579,15 @@ export function parseEngineeringTelegramConfig(
   const parsed = engineeringTelegramEnvSchema.safeParse(environment)
   if (!parsed.success) return disabledEngineeringTelegramConfig()
   const value = parsed.data
+  if (
+    hourInQuietWindow(
+      value.ENGINEERING_TELEGRAM_DIGEST_HOUR,
+      value.ENGINEERING_TELEGRAM_QUIET_START_HOUR,
+      value.ENGINEERING_TELEGRAM_QUIET_END_HOUR,
+    )
+  ) {
+    return disabledEngineeringTelegramConfig()
+  }
   const token = value.ENGINEERING_TELEGRAM_BOT_TOKEN
   const chatId = value.ENGINEERING_TELEGRAM_CHAT_ID
   const enabled = Boolean(token && chatId)

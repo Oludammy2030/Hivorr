@@ -131,6 +131,21 @@ jobs:
           check_telegram_range ENGINEERING_TELEGRAM_QUIET_START_HOUR "${ENGINEERING_TELEGRAM_QUIET_START_HOUR:-22}" 0 23
           check_telegram_range ENGINEERING_TELEGRAM_QUIET_END_HOUR "${ENGINEERING_TELEGRAM_QUIET_END_HOUR:-7}" 0 23
           check_telegram_range ENGINEERING_TELEGRAM_DIGEST_HOUR "${ENGINEERING_TELEGRAM_DIGEST_HOUR:-7}" 0 23
+          tg_quiet_start="${ENGINEERING_TELEGRAM_QUIET_START_HOUR:-22}"
+          tg_quiet_end="${ENGINEERING_TELEGRAM_QUIET_END_HOUR:-7}"
+          tg_digest="${ENGINEERING_TELEGRAM_DIGEST_HOUR:-7}"
+          if [ "$tg_quiet_start" != "$tg_quiet_end" ]; then
+            tg_bad_digest=0
+            if [ "$tg_quiet_start" -lt "$tg_quiet_end" ]; then
+              if [ "$tg_digest" -ge "$tg_quiet_start" ] && [ "$tg_digest" -lt "$tg_quiet_end" ]; then tg_bad_digest=1; fi
+            else
+              if [ "$tg_digest" -ge "$tg_quiet_start" ] || [ "$tg_digest" -lt "$tg_quiet_end" ]; then tg_bad_digest=1; fi
+            fi
+            if [ "$tg_bad_digest" -eq 1 ]; then
+              echo "ENGINEERING_TELEGRAM_DIGEST_HOUR must be outside the configured quiet-hours window."
+              exit 1
+            fi
+          fi
           node scripts/verify-backend-target.mjs
           node scripts/verify-worker-database-role.mjs
           node scripts/verify-api-database-role.mjs

@@ -566,6 +566,30 @@ describe("payout configuration", () => {
       digestHour: 8,
     })
 
+    const blankTuning = parseConfig(
+      {
+        HIVORR_ENV: "test",
+        ENGINEERING_TELEGRAM_BOT_TOKEN: token,
+        ENGINEERING_TELEGRAM_CHAT_ID: "-1001234567890",
+        ENGINEERING_TELEGRAM_POLL_INTERVAL_MS: "",
+        ENGINEERING_TELEGRAM_REQUEST_TIMEOUT_MS: " ",
+        ENGINEERING_TELEGRAM_MAX_ATTEMPTS: "",
+        ENGINEERING_TELEGRAM_QUIET_START_HOUR: "",
+        ENGINEERING_TELEGRAM_QUIET_END_HOUR: " ",
+        ENGINEERING_TELEGRAM_DIGEST_HOUR: "",
+      },
+      { role: "worker" },
+    )
+    expect(blankTuning.engineeringTelegram).toMatchObject({
+      enabled: true,
+      pollIntervalMs: 60_000,
+      requestTimeoutMs: 5_000,
+      maxAttempts: 5,
+      quietStartHour: 22,
+      quietEndHour: 7,
+      digestHour: 7,
+    })
+
     const invalidEnvironments: readonly Record<string, string>[] = [
       { ENGINEERING_TELEGRAM_BOT_TOKEN: token },
       { ENGINEERING_TELEGRAM_CHAT_ID: "-1001234567890" },
@@ -586,6 +610,11 @@ describe("payout configuration", () => {
         ENGINEERING_TELEGRAM_BOT_TOKEN: token,
         ENGINEERING_TELEGRAM_CHAT_ID: "-1001234567890",
         ENGINEERING_TELEGRAM_POLL_INTERVAL_MS: "500",
+      },
+      {
+        ENGINEERING_TELEGRAM_BOT_TOKEN: token,
+        ENGINEERING_TELEGRAM_CHAT_ID: "-1001234567890",
+        ENGINEERING_TELEGRAM_DIGEST_HOUR: "23",
       },
       {
         ENGINEERING_TELEGRAM_BOT_TOKEN: "   ",
