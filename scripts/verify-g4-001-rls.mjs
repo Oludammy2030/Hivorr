@@ -13,6 +13,8 @@
 
 import { Client } from "pg"
 
+import { buildProbeClientConfig } from "./lib/probe-connection.mjs"
+
 const args = process.argv.slice(2)
 function flag(name) {
   const index = args.indexOf(name)
@@ -58,13 +60,17 @@ function check(name, pass, detail) {
   checks.push({ name, pass: Boolean(pass), ...(detail ? { detail } : {}) })
 }
 
-const databaseSslCa = process.env.DATABASE_SSL_CA
-const client = new Client({
-  connectionString: databaseUrl,
-  connectionTimeoutMillis: 15_000,
-  application_name: "hivorr-g4-001-rls-probe",
-  ssl: { rejectUnauthorized: true, ...(databaseSslCa ? { ca: databaseSslCa } : {}) },
-})
+let probeConnection
+try {
+  probeConnection = buildProbeClientConfig(databaseUrl, {
+    databaseSslCa: process.env.DATABASE_SSL_CA,
+  })
+} catch (error) {
+  console.error(`probe configuration error: ${error?.message ?? error}`)
+  process.exit(2)
+}
+const client = new Client(probeConnection.config)
+const caSource = probeConnection.provenance.caSource
 
 async function expectSqlState(name, sql, expectedStates) {
   await client.query("savepoint probe")
@@ -103,9 +109,32 @@ async function timeCheck(name, fn) {
 
 try {
   await client.connect()
+
+  const effectiveSsl = client.connectionParameters?.ssl
+  const verificationConfigured =
+    Boolean(effectiveSsl) &&
+    typeof effectiveSsl === "object" &&
+    effectiveSsl.rejectUnauthorized === true
+  const tlsStateResult = await client.query(
+    "select ssl, version, cipher, bits from pg_stat_ssl where pid = pg_backend_pid()",
+  )
+  const tlsState = tlsStateResult.rows[0]
+  const observedTls = {
+    ssl: tlsState?.ssl === true,
+    version: tlsState?.version ?? null,
+    cipher: tlsState?.cipher ?? null,
+    bits: tlsState?.bits ?? null,
+  }
+  const certificateVerification = verificationConfigured && observedTls.ssl
+  check(
+    "connection uses TLS with certificate verification enabled",
+    certificateVerification,
+    `observedSsl=${observedTls.ssl} version=${observedTls.version ?? "none"} verification=${verificationConfigured} caSource=${caSource}`,
+  )
+
   const identity = await client.query(
     `select current_user as current_user, session_user, r.rolsuper, r.rolbypassrls,
-            r.rolcanlogin, r.rolcreatedb, r.rolcreaterole, r.rolinherit
+            r.rolcanlogin, r.rolcreatedb, r.rolcreaterole, r.rolinherit, r.rolreplication
      from pg_roles r where r.rolname = current_user`,
   )
   const me = identity.rows[0]
@@ -118,6 +147,8 @@ try {
   check("runtime login has NOBYPASSRLS", me?.rolbypassrls === false)
   check("runtime login cannot create databases", me?.rolcreatedb === false)
   check("runtime login cannot create roles", me?.rolcreaterole === false)
+  check("runtime login inherits its expected group role grants", me?.rolinherit === true)
+  check("runtime login cannot replicate", me?.rolreplication === false)
 
   const memberships = await client.query(
     `select r.rolname as role
@@ -129,6 +160,17 @@ try {
     memberships.rows.length === 1 &&
       memberships.rows[0].role === (mode === "api" ? "hivorr_api" : "hivorr_worker"),
     `groups=${memberships.rows.map((row) => row.role).join(",")}`,
+  )
+
+  const reverseMemberships = await client.query(
+    `select count(*)::int as count
+     from pg_auth_members am join pg_roles r on r.oid = am.roleid
+     where r.rolname = current_user`,
+  )
+  check(
+    "no role is a member of the runtime login",
+    reverseMemberships.rows[0]?.count === 0,
+    `members=${reverseMemberships.rows[0]?.count ?? "unknown"}`,
   )
 
   if (mode === "worker") {
@@ -268,8 +310,10 @@ try {
         mode,
         expectedRole,
         tls: {
-          certificateVerification: true,
-          caSource: databaseSslCa ? "DATABASE_SSL_CA" : "system",
+          certificateVerification,
+          effectiveSslRejectUnauthorized: verificationConfigured,
+          caSource,
+          observed: observedTls,
         },
         checks,
         failed: failed.length,

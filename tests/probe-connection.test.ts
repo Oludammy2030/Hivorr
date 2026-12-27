@@ -1,0 +1,69 @@
+import { Client } from "pg"
+import { describe, expect, it } from "vitest"
+
+import { buildProbeClientConfig } from "../scripts/lib/probe-connection.mjs"
+
+const password = "S3NT1NEL-PROBE-PW-DO-NOT-ECHO"
+const projectRef = "hkswhaltyqfqkgswukfs"
+const host = "aws-1-eu-west-3.pooler.supabase.com"
+const base = `postgresql://hivorr_api_login.${projectRef}:${password}@${host}:5432/postgres`
+
+describe("G4-001 probe client configuration", () => {
+  it("builds an explicit TLS-verifying config without a connectionString", () => {
+    const ca = "-----BEGIN CERTIFICATE-----\npublic-test-ca\n-----END CERTIFICATE-----"
+    const { config, provenance } = buildProbeClientConfig(base, { databaseSslCa: ca })
+    expect(provenance).toEqual({ caSource: "DATABASE_SSL_CA" })
+    expect(config).not.toHaveProperty("connectionString")
+    expect(config).toMatchObject({
+      host,
+      port: 5432,
+      user: `hivorr_api_login.${projectRef}`,
+      password,
+      database: "postgres",
+      application_name: "hivorr-g4-001-rls-probe",
+      ssl: { rejectUnauthorized: true, ca },
+    })
+
+    const client = new Client(config)
+    expect(client.connectionParameters.user).toBe(`hivorr_api_login.${projectRef}`)
+    expect(client.connectionParameters.host).toBe(host)
+    expect(client.connectionParameters.ssl.rejectUnauthorized).toBe(true)
+    expect(client.connectionParameters.ssl.ca).toBe(ca)
+  })
+
+  it("uses the system trust store when no CA is supplied", () => {
+    const { config, provenance } = buildProbeClientConfig(base)
+    expect(provenance).toEqual({ caSource: "system" })
+    expect(config.ssl).toEqual({ rejectUnauthorized: true })
+  })
+
+  it("refuses query parameters and fragments that could override role or TLS config", () => {
+    for (const suffix of [
+      "?user=postgres",
+      "?host=evil.example.com",
+      "?password=other",
+      "?ssl=false",
+      "?sslmode=disable",
+      "?sslmode=no-verify",
+      "?sslrootcert=/tmp/other-ca.pem",
+      "#fragment",
+    ]) {
+      expect(() => buildProbeClientConfig(`${base}${suffix}`)).toThrow(
+        /query parameters or a fragment/,
+      )
+    }
+  })
+
+  it("refuses missing, wrong-scheme, whitespace, invalid-percent and malformed values", () => {
+    for (const value of [
+      undefined,
+      "",
+      `http://hivorr_api_login.${projectRef}:${password}@${host}:5432/postgres`,
+      `${base}\n`,
+      `${base.replace(password, "bad%ZZpw")}`,
+      "not-a-url",
+    ]) {
+      expect(() => buildProbeClientConfig(value)).toThrow()
+    }
+  })
+})

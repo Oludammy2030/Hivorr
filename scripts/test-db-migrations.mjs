@@ -2361,7 +2361,7 @@ try {
   await testClient.query("commit")
 
   const roleAttributes = await testClient.query(
-    "select rolname, rolcanlogin, rolsuper, rolbypassrls, rolcreatedb, rolcreaterole, rolinherit from pg_roles where rolname like 'hivorr_%' order by rolname",
+    "select rolname, rolcanlogin, rolsuper, rolbypassrls, rolcreatedb, rolcreaterole, rolinherit, rolreplication from pg_roles where rolname like 'hivorr_%' order by rolname",
   )
   assert(
     roleAttributes.rowCount === 7,
@@ -2381,6 +2381,7 @@ try {
     assert(role.rolbypassrls === false, `${role.rolname} cannot bypass RLS`)
     assert(role.rolcreatedb === false, `${role.rolname} cannot create databases`)
     assert(role.rolcreaterole === false, `${role.rolname} cannot create roles`)
+    assert(role.rolreplication === false, `${role.rolname} cannot replicate`)
     if (loginRoles.has(role.rolname)) {
       assert(role.rolinherit === true, `${role.rolname} inherits its group role grants`)
     }
@@ -2401,6 +2402,22 @@ try {
       `${loginRole} has only the expected single role membership (${expectedLoginMembership.get(loginRole)}) and no membership drift`,
     )
   }
+
+  const roleMembershipEdges = await testClient.query(
+    `select r.rolname as role, m.rolname as member
+       from pg_auth_members am
+       join pg_roles r on r.oid = am.roleid
+       join pg_roles m on m.oid = am.member
+      where r.rolname like 'hivorr_%' or m.rolname like 'hivorr_%'
+      order by r.rolname, m.rolname`,
+  )
+  const edges = roleMembershipEdges.rows.map((row) => `${row.role}->${row.member}`)
+  assert(
+    edges.length === 2 &&
+      edges.includes("hivorr_api->hivorr_api_login") &&
+      edges.includes("hivorr_worker->hivorr_worker_login"),
+    "the only hivorr_% role-membership edges are the two constrained login grants; no reverse or transitive membership drift exists",
+  )
 
   const loginMemberships = await testClient.query(
     `select
