@@ -106,7 +106,9 @@ async function bootstrap(): Promise<void> {
   // The worker never holds the API-only POD confirmation key.
   const config = loadConfig({ role: "worker" })
   if (!config.worker.databaseUrl) {
-    throw new ConfigurationError("WORKER_DATABASE_URL or DATABASE_URL is required for the worker")
+    throw new ConfigurationError(
+      "WORKER_DATABASE_URL is required for the worker (DATABASE_URL fallback is local/test only)",
+    )
   }
 
   const logger = createLogger({

@@ -24,6 +24,9 @@ import type {
 } from "@hivorr/shared"
 
 import { MarketScreen, MarketShell } from "../src/app/shells/market-shell"
+import { MarketStatTile } from "../src/features/market/ui"
+import { SellerStatTile } from "../src/features/market/seller/ui"
+import { ProStatCard } from "../src/features/services/professional/ui"
 import { expectResult } from "../src/app/expect-result"
 import {
   EMPTY_MARKET_ADDRESS,
@@ -1253,5 +1256,82 @@ describe("Profile", () => {
     expect(html).toContain("No activity activations loaded")
     expect(html).toContain("Temporarily unavailable")
     expect(html).toContain("Your session has ended")
+  })
+})
+
+describe("Mobile dashboard alignment and text visibility", () => {
+  function renderAtMobile(pathname: string, element: ReactNode): string {
+    const original = Object.getOwnPropertyDescriptor(globalThis, "window")
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      writable: true,
+      value: { innerWidth: 375 },
+    })
+    try {
+      return render(pathname, element)
+    } finally {
+      if (original) Object.defineProperty(globalThis, "window", original)
+      else Reflect.deleteProperty(globalThis, "window")
+    }
+  }
+
+  it("removes Market Home's duplicate mobile gutter and keeps the hero track shrinkable", () => {
+    const html = renderAtMobile(
+      "/explore/market",
+      <MarketHomeView
+        session={session()}
+        categories={[category()]}
+        products={[product()]}
+        stores={[store()]}
+        search=""
+        onSearchChange={noop}
+        onSearchSubmit={noop}
+      />,
+    )
+    expect(html).toMatch(/<main style="[^"]*padding:0[^"]*max-width:1240px/)
+    expect(html).toContain("grid-template-columns:minmax(0, 1fr)")
+    expect(html).toContain('role="search"')
+    expect(html).toContain('aria-label="Search products, stores or categories"')
+  })
+
+  it("uses two mobile balance columns and wraps mobile payment figures instead of ellipsizing", () => {
+    const html = renderAtMobile(
+      "/explore/market/payments",
+      <MarketPaymentsView
+        kycTier="tier_1"
+        balances={[balance()]}
+        entries={[statementEntry()]}
+        accounts={[payoutAccount()]}
+        hasMore={false}
+        onLoadMore={noop}
+      />,
+    )
+    expect(html).toContain("grid-template-columns:repeat(2, minmax(0, 1fr))")
+    expect(html).toContain("overflow-wrap:anywhere")
+  })
+
+  it("stacks Market stat tiles on mobile and wraps status values without ellipsis", () => {
+    const marketTile = renderAtMobile(
+      "/explore/market/payments",
+      <MarketStatTile label="Total" value="NGN 125000.0000" icon={<span>i</span>} />,
+    )
+    expect(marketTile).toContain("flex-direction:column")
+    expect(marketTile).toContain("white-space:normal")
+
+    const sellerTile = renderAtMobile(
+      "/earn/sell",
+      <SellerStatTile label="Sales" value="Not loaded" icon={<span>i</span>} />,
+    )
+    expect(sellerTile).toContain("white-space:normal")
+    expect(sellerTile).toContain("overflow-wrap:anywhere")
+    expect(sellerTile).not.toContain("text-overflow:ellipsis")
+
+    const proTile = renderAtMobile(
+      "/earn/services",
+      <ProStatCard label="Net earned" value="Not loaded" icon={<span>i</span>} />,
+    )
+    expect(proTile).toContain("white-space:normal")
+    expect(proTile).toContain("overflow-wrap:anywhere")
+    expect(proTile).not.toContain("text-overflow:ellipsis")
   })
 })

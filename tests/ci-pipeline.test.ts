@@ -134,6 +134,33 @@ describe("CI pipeline contract", () => {
     expect(pkg.pnpm?.overrides?.picomatch).toBe("4.0.7")
   })
 
+  it("scopes the staging worker runtime credential to the worker role", () => {
+    const stagingDeploy = read(".github/workflows/deploy-fly-staging.yml")
+    expect(stagingDeploy).toContain("node scripts/verify-worker-database-role.mjs")
+    expect(stagingDeploy).toContain('worker_db="$WORKER_DATABASE_URL"')
+    expect(stagingDeploy).not.toContain('worker_db="${WORKER_DATABASE_URL:-$DATABASE_URL}"')
+    expect(stagingDeploy).toMatch(
+      /--app hivorr-staging-worker --stage \\\n\s+DATABASE_URL="\$worker_db" \\\n\s+WORKER_DATABASE_URL="\$worker_db" \\/,
+    )
+  })
+
+  it("guards the staging API runtime credential as the constrained API role before deploy", () => {
+    const stagingDeploy = read(".github/workflows/deploy-fly-staging.yml")
+    const deployStart = stagingDeploy.indexOf("\n  deploy:\n")
+    const deployEnd = stagingDeploy.indexOf("\n  import-sbom:\n")
+    expect(deployStart).toBeGreaterThan(-1)
+    expect(deployEnd).toBeGreaterThan(deployStart)
+    const deployBlock = stagingDeploy.slice(deployStart, deployEnd)
+    const workerGuard = deployBlock.indexOf("node scripts/verify-worker-database-role.mjs")
+    const apiGuard = deployBlock.indexOf("node scripts/verify-api-database-role.mjs")
+    const distinctGuard = deployBlock.indexOf('if [ "$DATABASE_URL" = "$WORKER_DATABASE_URL" ]')
+    const secretStage = deployBlock.indexOf("Stage runtime secrets on Fly")
+    expect(workerGuard).toBeGreaterThan(-1)
+    expect(apiGuard).toBeGreaterThan(workerGuard)
+    expect(distinctGuard).toBeGreaterThan(apiGuard)
+    expect(secretStage).toBeGreaterThan(distinctGuard)
+  })
+
   it("keeps the staging SBOM import manual, import-only, staging-only and pinned", () => {
     const stagingDeploy = read(".github/workflows/deploy-fly-staging.yml")
     const inputStart = stagingDeploy.indexOf("  workflow_dispatch:")

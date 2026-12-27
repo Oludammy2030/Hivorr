@@ -2361,16 +2361,83 @@ try {
   await testClient.query("commit")
 
   const roleAttributes = await testClient.query(
-    "select rolname, rolcanlogin, rolsuper, rolbypassrls, rolcreatedb, rolcreaterole from pg_roles where rolname like 'hivorr_%' order by rolname",
+    "select rolname, rolcanlogin, rolsuper, rolbypassrls, rolcreatedb, rolcreaterole, rolinherit from pg_roles where rolname like 'hivorr_%' order by rolname",
   )
-  assert(roleAttributes.rowCount === 5, "five application roles exist")
+  assert(
+    roleAttributes.rowCount === 7,
+    "five application roles and two constrained login roles exist",
+  )
+  const loginRoles = new Set(["hivorr_api_login", "hivorr_worker_login"])
+  const expectedLoginMembership = new Map([
+    ["hivorr_api_login", "hivorr_api"],
+    ["hivorr_worker_login", "hivorr_worker"],
+  ])
   for (const role of roleAttributes.rows) {
-    assert(role.rolcanlogin === false, `${role.rolname} cannot log in`)
+    assert(
+      role.rolcanlogin === loginRoles.has(role.rolname),
+      `${role.rolname} login attribute matches the constrained login model`,
+    )
     assert(role.rolsuper === false, `${role.rolname} is not superuser`)
     assert(role.rolbypassrls === false, `${role.rolname} cannot bypass RLS`)
     assert(role.rolcreatedb === false, `${role.rolname} cannot create databases`)
     assert(role.rolcreaterole === false, `${role.rolname} cannot create roles`)
+    if (loginRoles.has(role.rolname)) {
+      assert(role.rolinherit === true, `${role.rolname} inherits its group role grants`)
+    }
   }
+  for (const loginRole of loginRoles) {
+    const memberships = await testClient.query(
+      `select r.rolname as role
+         from pg_auth_members am
+         join pg_roles r on r.oid = am.roleid
+         join pg_roles m on m.oid = am.member
+        where m.rolname = $1
+        order by r.rolname`,
+      [loginRole],
+    )
+    assert(
+      memberships.rowCount === 1 &&
+        memberships.rows[0].role === expectedLoginMembership.get(loginRole),
+      `${loginRole} has only the expected single role membership (${expectedLoginMembership.get(loginRole)}) and no membership drift`,
+    )
+  }
+
+  const loginMemberships = await testClient.query(
+    `select
+       pg_has_role('hivorr_api_login', 'hivorr_api', 'USAGE') as api_inherits_api,
+       pg_has_role('hivorr_api_login', 'hivorr_worker', 'USAGE') as api_inherits_worker,
+       pg_has_role('hivorr_worker_login', 'hivorr_worker', 'USAGE') as worker_inherits_worker,
+       pg_has_role('hivorr_worker_login', 'hivorr_api', 'USAGE') as worker_inherits_api`,
+  )
+  assert(loginMemberships.rows[0].api_inherits_api === true, "api login inherits the api role")
+  assert(
+    loginMemberships.rows[0].api_inherits_worker === false,
+    "api login cannot use worker grants",
+  )
+  assert(
+    loginMemberships.rows[0].worker_inherits_worker === true,
+    "worker login inherits the worker role",
+  )
+  assert(
+    loginMemberships.rows[0].worker_inherits_api === false,
+    "worker login cannot use api grants",
+  )
+  assert(
+    (
+      await testClient.query(
+        "select has_table_privilege('hivorr_api_login', 'platform.audit_log', 'insert') as allowed",
+      )
+    ).rows[0].allowed === true,
+    "api login inherits the api audit append grant",
+  )
+  assert(
+    (
+      await testClient.query(
+        "select has_table_privilege('hivorr_worker_login', 'identity.users', 'select') as allowed",
+      )
+    ).rows[0].allowed === false,
+    "worker login cannot read identity users",
+  )
 
   // The API role has USAGE but not CREATE, and no TRUNCATE or ALTER rights.
   await testClient.query("begin")

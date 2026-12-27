@@ -237,6 +237,43 @@ describe("API configuration", () => {
       }),
     ).toThrow(ConfigurationError)
   })
+
+  it("requires WORKER_DATABASE_URL for the staging worker and rejects an API credential on the worker", () => {
+    const apiUrl = "postgresql://postgres:fake@db.abcdefghijklmnopqrst.supabase.co:5432/postgres"
+    const workerUrl =
+      "postgresql://hivorr_worker_login.abcdefghijklmnopqrst:fake@aws-0-eu-west-1.pooler.supabase.com:5432/postgres"
+    const base = {
+      HIVORR_ENV: "staging",
+      BACKEND_ENVIRONMENT: "staging",
+      SUPABASE_PROJECT_REF: "abcdefghijklmnopqrst",
+      SESSION_ISSUER: "hivorr-staging",
+      MFA_ENCRYPTION_KEY: MFA_KEY,
+      PAYOUT_ENCRYPTION_KEY: PAYOUT_KEY,
+      PAYOUT_FINGERPRINT_KEY: PAYOUT_FINGERPRINT_KEY,
+      LOGISTICS_POD_CONFIRMATION_KEY: POD_CONFIRMATION_KEY,
+    }
+
+    expect(() => parseConfig({ ...base, DATABASE_URL: apiUrl }, { role: "worker" })).toThrow(
+      "WORKER_DATABASE_URL",
+    )
+    const workerOnly = parseConfig(
+      { ...base, DATABASE_URL: undefined, WORKER_DATABASE_URL: workerUrl },
+      { role: "worker" },
+    )
+    expect(workerOnly.worker.databaseUrl).toBe(workerUrl)
+    expect(workerOnly.databaseUrl).toBeUndefined()
+    const sameWorkerCredential = parseConfig(
+      { ...base, DATABASE_URL: workerUrl, WORKER_DATABASE_URL: workerUrl },
+      { role: "worker" },
+    )
+    expect(sameWorkerCredential.worker.databaseUrl).toBe(workerUrl)
+    expect(() =>
+      parseConfig(
+        { ...base, DATABASE_URL: apiUrl, WORKER_DATABASE_URL: workerUrl },
+        { role: "worker" },
+      ),
+    ).toThrow(ConfigurationError)
+  })
 })
 
 describe("Mapbox configuration", () => {
@@ -468,7 +505,13 @@ describe("payout configuration", () => {
       /LOGISTICS_POD_CONFIRMATION_KEY/,
     )
     const worker = parseConfig(
-      { ...base, LOGISTICS_POD_CONFIRMATION_KEY: undefined },
+      {
+        ...base,
+        DATABASE_URL: undefined,
+        LOGISTICS_POD_CONFIRMATION_KEY: undefined,
+        WORKER_DATABASE_URL:
+          "postgresql://hivorr_worker_login.abcdefghijklmnopqrst:fake@aws-0-eu-west-1.pooler.supabase.com:5432/postgres",
+      },
       { role: "worker" },
     )
     expect(worker.podConfirmation.key).toBeUndefined()

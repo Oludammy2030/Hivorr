@@ -1,6 +1,13 @@
 import type { CSSProperties, ReactNode } from "react"
 
-import { Button, colorTokens, fontTokens, shadowTokens, type ButtonProps } from "@hivorr/design"
+import {
+  Button,
+  colorTokens,
+  fontTokens,
+  shadowTokens,
+  useBreakpoint,
+  type ButtonProps,
+} from "@hivorr/design"
 
 /**
  * Professional (Offer services) presentation wrappers (EP-03-051).
@@ -44,6 +51,9 @@ export function ProStatCard({
   readonly tone?: StatTone
 }) {
   const palette = STAT_TONES[tone]
+  const { isMobile } = useBreakpoint()
+  // Short status labels such as "Not loaded" wrap on mobile instead of being ellipsized.
+  const wrapStatus = isMobile && !/\d/.test(value)
   return (
     <div
       style={{
@@ -55,7 +65,14 @@ export function ProStatCard({
         minWidth: 0,
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+      <div
+        style={{
+          display: "flex",
+          flexDirection: wrapStatus ? "column" : "row",
+          alignItems: wrapStatus ? "flex-start" : "center",
+          gap: wrapStatus ? 8 : 10,
+        }}
+      >
         <span
           style={{
             width: 40,
@@ -80,9 +97,10 @@ export function ProStatCard({
               fontSize: 16,
               color: colorTokens.ink,
               marginTop: 2,
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
+              overflow: wrapStatus ? "visible" : "hidden",
+              textOverflow: wrapStatus ? undefined : "ellipsis",
+              whiteSpace: wrapStatus ? "normal" : "nowrap",
+              overflowWrap: wrapStatus ? "anywhere" : undefined,
             }}
             title={value}
           >

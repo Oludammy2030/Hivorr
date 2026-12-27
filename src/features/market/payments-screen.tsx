@@ -188,7 +188,9 @@ export function MarketPaymentsView({
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+            gridTemplateColumns: isMobile
+              ? "repeat(2, minmax(0, 1fr))"
+              : "repeat(3, minmax(0, 1fr))",
             gap: isMobile ? 6 : 10,
             marginTop: 22,
           }}
@@ -223,9 +225,10 @@ export function MarketPaymentsView({
                       fontSize: isMobile ? 11 : 17,
                       fontWeight: 800,
                       marginTop: 4,
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
+                      overflow: isMobile ? "visible" : "hidden",
+                      textOverflow: isMobile ? undefined : "ellipsis",
+                      whiteSpace: isMobile ? "normal" : "nowrap",
+                      overflowWrap: isMobile ? "anywhere" : undefined,
                     }}
                   >
                     {moneyLabel(value ?? "", balance.currency)}
