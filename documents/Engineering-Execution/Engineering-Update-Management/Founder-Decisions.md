@@ -36,7 +36,7 @@ Founder approved completion of `EP-UPD-001` and `EP-UPD-002` ("approved") follow
 
 Founder authorised Phase 2 implementation direction ("approve") on 26 December 2026. Founder approved completion of `EP-UPD-004` ("approved" / "approve") on 27 December 2026 following the final completion decision report; approval reference `FOUNDER-EP-UPD-004-2026-12-27`.
 
-- `EP-UPD-004` — **COMPLETED**: Phase 2 engineering update-decision and risk-acceptance workflow implemented on branch `feat/ep-upd-004-decision-workflow`, final verified code revision `cb63b1b`, and merged to `staging` (PR/merge evidence recorded in `execution-records/EP-UPD-004.md`).
+- `EP-UPD-004` — **COMPLETED**: Phase 2 engineering update-decision and risk-acceptance workflow implemented on branch `feat/ep-upd-004-decision-workflow`, final branch revision `b73f5f8` (verified code `cb63b1b` plus staging integration), merged to `staging` via PR #398 at merge commit `a384af0` on 27 December 2026; PR/merge evidence recorded in `execution-records/EP-UPD-004.md`.
 - Accepted the non-blocking limitations recorded in `execution-records/EP-UPD-004.md` §13: no interactive browser/DOM walkthrough, Control Portal engineering page requires `admin.engineering.read`, OpenAPI conditional-field documentation limitation, and two pre-existing moderate dependency findings.
 - No installation, deployment, GitHub promotion, Telegram or automated change authority was added. Production promotion remains founder-controlled and Phase 4 remains separately authorised.
 

@@ -6,8 +6,8 @@
 | **Programme** | Engineering Update Management - Phase 2 |
 | **Execution date** | 26 December 2026 (founder completion approval 27 December 2026) |
 | **Executed by** | Main agent (Engineering Lead / Primary Developer) |
-| **Final revision** | Branch `feat/ep-upd-004-decision-workflow`; final verified code revision `cb63b1b` (preceded by `191114c`, `2e07626`, `9a3d1be`, `680abb7`); branch merged to `staging` under founder approval recorded below |
-| **Current / final status** | `COMPLETED` - implementation, all independent reviews/second reviews/final confirmation reviews, full verification gate and founder completion approval verified 27 December 2026 |
+| **Final revision** | Branch `feat/ep-upd-004-decision-workflow`, final branch revision `b73f5f8` (verified code `cb63b1b` plus post-approval staging integration; `191114c`, `2e07626`, `9a3d1be`, `680abb7`, `f285cff`, `f60ce7d`); merged to `staging` via PR #398 at merge commit `a384af0` on 27 December 2026 |
+| **Current / final status** | `COMPLETED` - implementation, all independent reviews/second reviews/final confirmation reviews, full verification gate, CI checks, founder completion approval and staging merge verified 27 December 2026 |
 | **Founder approval status** | **APPROVED** 27 December 2026 (`FOUNDER-EP-UPD-004-2026-12-27`) - completion approved ("approved" / "approve") |
 
 ## 1. Implementation summary
@@ -64,7 +64,7 @@ Adds typed approval actions, immutable decision/evidence records and audit event
 
 | Check | Command | Result |
 |---|---|---|
-| Migration / DB suite | `DATABASE_URL=postgres://postgres:postgres@127.0.0.1:55432/postgres pnpm test:db` | Pass on final remediation - 128 migrations; assertions cover forced RLS, definer-owner policies, least-privilege grants, owner-only helper and helper validation, invalid actions/targets/advisories/withdrawn/unlinked/unknown-match/non-current refusals, update-decision advisory refusal, duplicate pending `23505` for risk and update, missing/self/unauthorised `42501` (both permission directions), approve and reject request+step status sync, already-decided `23514`, absent/non-engineering `decide_decision` guards, approver without read, list ordering and 200 cap, evidence environments/latest release/64 KB bound, table constraints, direct API write denial, immutability/delete/truncate guards and decision RLS visibility |
+| Migration / DB suite | `DATABASE_URL=postgres://postgres:postgres@127.0.0.1:55432/postgres pnpm test:db` | Pass on merged final tree - 129 migrations (including staging constrained-login roles migration and engineering decisions migration); assertions cover forced RLS, definer-owner policies, least-privilege grants, owner-only helper and helper validation, invalid actions/targets/advisories/withdrawn/unlinked/unknown-match/non-current refusals, update-decision advisory refusal, duplicate pending `23505` for risk and update, missing/self/unauthorised `42501` (both permission directions), approve and reject request+step status sync, already-decided `23514`, absent/non-engineering `decide_decision` guards, approver without read, list ordering and 200 cap, evidence environments/latest release/64 KB bound, table constraints, direct API write denial, immutability/delete/truncate guards and decision RLS visibility |
 | Schema baseline | disposable DB apply + `db-schema-snapshot.mjs --out supabase/schema-baseline.txt` | Regenerated after final SQL changes |
 | Targeted tests | `vitest run` engineering API/service/UI/capability + workspace contracts + audience declaration + openapi route coverage | Pass on final remediation - 56 tests |
 | OpenAPI | `pnpm openapi:generate` | Pass - 265 paths; generated client and request contract updated |
@@ -75,9 +75,10 @@ Full verification gate passed on the final verified code revision `cb63b1b` (wit
 
 | Final gate check | Command | Result |
 |---|---|---|
-| Full repository verification | `pnpm verify` | **PASS** - exit 0; toolchain, agents, docs, lint, boundaries, migration lint (128 migrations), topology, config, typecheck, full tests (235 files / 2026 passed, 41 files / 253 skipped), contracts, push-protection, release, main-approval, topology, gates (41/41), openapi:check, openapi:diff, visual:check, build:all, bundles:check, build:server, test:api, test:worker-smoke |
-| Migration / DB suite | `pnpm test:db` | **PASS** - 128 migrations applied and final expanded database assertions passed (exit 0) |
-| Format check | `pnpm format:check` | **PASS** - 600 changed files formatted |
+| Full repository verification | `pnpm verify` (merged tree `f60ce7d`; CI re-ran all gates on PR head `b73f5f8`) | **PASS** - exit 0; toolchain, agents, docs, lint, boundaries, migration lint (129 migrations), topology, config, typecheck, full tests (236 files / 2034 passed, 41 files / 253 skipped), contracts, push-protection, release, main-approval, topology, gates (41/41), openapi:check, openapi:diff, visual:check, build:all, bundles:check, build:server, test:api, test:worker-smoke |
+| Migration / DB suite | `pnpm test:db` | **PASS** - 129 migrations applied and final expanded database assertions passed (exit 0) |
+| Worker outbox integration | `pnpm test:worker` against a freshly migrated database | **PASS** - 3 files / 21 tests passed after fixture cleanup update |
+| Format check | `pnpm format:check` | **PASS** - 603 changed files formatted |
 | Secret scan | `pnpm security:secrets` | **PASS** - clean, 1928 files scanned |
 | Dependency audit | `pnpm security:deps` | Exit 0 - 2 moderate vulnerabilities remain (pre-existing dependency findings; no high/critical); not introduced by this task |
 | Schema baseline | disposable DB apply + `db-schema-snapshot.mjs --out supabase/schema-baseline.txt` | Regenerated after final SQL changes; matches migration source |
@@ -86,7 +87,7 @@ No BLOCKING, CRITICAL, HIGH or MEDIUM specialist finding remains. Accepted non-b
 
 ## 7. Git status
 
-Branch `feat/ep-upd-004-decision-workflow`, based on `staging` at `1166ced`; revisions `191114c` (initial), `2e07626` (first-review remediation), `9a3d1be` (second-review remediation), `680abb7` (final-review remediation) and `cb63b1b` (final verified code revision: cancel-focus trigger id and migration-lint approval comment). The migration was never applied to a shared environment and was amended in place on this unmerged branch. Founder completion approval (`FOUNDER-EP-UPD-004-2026-12-27`) authorises push/PR/merge to `staging`; merge evidence is recorded in the follow-up evidence update after merge.
+Branch `feat/ep-upd-004-decision-workflow`, based on `staging` at `1166ced`; feature revisions `191114c` (initial), `2e07626` (first-review remediation), `9a3d1be` (second-review remediation), `680abb7` (final-review remediation), `cb63b1b` (final verified feature code: cancel-focus trigger id and migration-lint approval comment), `5129352`/`d4e86c9` (founder approval and verification records), then post-approval staging integration `f285cff` (renamed migration to `20261227000100_engineering_add_decisions.sql` after staging's new roles migration and made added overview `decisions` response property optional to keep the OpenAPI change additive), `f60ce7d` (merge of `origin/staging`) and `b73f5f8` (worker fixture cleanup avoiding truncate cascade into append-only decisions). The migration was never applied to a shared environment before this branch; merged to `staging` via PR #398 at merge commit `a384af0` on 27 December 2026 after all required CI checks passed. This evidence update records the merge.
 
 ## 8. Initial independent specialist reports on `191114c`
 
@@ -175,14 +176,16 @@ All final-review conditions are closed. The only remaining observations are non-
 
 ## 11. Final verification gate
 
-Final verification on the verified code revision `cb63b1b` passed:
+Final verification on the merged tree (feature head `b73f5f8`; merge commit `a384af0`) passed:
 
-- `pnpm verify`: exit 0 — toolchain, agents, docs, lint, boundaries, migration lint (128 migrations), topology, config, typecheck, full tests (235 files / 2026 passed, 41 files / 253 skipped), contracts, push-protection, release, main-approval, topology, gates (41/41), openapi:check, openapi:diff, visual:check, build:all, bundles:check, build:server, test:api and test:worker-smoke all passed.
-- `pnpm test:db`: exit 0 — 128 migrations and expanded database assertions passed.
-- `pnpm format:check`: PASS (600 files).
-- `pnpm security:secrets`: clean (1928 files).
+- `pnpm verify` on merged tree `f60ce7d` and required CI checks on PR #398 head `b73f5f8` (run `52145996684`): PASS — toolchain, agents, docs, lint, format, boundaries, migration lint (129 migrations), topology, config, typecheck, full tests (236 files / 2034 passed, 41 files / 253 skipped), contracts, push-protection, release, main-approval, topology, gates (41/41), openapi:check, openapi:diff (0 breaking, 10 additive), visual:check, build:all, bundles:check, build:server, test:api, test:worker-smoke, database migrations, secret/dependency scan and seeded-failure gate proofs.
+- `pnpm test:db`: exit 0 — 129 migrations and expanded database assertions passed after merging `origin/staging`.
+- `pnpm test:worker`: exit 0 — 3 files / 21 tests against a freshly migrated database after avoiding truncate cascade into the append-only decisions table.
+- `pnpm format:check`: PASS (603 files).
+- `pnpm security:secrets`: clean (1932 files).
 - `pnpm security:deps`: exit 0; 2 moderate pre-existing dependency findings, no high/critical introduced by this task.
-- Schema baseline regenerated after final SQL changes and consistent with migration.
+- Schema baseline regenerated on the merged tree (129 migrations) and consistent with migration.
+- PR #398 merged to `staging` at `a384af0` on 27 December 2026 after all required checks passed.
 
 ## 12. DoD verification
 
