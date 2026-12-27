@@ -58,10 +58,12 @@ function check(name, pass, detail) {
   checks.push({ name, pass: Boolean(pass), ...(detail ? { detail } : {}) })
 }
 
+const databaseSslCa = process.env.DATABASE_SSL_CA
 const client = new Client({
   connectionString: databaseUrl,
   connectionTimeoutMillis: 15_000,
-  ssl: { rejectUnauthorized: false },
+  application_name: "hivorr-g4-001-rls-probe",
+  ssl: { rejectUnauthorized: true, ...(databaseSslCa ? { ca: databaseSslCa } : {}) },
 })
 
 async function expectSqlState(name, sql, expectedStates) {
@@ -265,6 +267,10 @@ try {
         capturedAt: new Date().toISOString(),
         mode,
         expectedRole,
+        tls: {
+          certificateVerification: true,
+          caSource: databaseSslCa ? "DATABASE_SSL_CA" : "system",
+        },
         checks,
         failed: failed.length,
         pass: checks.length - failed.length,
