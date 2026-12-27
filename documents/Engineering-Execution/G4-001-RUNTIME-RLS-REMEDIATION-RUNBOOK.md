@@ -4,7 +4,7 @@
 |---|---|
 | **Runbook** | `documents/Engineering-Execution/G4-001-RUNTIME-RLS-REMEDIATION-RUNBOOK.md` |
 | **Task** | `G4-001` — Runtime database role RLS remediation (Option A) |
-| **Status** | **Executed on staging 2026-12-26 (provisioning migration, direct probes, worker separation, recovery rehearsal, final combined E2E) and 2026-12-27 (review-condition remediation, round-2 guard/TLS hardening, final TLS-verified probes) — focused specialist re-review complete (no BLOCKING/CRITICAL/HIGH; 2 PASS, 4 PASS WITH CONDITIONS); founder confirmation/condition disposition pending** |
+| **Status** | **Executed on staging 2026-12-26 (provisioning migration, direct probes, worker separation, recovery rehearsal, final combined E2E) and 2026-12-27 (review-condition remediation, round-2 guard/TLS hardening, final TLS-verified probes) — focused specialist re-review complete (no BLOCKING/CRITICAL/HIGH; 2 PASS, 4 PASS WITH CONDITIONS); founder written instruction `approve` 2026-12-27 closed `G4-001` and updated `C19` to Met; recorded follow-ups tracked before production/G4** |
 | **Scope** | Staging runtime Postgres login roles and runtime connection secret path; no production change |
 | **Prepared** | 2026-12-26 |
 | **Executed** | 2026-12-26 (implementation/verification); 2026-12-27 (review-condition remediation, round-2 hardening and final probes on `8a26e10…`) — see `documents/Engineering-Execution/G4-001-RUNTIME-RLS-REMEDIATION-EXECUTION.md` |
@@ -388,8 +388,10 @@ is authorised) and update G4 register/closure/evidence index:
 - Rollback readiness/execution (if used) and residual state.
 - Specialist review verdicts/conditions and founder confirmation.
 - `G4-001` may be marked closed/resolved only after evidence + required reviews + explicit founder
-  confirmation; `C19` remains Partial until recorded per governing closure rules. Do not relabel
-  `C19` Met or claim production/G4/secure/compliant status.
+  confirmation. That confirmation was recorded 2026-12-27 (founder written instruction `approve`):
+  `G4-001` is `CLOSED — VERIFIED`, `C19` is **Met** (current EP-04 tally 23 Met / 1 Partial
+  (`C18`) / 0 N/A / 0 Unmet; `EP-04-G5-CLOSURE.md` §9), and recorded follow-ups remain tracked
+  before production/G4. Do not claim production/G4/secure/compliant status or open EP-05.
 
 ## 8. Execution checklist
 
@@ -423,10 +425,12 @@ is authorised) and update G4 register/closure/evidence index:
       BLOCKING/CRITICAL/HIGH; `code-reviewer`/`database-reviewer` PASS; 4 specialists PASS WITH
       CONDITIONS (conditions are founder decisions/recorded follow-ups). Verdicts recorded in
       execution record §7 and task §14.
-- [ ] Founder completion confirmation and condition dispositions before marking `G4-001` closed /
-      updating `C19`.
+- [x] Founder completion confirmation (written instruction `approve` 2026-12-27) recorded: `G4-001`
+      closed / `CLOSED — VERIFIED`, `C19` **Met**, E2E runtime-equivalence on `28f583b…` accepted
+      for G4-001's tooling-only diff, recorded follow-ups tracked before production/G4; no
+      production/G4 approval; no EP-05 opening.
 
-Recorded follow-ups (do not weaken runtime roles; not claims of closure):
+Recorded follow-ups (tracked before production/G4; do not weaken runtime roles; not waived):
 
 - [ ] Formalize/approve the privileged fixture-seeding procedure for `e2e-ep04-seed` using staging
       `MIGRATOR_DATABASE_URL` in a temporary runner only (never injected into Fly runtime).
