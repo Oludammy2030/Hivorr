@@ -32,7 +32,7 @@ Extend the existing typed approval engine with Phase 2 engineering decisions and
 
 ## 4. Scope and exclusions
 
-Included: migration `supabase/migrations/20261226000500_engineering_add_decisions.sql`, migration of `admin.decide_approval` for engineering actions, engineering schema functions/views, capabilities/permissions, contracts/OpenAPI/client, controller/service, Control Portal decisions tab, tests, schema baseline and records.
+Included: migration `supabase/migrations/20261227000100_engineering_add_decisions.sql`, migration of `admin.decide_approval` for engineering actions, engineering schema functions/views, capabilities/permissions, contracts/OpenAPI/client, controller/service, Control Portal decisions tab, tests, schema baseline and records.
 
 Excluded: automatic scoring/priority formula (no unapproved risk policy), automated update/install/deploy, GitHub release integration (Phase 4), Telegram (Phase 3), production changes, dependency upgrades, new external services.
 
@@ -42,7 +42,7 @@ Completed EP-UPD-001–EP-UPD-003; existing approval engine (`admin.approval_req
 
 ## 6. Affected files
 
-New: `supabase/migrations/20261226000500_engineering_add_decisions.sql`, tests for decisions DB/API/UI.
+New: `supabase/migrations/20261227000100_engineering_add_decisions.sql`, tests for decisions DB/API/UI.
 Modified: `packages/shared/src/capabilities.ts`, `server/src/domain/capabilities.ts`, `server/src/contracts/schemas.ts`, `server/src/openapi/{operations,schemas}.ts`, generated OpenAPI/client, `server/src/modules/engineering/{engineering,engineering.service,index}.ts`, `server/src/api/engineering.controller.ts`, `server/src/modules/admin/approvals.service.ts` (audit target type only), `apps/control/src/{EngineeringUpdatePage,App,api}.tsx/ts`, `supabase/schema-baseline.txt`, `scripts/test-db-migrations.mjs`, tests, `documents/Context/ARCHITECTURE.md`, task/execution records.
 
 ## 7. Acceptance criteria

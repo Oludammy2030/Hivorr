@@ -216638,7 +216638,6 @@
                     "summary",
                     "components",
                     "advisories",
-                    "decisions",
                     "sources",
                     "recentRuns",
                     "leases"
@@ -225964,7 +225963,6 @@
           "summary",
           "components",
           "advisories",
-          "decisions",
           "sources",
           "recentRuns",
           "leases"

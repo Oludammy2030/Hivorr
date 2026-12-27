@@ -2092,7 +2092,7 @@ export const engineeringOverviewResponse = z.object({
       lastSeenAt: z.string(),
     }),
   ),
-  decisions: z.array(engineeringDecisionViewResponse),
+  decisions: z.array(engineeringDecisionViewResponse).optional(),
   sources: z.array(
     z.object({
       source: z.string(),

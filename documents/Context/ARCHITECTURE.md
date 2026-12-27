@@ -1143,7 +1143,7 @@ records live in module 9 (governance), and **geo** is named explicitly in module
 being an undeclared dependency of Errands and Logistics.
 
 **Typed engineering approval extension (EP-UPD-004, 26 December 2026).** `admin.decide_approval`
-(latest definition in migration `20261226000500`) carries explicit branches for
+(latest definition in migration `20261227000100`) carries explicit branches for
 `engineering.update_decision` and `engineering.risk_acceptance` that synchronously update
 `engineering.decisions` status/decider fields in the same transaction after verifying both
 `admin.approval.decide` and `admin.engineering.decide`. The engineering migration also defines the

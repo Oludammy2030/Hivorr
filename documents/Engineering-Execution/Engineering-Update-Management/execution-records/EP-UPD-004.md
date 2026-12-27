@@ -14,7 +14,7 @@
 
 Extended the existing typed approval engine with Phase 2 engineering decisions and risk acceptances:
 
-- Migration `20261226000500_engineering_add_decisions.sql`: `engineering.decisions` (linked 1:1 to `admin.approval_requests`, approval reference, action type, component/version/advisory, rationale, server-captured evidence <= 64 KB, status and decider/requester snapshots), forced RLS, capability-gated API SELECT, migration-owner definer policies for all ten engineering tables, an immutability/non-deletion trigger, definer functions `engineering.request_decision`, `engineering.list_decisions`, `engineering.get_decision`, `engineering.decide_decision`, and owner-only `admin.create_engineering_approval_request`; extended `admin.decide_approval` with `engineering.update_decision`/`engineering.risk_acceptance` branches synchronising status and requiring `admin.engineering.decide` on both approve and reject.
+- Migration `20261227000100_engineering_add_decisions.sql`: `engineering.decisions` (linked 1:1 to `admin.approval_requests`, approval reference, action type, component/version/advisory, rationale, server-captured evidence <= 64 KB, status and decider/requester snapshots), forced RLS, capability-gated API SELECT, migration-owner definer policies for all ten engineering tables, an immutability/non-deletion trigger, definer functions `engineering.request_decision`, `engineering.list_decisions`, `engineering.get_decision`, `engineering.decide_decision`, and owner-only `admin.create_engineering_approval_request`; extended `admin.decide_approval` with `engineering.update_decision`/`engineering.risk_acceptance` branches synchronising status and requiring `admin.engineering.decide` on both approve and reject.
 - New governance permissions/capabilities `admin.engineering.request` and `admin.engineering.decide`, seeded to founder and governance_admin; shared/domain capability lists updated.
 - API: overview now includes bounded `decisions` (pending first, max 200); new `POST /v1/control/engineering/decisions` and `POST /v1/control/engineering/decisions/{approvalRequestId}/decide`; controller authorises before parsing input and calls the service; service records audit events and maps SQLSTATEs to stable API errors; existing `ApprovalsService` audit now uses the approval target type.
 - Control Portal: new `Decisions & risk` tab with truthful governance-only wording, structured evidence snapshots, request form (component/current version, target version or active linked advisory, rationale) gated by `admin.engineering.request`, and inline approve/reject confirmation with a reasoned decision form gated by both `admin.approval.decide` and `admin.engineering.decide`. Requesters cannot decide their own request in the UI; the database enforces the same rule.
@@ -25,7 +25,7 @@ Extended the existing typed approval engine with Phase 2 engineering decisions a
 
 | Action | Path |
 |---|---|
-| Created | `supabase/migrations/20261226000500_engineering_add_decisions.sql` |
+| Created | `supabase/migrations/20261227000100_engineering_add_decisions.sql` |
 | Modified | `packages/shared/src/capabilities.ts`, `server/src/domain/capabilities.ts` |
 | Modified | `server/src/contracts/schemas.ts`, `server/src/openapi/operations.ts`, `server/src/openapi/schemas.ts` |
 | Generated | `openapi/openapi.json`, `packages/api-client/src/index.ts` |
