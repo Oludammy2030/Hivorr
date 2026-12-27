@@ -506,6 +506,68 @@ export interface EngineeringAdvisoryView {
   readonly lastSeenAt: string
 }
 
+export interface EngineeringDecisionEvidence {
+  readonly component: {
+    readonly id: string
+    readonly key: string
+    readonly name: string
+    readonly category: string
+    readonly criticality: string
+    readonly lifecycleStatus: string
+  }
+  readonly installed: {
+    readonly version: string
+    readonly environments: readonly string[]
+  }
+  readonly latestRelease: {
+    readonly version: string
+    readonly channel: string
+    readonly releaseUrl: string | null
+    readonly fetchedAt: string | null
+  } | null
+  readonly advisory: {
+    readonly id: string
+    readonly severity: string
+    readonly summary: string
+    readonly withdrawnAt: string | null
+    readonly fixedVersion: string | null
+  } | null
+  readonly capturedAt: string
+}
+
+export interface EngineeringDecisionView {
+  readonly id: string
+  readonly approvalRequestId: string
+  readonly reference: string
+  readonly actionType: "engineering.update_decision" | "engineering.risk_acceptance"
+  readonly componentId: string
+  readonly componentName: string
+  readonly componentKey: string
+  readonly installedVersion: string
+  readonly targetVersion: string | null
+  readonly advisoryId: string | null
+  readonly advisoryCode: string | null
+  readonly status: "pending" | "approved" | "rejected"
+  readonly rationale: string
+  readonly requesterUserId: string
+  readonly requesterName: string | null
+  readonly requesterEmail: string | null
+  readonly requestedAt: string
+  readonly decidedAt: string | null
+  readonly deciderName: string | null
+  readonly decisionReason: string | null
+  readonly evidence: EngineeringDecisionEvidence
+}
+
+export interface EngineeringDecisionInput {
+  readonly actionType: "engineering.update_decision" | "engineering.risk_acceptance"
+  readonly componentId: string
+  readonly installedVersion: string
+  readonly targetVersion?: string
+  readonly advisoryCode?: string
+  readonly rationale: string
+}
+
 export interface EngineeringOverview {
   readonly generatedAt: string
   readonly advisoryTotal: number
@@ -520,6 +582,7 @@ export interface EngineeringOverview {
   }
   readonly components: readonly EngineeringComponentView[]
   readonly advisories: readonly EngineeringAdvisoryView[]
+  readonly decisions: readonly EngineeringDecisionView[]
   readonly sources: readonly {
     readonly source: string
     readonly status: string
@@ -949,6 +1012,19 @@ export const api = {
       body: JSON.stringify(input),
     }),
   engineeringOverview: () => request<EngineeringOverview>("/control/engineering/overview"),
+  requestEngineeringDecision: (input: EngineeringDecisionInput) =>
+    request<EngineeringDecisionView>("/control/engineering/decisions", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+  decideEngineeringDecision: (id: string, decision: "approve" | "reject", reason: string) =>
+    request<EngineeringDecisionView>(
+      `/control/engineering/decisions/${encodeURIComponent(id)}/decide`,
+      {
+        method: "POST",
+        body: JSON.stringify({ decision, reason }),
+      },
+    ),
 }
 
 export function isMfaChallenge(result: Session | MfaChallenge): result is MfaChallenge {

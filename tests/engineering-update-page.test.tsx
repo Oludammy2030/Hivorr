@@ -2,7 +2,11 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
 import type { EngineeringOverview } from "../apps/control/src/api"
-import { EngineeringUpdatePage } from "../apps/control/src/EngineeringUpdatePage"
+import {
+  activeDecisionAdvisories,
+  decisionConfirmLabel,
+  EngineeringUpdatePage,
+} from "../apps/control/src/EngineeringUpdatePage"
 
 const overview: EngineeringOverview = {
   generatedAt: "2026-12-26T00:00:00.000Z",
@@ -56,6 +60,50 @@ const overview: EngineeringOverview = {
       lastSeenAt: "2026-12-26T00:00:00.000Z",
     },
   ],
+  decisions: [
+    {
+      id: "d1",
+      approvalRequestId: "ar1",
+      reference: "APR-TEST12345",
+      actionType: "engineering.risk_acceptance",
+      componentId: "c1",
+      componentName: "example",
+      componentKey: "npm:example",
+      installedVersion: "workspace:*",
+      targetVersion: null,
+      advisoryId: "adv1",
+      advisoryCode: "GHSA-withdrawn",
+      status: "pending",
+      rationale: "Temporary acceptance while upgrade is assessed",
+      requesterUserId: "u1",
+      requesterName: "Founder",
+      requesterEmail: "founder@example.test",
+      requestedAt: "2026-12-26T00:00:00.000Z",
+      decidedAt: null,
+      deciderName: null,
+      decisionReason: null,
+      evidence: {
+        component: {
+          id: "c1",
+          key: "npm:example",
+          name: "example",
+          category: "library",
+          criticality: "high",
+          lifecycleStatus: "approaching_eol",
+        },
+        installed: { version: "workspace:*", environments: ["production"] },
+        latestRelease: null,
+        advisory: {
+          id: "GHSA-withdrawn",
+          severity: "high",
+          summary: "Withdrawn advisory",
+          withdrawnAt: "2026-11-18T15:38:56.000Z",
+          fixedVersion: null,
+        },
+        capturedAt: "2026-12-26T00:00:00.000Z",
+      },
+    },
+  ],
   sources: [
     {
       source: "osv",
@@ -101,5 +149,142 @@ describe("EngineeringUpdatePage truthfulness", () => {
     )
     expect(html).toContain("osv_query_failed")
     expect(html).toContain("chip chip-danger")
+  })
+
+  it("shows decisions with evidence and truthful non-deployment wording", () => {
+    const html = renderToStaticMarkup(
+      <EngineeringUpdatePage
+        initialData={overview}
+        initialTab="decisions"
+        capabilities={["admin.engineering.read", "admin.engineering.request"]}
+      />,
+    )
+    expect(html).toContain("APR-TEST12345")
+    expect(html).toContain("Risk acceptance")
+    expect(html).toContain("Temporary acceptance while upgrade is assessed")
+    expect(html).toContain("Evidence snapshot")
+    expect(html).toContain("never installs an update")
+    expect(html).toContain("Request decision")
+    expect(html).not.toContain(">Approve</button>")
+  })
+
+  it("requires both approval permission and engineering decision capability to decide", () => {
+    const engineeringOnly = renderToStaticMarkup(
+      <EngineeringUpdatePage
+        initialData={overview}
+        initialTab="decisions"
+        capabilities={["admin.engineering.read", "admin.engineering.decide"]}
+      />,
+    )
+    expect(engineeringOnly).not.toContain(">Approve</button>")
+    expect(engineeringOnly).not.toContain(">Reject</button>")
+    expect(engineeringOnly).toContain(
+      "Deciding a request requires both approval and engineering decision permissions",
+    )
+
+    const approvalOnly = renderToStaticMarkup(
+      <EngineeringUpdatePage
+        initialData={overview}
+        initialTab="decisions"
+        capabilities={["admin.engineering.read"]}
+        permissions={["admin.approval.decide"]}
+      />,
+    )
+    expect(approvalOnly).not.toContain(">Approve</button>")
+    expect(approvalOnly).toContain(
+      "Deciding a request requires both approval and engineering decision permissions",
+    )
+
+    const both = renderToStaticMarkup(
+      <EngineeringUpdatePage
+        initialData={overview}
+        initialTab="decisions"
+        capabilities={["admin.engineering.read", "admin.engineering.decide"]}
+        permissions={["admin.approval.decide"]}
+      />,
+    )
+    expect(both).toContain(">Approve</button>")
+    expect(both).toContain(">Reject</button>")
+    expect(both).toContain("does not include engineering decision request")
+    expect(both).not.toContain("Deciding a request requires both approval")
+    expect(both).toContain('aria-label="Approve APR-TEST12345"')
+    expect(both).toContain('aria-label="Reject APR-TEST12345"')
+  })
+
+  it("prevents the requester from deciding their own request and discloses limits", () => {
+    const html = renderToStaticMarkup(
+      <EngineeringUpdatePage
+        initialData={overview}
+        initialTab="decisions"
+        currentUserId="u1"
+        capabilities={[
+          "admin.engineering.read",
+          "admin.engineering.request",
+          "admin.engineering.decide",
+        ]}
+        permissions={["admin.approval.decide"]}
+      />,
+    )
+    expect(html).toContain("Your request - another approver must decide")
+    expect(html).not.toContain('aria-label="Approve APR-TEST12345"')
+    expect(html).toContain("Shows up to 200 decisions")
+    expect(html).toContain("older decisions beyond 200 are not listed")
+    expect(html).toContain("Complete the required fields to enable the request")
+    expect(html).toContain("Only current SBOM installations are listed")
+    expect(html).toContain("5 to 2000 characters")
+    expect(html).toContain("Raw evidence JSON for APR-TEST12345")
+    expect(html).toContain("withdrawn")
+  })
+
+  it("offers only active advisories linked to the selected component and installed version", () => {
+    const withdrawn = overview.advisories[0]
+    const active = {
+      ...withdrawn,
+      id: "ca-active",
+      advisoryId: "GHSA-active",
+      matchStatus: "affected",
+      withdrawnAt: null,
+    }
+    const withdrawnMatch = {
+      ...active,
+      id: "ca-withdrawn-match",
+      advisoryId: "GHSA-withdrawn-match",
+      matchStatus: "withdrawn",
+    }
+    const oldVersion = {
+      ...active,
+      id: "ca-old-version",
+      advisoryId: "GHSA-old-version",
+      installedVersion: "0.9.0",
+    }
+    const otherComponent = {
+      ...active,
+      id: "ca-other-component",
+      advisoryId: "GHSA-other-component",
+      componentName: "other",
+    }
+    const unknownMatch = {
+      ...active,
+      id: "ca-unknown-match",
+      advisoryId: "GHSA-unknown-match",
+      matchStatus: "unknown",
+    }
+    const target = { name: "example", installedVersion: "workspace:*" }
+
+    expect(
+      activeDecisionAdvisories(
+        [withdrawn, active, withdrawnMatch, oldVersion, otherComponent, unknownMatch],
+        target,
+      ).map((advisory) => advisory.advisoryId),
+    ).toEqual(["GHSA-active"])
+    expect(activeDecisionAdvisories([active], null)).toEqual([])
+    expect(
+      activeDecisionAdvisories([active], { name: "other", installedVersion: "1.0.0" }),
+    ).toEqual([])
+  })
+
+  it("aligns confirm decision accessible names with their visible labels", () => {
+    expect(decisionConfirmLabel("approve", "APR-TEST12345")).toBe("Confirm approval APR-TEST12345")
+    expect(decisionConfirmLabel("reject", "APR-TEST12345")).toBe("Confirm rejection APR-TEST12345")
   })
 })

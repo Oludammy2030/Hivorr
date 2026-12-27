@@ -51,6 +51,7 @@ const overview = {
   advisoryTotal: 0,
   components: [],
   advisories: [],
+  decisions: [],
   sources: [],
   recentRuns: [],
   leases: [],
@@ -62,7 +63,13 @@ function harness(options: {
 }) {
   const auditCalls: unknown[][] = []
   const serviceOverview = vi.fn(async () => overview)
-  const service = { overview: serviceOverview } as unknown as EngineeringService
+  const serviceRequest = vi.fn(async () => decision)
+  const serviceDecide = vi.fn(async () => ({ ...decision, status: "approved" }))
+  const service = {
+    overview: serviceOverview,
+    requestDecision: serviceRequest,
+    decideDecision: serviceDecide,
+  } as unknown as EngineeringService
   const query = vi.fn(async (sql: string, values?: readonly unknown[]) => {
     if (sql.includes("from identity.grants")) return { rows: [] }
     if (sql.includes("from profile.activity_activations")) return { rows: [] }
@@ -108,8 +115,47 @@ function harness(options: {
   return {
     controller: new EngineeringController(identity, database, service, config),
     serviceOverview,
+    serviceRequest,
+    serviceDecide,
     auditCalls,
   }
+}
+
+const decision = {
+  id: "d1",
+  approvalRequestId: "ar1",
+  reference: "APR-TEST12345",
+  actionType: "engineering.risk_acceptance" as const,
+  componentId: "c1",
+  componentName: "example",
+  componentKey: "npm:example",
+  installedVersion: "1.0.0",
+  targetVersion: null,
+  advisoryId: "adv1",
+  advisoryCode: "GHSA-active",
+  status: "pending" as const,
+  rationale: "Temporary acceptance pending remediation",
+  requesterUserId: USER_ID,
+  requesterName: "Founder",
+  requesterEmail: "founder@example.test",
+  requestedAt: NOW,
+  decidedAt: null,
+  deciderName: null,
+  decisionReason: null,
+  evidence: {
+    component: {
+      id: "c1",
+      key: "npm:example",
+      name: "example",
+      category: "library",
+      criticality: "unknown",
+      lifecycleStatus: "unknown",
+    },
+    installed: { version: "1.0.0", environments: ["production"] },
+    latestRelease: null,
+    advisory: null,
+    capturedAt: NOW,
+  },
 }
 
 describe("EngineeringController.overview", () => {
@@ -147,5 +193,69 @@ describe("EngineeringController.overview", () => {
       code: "FORBIDDEN",
     })
     expect(wrongAudience.serviceOverview).not.toHaveBeenCalled()
+  })
+
+  it("gates engineering decision requests behind admin.engineering.request", async () => {
+    const body = {
+      actionType: "engineering.risk_acceptance",
+      componentId: "01900000-0000-7000-8000-000000000001",
+      installedVersion: "1.0.0",
+      advisoryCode: "GHSA-active",
+      rationale: "Temporary acceptance pending remediation",
+    }
+    const denied = harness({ permissions: ["admin.engineering.read"] })
+    await expect(denied.controller.requestDecision(body, request())).rejects.toMatchObject({
+      code: "FORBIDDEN",
+      statusCode: 403,
+    })
+    expect(denied.serviceRequest).not.toHaveBeenCalled()
+    await expect(
+      denied.controller.requestDecision({ invalid: true }, request()),
+    ).rejects.toMatchObject({ code: "FORBIDDEN", statusCode: 403 })
+    expect(denied.serviceRequest).not.toHaveBeenCalled()
+
+    const allowed = harness({
+      permissions: ["admin.engineering.request"],
+    })
+    await expect(allowed.controller.requestDecision(body, request())).resolves.toEqual(decision)
+    expect(allowed.serviceRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        accountId: ACCOUNT_ID,
+        userId: USER_ID,
+        actionType: "engineering.risk_acceptance",
+        componentId: "01900000-0000-7000-8000-000000000001",
+        installedVersion: "1.0.0",
+        advisoryCode: "GHSA-active",
+        rationale: "Temporary acceptance pending remediation",
+      }),
+    )
+  })
+
+  it("gates engineering decision settlement behind admin.engineering.decide", async () => {
+    const body = { decision: "approve", reason: "Risk accepted after review" }
+    const denied = harness({ permissions: ["admin.engineering.read"] })
+    await expect(denied.controller.decideDecision("ar1", body, request())).rejects.toMatchObject({
+      code: "FORBIDDEN",
+      statusCode: 403,
+    })
+    expect(denied.serviceDecide).not.toHaveBeenCalled()
+    await expect(
+      denied.controller.decideDecision("ar1", { invalid: true }, request()),
+    ).rejects.toMatchObject({ code: "FORBIDDEN", statusCode: 403 })
+    expect(denied.serviceDecide).not.toHaveBeenCalled()
+
+    const allowed = harness({ permissions: ["admin.engineering.decide"] })
+    await expect(allowed.controller.decideDecision("ar1", body, request())).resolves.toMatchObject({
+      status: "approved",
+    })
+    expect(allowed.serviceDecide).toHaveBeenCalledWith(
+      expect.objectContaining({
+        accountId: ACCOUNT_ID,
+        userId: USER_ID,
+        approvalRequestId: "ar1",
+        decision: "approve",
+        reason: "Risk accepted after review",
+      }),
+    )
   })
 })

@@ -1,14 +1,22 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type FormEvent } from "react"
 
-import { api, errorMessage, type EngineeringOverview } from "./api"
+import {
+  api,
+  errorMessage,
+  type EngineeringAdvisoryView,
+  type EngineeringComponentView,
+  type EngineeringDecisionView,
+  type EngineeringOverview,
+} from "./api"
 import { formatTime } from "./format"
 
-type EngineeringTab = "overview" | "inventory" | "advisories" | "health"
+type EngineeringTab = "overview" | "inventory" | "advisories" | "decisions" | "health"
 
 const TABS: readonly { readonly id: EngineeringTab; readonly label: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "inventory", label: "Software inventory" },
   { id: "advisories", label: "Security advisories" },
+  { id: "decisions", label: "Decisions & risk" },
   { id: "health", label: "Monitoring health" },
 ]
 
@@ -16,7 +24,13 @@ const TAB_HEADING_IDS: Readonly<Record<EngineeringTab, string>> = {
   overview: "engineering-update-title",
   inventory: "engineering-inventory-title",
   advisories: "engineering-advisories-title",
+  decisions: "engineering-decisions-title",
   health: "engineering-source-health-title",
+}
+
+const DECISION_ACTION_LABELS: Readonly<Record<string, string>> = {
+  "engineering.update_decision": "Update decision",
+  "engineering.risk_acceptance": "Risk acceptance",
 }
 
 const LABELS: Readonly<Record<string, string>> = {
@@ -61,14 +75,50 @@ function textOrDash(value: string | null): string {
   return value ?? "-"
 }
 
+function decisionStatusTone(status: string): string {
+  if (status === "approved") return "chip chip-ok"
+  if (status === "rejected") return "chip chip-danger"
+  return "chip"
+}
+
+export function activeDecisionAdvisories(
+  advisories: readonly EngineeringAdvisoryView[],
+  target: Pick<EngineeringComponentView, "name" | "installedVersion"> | null,
+): EngineeringAdvisoryView[] {
+  if (!target || target.installedVersion === null) return []
+  return Array.from(
+    new Map(
+      advisories
+        .filter(
+          (advisory) =>
+            advisory.withdrawnAt === null &&
+            advisory.matchStatus === "affected" &&
+            advisory.componentName === target.name &&
+            advisory.installedVersion === target.installedVersion,
+        )
+        .map((advisory) => [advisory.advisoryId, advisory]),
+    ).values(),
+  )
+}
+
+export function decisionConfirmLabel(outcome: "approve" | "reject", reference: string): string {
+  return `${outcome === "approve" ? "Confirm approval" : "Confirm rejection"} ${reference}`
+}
+
 export interface EngineeringUpdatePageProps {
   readonly initialData?: EngineeringOverview
   readonly initialTab?: EngineeringTab
+  readonly capabilities?: readonly string[]
+  readonly permissions?: readonly string[]
+  readonly currentUserId?: string
 }
 
 export function EngineeringUpdatePage({
   initialData,
   initialTab = "overview",
+  capabilities = [],
+  permissions = [],
+  currentUserId,
 }: EngineeringUpdatePageProps = {}) {
   const [tab, setTab] = useState<EngineeringTab>(initialTab)
   const [data, setData] = useState<EngineeringOverview | null>(initialData ?? null)
@@ -78,13 +128,54 @@ export function EngineeringUpdatePage({
   const [updateFilter, setUpdateFilter] = useState("all")
   const [criticalityFilter, setCriticalityFilter] = useState("all")
   const [environmentFilter, setEnvironmentFilter] = useState("all")
+  const [decisionAction, setDecisionAction] = useState<
+    "engineering.update_decision" | "engineering.risk_acceptance"
+  >("engineering.update_decision")
+  const [decisionTarget, setDecisionTarget] = useState("")
+  const [decisionTargetVersion, setDecisionTargetVersion] = useState("")
+  const [decisionAdvisory, setDecisionAdvisory] = useState("")
+  const [decisionRationale, setDecisionRationale] = useState("")
+  const [decisionNotice, setDecisionNotice] = useState<string | undefined>()
+  const [decisionError, setDecisionError] = useState<string | undefined>()
+  const [decisionRequestBusy, setDecisionRequestBusy] = useState(false)
+  const [decideTarget, setDecideTarget] = useState<{
+    readonly decisionId: string
+    readonly outcome: "approve" | "reject"
+  } | null>(null)
+  const [decideReason, setDecideReason] = useState("")
+  const [decideError, setDecideError] = useState<string | undefined>()
+  const [decisionActingId, setDecisionActingId] = useState<string | null>(null)
   const focusTabHeading = useRef(false)
+  const decideReasonRef = useRef<HTMLTextAreaElement | null>(null)
+  const decideReturnFocusRef = useRef<HTMLElement | null>(null)
+  const decideReturnFocusIdRef = useRef<string | null>(null)
+  const restoreDecideFocusRef = useRef(false)
+  const canRequestDecision = capabilities.includes("admin.engineering.request")
+  const canDecideDecision =
+    capabilities.includes("admin.engineering.decide") &&
+    permissions.includes("admin.approval.decide")
 
   useEffect(() => {
     if (!focusTabHeading.current) return
     focusTabHeading.current = false
     document.getElementById(TAB_HEADING_IDS[tab])?.focus()
   }, [tab])
+
+  useEffect(() => {
+    if (decideTarget) {
+      decideReasonRef.current?.focus()
+      return
+    }
+    if (!restoreDecideFocusRef.current) return
+    restoreDecideFocusRef.current = false
+    const reconnectedTrigger = decideReturnFocusIdRef.current
+      ? document.getElementById(decideReturnFocusIdRef.current)
+      : null
+    const target = decideReturnFocusRef.current
+    if (reconnectedTrigger) reconnectedTrigger.focus()
+    else if (target?.isConnected) target.focus()
+    else document.getElementById("engineering-decisions-title")?.focus()
+  }, [decideTarget])
 
   function changeTab(next: EngineeringTab, moveFocus = false) {
     if (moveFocus) focusTabHeading.current = true
@@ -96,6 +187,127 @@ export function EngineeringUpdatePage({
     setUpdateFilter("all")
     setCriticalityFilter("all")
     setEnvironmentFilter("all")
+  }
+
+  async function submitDecisionRequest(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setDecisionError(undefined)
+    setDecisionNotice(undefined)
+    const component = decisionTargets.find(
+      (item) => `${item.componentId}|${item.installedVersion}` === decisionTarget,
+    )
+    if (!component || !component.installedVersion) {
+      setDecisionError("Choose a current component installation.")
+      return
+    }
+    if (decisionRationale.trim().length < 5) {
+      setDecisionError("A rationale of at least five characters is required.")
+      return
+    }
+    if (decisionAction === "engineering.update_decision" && !decisionTargetVersion.trim()) {
+      setDecisionError("A target version is required for an update decision.")
+      return
+    }
+    if (decisionAction === "engineering.risk_acceptance" && !decisionAdvisory) {
+      setDecisionError("An advisory is required for a risk acceptance.")
+      return
+    }
+    if (decisionAction === "engineering.risk_acceptance") {
+      if (decisionAdvisories.length === 0) {
+        setDecisionError(
+          "No active advisory is observed for this component and version, so a risk acceptance cannot be requested.",
+        )
+        return
+      }
+      if (
+        !decisionAdvisory ||
+        !decisionAdvisories.some((item) => item.advisoryId === decisionAdvisory)
+      ) {
+        setDecisionError("Choose an active advisory for this component and version.")
+        return
+      }
+    }
+    setDecisionRequestBusy(true)
+    try {
+      const created = await api.requestEngineeringDecision({
+        actionType: decisionAction,
+        componentId: component.componentId,
+        installedVersion: component.installedVersion,
+        targetVersion:
+          decisionAction === "engineering.update_decision"
+            ? decisionTargetVersion.trim()
+            : undefined,
+        advisoryCode:
+          decisionAction === "engineering.risk_acceptance" ? decisionAdvisory : undefined,
+        rationale: decisionRationale.trim(),
+      })
+      setDecisionNotice(
+        `Decision request ${created.reference} recorded as pending. It does not install or deploy anything.`,
+      )
+      setDecisionRationale("")
+      setDecisionAdvisory("")
+      load()
+    } catch (value) {
+      setDecisionError(errorMessage(value))
+    } finally {
+      setDecisionRequestBusy(false)
+    }
+  }
+
+  function beginDecide(
+    decision: EngineeringDecisionView,
+    outcome: "approve" | "reject",
+    trigger: HTMLElement,
+  ) {
+    decideReturnFocusRef.current = trigger
+    decideReturnFocusIdRef.current = `decision-${outcome}-${decision.id}`
+    restoreDecideFocusRef.current = false
+    setDecideTarget({ decisionId: decision.id, outcome })
+    setDecideReason("")
+    setDecideError(undefined)
+    setDecisionNotice(undefined)
+  }
+
+  function closeDecide(focusTarget: "trigger" | "heading" | "none" = "trigger") {
+    restoreDecideFocusRef.current = focusTarget !== "none"
+    if (focusTarget === "heading") {
+      decideReturnFocusRef.current = null
+      decideReturnFocusIdRef.current = null
+    }
+    setDecideTarget(null)
+    setDecideReason("")
+    setDecideError(undefined)
+  }
+
+  async function submitDecision(
+    event: FormEvent<HTMLFormElement>,
+    decision: EngineeringDecisionView,
+    outcome: "approve" | "reject",
+  ) {
+    event.preventDefault()
+    if (decideReason.trim().length < 5) {
+      setDecideError("A decision reason of at least five characters is required.")
+      return
+    }
+    setDecisionActingId(decision.id)
+    setDecideError(undefined)
+    setDecisionNotice(undefined)
+    try {
+      const updated = await api.decideEngineeringDecision(
+        decision.approvalRequestId,
+        outcome,
+        decideReason.trim(),
+      )
+      setDecisionNotice(
+        `Decision ${updated.reference} is ${updated.status}. This is a governance record only; no installation or deployment is performed.`,
+      )
+      closeDecide("heading")
+      load()
+    } catch (value) {
+      setDecideError(errorMessage(value))
+    } finally {
+      setDecisionActingId(null)
+    }
   }
 
   function load() {
@@ -152,15 +364,55 @@ export function EngineeringUpdatePage({
   const hasCompletedAdvisorySync =
     data?.sources.some((source) => source.source === "osv" && source.lastSuccessAt !== null) ??
     false
+  const decisionTargets = Array.from(
+    new Map(
+      components
+        .filter((component) => component.installedVersion !== null)
+        .map((component) => [`${component.componentId}|${component.installedVersion}`, component]),
+    ).values(),
+  )
+  const selectedDecisionTarget =
+    decisionTargets.find(
+      (item) => `${item.componentId}|${item.installedVersion}` === decisionTarget,
+    ) ?? null
+  const decisionAdvisories = activeDecisionAdvisories(
+    data?.advisories ?? [],
+    selectedDecisionTarget,
+  )
+  const decisions = data?.decisions ?? []
+  function targetEnvironments(component: EngineeringComponentView): string {
+    const values = Array.from(
+      new Set(
+        components
+          .filter(
+            (item) =>
+              item.componentId === component.componentId &&
+              item.installedVersion === component.installedVersion,
+          )
+          .map((item) => item.environment)
+          .filter((environment): environment is string => environment !== null),
+      ),
+    )
+    return values.length > 0 ? ` (${values.join(", ")})` : ""
+  }
+  const decisionRequestReady = Boolean(
+    decisionTarget &&
+    selectedDecisionTarget &&
+    decisionRationale.trim().length >= 5 &&
+    (decisionAction === "engineering.update_decision"
+      ? decisionTargetVersion.trim().length > 0
+      : decisionAdvisory &&
+        decisionAdvisories.some((advisory) => advisory.advisoryId === decisionAdvisory)),
+  )
 
   return (
     <div className="dash-stack">
       <section className="panel" aria-labelledby="engineering-update-title">
         <div className="panel-head">
           <div>
-            <p className="eyebrow">Engineering governance - Phase 1</p>
+            <p className="eyebrow">Engineering governance - Phase 1 & 2</p>
             <h2 id="engineering-update-title" tabIndex={-1}>
-              Phase 1 monitoring snapshot
+              Engineering Update Management
             </h2>
           </div>
           <button
@@ -173,8 +425,9 @@ export function EngineeringUpdatePage({
           </button>
         </div>
         <p className="muted">
-          Read-only inventory and source observations. This view does not install updates, approve
-          changes or deploy anything. Unknown update states are never shown as up to date.
+          Read-only inventory and source observations plus governance decision records. Decisions do
+          not install updates or deploy anything. Unknown update states are never shown as up to
+          date.
         </p>
         <div className="access-tabs" role="group" aria-label="Engineering update sections">
           {TABS.map((entry) => (
@@ -504,6 +757,408 @@ export function EngineeringUpdatePage({
                 </table>
               </div>
             </>
+          )}
+        </section>
+      )}
+
+      {data && tab === "decisions" && (
+        <section className="panel" aria-labelledby="engineering-decisions-title">
+          <h2 id="engineering-decisions-title" tabIndex={-1}>
+            Decisions & risk acceptance
+          </h2>
+          <p className="muted">
+            Governance records only. A recorded decision never installs an update, approves a
+            deployment or changes GitHub release authority; production promotion remains a separate
+            founder-controlled workflow.
+          </p>
+          <p className="muted" role="status">
+            {decisionNotice ?? ""}
+          </p>
+          {decisionError && (
+            <p className="error" role="alert">
+              {decisionError}
+            </p>
+          )}
+
+          {canRequestDecision ? (
+            decisionTargets.length === 0 ? (
+              <p className="muted">
+                No current SBOM installations are available to request a decision. Import a SBOM
+                before requesting an engineering decision or risk acceptance.
+              </p>
+            ) : (
+              <form
+                className="ops-card"
+                onSubmit={submitDecisionRequest}
+                aria-label="Request an engineering decision"
+              >
+                <h3>Request a decision</h3>
+                <div className="user-toolbar">
+                  <label className="filter-field">
+                    <span>Decision type (required)</span>
+                    <select
+                      className="filter-select"
+                      required
+                      value={decisionAction}
+                      onChange={(event) => {
+                        setDecisionAction(
+                          event.target.value as
+                            | "engineering.update_decision"
+                            | "engineering.risk_acceptance",
+                        )
+                        setDecisionAdvisory("")
+                      }}
+                    >
+                      <option value="engineering.update_decision">Update decision</option>
+                      <option value="engineering.risk_acceptance">Risk acceptance</option>
+                    </select>
+                  </label>
+                  <label className="filter-field">
+                    <span>Current installation (required)</span>
+                    <select
+                      className="filter-select"
+                      required
+                      value={decisionTarget}
+                      aria-describedby="decision-installation-hint"
+                      onChange={(event) => {
+                        const value = event.target.value
+                        setDecisionTarget(value)
+                        setDecisionAdvisory("")
+                        const selected = decisionTargets.find(
+                          (item) => `${item.componentId}|${item.installedVersion}` === value,
+                        )
+                        setDecisionTargetVersion(selected?.latestVersion ?? "")
+                      }}
+                    >
+                      <option value="">Choose component and version</option>
+                      {decisionTargets.map((component) => (
+                        <option
+                          key={`${component.componentId}|${component.installedVersion}`}
+                          value={`${component.componentId}|${component.installedVersion}`}
+                        >
+                          {component.name} {component.installedVersion}
+                          {targetEnvironments(component)}
+                        </option>
+                      ))}
+                    </select>
+                    <span id="decision-installation-hint" className="muted">
+                      Only current SBOM installations are listed.
+                    </span>
+                  </label>
+                  {decisionAction === "engineering.update_decision" ? (
+                    <label className="filter-field">
+                      <span>Target version (required)</span>
+                      <input
+                        className="search-input"
+                        required
+                        minLength={1}
+                        maxLength={200}
+                        value={decisionTargetVersion}
+                        onChange={(event) => setDecisionTargetVersion(event.target.value)}
+                        placeholder="Version being considered"
+                      />
+                    </label>
+                  ) : (
+                    <label className="filter-field">
+                      <span>Advisory (required)</span>
+                      <select
+                        className="filter-select"
+                        required
+                        disabled={decisionAdvisories.length === 0}
+                        value={decisionAdvisory}
+                        aria-describedby="decision-advisory-hint"
+                        onChange={(event) => setDecisionAdvisory(event.target.value)}
+                      >
+                        <option value="">
+                          {decisionAdvisories.length === 0
+                            ? "No active advisories for this installation"
+                            : "Choose active advisory"}
+                        </option>
+                        {decisionAdvisories.map((advisory) => (
+                          <option key={advisory.advisoryId} value={advisory.advisoryId}>
+                            {advisory.advisoryId} ({advisory.severity})
+                          </option>
+                        ))}
+                      </select>
+                      <span id="decision-advisory-hint" className="muted">
+                        {!selectedDecisionTarget
+                          ? "Choose a current installation first."
+                          : decisionAdvisories.length === 0
+                            ? "No active advisory is observed for this component and version; a risk acceptance cannot be requested."
+                            : "Withdrawn and unknown-match advisories are excluded. The advisory must be affected and match the current installed version."}
+                      </span>
+                    </label>
+                  )}
+                </div>
+                <label className="filter-field">
+                  <span>Rationale (required)</span>
+                  <textarea
+                    className="search-input"
+                    rows={3}
+                    required
+                    minLength={5}
+                    maxLength={2000}
+                    aria-describedby="decision-rationale-hint"
+                    value={decisionRationale}
+                    onChange={(event) => setDecisionRationale(event.target.value)}
+                    placeholder="Why this update decision or risk acceptance is proposed"
+                  />
+                  <span id="decision-rationale-hint" className="muted">
+                    5 to 2000 characters. Explain why the decision or risk acceptance is proposed.
+                  </span>
+                </label>
+                <div>
+                  <button
+                    type="submit"
+                    className="button engineering-touch"
+                    disabled={!decisionRequestReady || decisionRequestBusy}
+                  >
+                    {decisionRequestBusy ? "Recording..." : "Request decision"}
+                  </button>
+                  {!decisionRequestReady && (
+                    <p className="muted" role="status">
+                      Complete the required fields to enable the request. The server also checks
+                      that the installation is current and that any advisory is active and linked.
+                    </p>
+                  )}
+                </div>
+              </form>
+            )
+          ) : (
+            <p className="muted">
+              Your role can read decisions but does not include engineering decision request
+              permission.
+            </p>
+          )}
+
+          {!canDecideDecision && (
+            <p className="muted">
+              Deciding a request requires both approval and engineering decision permissions; you
+              cannot approve or reject requests.
+            </p>
+          )}
+
+          <p className="muted">
+            Shows up to 200 decisions, pending first; older decisions beyond 200 are not listed.
+            Decision records and their evidence snapshots are retained with the engineering records.
+          </p>
+
+          {decisions.length === 0 ? (
+            <p className="muted">No engineering decisions or risk acceptances are recorded.</p>
+          ) : (
+            <div
+              className="table-wrap"
+              role="region"
+              aria-label="Engineering decisions table"
+              tabIndex={0}
+            >
+              <table className="table table-readonly" aria-labelledby="engineering-decisions-title">
+                <thead>
+                  <tr>
+                    <th scope="col">Decision</th>
+                    <th scope="col">Component</th>
+                    <th scope="col">Versions</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Requester</th>
+                    <th scope="col">Rationale / evidence</th>
+                    {canDecideDecision && <th scope="col">Action</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {decisions.map((decision) => (
+                    <tr key={decision.id} aria-busy={decisionActingId === decision.id}>
+                      <td>
+                        <div className="mono">{decision.reference}</div>
+                        <div>
+                          {DECISION_ACTION_LABELS[decision.actionType] ?? decision.actionType}
+                        </div>
+                      </td>
+                      <td>
+                        <div>{decision.componentName}</div>
+                        <div className="muted mono">{decision.componentKey}</div>
+                      </td>
+                      <td className="mono">
+                        <div>installed {decision.installedVersion}</div>
+                        {decision.targetVersion && <div>target {decision.targetVersion}</div>}
+                        {decision.advisoryCode && <div>advisory {decision.advisoryCode}</div>}
+                      </td>
+                      <td>
+                        <span className={decisionStatusTone(decision.status)}>
+                          {decision.status}
+                        </span>
+                        {decision.decidedAt && (
+                          <div className="muted">{formatTime(decision.decidedAt)}</div>
+                        )}
+                      </td>
+                      <td>
+                        <div>{decision.requesterName ?? decision.requesterEmail ?? "Unknown"}</div>
+                        <div className="muted">{formatTime(decision.requestedAt)}</div>
+                        {decision.deciderName && (
+                          <div className="muted">decided by {decision.deciderName}</div>
+                        )}
+                      </td>
+                      <td>
+                        <div>{decision.rationale}</div>
+                        {decision.decisionReason && (
+                          <div className="muted">Decision reason: {decision.decisionReason}</div>
+                        )}
+                        <details>
+                          <summary>Evidence snapshot for {decision.reference}</summary>
+                          <dl className="decision-evidence">
+                            <dt>Component</dt>
+                            <dd>
+                              {decision.evidence.component.name} ({decision.evidence.component.key})
+                            </dd>
+                            <dt>Installed version</dt>
+                            <dd className="mono">{decision.evidence.installed.version}</dd>
+                            <dt>Environments</dt>
+                            <dd>
+                              {decision.evidence.installed.environments.length > 0
+                                ? decision.evidence.installed.environments.join(", ")
+                                : "None recorded"}
+                            </dd>
+                            <dt>Latest release observed</dt>
+                            <dd>
+                              {decision.evidence.latestRelease
+                                ? `${decision.evidence.latestRelease.version} (${decision.evidence.latestRelease.channel})`
+                                : "No latest release recorded"}
+                            </dd>
+                            <dt>Advisory</dt>
+                            <dd>
+                              {decision.evidence.advisory
+                                ? `${decision.evidence.advisory.id} (${decision.evidence.advisory.severity}${
+                                    decision.evidence.advisory.withdrawnAt
+                                      ? `, withdrawn ${formatTime(decision.evidence.advisory.withdrawnAt)}`
+                                      : ", active"
+                                  }; fixed version ${
+                                    decision.evidence.advisory.fixedVersion ?? "not recorded"
+                                  })`
+                                : "No advisory recorded"}
+                            </dd>
+                            <dt>Captured at</dt>
+                            <dd>{formatTime(decision.evidence.capturedAt)}</dd>
+                          </dl>
+                          <details>
+                            <summary>Raw evidence JSON for {decision.reference}</summary>
+                            <pre className="mono">{JSON.stringify(decision.evidence, null, 2)}</pre>
+                          </details>
+                        </details>
+                      </td>
+                      {canDecideDecision && (
+                        <td>
+                          {decision.status !== "pending" ? (
+                            <span className="muted">Closed</span>
+                          ) : decision.requesterUserId === currentUserId ? (
+                            <span className="muted">
+                              Your request - another approver must decide
+                            </span>
+                          ) : decideTarget?.decisionId === decision.id ? (
+                            <form
+                              className="decision-confirm"
+                              aria-label={`${decideTarget.outcome === "approve" ? "Approve" : "Reject"} ${decision.reference}`}
+                              onSubmit={(event) =>
+                                submitDecision(event, decision, decideTarget.outcome)
+                              }
+                            >
+                              <p className="muted">
+                                Confirm{" "}
+                                {decideTarget.outcome === "approve" ? "approval" : "rejection"} of{" "}
+                                {decision.reference}. This records a governance decision only; it
+                                does not install, deploy or approve a release. The requester cannot
+                                be the approver.
+                              </p>
+                              <label className="filter-field">
+                                <span>Decision reason (required)</span>
+                                <textarea
+                                  ref={decideReasonRef}
+                                  className="search-input"
+                                  rows={2}
+                                  required
+                                  minLength={5}
+                                  maxLength={2000}
+                                  value={decideReason}
+                                  aria-label={`Decision reason (required) for ${decision.reference}`}
+                                  aria-invalid={decideError ? true : undefined}
+                                  aria-describedby={
+                                    decideError
+                                      ? `decision-confirm-error-${decision.id}`
+                                      : undefined
+                                  }
+                                  onChange={(event) => setDecideReason(event.target.value)}
+                                />
+                              </label>
+                              {decideError && (
+                                <p
+                                  id={`decision-confirm-error-${decision.id}`}
+                                  className="error"
+                                  role="alert"
+                                >
+                                  {decideError}
+                                </p>
+                              )}
+                              <div>
+                                <button
+                                  type="submit"
+                                  className="button button-small engineering-touch"
+                                  disabled={
+                                    decisionActingId !== null || decideReason.trim().length < 5
+                                  }
+                                  aria-label={decisionConfirmLabel(
+                                    decideTarget.outcome,
+                                    decision.reference,
+                                  )}
+                                >
+                                  {decisionActingId === decision.id
+                                    ? "Recording..."
+                                    : decideTarget.outcome === "approve"
+                                      ? "Confirm approval"
+                                      : "Confirm rejection"}
+                                </button>{" "}
+                                <button
+                                  type="button"
+                                  className="button button-quiet button-small engineering-touch"
+                                  disabled={decisionActingId !== null}
+                                  onClick={() => closeDecide()}
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            </form>
+                          ) : (
+                            <>
+                              <button
+                                id={`decision-approve-${decision.id}`}
+                                type="button"
+                                className="button button-small engineering-touch"
+                                disabled={decisionActingId !== null}
+                                aria-label={`Approve ${decision.reference}`}
+                                onClick={(event) =>
+                                  beginDecide(decision, "approve", event.currentTarget)
+                                }
+                              >
+                                Approve
+                              </button>{" "}
+                              <button
+                                id={`decision-reject-${decision.id}`}
+                                type="button"
+                                className="button button-quiet button-small engineering-touch"
+                                disabled={decisionActingId !== null}
+                                aria-label={`Reject ${decision.reference}`}
+                                onClick={(event) =>
+                                  beginDecide(decision, "reject", event.currentTarget)
+                                }
+                              >
+                                Reject
+                              </button>
+                            </>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </section>
       )}

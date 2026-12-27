@@ -1100,3 +1100,36 @@ h1 {
 .table-readonly tbody tr:hover {
   background: transparent;
 }
+
+.decision-confirm {
+  display: grid;
+  gap: 8px;
+  min-width: 220px;
+}
+
+.decision-evidence {
+  display: grid;
+  grid-template-columns: minmax(120px, auto) 1fr;
+  gap: 4px 12px;
+  margin: 8px 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.decision-evidence dt {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.decision-evidence dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.decision-evidence + details pre,
+.table pre.mono {
+  max-width: 100%;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

@@ -65,6 +65,10 @@ jobs:
 
       - name: Preflight the staging runtime configuration
         env:
+          HIVORR_ENV: staging
+          BACKEND_ENVIRONMENT: ${{ vars.BACKEND_ENVIRONMENT }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          EXPECTED_SUPABASE_PROJECT_REF: ${{ vars.EXPECTED_SUPABASE_PROJECT_REF }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           WORKER_DATABASE_URL: ${{ secrets.WORKER_DATABASE_URL }}
           MFA_ENCRYPTION_KEY: ${{ secrets.MFA_ENCRYPTION_KEY }}
@@ -90,6 +94,7 @@ jobs:
             echo "The API/worker refuse to boot in staging without them; refusing to deploy."
             exit 1
           fi
+          node scripts/verify-backend-target.mjs
           node scripts/verify-worker-database-role.mjs
           node scripts/verify-api-database-role.mjs
           if [ "$DATABASE_URL" = "$WORKER_DATABASE_URL" ]; then
@@ -329,6 +334,7 @@ jobs:
 
       - name: Verify least-privilege worker role
         env:
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
           WORKER_DATABASE_URL: ${{ secrets.WORKER_DATABASE_URL }}
         run: node scripts/verify-worker-database-role.mjs
 

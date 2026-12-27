@@ -306,6 +306,9 @@ import {
   updateProductRequest,
   updateStoreRequest,
   engineeringOverviewResponse,
+  engineeringDecisionViewResponse,
+  createEngineeringDecisionRequest,
+  decideEngineeringDecisionRequest,
 } from "../contracts/schemas"
 
 export type ApiAudience = PortalId | "public"
@@ -6253,10 +6256,54 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
       {
         status: 200,
         description:
-          "A read-only snapshot for a caller holding admin.engineering.read: component installations, latest registry release observations, advisory matches, source health, recent sync runs and job leases. updateAvailable is null when the state is unknown; no mutation, approval, deployment or automated update action is exposed",
+          "A read-only snapshot for a caller holding admin.engineering.read: component installations, latest registry release observations, advisory matches, bounded decision/evidence records, source health, recent sync runs and job leases. updateAvailable is null when the state is unknown; decisions are governance records only and expose no installation, deployment or automated update action",
         schema: engineeringOverviewResponse,
       },
     ],
     expected: [403, 429],
+  },
+  {
+    id: "requestEngineeringDecision",
+    method: "post",
+    path: "/v1/control/engineering/decisions",
+    summary: "Request an engineering update decision or risk acceptance",
+    tag: "audit",
+    audience: ["control"],
+    request: {
+      schema: createEngineeringDecisionRequest,
+      description:
+        "Action type, current component version, optional target version/advisory code and rationale",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "A pending engineering decision bound to the existing maker-checker approval engine; requires admin.engineering.request, captures a server-side evidence snapshot and does not install or deploy anything",
+        schema: engineeringDecisionViewResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "decideEngineeringDecision",
+    method: "post",
+    path: "/v1/control/engineering/decisions/{approvalRequestId}/decide",
+    summary: "Approve or reject an engineering decision request",
+    tag: "audit",
+    audience: ["control"],
+    pathParams: ["approvalRequestId"],
+    request: {
+      schema: decideEngineeringDecisionRequest,
+      description: "Decision and reason; the approver must be a different administrator",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The decided engineering decision. Requires admin.approval.decide and admin.engineering.decide; self-decision is refused; the record is a governance decision only, never a deployment or installation",
+        schema: engineeringDecisionViewResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
   },
 ]

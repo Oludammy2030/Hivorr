@@ -36,9 +36,35 @@ describe("engineering governance capability", () => {
   it("is granted from the platform governance permission set", () => {
     const capabilities = computeCapabilities({
       ...base,
-      adminPermissions: ["admin.engineering.read"],
+      adminPermissions: [
+        "admin.engineering.read",
+        "admin.engineering.request",
+        "admin.engineering.decide",
+      ],
     })
     expect(capabilities.has("admin.engineering.read")).toBe(true)
+    expect(capabilities.has("admin.engineering.request")).toBe(true)
+    expect(capabilities.has("admin.engineering.decide")).toBe(true)
     expect(capabilities.has("admin.audit.read")).toBe(false)
+  })
+
+  it("denies engineering request and decide capabilities without permission, on denial or outside control", () => {
+    for (const capability of ["admin.engineering.request", "admin.engineering.decide"] as const) {
+      expect(can(base, capability)).toBe(false)
+      expect(
+        can(
+          {
+            ...base,
+            adminPermissions: [capability],
+            deniedPermissions: [capability],
+          },
+          capability,
+        ),
+      ).toBe(false)
+      expect(can({ ...base, audience: "app", adminPermissions: [capability] }, capability)).toBe(
+        false,
+      )
+      expect(can({ ...base, adminPermissions: [capability] }, capability)).toBe(true)
+    }
   })
 })

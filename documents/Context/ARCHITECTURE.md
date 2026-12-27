@@ -1134,13 +1134,24 @@ interface. A module never reads another module's tables directly.
 | 6 | **Logistics** | `logistics` | dispatch pool, assignments, delivery legs, tracking events, proof of delivery | Identity, Profiles, Finance, Errands, Geo |
 | 7 | **Wallet & Financial Operations** | `finance` | ledger accounts, journal entries, escrow, payouts, limits, reconciliation, commission | Identity, Profiles |
 | 8 | **Messaging & Notifications** | `messaging` | threads, messages, attachments, notifications, delivery attempts | Identity, Files |
-| 9 | **Administration & Governance** | `admin` | admin roles, review queues, moderation, configuration, audit access, disputes, staff scopes, partner programme | all (read models only) |
+| 9 | **Administration & Governance** | `admin` | admin roles, review queues, moderation, configuration, audit access, disputes, staff scopes, partner programme, typed approval requests/decisions (including engineering decision action branches) | all (read models only); Engineering Update Management approval-decision synchronisation |
 | 10 | **Shared Platform Services** | `platform` | taxonomy registry, feature flags, media, search, audit log, reference numbers, geo | — |
-| 11 | **Engineering Update Management** | `engineering` | software inventory, SBOM imports, advisory observations, registry release observations, source health, monitor job leases | none (read-only Control Portal surface uses Identity, Admin and Platform conventions) |
+| 11 | **Engineering Update Management** | `engineering` | software inventory, SBOM imports, advisory observations, registry release observations, source health, monitor job leases, engineering update-decision and risk-acceptance records | Admin approval engine (`admin.approval_requests`/`admin.decide_approval`, typed engineering actions), Identity (actor display snapshots), and read-only/decision Control Portal surfaces |
 
 **Two additions to the previous list**, both consequences of §4: staff scopes and partner programme
 records live in module 9 (governance), and **geo** is named explicitly in module 10 rather than
 being an undeclared dependency of Errands and Logistics.
+
+**Typed engineering approval extension (EP-UPD-004, 26 December 2026).** `admin.decide_approval`
+(latest definition in migration `20261227000100`) carries explicit branches for
+`engineering.update_decision` and `engineering.risk_acceptance` that synchronously update
+`engineering.decisions` status/decider fields in the same transaction after verifying both
+`admin.approval.decide` and `admin.engineering.decide`. The engineering migration also defines the
+owner-only helper `admin.create_engineering_approval_request` in the `admin` schema. This is a
+deliberate, documented synchronous write coupling from the approval engine to engineering decision
+records: any future replacement of `admin.decide_approval` must preserve the engineering branches,
+the existing account-closure/case-decision/verification-override branches and their DB tests. No
+other admin read model writes engineering tables.
 
 ### 9.3 How modules communicate
 

@@ -1,17 +1,24 @@
 #!/usr/bin/env node
-// Refuse a staging API runtime credential that is not the constrained API login role.
-// Reports only the parsed host and role, never the password or full URL.
+// Refuse a staging API runtime credential that is not the constrained API login
+// role on the expected staging Supabase Session Pooler. Reports only the parsed
+// host and role, never the password or full URL.
 
-import { describeConnectionShape } from "./lib/connection-shape.mjs"
+import { verifyDatabaseRoleConnection } from "./lib/database-role-guard.mjs"
 
-const shape = describeConnectionShape(process.env.DATABASE_URL)
-const role = (shape.role ?? "").toLowerCase()
-const allowed = role === "hivorr_api_login" || role.startsWith("hivorr_api_login.")
+const result = verifyDatabaseRoleConnection(process.env.DATABASE_URL, {
+  expectedRole: "hivorr_api_login",
+  expectedProjectRef: process.env.SUPABASE_PROJECT_REF,
+})
 
-if (shape.form !== "url" || shape.invalidPercentEscape || !allowed) {
-  console.error("verify-api-role: REFUSED — DATABASE_URL must use the hivorr_api_login role")
-  if (shape.host) console.error(`- host=${shape.host} role=${shape.role ?? "<none>"}`)
+if (!result.ok) {
+  console.error(
+    "verify-api-role: REFUSED — DATABASE_URL must use the tenant-qualified hivorr_api_login.<SUPABASE_PROJECT_REF> role on the Supabase Session Pooler with no query parameters",
+  )
+  if (result.host || result.role) {
+    console.error(`- host=${result.host ?? "<none>"} role=${result.role ?? "<none>"}`)
+  }
+  for (const issue of result.issues) console.error(`- ${issue}`)
   process.exit(1)
 }
 
-console.log(`verify-api-role: OK — role=${shape.role}`)
+console.log(`verify-api-role: OK — role=${result.role} host=${result.host}`)
