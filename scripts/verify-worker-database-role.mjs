@@ -1,19 +1,24 @@
 #!/usr/bin/env node
-// Refuse a staging import credential that is not the least-privilege worker role.
-// Reports only the parsed host and role, never the password or full URL.
+// Refuse a staging worker credential that is not the least-privilege worker
+// login role on the expected staging Supabase Session Pooler. Reports only the
+// parsed host and role, never the password or full URL.
 
-import { describeConnectionShape } from "./lib/connection-shape.mjs"
+import { verifyDatabaseRoleConnection } from "./lib/database-role-guard.mjs"
 
-const shape = describeConnectionShape(process.env.WORKER_DATABASE_URL)
-const role = (shape.role ?? "").toLowerCase()
-const allowed = role === "hivorr_worker_login" || role.startsWith("hivorr_worker_login.")
+const result = verifyDatabaseRoleConnection(process.env.WORKER_DATABASE_URL, {
+  expectedRole: "hivorr_worker_login",
+  expectedProjectRef: process.env.SUPABASE_PROJECT_REF,
+})
 
-if (shape.form !== "url" || shape.invalidPercentEscape || !allowed) {
+if (!result.ok) {
   console.error(
-    "verify-worker-role: REFUSED — WORKER_DATABASE_URL must use the hivorr_worker_login role",
+    "verify-worker-role: REFUSED — WORKER_DATABASE_URL must use the tenant-qualified hivorr_worker_login.<SUPABASE_PROJECT_REF> role on the Supabase Session Pooler with no query parameters",
   )
-  if (shape.host) console.error(`- host=${shape.host} role=${shape.role ?? "<none>"}`)
+  if (result.host || result.role) {
+    console.error(`- host=${result.host ?? "<none>"} role=${result.role ?? "<none>"}`)
+  }
+  for (const issue of result.issues) console.error(`- ${issue}`)
   process.exit(1)
 }
 
-console.log(`verify-worker-role: OK — role=${shape.role}`)
+console.log(`verify-worker-role: OK — role=${result.role} host=${result.host}`)

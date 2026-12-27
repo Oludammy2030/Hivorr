@@ -137,6 +137,7 @@ describe("CI pipeline contract", () => {
   it("scopes the staging worker runtime credential to the worker role", () => {
     const stagingDeploy = read(".github/workflows/deploy-fly-staging.yml")
     expect(stagingDeploy).toContain("node scripts/verify-worker-database-role.mjs")
+    expect(stagingDeploy).toContain("SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}")
     expect(stagingDeploy).toContain('worker_db="$WORKER_DATABASE_URL"')
     expect(stagingDeploy).not.toContain('worker_db="${WORKER_DATABASE_URL:-$DATABASE_URL}"')
     expect(stagingDeploy).toMatch(
@@ -151,14 +152,17 @@ describe("CI pipeline contract", () => {
     expect(deployStart).toBeGreaterThan(-1)
     expect(deployEnd).toBeGreaterThan(deployStart)
     const deployBlock = stagingDeploy.slice(deployStart, deployEnd)
+    const backendTarget = deployBlock.indexOf("node scripts/verify-backend-target.mjs")
     const workerGuard = deployBlock.indexOf("node scripts/verify-worker-database-role.mjs")
     const apiGuard = deployBlock.indexOf("node scripts/verify-api-database-role.mjs")
     const distinctGuard = deployBlock.indexOf('if [ "$DATABASE_URL" = "$WORKER_DATABASE_URL" ]')
     const secretStage = deployBlock.indexOf("Stage runtime secrets on Fly")
-    expect(workerGuard).toBeGreaterThan(-1)
+    expect(backendTarget).toBeGreaterThan(-1)
+    expect(workerGuard).toBeGreaterThan(backendTarget)
     expect(apiGuard).toBeGreaterThan(workerGuard)
     expect(distinctGuard).toBeGreaterThan(apiGuard)
     expect(secretStage).toBeGreaterThan(distinctGuard)
+    expect(deployBlock).toContain("SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}")
   })
 
   it("keeps the staging SBOM import manual, import-only, staging-only and pinned", () => {
