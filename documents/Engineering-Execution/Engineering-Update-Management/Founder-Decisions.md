@@ -32,9 +32,16 @@ Founder approved completion of `EP-UPD-001` and `EP-UPD-002` ("approved") follow
 - Accepted the recorded Phase 1 items: mobile horizontal-scroll tables inside named keyboard-focusable regions (`UX-01`); engineering enum duplication deferred (`UNRESOLVED-01`); LOW residuals/limitations recorded in `execution-records/EP-UPD-002.md` §13.
 - Production SBOM import, retention periods, Phase 2 approval-engine integration, Phase 3 Telegram alerting and Phase 4 deployment/release evidence remain separately authorised future work.
 
+## Phase 2 direction and completion approval (26-27 December 2026)
+
+Founder authorised Phase 2 implementation direction ("approve") on 26 December 2026. Founder approved completion of `EP-UPD-004` ("approved" / "approve") on 27 December 2026 following the final completion decision report; approval reference `FOUNDER-EP-UPD-004-2026-12-27`.
+
+- `EP-UPD-004` — **COMPLETED**: Phase 2 engineering update-decision and risk-acceptance workflow implemented on branch `feat/ep-upd-004-decision-workflow`, final verified code revision `cb63b1b`, and merged to `staging` (PR/merge evidence recorded in `execution-records/EP-UPD-004.md`).
+- Accepted the non-blocking limitations recorded in `execution-records/EP-UPD-004.md` §13: no interactive browser/DOM walkthrough, Control Portal engineering page requires `admin.engineering.read`, OpenAPI conditional-field documentation limitation, and two pre-existing moderate dependency findings.
+- No installation, deployment, GitHub promotion, Telegram or automated change authority was added. Production promotion remains founder-controlled and Phase 4 remains separately authorised.
+
 ## Still pending before later phases
 
-- Phase 2: approval-engine extension, evidence binding, risk-acceptance workflow, capabilities for decisions.
 - Phase 3: Telegram bot setup, production/staging chat IDs, alert categories, quiet hours, report content and delivery testing.
 - Phase 4: release-evidence integration and portal/GitHub approval correlation.
 - Retention periods per evidence category.

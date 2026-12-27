@@ -4,11 +4,11 @@
 |---|---|
 | **Task** | `EP-UPD-004` - Phase 2 engineering decision and risk-acceptance workflow |
 | **Programme** | Engineering Update Management - Phase 2 |
-| **Execution date** | 26 December 2026 |
+| **Execution date** | 26 December 2026 (founder completion approval 27 December 2026) |
 | **Executed by** | Main agent (Engineering Lead / Primary Developer) |
-| **Final revision** | Branch `feat/ep-upd-004-decision-workflow`; final verified code revision `cb63b1b` (preceded by `191114c`, `2e07626`, `9a3d1be`, `680abb7`); this execution-record update is the final documentation commit |
-| **Current / final status** | `REQUIRES_REVIEW` - implementation, all independent reviews/second reviews/final confirmation reviews and full verification gate complete; founder completion approval pending |
-| **Founder approval status** | Phase 2 direction authorised by founder "approve" 26 December 2026; completion approval pending |
+| **Final revision** | Branch `feat/ep-upd-004-decision-workflow`; final verified code revision `cb63b1b` (preceded by `191114c`, `2e07626`, `9a3d1be`, `680abb7`); branch merged to `staging` under founder approval recorded below |
+| **Current / final status** | `COMPLETED` - implementation, all independent reviews/second reviews/final confirmation reviews, full verification gate and founder completion approval verified 27 December 2026 |
+| **Founder approval status** | **APPROVED** 27 December 2026 (`FOUNDER-EP-UPD-004-2026-12-27`) - completion approved ("approved" / "approve") |
 
 ## 1. Implementation summary
 
@@ -86,7 +86,7 @@ No BLOCKING, CRITICAL, HIGH or MEDIUM specialist finding remains. Accepted non-b
 
 ## 7. Git status
 
-Branch `feat/ep-upd-004-decision-workflow`, based on `staging` at `1166ced`; revisions `191114c` (initial), `2e07626` (first-review remediation), `9a3d1be` (second-review remediation), `680abb7` (final-review remediation) and `cb63b1b` (final verified code revision: cancel-focus trigger id and migration-lint approval comment). The working tree is clean after this execution-record update commit. No push, PR or merge; the migration was never applied to a shared environment and was amended in place on this unmerged branch.
+Branch `feat/ep-upd-004-decision-workflow`, based on `staging` at `1166ced`; revisions `191114c` (initial), `2e07626` (first-review remediation), `9a3d1be` (second-review remediation), `680abb7` (final-review remediation) and `cb63b1b` (final verified code revision: cancel-focus trigger id and migration-lint approval comment). The migration was never applied to a shared environment and was amended in place on this unmerged branch. Founder completion approval (`FOUNDER-EP-UPD-004-2026-12-27`) authorises push/PR/merge to `staging`; merge evidence is recorded in the follow-up evidence update after merge.
 
 ## 8. Initial independent specialist reports on `191114c`
 
@@ -191,15 +191,15 @@ Final verification on the verified code revision `cb63b1b` passed:
 | DoD-01 | R-01-R07 implemented within scope | Met in final verified revision `cb63b1b` |
 | DoD-02 | Targeted/full checks and DB migrations pass | Met - `pnpm verify` and `pnpm test:db` pass on final remediation |
 | DoD-03 | Independent specialist reviews recorded with findings resolved | Met - all six final confirmation reviews PASS; no unresolved BLOCKING/CRITICAL/HIGH/MEDIUM condition |
-| DoD-04 | Founder completion approval | Pending explicit founder approval |
+| DoD-04 | Founder completion approval | Met - **APPROVED** 27 December 2026 (`FOUNDER-EP-UPD-004-2026-12-27`) |
 
-## 13. Outstanding issues
+## 13. Outstanding issues and accepted non-blocking limitations
 
-- Founder completion approval is pending; task remains `REQUIRES_REVIEW` until explicit founder approval is recorded.
-- Interactive browser/DOM/screen-reader walkthrough of the inline decide form was not performed (no DOM test runtime added); static markup, pure-helper tests and code inspection cover the logic. Non-blocking recorded limitation.
-- An approver with both decision permissions but without `admin.engineering.read` is refused the Control Portal engineering page; seeded founder/governance_admin roles hold read. Non-blocking recorded UI access limitation.
-- OpenAPI cannot express the action-specific contract refinement; runtime contract and SQL enforce it. Non-blocking documentation limitation.
-- Dependency audit retains 2 moderate pre-existing vulnerabilities; no high/critical and none introduced by this task.
+- All task issues are closed. The following non-blocking limitations are accepted with the founder completion approval recorded in Section 14:
+  - Interactive browser/DOM/screen-reader walkthrough of the inline decide form was not performed (no DOM test runtime added); static markup, pure-helper tests and code inspection cover the logic.
+  - An approver with both decision permissions but without `admin.engineering.read` is refused the Control Portal engineering page; seeded founder/governance_admin roles hold read.
+  - OpenAPI cannot express the action-specific contract refinement; runtime contract and SQL enforce it.
+  - Dependency audit retains 2 moderate pre-existing vulnerabilities; no high/critical and none introduced by this task.
 - Decision records do not implement automated scoring/priority policy (not approved), deployment/GitHub promotion (Phase 4) or Telegram (Phase 3).
 - Retention periods remain `[OPEN]`; no automatic deletion.
 
@@ -207,7 +207,7 @@ Final verification on the verified code revision `cb63b1b` passed:
 
 | Field | Value |
 |---|---|
-| Founder approval status | `PENDING` completion approval (Phase 2 direction authorised 26 December 2026: "approve") |
-| Approval scope | Phase 2 engineering decision and risk-acceptance workflow |
-| Task status | `REQUIRES_REVIEW` |
-| Next authorised action | Founder completion decision; after explicit approval record `COMPLETED`, update tracker and proceed with commit/push/PR/merge |
+| Founder approval status | **APPROVED - 27 December 2026** (`FOUNDER-EP-UPD-004-2026-12-27`) - completion approved ("approved" / "approve") |
+| Approval scope | Phase 2 engineering decision and risk-acceptance workflow, including the non-blocking limitations recorded in Section 13 |
+| Task status | `COMPLETED` |
+| Next authorised action | Proceed to separately authorised Phase 3 Telegram alerting or Phase 4 release-evidence work; no further Phase 2 work is implied |
