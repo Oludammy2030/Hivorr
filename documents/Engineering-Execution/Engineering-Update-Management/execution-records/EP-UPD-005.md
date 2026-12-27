@@ -6,9 +6,9 @@
 | **Programme** | Engineering Update Management - Phase 3 |
 | **Execution date** | 27 December 2026 |
 | **Executed by** | Main agent (Engineering Lead / Primary Developer) |
-| **Final revision** | Branch `feat/ep-upd-005-telegram-alerts`; initial review commit `3b87ecc`; first-review remediation `b24d5ca`; second-review remediation/final verified code revision `faeb78a` (this execution-record update is the final documentation commit) |
-| **Current / final status** | `REQUIRES_REVIEW` - implementation, independent reviews, remediation, final confirmations and full verification complete; founder completion approval pending |
-| **Founder approval status** | Phase 3 direction authorised 27 December 2026 ("continue phase 3"); configuration decisions recorded; completion approval pending |
+| **Final revision** | Branch `feat/ep-upd-005-telegram-alerts`; initial review commit `3b87ecc`; first-review remediation `b24d5ca`; second-review remediation/final verified code revision `faeb78a`; merged to `staging` under founder approval recorded below |
+| **Current / final status** | `COMPLETED` - implementation, independent reviews, remediation, final confirmations, verification gate and founder completion approval complete 27 December 2026 |
+| **Founder approval status** | **APPROVED** 27 December 2026 (`FOUNDER-EP-UPD-005-2026-12-27`) - completion approved ("approved") |
 
 ## 1. Implementation summary
 
@@ -164,12 +164,11 @@ Final verification on `faeb78a` completed:
 | DoD-01 | R-01-R-08 implemented within scope | Met in final verified revision `faeb78a` |
 | DoD-02 | Targeted/full checks and DB migrations pass | Met - full suite, `test:db`, `test:worker`, builds, lint, contracts, gates and security checks passed as recorded in Section 11 |
 | DoD-03 | Independent specialist reviews recorded and findings resolved | Met - all prior BLOCKING/CRITICAL/HIGH/MEDIUM findings remediated; final confirmations PASS; LOW/INFO residuals recorded |
-| DoD-04 | Founder completion approval | Pending explicit founder approval |
+| DoD-04 | Founder completion approval | Met - **APPROVED** 27 December 2026 (`FOUNDER-EP-UPD-005-2026-12-27`) |
 
-## 13. Outstanding issues and non-blocking conditions for founder disposition
+## 13. Outstanding issues and accepted non-blocking conditions
 
-- Founder completion approval pending; task remains `REQUIRES_REVIEW` until explicit approval.
-- Non-blocking LOW/INFO residuals from second reviews, to be accepted or deferred by founder:
+- All task issues are closed. The following non-blocking LOW/INFO residuals were accepted with founder completion approval (`FOUNDER-EP-UPD-005-2026-12-27`):
   - Candidate caps (500 advisories / 500 updates / 200 decisions) have no truncation signal; repeated digest snapshot after digest exists; unused `UnconfiguredTelegramClient` production path.
   - Rate-limit batch stop leaves already-claimed unsent rows with attempts incremented and lease delay; delivery transitions are not fenced by a per-claim token; at-least-once duplicate delivery after a crash is documented.
   - Closed (`sent`/`failed`/`digested`) rows are immutable to all roles; a dead-lettered alert needs a founder-authorised DDL/data-fix path to requeue. Source-health dedupe is per signature, so recurrence with the same status/error after recovery does not re-alert.
@@ -184,7 +183,7 @@ Final verification on `faeb78a` completed:
 
 | Field | Value |
 |---|---|
-| Founder approval status | `PENDING` completion approval (Phase 3 direction and configuration decisions 27 December 2026) |
+| Founder approval status | **APPROVED - 27 December 2026** (`FOUNDER-EP-UPD-005-2026-12-27`) - completion approved ("approved") |
 | Approval scope | Phase 3 founder Telegram alerting, including acceptance of the non-blocking LOW/INFO residuals in Section 13 |
-| Task status | `REQUIRES_REVIEW` |
-| Next authorised action | Founder completion decision; after explicit approval record `COMPLETED`, update programme records and push/PR/merge to `staging` |
+| Task status | `COMPLETED` |
+| Next authorised action | Push/PR/merge to `staging` under this approval and record merge evidence; then separately authorised Phase 4 or production Telegram activation |
