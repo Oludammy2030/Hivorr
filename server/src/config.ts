@@ -194,6 +194,49 @@ const baseConfigSchema = z.object({
   ),
   RECONCILIATION_INITIAL_DELAY_MS: z.coerce.number().int().min(0).max(3_600_000).default(0),
   /**
+   * Phase 3 founder Telegram alerting (EP-UPD-005). Delivery stays disabled
+   * until both the dedicated founder-owned bot token and chat ID are supplied
+   * by the deployment secret store. Values are never logged or persisted.
+   */
+  ENGINEERING_TELEGRAM_BOT_TOKEN: z.preprocess(
+    (value) => {
+      if (typeof value !== "string") return value
+      const trimmed = value.trim()
+      return trimmed.length === 0 ? undefined : trimmed
+    },
+    z
+      .string()
+      .regex(/^[0-9]{1,20}:[A-Za-z0-9_-]{1,200}$/)
+      .optional(),
+  ),
+  ENGINEERING_TELEGRAM_CHAT_ID: z.preprocess(
+    (value) => {
+      if (typeof value !== "string") return value
+      const trimmed = value.trim()
+      return trimmed.length === 0 ? undefined : trimmed
+    },
+    z
+      .string()
+      .regex(/^(?:-?[0-9]{1,20}|@[A-Za-z][A-Za-z0-9_]{4,31})$/)
+      .optional(),
+  ),
+  ENGINEERING_TELEGRAM_POLL_INTERVAL_MS: z.coerce
+    .number()
+    .int()
+    .min(10_000)
+    .max(3_600_000)
+    .default(60_000),
+  ENGINEERING_TELEGRAM_REQUEST_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .min(500)
+    .max(30_000)
+    .default(5_000),
+  ENGINEERING_TELEGRAM_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(50).default(5),
+  ENGINEERING_TELEGRAM_QUIET_START_HOUR: z.coerce.number().int().min(0).max(23).default(22),
+  ENGINEERING_TELEGRAM_QUIET_END_HOUR: z.coerce.number().int().min(0).max(23).default(7),
+  ENGINEERING_TELEGRAM_DIGEST_HOUR: z.coerce.number().int().min(0).max(23).default(7),
+  /**
    * The wallet account that funds a payout. Optional: the adapter refuses to
    * send while it is unset. Never a credential, but financial data, so it is
    * classified secret in the configuration contract.
@@ -267,6 +310,17 @@ function refineConfig(
       code: "custom",
       path: ["VFD_CONSUMER_KEY"],
       message: "VFD credentials are supplied as a key and secret pair",
+    })
+  }
+
+  if (
+    Boolean(value.ENGINEERING_TELEGRAM_BOT_TOKEN) !== Boolean(value.ENGINEERING_TELEGRAM_CHAT_ID)
+  ) {
+    context.addIssue({
+      code: "custom",
+      path: ["ENGINEERING_TELEGRAM_BOT_TOKEN"],
+      message:
+        "ENGINEERING_TELEGRAM_BOT_TOKEN and ENGINEERING_TELEGRAM_CHAT_ID are supplied as a pair",
     })
   }
 
@@ -627,6 +681,19 @@ export interface PodConfirmationConfig {
   readonly keyId: string
 }
 
+/** Phase 3 founder Telegram alerting (EP-UPD-005). Unconfigured means disabled. */
+export interface EngineeringTelegramConfig {
+  readonly token: string | undefined
+  readonly chatId: string | undefined
+  readonly enabled: boolean
+  readonly pollIntervalMs: number
+  readonly requestTimeoutMs: number
+  readonly maxAttempts: number
+  readonly quietStartHour: number
+  readonly quietEndHour: number
+  readonly digestHour: number
+}
+
 export interface ApiConfig {
   readonly environment: DeploymentEnvironment
   readonly backendEnvironment: DeploymentEnvironment
@@ -661,6 +728,7 @@ export interface ApiConfig {
   readonly storage: StorageConfig
   readonly scanner: ScannerConfig
   readonly reconciliation: ReconciliationConfig
+  readonly engineeringTelegram: EngineeringTelegramConfig
 }
 
 export class ConfigurationError extends Error {
@@ -795,6 +863,17 @@ export function parseConfig(
       currency: value.RECONCILIATION_CURRENCY,
       ownerUserId: value.RECONCILIATION_OWNER_USER_ID,
       initialDelayMs: value.RECONCILIATION_INITIAL_DELAY_MS,
+    },
+    engineeringTelegram: {
+      token: value.ENGINEERING_TELEGRAM_BOT_TOKEN,
+      chatId: value.ENGINEERING_TELEGRAM_CHAT_ID,
+      enabled: Boolean(value.ENGINEERING_TELEGRAM_BOT_TOKEN && value.ENGINEERING_TELEGRAM_CHAT_ID),
+      pollIntervalMs: value.ENGINEERING_TELEGRAM_POLL_INTERVAL_MS,
+      requestTimeoutMs: value.ENGINEERING_TELEGRAM_REQUEST_TIMEOUT_MS,
+      maxAttempts: value.ENGINEERING_TELEGRAM_MAX_ATTEMPTS,
+      quietStartHour: value.ENGINEERING_TELEGRAM_QUIET_START_HOUR,
+      quietEndHour: value.ENGINEERING_TELEGRAM_QUIET_END_HOUR,
+      digestHour: value.ENGINEERING_TELEGRAM_DIGEST_HOUR,
     },
   }
 }

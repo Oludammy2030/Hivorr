@@ -17,7 +17,7 @@ profile
 public
 services
 
-## tables (144)
+## tables (145)
 admin | access_denials
 admin | approval_decisions
 admin | approval_requests
@@ -63,6 +63,7 @@ engineering | releases
 engineering | sbom_imports
 engineering | source_states
 engineering | source_sync_runs
+engineering | telegram_alerts
 errands | errand_events
 errands | errand_rating_responses
 errands | errand_ratings
@@ -163,7 +164,7 @@ services | review_responses
 services | reviews
 services | service_listings
 
-## columns (1504)
+## columns (1520)
 admin | access_denials | id | uuid | uuid | NO | platform.uuidv7()
 admin | access_denials | user_id | uuid | uuid | NO | -
 admin | access_denials | permission_key | text | text | NO | -
@@ -619,6 +620,22 @@ engineering | source_sync_runs | finished_at | timestamp with time zone | timest
 engineering | source_sync_runs | records_observed | integer | int4 | NO | 0
 engineering | source_sync_runs | error_code | text | text | YES | -
 engineering | source_sync_runs | error_message | text | text | YES | -
+engineering | telegram_alerts | id | uuid | uuid | NO | platform.uuidv7()
+engineering | telegram_alerts | alert_type | text | text | NO | -
+engineering | telegram_alerts | dedupe_key | text | text | NO | -
+engineering | telegram_alerts | severity | text | text | NO | 'normal'::text
+engineering | telegram_alerts | bypass_quiet_hours | boolean | bool | NO | false
+engineering | telegram_alerts | title | text | text | NO | -
+engineering | telegram_alerts | body | text | text | NO | -
+engineering | telegram_alerts | payload | jsonb | jsonb | NO | '{}'::jsonb
+engineering | telegram_alerts | status | text | text | NO | 'pending'::text
+engineering | telegram_alerts | attempts | integer | int4 | NO | 0
+engineering | telegram_alerts | available_at | timestamp with time zone | timestamptz | NO | now()
+engineering | telegram_alerts | last_attempt_at | timestamp with time zone | timestamptz | YES | -
+engineering | telegram_alerts | sent_at | timestamp with time zone | timestamptz | YES | -
+engineering | telegram_alerts | telegram_message_id | text | text | YES | -
+engineering | telegram_alerts | last_error_code | text | text | YES | -
+engineering | telegram_alerts | created_at | timestamp with time zone | timestamptz | NO | now()
 errands | errand_events | id | uuid | uuid | NO | platform.uuidv7()
 errands | errand_events | errand_id | uuid | uuid | NO | -
 errands | errand_events | status | text | text | NO | -
@@ -1669,7 +1686,7 @@ services | service_listings | published_at | timestamp with time zone | timestam
 services | service_listings | created_at | timestamp with time zone | timestamptz | NO | now()
 services | service_listings | updated_at | timestamp with time zone | timestamptz | NO | now()
 
-## constraints (1115)
+## constraints (1128)
 admin | access_denials | access_denials_created_by_fkey | f | FOREIGN KEY (created_by) REFERENCES identity.users(id) ON DELETE SET NULL
 admin | access_denials | access_denials_expiry_after_creation | c | CHECK (expires_at IS NULL OR expires_at > created_at)
 admin | access_denials | access_denials_permission_key_fkey | f | FOREIGN KEY (permission_key) REFERENCES admin.permissions(key) ON DELETE CASCADE
@@ -1937,7 +1954,7 @@ engineering | installations | installations_sbom_import_id_fkey | f | FOREIGN KE
 engineering | installations | installations_source_check | c | CHECK (source = 'sbom'::text)
 engineering | installations | installations_version_check | c | CHECK (length(btrim(version)) >= 1 AND length(btrim(version)) <= 200)
 engineering | job_leases | job_leases_check | c | CHECK ((lease_owner IS NULL) = (lease_until IS NULL))
-engineering | job_leases | job_leases_job_key_check | c | CHECK (job_key = ANY (ARRAY['osv_advisories'::text, 'npm_registry_releases'::text]))
+engineering | job_leases | job_leases_job_key_check | c | CHECK (job_key = ANY (ARRAY['osv_advisories'::text, 'npm_registry_releases'::text, 'engineering_alerts'::text]))
 engineering | job_leases | job_leases_last_status_check | c | CHECK (last_status IS NULL OR (last_status = ANY (ARRAY['succeeded'::text, 'failed'::text])))
 engineering | job_leases | job_leases_pkey | p | PRIMARY KEY (job_key)
 engineering | releases | releases_channel_check | c | CHECK (channel = ANY (ARRAY['stable'::text, 'prerelease'::text]))
@@ -1968,6 +1985,19 @@ engineering | source_sync_runs | source_sync_runs_pkey | p | PRIMARY KEY (id)
 engineering | source_sync_runs | source_sync_runs_records_observed_check | c | CHECK (records_observed >= 0)
 engineering | source_sync_runs | source_sync_runs_source_fkey | f | FOREIGN KEY (source) REFERENCES engineering.source_states(source) ON DELETE RESTRICT
 engineering | source_sync_runs | source_sync_runs_status_check | c | CHECK (status = ANY (ARRAY['running'::text, 'succeeded'::text, 'failed'::text]))
+engineering | telegram_alerts | telegram_alerts_alert_type_check | c | CHECK (alert_type = ANY (ARRAY['advisory'::text, 'update'::text, 'decision'::text, 'source_health'::text, 'digest'::text]))
+engineering | telegram_alerts | telegram_alerts_attempts_check | c | CHECK (attempts >= 0 AND attempts <= 50)
+engineering | telegram_alerts | telegram_alerts_body_check | c | CHECK (length(btrim(body)) >= 1 AND length(btrim(body)) <= 3500)
+engineering | telegram_alerts | telegram_alerts_dedupe_key_check | c | CHECK (length(btrim(dedupe_key)) >= 5 AND length(btrim(dedupe_key)) <= 300)
+engineering | telegram_alerts | telegram_alerts_dedupe_key_key | u | UNIQUE (dedupe_key)
+engineering | telegram_alerts | telegram_alerts_delivery_shape_check | c | CHECK ((status = ANY (ARRAY['pending'::text, 'held'::text, 'failed'::text, 'digested'::text])) AND sent_at IS NULL AND telegram_message_id IS NULL OR status = 'sent'::text AND sent_at IS NOT NULL AND telegram_message_id IS NOT NULL)
+engineering | telegram_alerts | telegram_alerts_last_error_code_check | c | CHECK (last_error_code IS NULL OR length(last_error_code) >= 1 AND length(last_error_code) <= 80)
+engineering | telegram_alerts | telegram_alerts_payload_check | c | CHECK (jsonb_typeof(payload) = 'object'::text AND octet_length(payload::text) <= 16384)
+engineering | telegram_alerts | telegram_alerts_pkey | p | PRIMARY KEY (id)
+engineering | telegram_alerts | telegram_alerts_severity_check | c | CHECK (severity = ANY (ARRAY['critical'::text, 'high'::text, 'normal'::text]))
+engineering | telegram_alerts | telegram_alerts_status_check | c | CHECK (status = ANY (ARRAY['pending'::text, 'held'::text, 'sent'::text, 'failed'::text, 'digested'::text]))
+engineering | telegram_alerts | telegram_alerts_telegram_message_id_check | c | CHECK (telegram_message_id IS NULL OR length(telegram_message_id) >= 1 AND length(telegram_message_id) <= 80)
+engineering | telegram_alerts | telegram_alerts_title_check | c | CHECK (length(btrim(title)) >= 1 AND length(btrim(title)) <= 200)
 errands | errand_events | errand_events_actor_account_id_fkey | f | FOREIGN KEY (actor_account_id) REFERENCES identity.accounts(id) ON DELETE RESTRICT
 errands | errand_events | errand_events_errand_id_fkey | f | FOREIGN KEY (errand_id) REFERENCES errands.errand_requests(id) ON DELETE RESTRICT
 errands | errand_events | errand_events_pkey | p | PRIMARY KEY (id)
@@ -2786,7 +2816,7 @@ services | service_listings | service_listings_skills_check | c | CHECK (cardina
 services | service_listings | service_listings_status_check | c | CHECK (status = ANY (ARRAY['DRAFT'::text, 'PUBLISHED'::text, 'PAUSED'::text, 'ARCHIVED'::text]))
 services | service_listings | service_listings_title_check | c | CHECK (length(btrim(title)) >= 3 AND length(btrim(title)) <= 160)
 
-## indexes (475)
+## indexes (480)
 admin | access_denials | access_denials_active_unique | CREATE UNIQUE INDEX access_denials_active_unique ON admin.access_denials USING btree (user_id, permission_key, COALESCE(scope_type, ''::text), COALESCE(scope_id, '00000000-0000-0000-0000-000000000000'::uuid)) WHERE (revoked_at IS NULL)
 admin | access_denials | access_denials_pkey | CREATE UNIQUE INDEX access_denials_pkey ON admin.access_denials USING btree (id)
 admin | access_denials | access_denials_user_active_idx | CREATE INDEX access_denials_user_active_idx ON admin.access_denials USING btree (user_id, permission_key) WHERE (revoked_at IS NULL)
@@ -2928,6 +2958,11 @@ engineering | source_states | source_states_pkey | CREATE UNIQUE INDEX source_st
 engineering | source_sync_runs | engineering_source_sync_runs_recent_idx | CREATE INDEX engineering_source_sync_runs_recent_idx ON engineering.source_sync_runs USING btree (started_at DESC, id DESC)
 engineering | source_sync_runs | engineering_source_sync_runs_source_idx | CREATE INDEX engineering_source_sync_runs_source_idx ON engineering.source_sync_runs USING btree (source, started_at DESC)
 engineering | source_sync_runs | source_sync_runs_pkey | CREATE UNIQUE INDEX source_sync_runs_pkey ON engineering.source_sync_runs USING btree (id)
+engineering | telegram_alerts | engineering_telegram_alerts_created_idx | CREATE INDEX engineering_telegram_alerts_created_idx ON engineering.telegram_alerts USING btree (created_at DESC, id DESC)
+engineering | telegram_alerts | engineering_telegram_alerts_due_idx | CREATE INDEX engineering_telegram_alerts_due_idx ON engineering.telegram_alerts USING btree (available_at, created_at, id) WHERE (status = 'pending'::text)
+engineering | telegram_alerts | engineering_telegram_alerts_held_idx | CREATE INDEX engineering_telegram_alerts_held_idx ON engineering.telegram_alerts USING btree (created_at, id) WHERE (status = 'held'::text)
+engineering | telegram_alerts | telegram_alerts_dedupe_key_key | CREATE UNIQUE INDEX telegram_alerts_dedupe_key_key ON engineering.telegram_alerts USING btree (dedupe_key)
+engineering | telegram_alerts | telegram_alerts_pkey | CREATE UNIQUE INDEX telegram_alerts_pkey ON engineering.telegram_alerts USING btree (id)
 errands | errand_events | errand_events_errand_idx | CREATE INDEX errand_events_errand_idx ON errands.errand_events USING btree (errand_id, occurred_at, id)
 errands | errand_events | errand_events_pkey | CREATE UNIQUE INDEX errand_events_pkey ON errands.errand_events USING btree (id)
 errands | errand_rating_responses | errand_rating_responses_pkey | CREATE UNIQUE INDEX errand_rating_responses_pkey ON errands.errand_rating_responses USING btree (id)
@@ -3263,7 +3298,7 @@ services | service_listings | service_listings_profession_idx | CREATE INDEX ser
 services | service_listings | service_listings_professional_idx | CREATE INDEX service_listings_professional_idx ON services.service_listings USING btree (professional_account_id, status)
 services | service_listings | service_listings_public_idx | CREATE INDEX service_listings_public_idx ON services.service_listings USING btree (status, published_at DESC)
 
-## row-level-security (144)
+## row-level-security (145)
 admin | access_denials | true | true
 admin | approval_decisions | true | true
 admin | approval_requests | true | true
@@ -3309,6 +3344,7 @@ engineering | releases | true | true
 engineering | sbom_imports | true | true
 engineering | source_states | true | true
 engineering | source_sync_runs | true | true
+engineering | telegram_alerts | true | true
 errands | errand_events | true | true
 errands | errand_rating_responses | true | true
 errands | errand_ratings | true | true
@@ -3409,7 +3445,7 @@ services | review_responses | true | true
 services | reviews | true | true
 services | service_listings | true | true
 
-## policies (381)
+## policies (387)
 admin | access_denials | access_denials_select_own | PERMISSIVE | {hivorr_api} | SELECT | (user_id = platform.current_user_id()) | -
 admin | approval_decisions | approval_decisions_definer_insert | PERMISSIVE | {hivorr_migrator,postgres} | INSERT | - | true
 admin | approval_decisions | approval_decisions_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
@@ -3459,6 +3495,7 @@ engineering | components | components_select_api | PERMISSIVE | {hivorr_api} | S
 engineering | components | components_worker_select | PERMISSIVE | {hivorr_worker} | SELECT | true | -
 engineering | decisions | decisions_definer_all | PERMISSIVE | {hivorr_migrator,postgres} | ALL | true | true
 engineering | decisions | decisions_select_api | PERMISSIVE | {hivorr_api} | SELECT | admin.actor_holds_platform_permission(platform.current_user_id(), 'admin.engineering.read'::text) | -
+engineering | decisions | decisions_worker_select | PERMISSIVE | {hivorr_worker} | SELECT | true | -
 engineering | installations | installations_definer_all | PERMISSIVE | {hivorr_migrator,postgres} | ALL | true | true
 engineering | installations | installations_worker_select | PERMISSIVE | {hivorr_worker} | SELECT | true | -
 engineering | installations | installs_select_api | PERMISSIVE | {hivorr_api} | SELECT | admin.actor_holds_platform_permission(platform.current_user_id(), 'admin.engineering.read'::text) | -
@@ -3485,6 +3522,11 @@ engineering | source_sync_runs | source_sync_runs_select_api | PERMISSIVE | {hiv
 engineering | source_sync_runs | source_sync_runs_worker_insert | PERMISSIVE | {hivorr_worker} | INSERT | - | true
 engineering | source_sync_runs | source_sync_runs_worker_select | PERMISSIVE | {hivorr_worker} | SELECT | true | -
 engineering | source_sync_runs | source_sync_runs_worker_update | PERMISSIVE | {hivorr_worker} | UPDATE | (status = 'running'::text) | (status = ANY (ARRAY['succeeded'::text, 'failed'::text]))
+engineering | telegram_alerts | telegram_alerts_definer_all | PERMISSIVE | {hivorr_migrator,postgres} | ALL | true | true
+engineering | telegram_alerts | telegram_alerts_select_api | PERMISSIVE | {hivorr_api} | SELECT | admin.actor_holds_platform_permission(platform.current_user_id(), 'admin.engineering.read'::text) | -
+engineering | telegram_alerts | telegram_alerts_worker_insert | PERMISSIVE | {hivorr_worker} | INSERT | - | (status = ANY (ARRAY['pending'::text, 'held'::text]))
+engineering | telegram_alerts | telegram_alerts_worker_select | PERMISSIVE | {hivorr_worker} | SELECT | true | -
+engineering | telegram_alerts | telegram_alerts_worker_update | PERMISSIVE | {hivorr_worker} | UPDATE | (status = ANY (ARRAY['pending'::text, 'held'::text])) | (status = ANY (ARRAY['pending'::text, 'held'::text, 'sent'::text, 'failed'::text, 'digested'::text]))
 errands | errand_events | errand_events_definer_insert | PERMISSIVE | {hivorr_migrator,postgres} | INSERT | - | true
 errands | errand_events | errand_events_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
 errands | errand_events | errand_events_insert | PERMISSIVE | {public} | INSERT | - | (EXISTS ( SELECT 1 FROM errands.errand_requests r WHERE ((r.id = errand_events.errand_id) AND (r.requester_account_id = platform.current_account_id()))))
@@ -3792,7 +3834,7 @@ services | service_listings | service_listings_insert | PERMISSIVE | {public} | 
 services | service_listings | service_listings_select | PERMISSIVE | {public} | SELECT | ((platform.current_account_id() IS NOT NULL) AND ((status = 'PUBLISHED'::text) OR (professional_account_id = platform.current_account_id()))) | -
 services | service_listings | service_listings_update | PERMISSIVE | {public} | UPDATE | (professional_account_id = platform.current_account_id()) | (professional_account_id = platform.current_account_id())
 
-## table-grants (1328)
+## table-grants (1340)
 admin | access_denials | hivorr_api | SELECT | NO
 admin | access_denials | postgres | DELETE | YES
 admin | access_denials | postgres | INSERT | YES
@@ -4085,6 +4127,7 @@ engineering | components | postgres | TRIGGER | YES
 engineering | components | postgres | TRUNCATE | YES
 engineering | components | postgres | UPDATE | YES
 engineering | decisions | hivorr_api | SELECT | NO
+engineering | decisions | hivorr_worker | SELECT | NO
 engineering | decisions | postgres | DELETE | YES
 engineering | decisions | postgres | INSERT | YES
 engineering | decisions | postgres | REFERENCES | YES
@@ -4153,6 +4196,17 @@ engineering | source_sync_runs | postgres | SELECT | YES
 engineering | source_sync_runs | postgres | TRIGGER | YES
 engineering | source_sync_runs | postgres | TRUNCATE | YES
 engineering | source_sync_runs | postgres | UPDATE | YES
+engineering | telegram_alerts | hivorr_api | SELECT | NO
+engineering | telegram_alerts | hivorr_worker | INSERT | NO
+engineering | telegram_alerts | hivorr_worker | SELECT | NO
+engineering | telegram_alerts | hivorr_worker | UPDATE | NO
+engineering | telegram_alerts | postgres | DELETE | YES
+engineering | telegram_alerts | postgres | INSERT | YES
+engineering | telegram_alerts | postgres | REFERENCES | YES
+engineering | telegram_alerts | postgres | SELECT | YES
+engineering | telegram_alerts | postgres | TRIGGER | YES
+engineering | telegram_alerts | postgres | TRUNCATE | YES
+engineering | telegram_alerts | postgres | UPDATE | YES
 errands | errand_events | hivorr_api | SELECT | NO
 errands | errand_events | postgres | DELETE | YES
 errands | errand_events | postgres | INSERT | YES

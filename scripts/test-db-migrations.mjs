@@ -14327,7 +14327,7 @@ try {
       where n.nspname = 'engineering' and c.relkind = 'r'
       order by c.relname`,
   )
-  assert(engineeringTables.rowCount === 10, "ten engineering tables exist")
+  assert(engineeringTables.rowCount === 11, "eleven engineering tables exist")
   assert(
     engineeringTables.rows.every((row) => row.relrowsecurity && row.relforcerowsecurity),
     "all engineering tables force RLS",
@@ -14340,8 +14340,8 @@ try {
         and qual like '%admin.engineering.read%'`,
   )
   assert(
-    engineeringPolicies.rows[0].count === 10,
-    "all ten engineering tables have capability-gated API select policies",
+    engineeringPolicies.rows[0].count === 11,
+    "all eleven engineering tables have capability-gated API select policies",
   )
   const engineeringDefinerPolicies = await testClient.query(
     `select policyname, cmd, roles
@@ -14351,7 +14351,7 @@ try {
       order by policyname`,
   )
   assert(
-    engineeringDefinerPolicies.rowCount === 10 &&
+    engineeringDefinerPolicies.rowCount === 11 &&
       engineeringDefinerPolicies.rows.every(
         (row) =>
           row.cmd === "ALL" &&
@@ -14361,7 +14361,17 @@ try {
           !row.roles.includes("hivorr_worker") &&
           !row.roles.includes("hivorr_readonly"),
       ),
-    "all ten engineering tables have migration-owner-only definer policies under forced RLS",
+    "all eleven engineering tables have migration-owner-only definer policies under forced RLS",
+  )
+  const engineeringLeaseConstraint = await testClient.query(
+    `select pg_get_constraintdef(oid) as definition
+       from pg_constraint
+      where conname = 'job_leases_job_key_check'
+        and conrelid = 'engineering.job_leases'::regclass`,
+  )
+  assert(
+    String(engineeringLeaseConstraint.rows[0]?.definition).includes("engineering_alerts"),
+    "engineering job leases include the Phase 3 alert job key",
   )
   const engineeringPermission = await testClient.query(
     `select count(*)::int as count
@@ -14403,6 +14413,15 @@ try {
        has_table_privilege('hivorr_api', 'engineering.decisions', 'delete') as api_decisions_delete,
        has_table_privilege('hivorr_worker', 'engineering.decisions', 'select') as worker_decisions_select,
        has_table_privilege('hivorr_readonly', 'engineering.decisions', 'select') as readonly_decisions_select,
+       has_table_privilege('hivorr_api', 'engineering.telegram_alerts', 'select') as api_alerts_select,
+       has_table_privilege('hivorr_api', 'engineering.telegram_alerts', 'insert') as api_alerts_insert,
+       has_table_privilege('hivorr_api', 'engineering.telegram_alerts', 'update') as api_alerts_update,
+       has_table_privilege('hivorr_api', 'engineering.telegram_alerts', 'delete') as api_alerts_delete,
+       has_table_privilege('hivorr_worker', 'engineering.telegram_alerts', 'select') as worker_alerts_select,
+       has_table_privilege('hivorr_worker', 'engineering.telegram_alerts', 'insert') as worker_alerts_insert,
+       has_table_privilege('hivorr_worker', 'engineering.telegram_alerts', 'update') as worker_alerts_update,
+       has_table_privilege('hivorr_worker', 'engineering.telegram_alerts', 'delete') as worker_alerts_delete,
+       has_table_privilege('hivorr_readonly', 'engineering.telegram_alerts', 'select') as readonly_alerts_select,
        has_function_privilege('public', 'engineering.request_decision(uuid,text,uuid,text,text,text,text)', 'execute') as public_request_exec,
        has_function_privilege('hivorr_api', 'engineering.request_decision(uuid,text,uuid,text,text,text,text)', 'execute') as api_request_exec,
        has_function_privilege('hivorr_worker', 'engineering.request_decision(uuid,text,uuid,text,text,text,text)', 'execute') as worker_request_exec,
@@ -14431,8 +14450,17 @@ try {
       engineeringGrants.rows[0].api_decisions_insert === false &&
       engineeringGrants.rows[0].api_decisions_update === false &&
       engineeringGrants.rows[0].api_decisions_delete === false &&
-      engineeringGrants.rows[0].worker_decisions_select === false &&
+      engineeringGrants.rows[0].worker_decisions_select === true &&
       engineeringGrants.rows[0].readonly_decisions_select === false &&
+      engineeringGrants.rows[0].api_alerts_select === true &&
+      engineeringGrants.rows[0].api_alerts_insert === false &&
+      engineeringGrants.rows[0].api_alerts_update === false &&
+      engineeringGrants.rows[0].api_alerts_delete === false &&
+      engineeringGrants.rows[0].worker_alerts_select === true &&
+      engineeringGrants.rows[0].worker_alerts_insert === true &&
+      engineeringGrants.rows[0].worker_alerts_update === true &&
+      engineeringGrants.rows[0].worker_alerts_delete === false &&
+      engineeringGrants.rows[0].readonly_alerts_select === false &&
       engineeringGrants.rows[0].public_request_exec === false &&
       engineeringGrants.rows[0].api_request_exec === true &&
       engineeringGrants.rows[0].worker_request_exec === false &&

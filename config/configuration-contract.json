@@ -550,6 +550,62 @@
       "description": "Delay before the first reconciliation run after worker start. Defaults to 0."
     },
     {
+      "name": "ENGINEERING_TELEGRAM_BOT_TOKEN",
+      "source": "config",
+      "classification": "secret",
+      "requiredIn": [],
+      "description": "Dedicated founder-owned Telegram bot token for Phase 3 engineering alerts. Unset keeps delivery disabled; never logged, persisted or exposed to clients."
+    },
+    {
+      "name": "ENGINEERING_TELEGRAM_CHAT_ID",
+      "source": "config",
+      "classification": "secret",
+      "requiredIn": [],
+      "description": "Founder Telegram chat destination for Phase 3 engineering alerts. Supplied with the bot token; unset keeps delivery disabled."
+    },
+    {
+      "name": "ENGINEERING_TELEGRAM_POLL_INTERVAL_MS",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Telegram alert worker poll interval and post-run schedule. Defaults to 60000."
+    },
+    {
+      "name": "ENGINEERING_TELEGRAM_REQUEST_TIMEOUT_MS",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Timeout for a single Telegram Bot API request. Defaults to 5000."
+    },
+    {
+      "name": "ENGINEERING_TELEGRAM_MAX_ATTEMPTS",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Maximum delivery attempts before an engineering Telegram alert is marked failed. Defaults to 5."
+    },
+    {
+      "name": "ENGINEERING_TELEGRAM_QUIET_START_HOUR",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Africa/Lagos quiet-hours start hour (0-23). Defaults to 22."
+    },
+    {
+      "name": "ENGINEERING_TELEGRAM_QUIET_END_HOUR",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Africa/Lagos quiet-hours end hour (0-23). Defaults to 7."
+    },
+    {
+      "name": "ENGINEERING_TELEGRAM_DIGEST_HOUR",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Africa/Lagos hour (0-23) at or after which the daily digest is created. Defaults to 7."
+    },
+    {
       "name": "EXPECTED_SUPABASE_PROJECT_REF",
       "source": "tooling",
       "classification": "public",

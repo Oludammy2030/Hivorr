@@ -525,4 +525,57 @@ describe("payout configuration", () => {
     })
     expect(config.payout.maxActiveAccounts).toBe(3)
   })
+
+  it("keeps engineering Telegram delivery disabled by default and requires paired secrets", () => {
+    const token = "123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghi"
+    const disabled = parseConfig({ HIVORR_ENV: "test" })
+    expect(disabled.engineeringTelegram).toEqual({
+      token: undefined,
+      chatId: undefined,
+      enabled: false,
+      pollIntervalMs: 60_000,
+      requestTimeoutMs: 5_000,
+      maxAttempts: 5,
+      quietStartHour: 22,
+      quietEndHour: 7,
+      digestHour: 7,
+    })
+
+    const enabled = parseConfig({
+      HIVORR_ENV: "test",
+      ENGINEERING_TELEGRAM_BOT_TOKEN: token,
+      ENGINEERING_TELEGRAM_CHAT_ID: "-1001234567890",
+      ENGINEERING_TELEGRAM_DIGEST_HOUR: "8",
+    })
+    expect(enabled.engineeringTelegram).toMatchObject({
+      enabled: true,
+      chatId: "-1001234567890",
+      digestHour: 8,
+    })
+
+    try {
+      parseConfig({
+        HIVORR_ENV: "test",
+        ENGINEERING_TELEGRAM_BOT_TOKEN: token,
+      })
+      throw new Error("expected configuration failure")
+    } catch (error) {
+      expect(error).toBeInstanceOf(ConfigurationError)
+      expect(String(error)).toContain("ENGINEERING_TELEGRAM_BOT_TOKEN")
+      expect(String(error)).not.toContain(token)
+    }
+    expect(() =>
+      parseConfig({
+        HIVORR_ENV: "test",
+        ENGINEERING_TELEGRAM_BOT_TOKEN: token,
+        ENGINEERING_TELEGRAM_CHAT_ID: "invalid chat id",
+      }),
+    ).toThrow(/ENGINEERING_TELEGRAM_CHAT_ID/)
+    expect(() =>
+      parseConfig({
+        HIVORR_ENV: "test",
+        ENGINEERING_TELEGRAM_QUIET_START_HOUR: "24",
+      }),
+    ).toThrow(/ENGINEERING_TELEGRAM_QUIET_START_HOUR/)
+  })
 })
