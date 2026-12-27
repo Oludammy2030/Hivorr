@@ -42,15 +42,23 @@ but runtime RLS is not enforced. This affects platform-wide data-boundary claims
 **Status (2026-12-26/27):** Founder approved **Option A** direction (`approved`) and execution
 go-ahead (`execute G4-00`); scoped task document and runbook at
 `G4-001-RUNTIME-RLS-REMEDIATION-TASK.md` and `G4-001-RUNTIME-RLS-REMEDIATION-RUNBOOK.md`. Option A
-was executed on staging: constrained `hivorr_api_login`/`hivorr_worker_login` runtime roles,
-worker credential separation, credential recovery/rotation rehearsal, reproducible password-free
-provisioning migration, TLS-verified direct RLS probes (API 21/0, worker 13/0) and final combined
+was executed on staging: constrained `hivorr_api_login`/`hivorr_worker_login` runtime roles
+(`LOGIN INHERIT ... NOBYPASSRLS`), worker credential separation, credential recovery/rotation
+rehearsal, reproducible password-free provisioning migration, direct RLS probes and final combined
 staging E2E (233 PASS / 0 FAIL + seed 8 PASS / 0 FAIL on `28f583b…`) are recorded in
 `G4-001-RUNTIME-RLS-REMEDIATION-EXECUTION.md`. Review-condition remediation (API runtime-role
 preflight guard, probe TLS certificate verification, full-membership drift assertion, corrected
-docs) is deployed on staging release `e59b204…`. Focused specialist re-reviews and explicit founder
-completion confirmation remain pending before `G4-001`/`C19` closure; no production/G4 approval and
-no EP-05 opening.
+docs) deployed on staging release `e59b204…`; round-2 hardening (PR #399 strict shared role guard
+refusing query/fragment overrides + `verify-backend-target` preflight, merged `451da11…`; PR #401
+probe client-TLS observation and reverse-membership assertions, merged `9319a88…`) was deployed to
+staging HEAD `8a26e10…`, where final hardened probes passed API **26/0** and worker **18/0** with
+observed client TLS verification (`TLSv1.3`; backend `pg_stat_ssl=false` under Session Pooler
+disclosed). Staging HEAD also includes the unrelated EP-UPD-004 merge (`a384af0`, migration
+`20261227000100`); G4-001's own diff remains workflow/scripts/tests. Focused specialist re-reviews
+and explicit founder completion confirmation remain pending before `G4-001`/`C19` closure; recorded
+follow-ups (privileged fixture seeding, staging `DATABASE_SSL_CA` `F-08`, runtime pool URL
+override hardening, production workflow role-guard gap, E2E/visual refresh for later digests) are
+tracked in the execution record. No production/G4 approval and no EP-05 opening.
 
 ### Options
 
