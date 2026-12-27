@@ -136,14 +136,24 @@ owner and review date.
 
 ## 4. Audit coverage (`G4-002` / `M-01`)
 
+- **Status (2026-12-27):** founder written instruction `Scope G4-002 first` authorised scoping only.
+  Task document, implementation plan and approval request prepared at
+  `G4-002-AUDIT-COVERAGE-TASK.md`; **execution approval pending**; `G4-002` remains `OPEN` and
+  `C18` remains **Partial** (no code/test/catalogue change yet).
 - Extend EP-02 audit action declarations/catalogue for EP-04 `market.*`, `errands.*`, `logistics.*`
-  actions and make `appendAudit` shape enforcement fail for undeclared actions.
+  actions and make `appendAudit` shape enforcement fail for undeclared actions. Scoping observation:
+  `audit-actions.ts` already declares EP-04 `commerce.dispute_*`/`commerce.rating_*` actions but no
+  `market.*`/`errands.*`/`logistics.*` declarations; `tests/audit-coverage.test.ts` prefixes omit
+  EP-04 namespaces, and prefix expansion needs justified non-action handling for capability
+  keys/activity ids/lookup values.
 - Add bidirectional coverage test: every declared audited EP-04 action has a reachable mutation
   check and every inspected mutation has a declared audited action; keep key flows asserting rows.
 - If full catalogue expansion is split from shape enforcement, record partial state honestly and
   keep `C18` Partial until the whole condition is verified.
 - Acceptance evidence: updated catalogue/tests/probes, test failures for seeded omission/missing
-  declaration, no weakening of existing audit tests.
+  declaration, no weakening of existing audit tests; specialist review (`code-reviewer`,
+  `security-auditor`, `test-reviewer`, `architecture-reviewer`) and explicit founder completion
+  approval before `C18`/register update; no production/G4 approval; EP-05 not opened.
 
 ## 5. Other EP-04 residuals (`G4-003`, `G4-008`)
 
@@ -220,7 +230,9 @@ Refresh current state from authoritative release/config records; produce/verify 
       Founder written instruction `approve` 2026-12-27 closed `G4-001` and updated `C19` to **Met**
       (current EP-04 tally 23 Met / 1 Partial (`C18`) / 0 N/A / 0 Unmet); recorded follow-ups remain
       tracked before production/G4; no production/G4 approval and no EP-05 opening.
-- [ ] Approve scoping of `G4-004`–`G4-007` and `G4-002` implementation tasks (or record deferral).
+- [x] Scope `G4-002` implementation task — founder written instruction `Scope G4-002 first`
+      (2026-12-27); task/plan at `G4-002-AUDIT-COVERAGE-TASK.md`; **execution approval pending**.
+- [ ] Approve scoping of `G4-004`–`G4-007` implementation tasks (or record deferral).
 - [ ] Decide `G4-003` and `G4-008` fix vs residual acceptance.
 - [ ] Start R1/R2 counsel pack (`G4-011`) and decide independent review/VAPT (`G4-012`).
 - [ ] Schedule visual refresh (`G4-013`) and assign G4 evidence owners (`G4-014`/`G4-015`).
