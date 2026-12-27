@@ -6,8 +6,8 @@
 | **Programme** | Engineering Update Management - Phase 3 |
 | **Execution date** | 27 December 2026 |
 | **Executed by** | Main agent (Engineering Lead / Primary Developer) |
-| **Final revision** | Branch `feat/ep-upd-005-telegram-alerts`; initial review commit `3b87ecc`; first-review remediation committed on top of `3b87ecc` |
-| **Current / final status** | `REQUIRES_REVIEW` - first-review findings remediated; second independent specialist review pending |
+| **Final revision** | Branch `feat/ep-upd-005-telegram-alerts`; initial review commit `3b87ecc`; first-review remediation `b24d5ca`; second-review remediation/final verified code revision `faeb78a` (this execution-record update is the final documentation commit) |
+| **Current / final status** | `REQUIRES_REVIEW` - implementation, independent reviews, remediation, final confirmations and full verification complete; founder completion approval pending |
 | **Founder approval status** | Phase 3 direction authorised 27 December 2026 ("continue phase 3"); configuration decisions recorded; completion approval pending |
 
 ## 1. Implementation summary
@@ -51,33 +51,33 @@ Adds durable `engineering.telegram_alerts` delivery records (dedupe key, bounded
 
 ## 5. Specialist selection and assignments
 
-| Specialist | Required | Assignment | First verdict (`3b87ecc`) | Second verdict |
+| Specialist | Required | Assignment | First verdict (`3b87ecc`) | Second/final verdict |
 |---|---|---|---|---|
-| `code-reviewer` | Yes - mandatory | Workflow, adapter, worker, tests and scope | FAIL (F-01 blocking, F-02 high, F-03/F-04 medium) | Pending |
-| `architecture-reviewer` | Yes | Worker/integration/schema boundaries and alert model | FAIL (F-01 blocking, F-02 high, F-03-F-07 medium) | Pending |
-| `security-auditor` | Yes | Secret handling, outbound request safety, RLS/grants, no authority creep | PASS WITH CONDITIONS (SEC-001 medium + low conditions) | Pending |
-| `database-reviewer` | Yes | Migration, constraints, RLS, grants, lease, baseline | PASS WITH CONDITIONS (F-DB-001/F-DB-002 medium + low) | Pending |
-| `test-reviewer` | Yes | Config/worker/adapter/DB/security test evidence | PASS WITH CONDITIONS (H-01 high + M-01-M-05 medium) | Pending |
-| `devops-platform-engineer` | Yes | Worker runtime, env-secret activation, staging runbook | FAIL (DEV-01 high, DEV-02-DEV-04 medium) | Pending |
+| `code-reviewer` | Yes - mandatory | Workflow, adapter, worker, tests and scope | FAIL (F-01 blocking, F-02 high, F-03/F-04 medium) | PASS WITH CONDITIONS on `b24d5ca` (MEDIUM digest-hour/quiet mismatch); focused confirmation **PASS** on `faeb78a` |
+| `architecture-reviewer` | Yes | Worker/integration/schema boundaries and alert model | FAIL (F-01 blocking, F-02 high, F-03-F-07 medium) | PASS WITH CONDITIONS on `b24d5ca` (MEDIUM runbook deactivation `--stage`); focused confirmation **PASS** on `faeb78a` |
+| `security-auditor` | Yes | Secret handling, outbound request safety, RLS/grants, no authority creep | PASS WITH CONDITIONS (SEC-001 medium + low conditions) | PASS WITH CONDITIONS on `b24d5ca` (no BLOCKING/CRITICAL/HIGH/MEDIUM; LOW/INFO only); delta confirmed no new issue on `faeb78a` |
+| `database-reviewer` | Yes | Migration, constraints, RLS, grants, lease, baseline | PASS WITH CONDITIONS (F-DB-001/F-DB-002 medium + low) | PASS WITH CONDITIONS on `b24d5ca` (all prior findings resolved; LOW/INFO-only conditions recorded for founder disposition) |
+| `test-reviewer` | Yes | Config/worker/adapter/DB/security test evidence | PASS WITH CONDITIONS (H-01 high + M-01-M-05 medium) | **PASS** on `b24d5ca` (no BLOCKING/CRITICAL/HIGH/MEDIUM; LOW/INFO hardening only) |
+| `devops-platform-engineer` | Yes | Worker runtime, env-secret activation, staging runbook | FAIL (DEV-01 high, DEV-02-DEV-04 medium) | PASS WITH CONDITIONS on `b24d5ca` (MEDIUM runbook stale Fly secret); focused confirmation **PASS** on `faeb78a` |
 
 ## 6. Tests and checks
 
 | Check | Command | Result |
 |---|---|---|
-| Migration / DB suite | `DATABASE_URL=postgres://postgres:postgres@127.0.0.1:55432/postgres pnpm test:db` | Pass after remediation - 130 migrations; 11 engineering tables forced RLS, 11 API/definer policies, `engineering_alerts` lease key, column-level worker grants, pending-only decision policy, alert transition trigger, bounded constraint rejection tests |
-| Worker integration | `pnpm test:worker` against freshly migrated DB | Pass after remediation - 4 files / 27 tests including lease, all four categories incl. degraded source, quiet-hours held/pending, delivery-time quiet suppression, digest folding only after sent, delivery lease/sent/retry/dead-letter |
-| Adapter/worker/config/CI tests | targeted Vitest suite | Pass after remediation - 74 tests covering bounded dedupe keys, config isolation, redirect/timeout safety, rate-limit batch stop, workflow preflight/staging guards and sanitised logs |
-| Typecheck | `pnpm typecheck` | Pass |
-| Lint / boundaries | `pnpm lint`, `pnpm lint:boundaries` | Pass |
+| Migration / DB suite | `DATABASE_URL=postgres://postgres:postgres@127.0.0.1:55432/postgres pnpm test:db` | Pass final - 130 migrations; 11 engineering tables forced RLS, 11 API/definer policies, `engineering_alerts` lease key, column-level worker grants, pending-only decision policy, alert transition trigger, bounded constraint rejection tests |
+| Worker integration | `pnpm test:worker` against freshly migrated DB | Pass final - 4 files / 27 tests including lease, all four categories incl. degraded source, quiet-hours held/pending, delivery-time quiet suppression, digest folding only after sent, delivery lease/sent/retry/dead-letter |
+| Adapter/worker/config/CI tests | targeted Vitest suite | Pass final - 13 passed / 1 skipped, 126 passed / 5 skipped covering bounded dedupe keys, config isolation, redirect/timeout safety, rate-limit batch stop, workflow preflight/staging guards and sanitised logs |
+| Full test suite | `pnpm exec vitest run --testTimeout=30000` | Pass final - 239 files / 2066 tests passed, 42 files / 259 skipped. Note: under local parallel load the pre-existing subprocess-heavy `tests/api-role-check.test.ts` exceeded its default 5s timeout twice; it passed standalone and the complete suite passed with a 30s timeout. |
+| Verification commands | lint, boundaries, migration lint, topology, config:check, typecheck, contracts, push-protection, release, main-approval, topology tests, gates 41/41, openapi:check, visual:check, builds, bundles, build:server, test:api, test:worker-smoke | Pass final - all remaining `pnpm verify` commands exit 0 |
 | Config contract | `pnpm config:check` | Pass - 90 keys, 21 secrets |
-| Migration lint | `pnpm lint:migrations` | Pass - 130 migrations |
+| Format / security | `pnpm format:check`, `pnpm security:secrets`, `pnpm security:deps` | Format 613 files pass; secret scan clean (1945 files); deps exit 0 with 2 pre-existing moderate findings |
 | Schema baseline | disposable DB apply + snapshot | Regenerated - 130 migrations |
 
-Full repository verification gate and second independent reviews remain before completion.
+Second independent reviews and final confirmation reviews completed; founder decision remains the only gate.
 
 ## 7. Git status
 
-Branch `feat/ep-upd-005-telegram-alerts`, based on `staging` at `8a26e10`; initial review commit `3b87ecc`; first-review remediation committed on top; no push/PR/merge for Phase 3.
+Branch `feat/ep-upd-005-telegram-alerts`, based on `staging` at `8a26e10`; initial review commit `3b87ecc`; first-review remediation `b24d5ca`; final verified code revision `faeb78a`; this execution-record update is the final documentation commit. No push/PR/merge for Phase 3. The migration was created and amended in place on this unmerged branch; the earlier draft `3b87ecc` migration was never applied to any staged/production or persistent shared database (only disposable local test databases, reset for final `test:db`/`test:worker`).
 
 ## 8. Initial independent specialist reports on `3b87ecc`
 
@@ -105,10 +105,10 @@ Branch `feat/ep-upd-005-telegram-alerts`, based on `staging` at `8a26e10`; initi
 | F-09 worker could mutate alert content | DB LOW | Worker update privilege narrowed to delivery columns only; transition guard trigger restricts pending/held transitions; `digested_at` added; DB assertions and trigger test |
 | F-10 attempts cap / claim edge | DB LOW | Attempts CHECK widened to 0-100 with claim `attempts < 100`; worker dead-letters attempts > configured max; tests cover attempts beyond cap; delivery lease sized; at-least-once duplicate documented |
 | F-11 held/digest state auditability | Architecture MEDIUM | Added `digested_at`, CTE-only fold on digest `markSent`, tests for fold and failed/pre-send held state |
-| F-12 digest hour quiet-hours conflict | Architecture/security MEDIUM/LOW | Digest creation suppressed while quiet; if configured hour lies inside quiet hours creation defers to quiet end; test at 23:00 WAT proves suppression |
+| F-12 digest hour quiet-hours conflict | Architecture/security MEDIUM/LOW | Digest creation suppressed while quiet; follow-up `faeb78a` requires configured digest hour outside quiet hours (worker config disables Telegram fail-closed; staging preflight rejects before deploy); runbook aligned; tests cover digest-hour conflict and suppression |
 | F-13 decisions worker read breadth | Architecture/security/DB MEDIUM | Column-level pending-only grant/policy; rationale removed from alert content and worker query; negative column assertions |
 | F-14 API-19/DAT-33/outbox exception not recorded | Architecture MEDIUM | `ARCHITECTURE.md` module row, founder alerting exception/API-19 integration record and §9.11 outbox exception updated; runbook documents data minimisation/exit path |
-| F-15 staging secret lifecycle/deactivation/smoke | Architecture MEDIUM, devops DEV-02/DEV-06 | Workflow preflight fails partial pair and validates syntax/ranges; runbook designates GitHub staging secrets authoritative, documents deactivation via Fly unset, rotation, worker log/SQL verification and actual lease formula; workflow warns stale Fly secrets need runbook removal |
+| F-15 staging secret lifecycle/deactivation/smoke | Architecture MEDIUM, devops DEV-02/DEV-06 | Workflow preflight fails partial pair and validates syntax/ranges; runbook designates GitHub staging secrets authoritative; follow-up `faeb78a` corrects deactivation to immediate Fly `secrets unset` without `--stage`, plus rotation, worker log/SQL verification and actual lease formula; workflow warns stale Fly secrets need runbook removal |
 | F-16 claimJob failure swallowed | DevOps DEV-03 | `runOnce` wraps `claimJob` in try/catch, logs stable `engineering.telegram_claim_failed`/`engineering_alert_claim_failed` without raw error and returns; test covers rejecting claimJob |
 | F-17 free-text rationale/summary sent externally | Architecture/security LOW | Removed rationale and advisory summary from Telegram message content/payload/query; architecture/runbook document metadata-only minimisation |
 | F-18 redirects followed | Security SEC-005 LOW | Adapter sets `redirect: "error"`; test asserts fetch init |
@@ -124,27 +124,58 @@ Branch `feat/ep-upd-005-telegram-alerts`, based on `staging` at `8a26e10`; initi
 | F-28 dev-only advisory not tested | Test L-04 | Repository integration seeds critical advisory on development-only component and asserts exclusion |
 | F-29 digest repeat load / candidate truncation / state dead-code Lows | Code/Architecture LOW/INFO | Recorded as non-blocking LOW/INFO residuals; no correctness or security impact under current bounded inventory defaults; accepted for founder completion decision |
 
-## 10. Second independent review
+## 10. Second independent review and final confirmation
 
-Pending on the remediation revision.
+Second independent reviews were performed on `b24d5ca` after first-review remediation:
+
+- `code-reviewer`: PASS WITH CONDITIONS — prior blocking/high/medium findings closed; one MEDIUM digest-hour/quiet-window mismatch, LOW rate-limit attempt consumption, migration in-place note, advisory source omission.
+- `architecture-reviewer`: PASS WITH CONDITIONS — prior blocking/high/medium findings closed; MEDIUM runbook deactivation used staged unset (`--stage`) without a following apply, LOW digest-hour mismatch/closed-row requeue/rate-limit/source dedupe.
+- `security-auditor`: PASS WITH CONDITIONS — no security vulnerability; LOW digest mismatch, rate-limit residual, blank tuning observability, manual stale-secret withdrawal, metadata-only policy test coverage.
+- `database-reviewer`: PASS WITH CONDITIONS — all five prior database findings resolved; LOW/INFO only (baseline omits column grants, metadata-only policy/trigger negative tests, in-place migration precondition).
+- `test-reviewer`: PASS — all prior test findings addressed; LOW/INFO hardening opportunities only.
+- `devops-platform-engineer`: PASS WITH CONDITIONS — prior high/medium findings resolved except MEDIUM staged-unset deactivation runbook; LOW transition fencing, blank tuning coercion, health visibility.
+
+Remediation `faeb78a` closed the remaining MEDIUM/LOW conditions: digest hour must be outside quiet hours in worker config and staging preflight (fail-closed/disabled otherwise), blank tuning values normalize to defaults, runbook deactivation now uses immediate Fly `secrets unset` without `--stage` with verification, and lease formula documentation aligned.
+
+Focused final confirmation reviews on `faeb78a`:
+
+- `code-reviewer`: **PASS** — no unresolved BLOCKING/CRITICAL/HIGH/MEDIUM; prior MEDIUM closed.
+- `architecture-reviewer`: **PASS** — prior deactivation MEDIUM and digest LOW closed.
+- `security-auditor`: **PASS** — no new vulnerability or authority creep; prior MEDIUM closed.
+- `devops-platform-engineer`: **PASS** — stale-secret MEDIUM and blank-tuning LOW closed; one minor LOW (preflight validates tuning even when Telegram disabled) recorded as non-blocking.
+
+The other specialists' second-review PASS/PASS WITH CONDITIONS conclusions remain valid for the final delta (config/workflow/runbook/tests only; no DB schema or worker-delivery change after `b24d5ca`). No BLOCKING/CRITICAL/HIGH/MEDIUM remains. Non-blocking LOW/INFO conditions are recorded in Section 13 for founder acceptance.
 
 ## 11. Final verification gate
 
-Focused developer checks pass after remediation; full verification and second independent reviews pending.
+Final verification on `faeb78a` completed:
+
+- `pnpm test:db`: exit 0 — 130 migrations and expanded assertions passed.
+- `pnpm test:worker` against freshly migrated DB: exit 0 — 4 files / 27 tests passed.
+- Full Vitest suite `pnpm exec vitest run --testTimeout=30000`: exit 0 — 239 files / 2066 tests passed, 42 files / 259 skipped. The pre-existing subprocess-heavy `tests/api-role-check.test.ts` exceeded its default 5s timeout twice under local parallel load and passed standalone; the full suite passed with the extended timeout.
+- All remaining `pnpm verify` gate commands passed individually (lint, boundaries, migration lint, topology, config, typecheck, contracts, push-protection, release, main-approval, topology tests, gates 41/41, openapi:check, visual:check, build:all, bundles:check, build:server, test:api, test:worker-smoke).
+- `pnpm format:check`: pass (613 files); `pnpm security:secrets`: clean (1945 files); `pnpm security:deps`: exit 0 with 2 pre-existing moderate findings.
+- Schema baseline regenerated and consistent with migration.
 
 ## 12. DoD verification
 
 | # | Condition | Result |
 |---|---|---|
-| DoD-01 | R-01-R-08 implemented within scope | Implementation and remediation in branch |
-| DoD-02 | Targeted/full checks and DB migrations pass | Focused checks and `test:db`/`test:worker` pass; full gate pending |
-| DoD-03 | Independent specialist reviews recorded and findings resolved | Initial reviews recorded; remediation committed; second reviews pending |
-| DoD-04 | Founder completion approval | Pending |
+| DoD-01 | R-01-R-08 implemented within scope | Met in final verified revision `faeb78a` |
+| DoD-02 | Targeted/full checks and DB migrations pass | Met - full suite, `test:db`, `test:worker`, builds, lint, contracts, gates and security checks passed as recorded in Section 11 |
+| DoD-03 | Independent specialist reviews recorded and findings resolved | Met - all prior BLOCKING/CRITICAL/HIGH/MEDIUM findings remediated; final confirmations PASS; LOW/INFO residuals recorded |
+| DoD-04 | Founder completion approval | Pending explicit founder approval |
 
-## 13. Outstanding issues
+## 13. Outstanding issues and non-blocking conditions for founder disposition
 
-- Second independent reviews and full verification pending.
-- Non-blocking LOW/INFO residuals: repeated digest snapshot queries after digest exists, candidate caps (500/500/200) without a truncation signal, unused `UnconfiguredTelegramClient` production path, at-least-once duplicate delivery after a crash, stale pending advisory delivery if withdrawn before send.
+- Founder completion approval pending; task remains `REQUIRES_REVIEW` until explicit approval.
+- Non-blocking LOW/INFO residuals from second reviews, to be accepted or deferred by founder:
+  - Candidate caps (500 advisories / 500 updates / 200 decisions) have no truncation signal; repeated digest snapshot after digest exists; unused `UnconfiguredTelegramClient` production path.
+  - Rate-limit batch stop leaves already-claimed unsent rows with attempts incremented and lease delay; delivery transitions are not fenced by a per-claim token; at-least-once duplicate delivery after a crash is documented.
+  - Closed (`sent`/`failed`/`digested`) rows are immutable to all roles; a dead-lettered alert needs a founder-authorised DDL/data-fix path to requeue. Source-health dedupe is per signature, so recurrence with the same status/error after recovery does not re-alert.
+  - Schema snapshot omits column-level grants; rely on `test-db-migrations.mjs` column-privilege assertions. Policy/trigger negative tests are mostly metadata-level; worker integration covers normal RLS paths.
+  - Security/DevOps LOW: digest-in-quiet-hour disables entire Telegram worker fail-closed; preflight validates tuning even when Telegram disabled; alert worker health state is log/SQL-observed rather than in worker health endpoint; production activation relies on process control (no code flag).
+  - Migration `20261227000200` was amended in place while unmerged/unpushed; confirmed no shared/persistent database applied the draft. Fresh apply passes.
 - Staging activation requires founder/operator to supply the real dedicated bot token and chat ID; production activation remains separately authorised.
 - No Control Portal alert-management UI is included in Phase 3.
 - Retention periods remain `[OPEN]`; no automatic deletion.
@@ -154,6 +185,6 @@ Focused developer checks pass after remediation; full verification and second in
 | Field | Value |
 |---|---|
 | Founder approval status | `PENDING` completion approval (Phase 3 direction and configuration decisions 27 December 2026) |
-| Approval scope | Phase 3 founder Telegram alerting |
+| Approval scope | Phase 3 founder Telegram alerting, including acceptance of the non-blocking LOW/INFO residuals in Section 13 |
 | Task status | `REQUIRES_REVIEW` |
-| Next authorised action | Second independent specialist review, remediation if needed, full verification and founder completion decision |
+| Next authorised action | Founder completion decision; after explicit approval record `COMPLETED`, update programme records and push/PR/merge to `staging` |
