@@ -337,6 +337,14 @@ export const CAPABILITY_RULES: Readonly<Record<CapabilityId, CapabilityRule>> = 
     audience: CONTROL,
     permission: "admin.engineering.read",
   },
+  "admin.engineering.request": {
+    audience: CONTROL,
+    permission: "admin.engineering.request",
+  },
+  "admin.engineering.decide": {
+    audience: CONTROL,
+    permission: "admin.engineering.decide",
+  },
   "admin.partner.read": {
     audience: CONTROL,
     permission: "admin.partner.read",

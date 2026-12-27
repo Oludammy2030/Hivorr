@@ -86,10 +86,14 @@ suite("EngineeringMonitorRepository database integration", () => {
   afterEach(async () => {
     if (!pool || !adminPool) return
     await adminPool.query(
-      `truncate engineering.component_advisories, engineering.advisories,
-                engineering.releases, engineering.installations, engineering.sbom_imports,
-                engineering.components, engineering.source_sync_runs,
-                engineering.source_states restart identity cascade`,
+      `delete from engineering.component_advisories;
+       delete from engineering.installations;
+       delete from engineering.releases;
+       delete from engineering.advisories;
+       delete from engineering.sbom_imports;
+       delete from engineering.source_sync_runs;
+       delete from engineering.source_states;
+       delete from engineering.components;`,
     )
     await adminPool.query(
       `update engineering.job_leases
