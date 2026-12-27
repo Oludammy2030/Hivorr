@@ -9,7 +9,7 @@
 | **Priority** | Critical |
 | **GOV-09 class** | `[REVIEW]` — high-risk database privilege/RLS, deployment and security change; no agent self-approval |
 | **Risk level** | High-risk (authorisation/data boundary, database roles/secret operations, staging deployment) |
-| **Status** | `REQUIRES_REVIEW` — Option A executed on staging 2026-12-26; constrained runtime roles verified and staging E2E passed 233/0; independent specialist reviews and founder completion confirmation pending |
+| **Status** | `REQUIRES_REVIEW` — Option A executed on staging 2026-12-26; constrained runtime roles, direct probes, worker separation, credential recovery rehearsal, role provisioning migration and final combined staging E2E (233 PASS / 0 FAIL + seed 8 PASS / 0 FAIL on `28f583b…`) complete; 2026-12-27 review-condition remediation merged/deployed (`e59b204…`) with TLS-verified probes; focused specialist re-review verdicts and founder completion confirmation pending |
 | **Created** | 2026-12-26 |
 | **Governing references** | `documents/Engineering-Execution/G4-PRE-PRODUCTION-REMEDIATION-REGISTER.md`; `G4-REMEDIATION-EXECUTION-BRIEF.md`; `G4-001-RUNTIME-RLS-REMEDIATION-RUNBOOK.md`; `documents/Context/Database-Migration-and-Supabase-Data-API-Rules.md`; `documents/Context/ENGINEERING_SECURITY_AND_TECHNICAL_STANDARDS.md` §19; `documents/Context/OWASP_APPLICATION_SECURITY_STANDARD.md`; `documents/Engineering-Execution/STAGING_PROVISIONING.md`; `documents/Engineering-Execution/BACKEND_ENVIRONMENT_SETUP.md`; `EP-04-G5-CLOSURE.md` |
 
@@ -22,17 +22,19 @@
 
 ## 1. Review assignments and planning consultations
 
-| Specialist | Assignment / scope | Planning consultation |
+| Specialist | Assignment / scope | Review status (rounds) |
 |---|---|---|
-| `code-reviewer` (mandatory) | Review any repo diff, secret/deployment scripts, probes and rollback changes; verify no hardcoded credentials and no privilege weakening | Required during implementation review; not yet performed |
-| `architecture-reviewer` | Runtime role design, separation of migrator/API/worker privileges, staging deployment/rollback architecture and dependency impact | Required during implementation review; not yet performed |
-| `security-auditor` | RLS/BYPASSRLS boundary, privilege escalation paths, secret handling, staging non-party checks, threat analysis | Required during implementation review; not yet performed |
-| `test-reviewer` | Test/probe adequacy, direct SQL allow/deny assertions, staging E2E verification and executed-vs-static evidence | Required during implementation review; not yet performed |
-| `database-reviewer` (additional under Protocol v1.1 §17) | PostgreSQL role attributes/membership, schema/table/function grants, forced RLS/policies, migration/probe correctness | Required during implementation review; not yet performed |
-| `devops-platform-engineer` (additional under Protocol v1.1 §17) | GitHub/Fly secret update path, staging deploy/restart/rollback, safe operational commands and no-production guard | Required during implementation review; not yet performed |
+| `code-reviewer` (mandatory) | Review any repo diff, secret/deployment scripts, probes and rollback changes; verify no hardcoded credentials and no privilege weakening | Initial review completed (findings remediated); focused re-review pending on final revision |
+| `architecture-reviewer` | Runtime role design, separation of migrator/API/worker privileges, staging deployment/rollback architecture and dependency impact | Initial review completed (conditions remediated); focused re-review pending on final revision |
+| `security-auditor` | RLS/BYPASSRLS boundary, privilege escalation paths, secret handling, staging non-party checks, threat analysis | Initial review completed (findings remediated); focused re-review pending on final revision |
+| `test-reviewer` | Test/probe adequacy, direct SQL allow/deny assertions, staging E2E verification and executed-vs-static evidence | Initial review completed (conditions remediated); focused re-review pending on final revision |
+| `database-reviewer` (additional under Protocol v1.1 §17) | PostgreSQL role attributes/membership, schema/table/function grants, forced RLS/policies, migration/probe correctness | Initial review completed (findings remediated); focused re-review pending on final revision |
+| `devops-platform-engineer` (additional under Protocol v1.1 §17) | GitHub/Fly secret update path, staging deploy/restart/rollback, safe operational commands and no-production guard | Initial review completed (conditions remediated); focused re-review pending on final revision |
 
-Planning-consultation advisory output: not yet requested; implementer may request advisories before
-execution per protocol, recorded in the execution record. No review verdict exists yet.
+Planning-consultation advisories were not separately requested before execution; independent
+specialist reviews were performed against the implemented staging evidence and initial findings
+were remediated before focused re-review. Final verdicts, condition dispositions and review-to-
+revision binding are recorded in the execution record §7 and task §14.
 
 ## 2. Objective
 
@@ -187,11 +189,11 @@ prior founder approval reference.
 | Field | Value |
 |---|---|
 | **Status** | `REQUIRES_REVIEW` — Option A executed on staging 2026-12-26; constrained runtime roles, direct probes, worker separation, credential recovery rehearsal, role provisioning migration and final combined staging E2E (233 PASS / 0 FAIL on `28f583b…`) complete; initial specialist findings remediated; focused re-review and founder completion confirmation pending |
-| **Execution date** | 2026-12-26 |
+| **Execution date** | 2026-12-26 (staging implementation/verification); 2026-12-27 (review-condition remediation and TLS-verified probes) |
 | **Execution record** | `documents/Engineering-Execution/G4-001-RUNTIME-RLS-REMEDIATION-EXECUTION.md` |
-| **Specialist review completion** | Initial review round completed; focused re-review of remediation pending |
-| **Specialist verdicts** | Initial: `code-reviewer` FAIL, `database-reviewer` FAIL, `devops-platform-engineer` FAIL; `architecture-reviewer`/`security-auditor`/`test-reviewer` PASS WITH CONDITIONS; focused re-review pending |
-| **Conditions / dispositions** | Remediation implemented: direct runtime probes and login-role tests (PR #382), worker credential separation (PR #387), recovery/rollback rehearsal and runbook (runbook §6), reviewed password-free role provisioning migration (PR #390), cleanup attestation, final combined staging E2E evidence; focused re-review pending |
+| **Specialist review completion** | Initial review round completed; focused re-review of remediation pending on final revision |
+| **Specialist verdicts** | Initial round: `code-reviewer` FAIL, `database-reviewer` FAIL, `devops-platform-engineer` FAIL; `architecture-reviewer`/`security-auditor`/`test-reviewer` PASS WITH CONDITIONS; focused re-review verdicts recorded in execution record §7 after review |
+| **Conditions / dispositions** | Initial conditions remediated 2026-12-26: direct runtime probes and login-role tests (PR #382), worker credential separation (PR #387), recovery/rollback rehearsal and runbook (runbook §6), reviewed password-free role provisioning migration (PR #390), cleanup attestation, final combined staging E2E evidence. 2026-12-27: API runtime-role preflight guard + tests (PR #396, merged `e59b204…`), TLS certificate verification in probe script and TLS-verified probes on `28f583b…`, full-membership drift assertion, seed output provenance/hash retained, corrected Session Pooler attribution/diagnostics, no-concurrent-deploy E2E rule, docs/checklists refreshed. Focused re-review verdicts/dispositions recorded after review; `G4-001`/`C19` remain open/pending founder confirmation |
 | **Accepted residual risks** | None; `C19`/`G4-001` remain open pending review/confirmation |
 | **Founder approval** | Option A + task/runbook preparation approved 2026-12-26 (`approved`); execution go-ahead 2026-12-26 (`execute G4-00`); completion confirmation pending |
 | **Blocked by** | Focused specialist re-review and founder confirmation before `COMPLETED`/closure |

@@ -39,9 +39,18 @@ The inherited staging API runtime database connection has `rolbypassrls = true`;
 policies, grants and `hivorr_api` probes exist, and service participant filters are a second line,
 but runtime RLS is not enforced. This affects platform-wide data-boundary claims, not only EP-04.
 
-**Status (2026-12-26):** Founder approved **Option A** direction; scoped task document and runbook
-prepared at `G4-001-RUNTIME-RLS-REMEDIATION-TASK.md` and `G4-001-RUNTIME-RLS-REMEDIATION-RUNBOOK.md`.
-Execution remains pending go-ahead, role/secret owner and staging window.
+**Status (2026-12-26/27):** Founder approved **Option A** direction (`approved`) and execution
+go-ahead (`execute G4-00`); scoped task document and runbook at
+`G4-001-RUNTIME-RLS-REMEDIATION-TASK.md` and `G4-001-RUNTIME-RLS-REMEDIATION-RUNBOOK.md`. Option A
+was executed on staging: constrained `hivorr_api_login`/`hivorr_worker_login` runtime roles,
+worker credential separation, credential recovery/rotation rehearsal, reproducible password-free
+provisioning migration, TLS-verified direct RLS probes (API 21/0, worker 13/0) and final combined
+staging E2E (233 PASS / 0 FAIL + seed 8 PASS / 0 FAIL on `28f583b…`) are recorded in
+`G4-001-RUNTIME-RLS-REMEDIATION-EXECUTION.md`. Review-condition remediation (API runtime-role
+preflight guard, probe TLS certificate verification, full-membership drift assertion, corrected
+docs) is deployed on staging release `e59b204…`. Focused specialist re-reviews and explicit founder
+completion confirmation remain pending before `G4-001`/`C19` closure; no production/G4 approval and
+no EP-05 opening.
 
 ### Options
 
@@ -192,8 +201,9 @@ Refresh current state from authoritative release/config records; produce/verify 
 
 ## 9. Immediate founder decision checklist
 
-- [ ] Approve `G4-001` Option A (constrained runtime role without `BYPASSRLS`) and name role/secret
-      owner/window; or select Option B with recorded compensating-control terms.
+- [x] Approve `G4-001` Option A (constrained runtime role without `BYPASSRLS`) and name role/secret
+      owner/window (`approved` + `execute G4-00`, 2026-12-26; staging execution/evidence recorded).
+      Explicit founder completion confirmation before closing `G4-001`/`C19` remains pending.
 - [ ] Approve scoping of `G4-004`–`G4-007` and `G4-002` implementation tasks (or record deferral).
 - [ ] Decide `G4-003` and `G4-008` fix vs residual acceptance.
 - [ ] Start R1/R2 counsel pack (`G4-011`) and decide independent review/VAPT (`G4-012`).

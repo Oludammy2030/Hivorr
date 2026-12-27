@@ -4,10 +4,10 @@
 |---|---|
 | **Runbook** | `documents/Engineering-Execution/G4-001-RUNTIME-RLS-REMEDIATION-RUNBOOK.md` |
 | **Task** | `G4-001` — Runtime database role RLS remediation (Option A) |
-| **Status** | **Executed on staging 2026-12-26 — provisioning migration, direct probes, worker separation and recovery rehearsal complete; focused specialist re-review/founder confirmation pending** |
+| **Status** | **Executed on staging 2026-12-26 (provisioning migration, direct probes, worker separation, recovery rehearsal, final combined E2E) and 2026-12-27 (review-condition remediation, TLS-verified probes) — focused specialist re-review/founder confirmation pending** |
 | **Scope** | Staging runtime Postgres login roles and runtime connection secret path; no production change |
 | **Prepared** | 2026-12-26 |
-| **Executed** | 2026-12-26 — see `documents/Engineering-Execution/G4-001-RUNTIME-RLS-REMEDIATION-EXECUTION.md` |
+| **Executed** | 2026-12-26 (implementation/verification); 2026-12-27 (review-condition remediation and TLS-verified probes) — see `documents/Engineering-Execution/G4-001-RUNTIME-RLS-REMEDIATION-EXECUTION.md` |
 | **Owner** | Architect (role design) + DevOps/platform (secret/deploy window) + Founder (go-ahead) |
 | **Related** | `G4-001-RUNTIME-RLS-REMEDIATION-TASK.md`; `G4-PRE-PRODUCTION-REMEDIATION-REGISTER.md`; `STAGING_PROVISIONING.md` §5.1; `BACKEND_ENVIRONMENT_SETUP.md`; `SECRET_MANAGEMENT.md` |
 
@@ -21,16 +21,21 @@
 
 ## 1. Target state
 
-- Staging **API** PostgreSQL runtime connection authenticates as a constrained login role (candidate
-  name `hivorr_api_login`, or the verified staging equivalent) that:
-  - has `LOGIN`, `NOSUPERUSER`, `NOCREATEDB`, `NOCREATEROLE`, `NOINHERIT` (or explicit safe
-    membership configuration) and **`NOBYPASSRLS`**;
-  - is a member of the existing `hivorr_api` group role (or receives the exact existing API
-    grants directly if membership model differs; decided from preflight evidence);
+- Staging **API** PostgreSQL runtime connection authenticates as a constrained login role
+  (`hivorr_api_login`, verified on staging) that:
+  - has `LOGIN`, `INHERIT`, `NOSUPERUSER`, `NOCREATEDB`, `NOCREATEROLE`, `NOREPLICATION` and
+    **`NOBYPASSRLS`**. The verified staging roles use **`LOGIN INHERIT ... NOBYPASSRLS`**;
+    `INHERIT` is required so the login receives the existing `hivorr_api` group-role grants
+    without `SET ROLE`. Direct probes verify `SET ROLE` to `hivorr_migrator`, `hivorr_breakglass`
+    and other group roles is denied `42501`. Do not change the verified model to `NOINHERIT`
+    without re-review;
+  - is a member **only** of the existing `hivorr_api` group role (exact single membership,
+    verified by tests and direct probes);
   - does **not** own application tables/sequences/functions and cannot run DDL.
-- Staging **worker** runtime connection (if `WORKER_DATABASE_URL` is distinct and/or the worker has
-  its own role) authenticates as a constrained `NOBYPASSRLS` role (candidate
-  `hivorr_worker_login` / `hivorr_worker`) with worker-only grants; confirm from preflight.
+- Staging **worker** runtime connection authenticates as the constrained `hivorr_worker_login`
+  login role with the same `LOGIN INHERIT ... NOBYPASSRLS` attributes, membership only in
+  `hivorr_worker`, worker-only grants, and no ownership/DDL. If the worker uses a distinct
+  credential it must not receive the API login URL.
 - Migration/DDL remains exclusively on the separate migrator credential; runtime secrets never
   receive `MIGRATOR_DATABASE_URL`.
 - PostgreSQL RLS is enforced on the actual runtime connection, with existing policies/grants and
@@ -38,13 +43,16 @@
 
 ## 2. Preconditions and approvals
 
-- [ ] `G4-001` Option A direction approved (recorded 2026-12-26).
-- [ ] Execution go-ahead, staging window, role/credential owner and rollback contact confirmed.
-- [ ] Current staging release SHA recorded and health verified before window.
-- [ ] Secret values available only in approved secret store/manager; no secrets in shell history
+All preconditions below were confirmed for the 2026-12-26 staging execution (see execution record).
+
+- [x] `G4-001` Option A direction approved (recorded 2026-12-26).
+- [x] Execution go-ahead, staging window, role/credential owner and rollback contact confirmed
+      (2026-12-26).
+- [x] Current staging release SHA recorded and health verified before window.
+- [x] Secret values available only in approved secret store/manager; no secrets in shell history
       or temporary files.
-- [ ] Rollback secret values/credential path identified and secured before changing anything.
-- [ ] Active staging worker understood (scaled 0/1) and scanner state known if E2E will run.
+- [x] Rollback secret values/credential path identified and secured before changing anything.
+- [x] Active staging worker understood (scaled 0/1) and scanner state known if E2E will run.
 
 ## 3. Read-only preflight audit (no change)
 
@@ -153,6 +161,17 @@ do not already match, so concurrent test/database replays and existing staging r
 without race failures. The normal CI `database migrations` job applies it from an empty database,
 verifies idempotency, and asserts the attributes, memberships and inherited privileges.
 
+**Applied migration is immutable; membership drift handling.** Never edit
+`20261226000500_roles_create_constrained_logins.sql` (or any other applied migration) once it has
+been applied — migration history/checksums would no longer match. The migration converges role
+attributes and the intended membership only; it does not purge unrelated memberships that may
+later drift in. Exact membership drift is detected by `scripts/test-db-migrations.mjs` (asserts
+the complete `pg_auth_members` set for each login role with no role-name filter, so any extra
+membership fails) and by the direct probes (`runtime login has only expected group membership`).
+Remediate drift only through the approved admin/migrator path by revoking the unintended role
+(`REVOKE <role> FROM <login>`; see §6.2), then re-run tests/probes. Never re-edit the applied
+migration or grant compensating extra roles.
+
 Set each login password only through the provider/protected secret-manager channel after the
 migration. Do not grant superuser/`BYPASSRLS`/`CREATEDB`/`CREATEROLE`/object ownership, and do not
 grant membership in migrator/admin/privileged roles.
@@ -167,7 +186,9 @@ grant membership in migrator/admin/privileged roles.
 Re-run §3.1/§3.2 for the new login role and confirm:
 - `rolsuper=false`, `rolbypassrls=false`, `rolcreatedb=false`, `rolcreaterole=false`;
 - not owner of application objects;
-- membership/grants limited to the intended API/worker group role;
+- membership/grants limited to the intended API/worker group role: `pg_auth_members` for each
+  login contains exactly the one expected group role (no unrelated role memberships; checked by
+  `pnpm test:db` and the direct probes). Revoke any drift through the admin path (§6.2);
 - no public/default privilege surprises (check default privileges in target schemas if granting
   appears unexpectedly broad).
 
@@ -180,9 +201,15 @@ Re-run §3.1/§3.2 for the new login role and confirm:
    `BACKEND_ENVIRONMENT_SETUP.md` / `STAGING_PROVISIONING.md`.
 3. Update the **staging** environment secret(s) through the approved GitHub/Fly pipeline path:
    - `DATABASE_URL` = constrained API login connection string (TLS/CA preserved);
-   - `WORKER_DATABASE_URL` = constrained worker login connection string if worker uses a distinct
-     credential; otherwise verify the shared runtime credential is constrained before proceeding.
+   - `WORKER_DATABASE_URL` = constrained worker login connection string (distinct credential);
+   - Supabase Session Pooler URLs must use the tenant-qualified username
+     `<role>.<project-ref>` (staging: `hivorr_api_login.hkswhaltyqfqkgswukfs` /
+     `hivorr_worker_login.hkswhaltyqfqkgswukfs`); a bare role username is refused;
    - Do not change `MIGRATOR_DATABASE_URL` to runtime credentials; do not place migrator URL on Fly.
+   - The normal staging deploy preflight runs `node scripts/verify-worker-database-role.mjs` and
+     `node scripts/verify-api-database-role.mjs` before staging runtime secrets are set. Both
+     refuse a confirmed non-role URL (and the workflow refuses identical API/worker URLs) and print
+     only the parsed host and role.
 4. Trigger the approved staging deployment/secret rollout via the existing staging workflow or
    founder-approved operational procedure. Do not edit machines by hand outside the approved path.
    Ensure API/worker restart and verify release SHA/health.
@@ -195,19 +222,38 @@ Re-run §3.1/§3.2 for the new login role and confirm:
 
 Run and record actual output/exit status:
 
-- PostgreSQL probes: `pnpm test:db`.
+- PostgreSQL probes: `pnpm test:db` (includes the seven-role schema/attribute assertions and the
+  complete `pg_auth_members` membership check for both login roles; any extra membership fails).
 - Integration suites relevant to auth/RLS: `pnpm test:integration:ep04` (and any other database
   suites affected by runtime role change, as determined by diff/architecture review).
 - If any migration/test script changed: `pnpm lint:migrations`, targeted tests, `pnpm typecheck`,
   `pnpm lint`, `pnpm format:check`, `pnpm docs:check`, `pnpm security:secrets`, link audits.
+- Pre-deploy role guards: `node scripts/verify-api-database-role.mjs` and
+  `node scripts/verify-worker-database-role.mjs` accept only the constrained login roles; they
+  report only parsed host/role (never password or full URL).
 - Staging runtime checks:
   - `/api/v1/health/live` and `/api/v1/health/ready` return expected `ready`, `environment:
     staging`, `configuration: ok`, `database: ok`, expected `releaseSha`;
   - worker scan/outbox health (scale worker 1 only for scan verification if needed, then idle 0);
-  - synthetic staging E2E with `--expect-release-sha <exact SHA>` and synthetic accounts/test-mode
-    data; verify non-party/non-participant deny checks and core Buy/Errand flows;
-  - direct SQL RLS probes under actual constrained login connection (not only `SET ROLE
-    hivorr_api`) proving outsider/policy denials and owner/participant allows.
+  - direct SQL RLS probes under the actual constrained login connection (not only `SET ROLE
+    hivorr_api`) proving outsider/policy denials and owner/participant allows. Run with TLS
+    certificate verification enabled (`rejectUnauthorized: true`); `scripts/verify-g4-001-rls.mjs`
+    accepts the public CA through `DATABASE_SSL_CA` and records `tls.certificateVerification` and
+    `tls.caSource` in its JSON. Where staging lacks `DATABASE_SSL_CA` (current residual `F-08`),
+    supply the public Supabase Root 2021 CA via `DATABASE_SSL_CA` for the probe window only; never
+    cite `rejectUnauthorized: false` as acceptance evidence;
+  - synthetic staging E2E **with no concurrent staging deployment, merge or worker-scale change
+    during the run window**: raise the worker for scan checks, bind the exact 40-hex release SHA
+    via `--expect-release-sha <40-hex>`, verify `/api/v1/health/ready` reports the same
+    `releaseSha` before and after the run, and discard/rerun if staging advances mid-run (as
+    happened with run16). Verify non-party/non-participant deny checks and core Buy/Errand flows;
+    return worker to idle 0;
+  - privileged fixture seeding (`scripts/e2e-ep04-seed.mjs`) cannot run as the constrained runtime
+    roles; it uses the staging `MIGRATOR_DATABASE_URL` only in the temporary workflow/runner
+    environment (never injected into Fly runtime). Formalizing/approving this privileged
+    fixture-seeding procedure is a recorded follow-up, not a reason to weaken runtime roles;
+  - retain sanitized seed output (the 8 PASS/0 FAIL lines plus `e2e-ep04-seed: OK`) with its
+    workflow run provenance and SHA-256 alongside the E2E JSON/log artifacts.
 - Record exact release SHA, run window/id, pass/fail/note/limit counts and artifact hashes; never
   include raw secrets or real personal data.
 
@@ -227,7 +273,9 @@ approved rollback/recovery path and never restores a `BYPASSRLS` runtime role.
    (`MIGRATOR_DATABASE_URL`, Session Pooler URL; `postgres` break-glass role). Never place the
    password or URL in shell history, logs, repository or chat. Generate new strong random passwords
    for `hivorr_api_login` and `hivorr_worker_login` inside the secure environment.
-3. Rotate via the approved admin path:
+3. Rotate via the approved admin path (through `MIGRATOR_DATABASE_URL`; the staging pooler admin
+   username is tenant-qualified, e.g. `postgres.<staging-project-ref>` — never print it with its
+   password):
    ```sql
    alter role hivorr_api_login password '<generated-in-secure-tool>';
    alter role hivorr_worker_login password '<generated-in-secure-tool>';
@@ -236,19 +284,29 @@ approved rollback/recovery path and never restores a `BYPASSRLS` runtime role.
 4. Update staging environment secrets through the approved GitHub environment path:
    `DATABASE_URL` = API login URL (`hivorr_api_login.<staging-project-ref>` on Session Pooler),
    `WORKER_DATABASE_URL` = worker login URL (`hivorr_worker_login.<staging-project-ref>` on Session
-   Pooler). Do not place `MIGRATOR_DATABASE_URL` on Fly and do not inject the API URL into the
-   worker.
+   Pooler). Supabase Session Pooler usernames **must** use the tenant-qualified
+   `<role>.<project-ref>` form; a bare role username is refused. Do not place `MIGRATOR_DATABASE_URL`
+   on Fly and do not inject the API URL into the worker.
 5. Trigger the normal staging deployment workflow so API/worker restart with the new secrets and
    staging migrations re-verify. Do not hand-edit machines.
 6. Verify `/api/v1/health/ready` (`ready`, `configuration: ok`, `database: ok`, expected release
    SHA), deploy smoke/worker start and worker reconciliation; verify actual `current_user` and
    `rolbypassrls=false` using the sanitized probes.
-7. If the exchange happens through the Supabase Session Pooler, allow a short propagation window
-   and verify through the deployment/health path: in the 2026-12-26 rehearsal, the immediate
-   in-script connection after `ALTER ROLE` failed with `password authentication failed`, while the
-   subsequent staging deployment (`51995295427`) with the same rotated secrets succeeded (API
-   health ready/database ok, worker started). Do not roll back the rotation on that transient
-   symptom; retry verification or deploy.
+7. If immediate post-rotation verification fails with `password authentication failed`, the exact
+   cause is **unproven** — do not attribute it definitively to Session Pooler propagation. Possible
+   causes include a pooler propagation delay, a stale pooled backend session, or a username format
+   issue. Diagnostic before any further rotation:
+   - confirm the runtime URL username is tenant-qualified `<role>.<staging-project-ref>` using the
+     preflight guards (`node scripts/verify-api-database-role.mjs`,
+     `node scripts/verify-worker-database-role.mjs`) or `pnpm db:check --expect-role <role>`
+     (these print only parsed host/role, never password or URL);
+   - re-trigger the normal staging deployment/health verification and allow a short retry window.
+   In the 2026-12-26 rehearsal, the immediate in-script connection after `ALTER ROLE` failed with
+   `password authentication failed for user "hivorr_api_login"`, while the subsequent normal
+   staging deployment (`51995295427`) with the same rotated secrets succeeded (API health
+   ready/database ok, worker started). **Do not roll back the rotation on that transient auth
+   symptom and never restore a `BYPASSRLS` runtime role; retry verification/deploy first.** Only
+   rotate again if the retry still fails after the username diagnostic.
 8. Record rotation time, reason, secret-name update timestamps only, deployment run/digest,
    restored health and role checks.
 
@@ -262,17 +320,26 @@ approved rollback/recovery path and never restores a `BYPASSRLS` runtime role.
 3. Do **not** re-enable `BYPASSRLS` silently as a rollback shortcut. If returning to a prior
    bypassing credential, record that `G4-001` remains open/partial and investigate before retry;
    any compensating-control path requires explicit founder decision.
+4. **Membership drift containment:** if a runtime login gains an unintended role membership, revoke
+   it through the approved admin path (`REVOKE <unexpected-role> FROM <login>`) and record the
+   changed role names (no secrets). Do not edit the applied provisioning migration and do not grant
+   compensating roles; re-run `pnpm test:db` and the direct probes to confirm the single expected
+   membership.
 
 ### 6.3 Verified rehearsal record
 
 - Rehearsal rotation was executed through a temporary, unmerged workflow (PR #389, run
-  `51995110267`): it connected as `postgres`, rotated both login passwords, and updated staging
-  GitHub secrets `DATABASE_URL` (timestamp `2026-12-26T19:11:40Z`) and `WORKER_DATABASE_URL`
-  (`19:11:41Z`). The workflow's immediate self-verification connection failed with
-  `password authentication failed for user "hivorr_api_login"`.
+  `51995110267`): it connected as the staging pooler admin, rotated both login passwords, and
+  updated staging GitHub secrets `DATABASE_URL` (timestamp `2026-12-26T19:11:40Z`) and
+  `WORKER_DATABASE_URL` (`19:11:41Z`). The workflow's immediate self-verification connection failed
+  with `password authentication failed for user "hivorr_api_login"`; the exact cause is unproven
+  (Session Pooler propagation delay, stale pooled backend session, or username format were not
+  distinguished).
 - A subsequent normal staging deployment run `51995295427` on release `187c11ad…` using those
   updated secrets succeeded (migration plan/apply/history, deploy API/worker, smoke), and health
   reported ready/config/database ok; this confirmed the rotated credentials and recovery path work.
+  It supports the §6.1 rule: diagnose the tenant-qualified username and retry the normal deploy
+  before treating a transient auth symptom as rollback; never restore `BYPASSRLS`.
 - Temporary rehearsal workflow PR #389 was closed without merge, its branch deleted, repository
   secret `G4_SECRET_WRITER` deleted, and helper files/in-container scripts removed (see execution
   record cleanup attestation). No `BYPASSRLS` runtime role was restored.
@@ -300,9 +367,23 @@ is authorised) and update G4 register/closure/evidence index:
       `NOBYPASSRLS`, single group membership).
 - [x] Confirm role/secret owner, staging window and rollback/break-glass custody.
 - [x] Confirm no missing grant requires a schema migration; reviewed role-provisioning migration
-      `20261226000500_roles_create_constrained_logins.sql` applied via staging deployment.
+      `20261226000500_roles_create_constrained_logins.sql` applied via staging deployment
+      (applied migration not edited; membership drift handled via tests/probes and admin revoke).
 - [x] Obtain execution go-ahead and complete direct probes, worker separation and credential
       recovery rehearsal.
-- [x] Final combined staging E2E on the post-remediation digest `28f583b…` (233 PASS / 0 FAIL).
+- [x] Final combined staging E2E on the post-remediation digest `28f583b…` (233 PASS / 0 FAIL;
+      seed 8 PASS / 0 FAIL; sanitized seed output retained and hashed; no concurrent deployment).
+- [x] Review-condition remediation (2026-12-27): API runtime role preflight guard
+      (`scripts/verify-api-database-role.mjs`) and deploy wiring, TLS certificate verification in
+      `scripts/verify-g4-001-rls.mjs`, full-membership drift assertion in
+      `scripts/test-db-migrations.mjs`, tests, TLS-verified direct probes on `28f583b…` (API
+      21 PASS / 0 FAIL; worker 13 PASS / 0 FAIL), and corrected runbook/record wording.
 - [ ] Focused specialist re-review and founder completion confirmation before marking `G4-001`
       closed / updating `C19`.
+
+Recorded follow-ups (do not weaken runtime roles; not claims of closure):
+
+- [ ] Formalize/approve the privileged fixture-seeding procedure for `e2e-ep04-seed` using staging
+      `MIGRATOR_DATABASE_URL` in a temporary runner only (never injected into Fly runtime).
+- [ ] Set staging `DATABASE_SSL_CA` (existing residual `F-08`) so staging TLS certificate
+      verification can use the configured public CA instead of a probe-time supplied CA.
