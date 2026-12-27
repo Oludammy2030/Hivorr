@@ -13,7 +13,7 @@
 
 import { Client } from "pg"
 
-import { buildProbeClientConfig } from "./lib/probe-connection.mjs"
+import { buildProbeClientConfig, evaluateProbeTls } from "./lib/probe-connection.mjs"
 
 const args = process.argv.slice(2)
 function flag(name) {
@@ -110,26 +110,22 @@ async function timeCheck(name, fn) {
 try {
   await client.connect()
 
-  const effectiveSsl = client.connectionParameters?.ssl
-  const verificationConfigured =
-    Boolean(effectiveSsl) &&
-    typeof effectiveSsl === "object" &&
-    effectiveSsl.rejectUnauthorized === true
   const tlsStateResult = await client.query(
     "select ssl, version, cipher, bits from pg_stat_ssl where pid = pg_backend_pid()",
   )
   const tlsState = tlsStateResult.rows[0]
-  const observedTls = {
-    ssl: tlsState?.ssl === true,
-    version: tlsState?.version ?? null,
-    cipher: tlsState?.cipher ?? null,
-    bits: tlsState?.bits ?? null,
-  }
-  const certificateVerification = verificationConfigured && observedTls.ssl
+  const tlsEvaluation = evaluateProbeTls({
+    effectiveSsl: client.connectionParameters?.ssl,
+    stream: client.connection?.stream,
+    backendSsl: tlsState,
+  })
+  const certificateVerification = tlsEvaluation.certificateVerification
+  const verificationConfigured = tlsEvaluation.verificationConfigured
+  const observedTls = tlsEvaluation.observed
   check(
     "connection uses TLS with certificate verification enabled",
     certificateVerification,
-    `observedSsl=${observedTls.ssl} version=${observedTls.version ?? "none"} verification=${verificationConfigured} caSource=${caSource}`,
+    `clientEncrypted=${observedTls.client.encrypted} clientAuthorized=${observedTls.client.authorized} protocol=${observedTls.client.protocol ?? "none"} verification=${verificationConfigured} caSource=${caSource} backendSsl=${observedTls.backend.ssl}`,
   )
 
   const identity = await client.query(
@@ -163,14 +159,27 @@ try {
   )
 
   const reverseMemberships = await client.query(
-    `select count(*)::int as count
-     from pg_auth_members am join pg_roles r on r.oid = am.roleid
-     where r.rolname = current_user`,
+    `select m.rolname as member, am.admin_option, am.inherit_option, am.set_option
+     from pg_auth_members am
+     join pg_roles r on r.oid = am.roleid
+     join pg_roles m on m.oid = am.member
+     where r.rolname = current_user
+     order by 1`,
+  )
+  const reverseMembers = reverseMemberships.rows
+  const reverseUsable = reverseMembers.filter((row) => row.inherit_option || row.set_option)
+  const reverseNonPlatform = reverseMembers.filter(
+    (row) => row.member !== "postgres" || row.admin_option !== true,
   )
   check(
-    "no role is a member of the runtime login",
-    reverseMemberships.rows[0]?.count === 0,
-    `members=${reverseMemberships.rows[0]?.count ?? "unknown"}`,
+    "no role can inherit or SET ROLE to the runtime login",
+    reverseUsable.length === 0,
+    `members=${reverseMembers.map((row) => row.member).join(",") || "none"}`,
+  )
+  check(
+    "reverse memberships are limited to the platform postgres admin grant",
+    reverseNonPlatform.length === 0,
+    `members=${reverseMembers.map((row) => row.member).join(",") || "none"}`,
   )
 
   if (mode === "worker") {
@@ -315,6 +324,12 @@ try {
           caSource,
           observed: observedTls,
         },
+        reverseMemberships: reverseMembers.map((row) => ({
+          member: row.member,
+          adminOption: row.admin_option,
+          inheritOption: row.inherit_option,
+          setOption: row.set_option,
+        })),
         checks,
         failed: failed.length,
         pass: checks.length - failed.length,

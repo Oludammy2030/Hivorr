@@ -76,3 +76,46 @@ export function buildProbeClientConfig(raw, { databaseSslCa } = {}) {
     },
   }
 }
+
+/**
+ * Derive the probe's TLS evidence from the effective client configuration and
+ * the connected socket rather than a literal.
+ *
+ * A Supabase Session Pooler terminates client TLS and connects to Postgres
+ * internally, so `pg_stat_ssl` describes the pooler-to-Postgres link and can
+ * report `ssl=false` even when the probe connection itself is TLS-verified.
+ * Both observed states are recorded. Certificate verification is true only
+ * when the effective `ConnectionParameters.ssl.rejectUnauthorized` is true,
+ * the connected socket is an authorized TLS stream, and its protocol is TLS.
+ */
+export function evaluateProbeTls({ effectiveSsl, stream, backendSsl } = {}) {
+  const verificationConfigured =
+    Boolean(effectiveSsl) &&
+    typeof effectiveSsl === "object" &&
+    effectiveSsl.rejectUnauthorized === true
+  const cipher = stream && typeof stream.getCipher === "function" ? stream.getCipher() : null
+  const client = {
+    encrypted: stream?.encrypted === true,
+    authorized: stream?.authorized === true,
+    protocol: stream && typeof stream.getProtocol === "function" ? stream.getProtocol() : null,
+    cipher: cipher?.name ?? null,
+    cipherVersion: cipher?.version ?? null,
+  }
+  const backend = {
+    ssl: backendSsl?.ssl === true,
+    version: backendSsl?.version ?? null,
+    cipher: backendSsl?.cipher ?? null,
+    bits: backendSsl?.bits ?? null,
+  }
+  const certificateVerification =
+    verificationConfigured &&
+    client.encrypted &&
+    client.authorized &&
+    typeof client.protocol === "string" &&
+    client.protocol.startsWith("TLS")
+  return {
+    certificateVerification,
+    verificationConfigured,
+    observed: { client, backend },
+  }
+}
