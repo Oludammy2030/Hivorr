@@ -5,7 +5,7 @@
 | **Document ID** | `EP-04-063` |
 | **Phase** | `EP-04` — Three-Party Commerce Orchestration Engine |
 | **Class** | `[FOUNDER]` — closure signature belongs to the founder only; an agent never signs on the founder's behalf |
-| **Status** | **`Verified`** — G5 signed by the founder on 2026-12-26 via explicit written instruction `1` (Close EP-04 through G5, explicitly accepting/dispositioning `C18`/`C19` as partial and the recorded residual/condition register). EP-04 is **closed** on the staging evidence in §3. The residual risks, recorded partial criteria (`C18`, `C19`) and open conditions in §4 are accepted or carried forward as recorded there. |
+| **Status** | **`Verified`** — G5 signed by the founder on 2026-12-26 via explicit written instruction `1` (Close EP-04 through G5, explicitly accepting/dispositioning `C18`/`C19` as partial and the recorded residual/condition register). EP-04 is **closed** on the staging evidence in §3. **Post-closure addendum (2026-12-27):** after G4-001 remediation and focused specialist review, founder instruction `approve` records `G4-001` closed and `C19` **Met** — current tally **23 Met / 1 Partial (`C18`) / 0 Not applicable / 0 Unmet** (§9); `C18` and all other recorded conditions remain carried. |
 | **Phase outcome** | **`Closed`** — G5 signature recorded 2026-12-26. `EES` §9.1 has no separate phase-closure status; §9.2 provides that a phase closes only through G5. |
 | **Date prepared** | 2026-12-26 |
 | **Date signed** | 2026-12-26 |
@@ -27,6 +27,14 @@
 > allocations outside the original 32 core phase packages; they are transparently recorded in the
 > evidence index and are not functional phase criteria.
 
+> **Post-closure addendum (2026-12-27).** The signed G5 decision, evidence base at `1ef2cf9…`,
+> `C18` Partial status and residual/condition register are unchanged. After `G4-001` runtime-role RLS
+> remediation and focused specialist re-review, founder written instruction **`approve`** on
+> 2026-12-27 records `G4-001` **closed** and `C19` **Met**; current tally is **23 Met / 1 Partial
+> (`C18`) / 0 Not applicable / 0 Unmet** (see §9). `C19` was Partial at G5; it is not retroactively
+> relabelled in the historical G5-time tables below where those are explicitly stated as G5-time.
+> EP-05 remains not opened and production/G4 remain separate and not approved.
+
 ---
 
 ## 1. Closure decision
@@ -40,10 +48,11 @@ residual/condition register** in the implementation session on 2026-12-26, given
 the `EP-04-063` G5 decision request. The agent recorded the instruction and did not sign on the
 founder's behalf.
 
-1. **Criterion state.** `C1`–`C17` and `C20`–`C24` are **Met** (22 criteria); `C24` is met by the
-   founder's G5 signature in §6. `C18` (audit catalogue/coverage) and `C19` (RLS fails closed)
-   remain **Partial**, accepted as disclosed at G5 with the conditions in §1.1/§4. The full tally
-   is **22 met, 2 partial, 0 not applicable, 0 unmet**.
+1. **Criterion state.** At G5 signature, `C1`–`C17` and `C20`–`C24` are **Met** (22 criteria);
+   `C24` is met by the founder's G5 signature in §6. `C18` (audit catalogue/coverage) and `C19`
+   (RLS fails closed) were **Partial** at G5 with the conditions in §1.1/§4 (G5 tally **22 met,
+   2 partial, 0 not applicable, 0 unmet**). **Post-closure (2026-12-27):** `C19` is **Met** after
+   `G4-001` closure (§9); current tally is **23 met, 1 partial (`C18`), 0 not applicable, 0 unmet**.
 2. **High findings.** `EP-04-062` found no unresolved critical or high finding; H-01–H-04 were
    remediated with code, migration, tests and CI wiring and verified locally, with all six second
    specialist reviews **PASS WITH CONDITIONS** (database focused re-review **PASS WITH CONDITIONS**
@@ -55,12 +64,14 @@ founder's behalf.
    actions; missing-event coverage is not proven for every EP-04 namespace. G5 accepts the partial
    criterion as disclosed with the condition that catalogue declarations/coverage are extended or
    a founder-approved compensating control is recorded before production/G4 (M-01).
-4. **`C19` partial accepted as disclosed.** EP-04 tables have forced RLS, one-per-operation
-   policies, column-scoped grants and allow/deny probes passing under `hivorr_api`, and services
-   carry explicit participant filters; the inherited staging API runtime DB role still has
-   `rolbypassrls = true`, so runtime RLS is not enforced. G5 accepts the partial criterion as
-   disclosed with the condition that the runtime role is remediated or a founder-approved
-   compensating control is recorded before production/G4 (M-10).
+4. **`C19` partial accepted as disclosed at G5 — resolved post-closure.** At G5, EP-04 tables had
+   forced RLS, one-per-operation policies, column-scoped grants and allow/deny probes passing under
+   `hivorr_api`, and services carried explicit participant filters; the inherited staging API
+   runtime DB role had `rolbypassrls = true`, so runtime RLS was not enforced. G5 accepted the
+   partial criterion with the condition that the runtime role be remediated or a founder-approved
+   compensating control recorded before production/G4 (M-10). **Post-closure (2026-12-27):** the
+   runtime role was remediated and verified by `G4-001`; founder instruction `approve` records
+   `G4-001` closed and `C19` **Met** (§9).
 5. **Residual risks and conditions.** By the same explicit instruction, the founder accepts/
    dispositions the recorded `EP-04-062` residual and condition register in §1.1/§4 as disclosed,
    with owners and pre-production/G4 conditions carried; none is claimed fixed. R1/R2 counsel
@@ -81,14 +92,14 @@ none is claimed fixed.
 | Item | State / missing evidence | Owner | Condition before production/G4 |
 |---|---|---|---|
 | **`C18` — Audit complete** | **Partial** — EP-04 mutations inspected emit in-transaction audit and key flows/tests assert rows, but the EP-02 audit catalogue/coverage test excludes `market.*`/`errands.*`/`logistics.*` and `appendAudit` shape enforcement skips undeclared actions; missing-event coverage is not proven for every EP-04 namespace. | Platform/audit + EP-04 module owners | Extend catalogue declarations and bidirectional coverage/shape enforcement (or record a founder-approved compensating control) before production/G4; detailed as M-01. |
-| **`C19` — RLS fails closed** | **Partial** — EP-04 tables have forced RLS, one-per-operation policies, column-scoped grants and allow/deny probes passing under `hivorr_api`, and EP-04 services carry explicit participant filters; inherited staging API runtime DB role has `rolbypassrls = true`. | Architect | Remove `BYPASSRLS`/use constrained runtime role or record a founder-approved compensating control before production/G4; re-run RLS allow/deny and staging non-party probes. |
+| **`C19` — RLS fails closed** | **Met (post-closure, 2026-12-27)** — condition satisfied by `G4-001`: staging API/worker runtime logins are constrained `hivorr_api_login`/`hivorr_worker_login` (`LOGIN INHERIT ... NOBYPASSRLS`), final TLS-verified direct probes on staging `8a26e10…` passed API 26/0 and worker 18/0, and combined E2E 233/0 + seed 8/0 on `28f583b…`; at G5 this row was **Partial** because the inherited runtime role had `rolbypassrls = true`. | Architect | **Satisfied** by `G4-001` closure (founder instruction `approve`, 2026-12-27); see §9 and `G4-001-RUNTIME-RLS-REMEDIATION-EXECUTION.md`. Recorded follow-ups (staging `DATABASE_SSL_CA` `F-08`, production workflow role-guard gap, runtime pool URL-override hardening) remain tracked before production/G4. |
 | **M-01** | Audit catalogue/coverage gap (see `C18`). | Platform/audit + module owners | As `C18`; not claimed fixed. |
 | **M-02** | Dual-control `PARTIAL_REFUND` payouts credited to seller/rider wallets are omitted from earnings/analytics `status = 'released'` queries; reporting understatement (no money loss). | Architect / Founder | Define/implement representation and tests or explicitly accept residual before production/G4; not claimed fixed. |
 | **M-06** | Dispatch context functions (`market.order_dispatch_context`, `errands.errand_dispatch_context`) require only any authenticated account for arbitrary request UUIDs. | Market/errands/logistics + Database | Bind to participant/assigned-provider/dispatch relationship or worker-safe projection; add deny probes before production/G4. |
 | **M-07** | Logistics provider/offer helpers lack caller-context/role binding (`public_dispatch_provider_profiles`, `public_active_assignment_provider_ids`, `public_context_active_assignment`, API-role expiry/cancel functions). | Logistics + Database | Restrict to worker/participant eligibility; add non-provider/non-worker deny probes before production/G4. |
 | **M-08** | Rating reveal functions accept null/foreign context and return raw rating rows to API-role callers (`DB-EP04-07`). | Market/errands + Database | Bind to participant/counterparty or dedicated worker function returning only transitioned identifiers; add outsider/null probes before production/G4. |
 | **M-09** | Module-schema `SECURITY DEFINER` functions conflict with Database Rules §7.4/§11.5; mitigations are pinned `search_path`, revoked PUBLIC, API-only grants, definer-only policies and Data API disabled. | Architect / Founder | Record formal deviation/ruling or migrate helpers to `private` before production/G4; previously recorded `AR-EP04-060-04`. |
-| **M-10 / inherited `C19`** | Inherited runtime-role RLS bypass (`C19`) on staging; explicit service filters are a second line only. | Architect | As `C19`; carried, not fixed. |
+| **M-10 / inherited `C19`** | **Resolved post-closure by `G4-001` (2026-12-27, §9)** — inherited runtime-role RLS bypass on staging; at G5 carried, not fixed. | Architect | Satisfied by constrained runtime roles, direct probes and focused review; follow-ups recorded in `G4-001` execution record §6 before production/G4. |
 | **M-11 / remediation follow-ups** | Seed identity regression (`M-11`) fixed statically; migration filename lint fixed/renamed; permission/probe specificity fixed; CI GitHub Actions run of new EP-04 integration step not executed (no commit/push); fresh staging E2E after remediation migration not run. | Architect / DevOps / Founder | Execute and record green CI database-job run and fresh staging E2E/re-verification of remediation changes before production/G4; staging evidence remains `EP-04-060` test-mode/synthetic at `1ef2cf9…`. |
 | **Low residuals** | L-01 rider earnings page-summary label; L-02 `getRiderRatingStats` caller param trust; L-04 `test:gates` proof-scope wording; L-05 POD code column-grant hardening; L-06 finance↔admin coupling; L-07 worker placeholder DI; L-08 auto-release denial audit noise (`L-03`/`L-09`/`L-10`/`L-11` were fixed). | Owners in `EP-04-062-REVIEW.md` §3 | Record/accept at G5; none is an unmitigated high. |
 | **EP-03/EP-02 carried residuals** | EP-03 `C18`/`C19` accepted partial, `M-07` expired `EX-20` `picomatch` acceptance, `M-01`–`M-11`/`L-01`–`L-13`; EP-02 `M-02` per-process rate limiter/`M-03` public webhook limit/`EP-02-044`; provisional naira caps/unselected verification vendor. | Architect / Founder | Carried, not fixed by EP-04; address or accept before production/G4 as recorded in EP-04 entry record §2.1 and evidence index §5.1. |
@@ -102,7 +113,8 @@ none is claimed fixed.
 
 Full evidence paths, narrative and traceability register are in
 `documents/Task-Implementation/EP-04/EP-04-EVIDENCE-INDEX.md` §2–§4. States below are the
-**final** states at G5 signature (2026-12-26).
+**G5-signature** states (2026-12-26), except `C19`, which is updated to its current post-closure
+state (`Met`, 2026-12-27, §9).
 
 | # | Criterion | State | Key inspectable evidence |
 |---|---|---|---|
@@ -124,18 +136,20 @@ Full evidence paths, narrative and traceability register are in
 | `C16` | Merchant analytics and rider performance | **Met** | Analytics/rider-performance services/tests; `EP-04-041.md` |
 | `C17` | Messaging and notifications | **Met** | Messaging/notifications migrations/tests; staging real-thread denies; `EP-04-042/043/060.md` |
 | `C18` | Audit complete | **Partial** | In-transaction audit exists and key flows/tests assert rows; EP-02 catalogue/coverage excludes `market.*`/`errands.*`/`logistics.*`, `assertDeclared` skips undeclared actions; `EP-04-062-REVIEW.md` M-01; condition in §1.1 |
-| `C19` | RLS fails closed | **Partial** | Forced RLS/policies/grants/probes pass under `hivorr_api`; inherited staging runtime role `rolbypassrls = true`; service participant filters as second line; condition in §1.1 |
+| `C19` | RLS fails closed | **Met** (post-closure 2026-12-27; **Partial** at G5) | Forced RLS/policies/grants/probes under constrained `hivorr_api_login`/`hivorr_worker_login` (`NOBYPASSRLS`); `G4-001` final probes on staging `8a26e10…` API 26/0, worker 18/0; combined E2E 233/0 + seed 8/0 on `28f583b…`; `G4-001` closed by founder instruction `approve` 2026-12-27 (§9) |
 | `C20` | Visual identity preserved | **Met** | `visual/slice-baseline/manifest.json` (79 screens × 3 widths = 237 PNGs); prior 96 unchanged; 237/237 byte-identical; seeded 1 px proof; `EP-04-054/060.md` and visual evidence JSON |
 | `C21` | No out-of-scope flow | **Met** | `tests/module-boundaries.test.ts`, `openapi-route-coverage.test.ts`, `workspace-contracts.test.ts`, `app-shell.test.tsx`, `bundle-targets.test.ts`, `backend-target.test.ts`; `src/app/route-manifest.ts`; `EP-04-050`–`054` |
 | `C22` | Staging E2E green and quality gates honest | **Met** | `EP-04-060-staging-run.md` at `1ef2cf9…`: 233 PASS / 0 FAIL / 3 NOTE / 1 LIMIT + seed 8 PASS; readiness/configuration/database ok; visual 237/237; gates 41/41, contracts 29/29, `test:db` 125 at EP-04-060 (126 at review remediation), typecheck/lint/boundaries/format/docs/secrets/build; staging test-mode/synthetic limits in §3/§5 |
 | `C23` | Review complete | **Met** | `EP-04-062-REVIEW.md`; `execution-records/EP-04-062.md`; six initial + six second specialist reviews complete (all second PASS WITH CONDITIONS; no unresolved critical/high); H-01–H-04 remediated; residuals M-01–M-11/L-01–L-11 recorded; `D-072-01` |
 | `C24` | Closure signed | **Met** | Signed by founder 2026-12-26 via explicit written instruction `1` (Close EP-04 through G5, explicitly accepting/dispositioning `C18`/`C19` as partial and the recorded residual/condition register); §6 approval source/signature block; `C18`/`C19` remain Partial accepted as disclosed with conditions |
 
-**Final result:** **22 Met, 2 Partial (`C18`, `C19`, accepted as disclosed with conditions), 0 Not
-applicable, 0 Unmet (`C24` Met by founder G5 signature).**
-**EP-04 is Closed through G5 on staging evidence (2026-12-26).** `C18`/`C19` are not relabelled as
-Met; their conditions remain carried before production/G4. EP-05 is not opened and production/G4
-is separate.
+**Final result (G5 signature, 2026-12-26):** **22 Met, 2 Partial (`C18`, `C19`, accepted as
+disclosed with conditions), 0 Not applicable, 0 Unmet (`C24` Met by founder G5 signature).**
+**Current result (post-closure addendum §9, 2026-12-27):** **23 Met, 1 Partial (`C18`, accepted as
+disclosed with condition), 0 Not applicable, 0 Unmet** — `C19` resolved to **Met** by `G4-001`
+closure per founder instruction `approve`; `C18` and other recorded conditions remain carried
+before production/G4. **EP-04 is Closed through G5 on staging evidence (2026-12-26).** EP-05 is not
+opened and production/G4 is separate and not approved.
 
 ---
 
@@ -182,7 +196,7 @@ claimed fixed by this record.
 | ID | Severity/state | Risk / limit and required disposition |
 |---|---|---|
 | `C18` / M-01 | Partial / Medium | Audit catalogue/coverage gap for EP-04 namespaces; extend coverage/shape enforcement or approved compensating control before production/G4 |
-| `C19` / M-10 | Partial / inherited | Runtime role `rolbypassrls=true`; remove BYPASSRLS/use constrained role or approved compensating control before production/G4; service filters second line |
+| `C19` / M-10 | **Resolved post-closure 2026-12-27** (Partial at G5) | Runtime role `rolbypassrls=true` removed by `G4-001`; constrained runtime logins verified by direct probes and focused review; recorded follow-ups in `G4-001` execution record §6 before production/G4; see §9 |
 | M-02 | Medium | Dual-control partial-refund payouts omitted from earnings/analytics reporting; define representation/test or accept residual before production/G4 |
 | M-06 | Medium | Dispatch-context caller binding; restrict/add deny probes before production/G4 |
 | M-07 | Medium | Logistics helper/offer-expiry caller binding; restrict/add deny probes before production/G4 |
@@ -269,6 +283,7 @@ applicable / 0 unmet; `EP-04-063` COMPLETED), `PHASE_EXECUTION_TRACKER.md` (`EP-
 | 0.1 | 2026-12-26 | Draft closure record prepared from `EP-04-061` evidence index, `EP-04-062` review record, `EP-04-060` staging/visual evidence and criterion/traceability registers; phase outcome not decided, `C24` unmet, unsigned, founder G5 decision pending | Not signed — draft only |
 | 1.0 | 2026-12-26 | Founder G5 decision recorded from explicit written instruction `1` (Close EP-04 through G5, explicitly accepting/dispositioning `C18`/`C19` as partial and the recorded residual/condition register); status `Verified`; phase outcome `Closed` through G5 on staging evidence; `C24` Met; final tally 22 met / 2 partial (`C18`, `C19` accepted as disclosed with conditions) / 0 not applicable / 0 unmet; signature/approval source recorded; `EP-04-063` COMPLETED; EP-05 not opened; production/G4 separate | Founder G5 signed 2026-12-26 — explicit written instruction `1` |
 | 1.1 | 2026-12-26 | Post-closure staging deployment and re-verification addendum: EP-04 commitments merged/deployed through PR #351 and current staging `1206c205deb8df478f70f2be6386681633badb63` verified with fresh E2E **233 PASS / 0 FAIL / 3 NOTE / 1 LIMIT** + seed **8 PASS / 0 FAIL**; PR CI integration step passed; signed G5 decision, tally (`C24` Met, 22/2/0/0), residual conditions and EP-05 non-opening unchanged | Record update only — no change to founder G5 signature/decision |
+| 1.2 | 2026-12-27 | Post-closure `G4-001` completion addendum (§9): after constrained runtime-role RLS remediation, final TLS-verified probes on staging `8a26e10…` (API 26/0, worker 18/0), final combined E2E 233/0 + seed 8/0 on `28f583b…`, and focused specialist re-review (no BLOCKING/CRITICAL/HIGH; 2 PASS, 4 PASS WITH CONDITIONS), founder written instruction `approve` records `G4-001` **closed** and `C19` **Met**; current tally **23 Met / 1 Partial (`C18`) / 0 Not applicable / 0 Unmet**; `C18` and other conditions/follow-ups remain carried; signed G5 decision historical content retained; EP-04 remains Closed through G5; no production/G4 approval; EP-05 not opened | Founder instruction `approve` 2026-12-27 — record update only; no change to G5 signature authority |
 
 ---
 
@@ -293,7 +308,49 @@ Post-closure verification evidence:
   (`pnpm test:integration:ep04`).
 - Disclosed limit remains: dual-control dispute resolution requires control-host operator
   approvals and is not exercised by the app-audience runner (covered by repository tests).
-- **No change to the signed G5 decision:** `EP-04` remains `Closed` through G5; `C24` **Met**;
-  tally **22 Met / 2 Partial (`C18`, `C19`) / 0 Not applicable / 0 Unmet**; `C18`/`C19` conditions
-  and other pre-production/G4 conditions remain carried; EP-05 not opened; production/G4 separate.
-  Visual baseline evidence remains `EP-04-060` at `1ef2cf9…` and was not re-run by this verification.
+- **No change to the signed G5 decision (as at 2026-12-26; superseded for `C19`/tally by §9):**
+  `EP-04` remains `Closed` through G5; `C24` **Met**; tally at that time **22 Met / 2 Partial
+  (`C18`, `C19`) / 0 Not applicable / 0 Unmet**; `C18`/`C19` conditions and other pre-production/G4
+  conditions remained carried; EP-05 not opened; production/G4 separate. Visual baseline evidence
+  remains `EP-04-060` at `1ef2cf9…` and was not re-run by this verification. **Post-closure §9
+  (2026-12-27):** `C19` is now **Met**; current tally **23 Met / 1 Partial (`C18`) / 0 N/A / 0
+  Unmet**.
+
+---
+
+## 9. Post-closure `G4-001` completion — `C19` updated to Met (2026-12-27)
+
+`G4-001` (runtime database role RLS remediation, Option A) remediated the `C19`/M-10 condition
+carried at G5. Evidence: `documents/Engineering-Execution/G4-001-RUNTIME-RLS-REMEDIATION-EXECUTION.md`,
+`G4-001-RUNTIME-RLS-REMEDIATION-TASK.md`, `G4-001-RUNTIME-RLS-REMEDIATION-RUNBOOK.md`, and
+`G4-PRE-PRODUCTION-REMEDIATION-REGISTER.md`.
+
+- **Remediation:** staging API/worker runtime logins are constrained
+  `hivorr_api_login`/`hivorr_worker_login` (`LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE
+  NOBYPASSRLS NOREPLICATION`), members only of `hivorr_api`/`hivorr_worker`, with migrator/DDL
+  separate and distinct API/worker credentials. Provisioning migration
+  `20261226000500_roles_create_constrained_logins.sql` is applied/immutable; recovery/rotation path
+  rehearsed; strict runtime-role deploy guards wired to staging preflight.
+- **Verification:** final TLS-verified direct probes on staging `8a26e10…` passed API **26 PASS /
+  0 FAIL**, worker **18 PASS / 0 FAIL** (observed client TLS `TLSv1.3`; backend `pg_stat_ssl=false`
+  disclosed under Supabase Session Pooler); combined staging E2E **233 PASS / 0 FAIL / 3 NOTE /
+  1 LIMIT** + seed **8 PASS / 0 FAIL** on `28f583b…` (runtime-equivalent for G4-001's
+  workflow/scripts/tests-only diff; staging `8a26e10…` also contains unrelated EP-UPD-004 changes,
+  disclosed); artifact hashes recorded in the execution record §4.
+- **Focused specialist re-review:** `code-reviewer` PASS, `database-reviewer` PASS;
+  `devops-platform-engineer`, `architecture-reviewer`, `security-auditor`, `test-reviewer` PASS
+  WITH CONDITIONS; no `BLOCKING`/`CRITICAL`/`HIGH` finding; all round-1/round-2 findings verified
+  remediated (execution record §7 / task §14).
+- **Founder instruction:** explicit written founder instruction **`approve`** on 2026-12-27, given
+  in response to the closure request presenting the final evidence, re-review verdicts and
+  follow-ups, approves `G4-001` closure, the E2E runtime-equivalence evidence scope and tracking of
+  the recorded follow-ups. It is **not** production/G4 approval, not EP-05 opening, and does not
+  waive the recorded follow-ups before production/G4 (staging `DATABASE_SSL_CA` `F-08`, production
+  workflow role-guard gap, runtime pool `server/src/db/pool.ts` URL-override hardening, privileged
+  fixture-seeding procedure, E2E/visual refresh for later digests).
+- **Effect:** `G4-001` register item is `CLOSED — VERIFIED`; `C19` is **Met**; current EP-04 tally
+  is **23 Met / 1 Partial (`C18`) / 0 Not applicable / 0 Unmet**. `C18`/M-01 and all other
+  recorded residuals/conditions remain carried before production/G4. EP-04 remains **Closed**
+  through G5 (signed 2026-12-26); EP-05 remains not opened; production/G4 remains separate and not
+  approved. This addendum does not alter the historical G5 signature block or the evidence then
+  relied on.

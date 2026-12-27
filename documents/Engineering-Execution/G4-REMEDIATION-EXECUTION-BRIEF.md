@@ -39,6 +39,33 @@ The inherited staging API runtime database connection has `rolbypassrls = true`;
 policies, grants and `hivorr_api` probes exist, and service participant filters are a second line,
 but runtime RLS is not enforced. This affects platform-wide data-boundary claims, not only EP-04.
 
+**Status (2026-12-26/27):** Founder approved **Option A** direction (`approved`) and execution
+go-ahead (`execute G4-00`); scoped task document and runbook at
+`G4-001-RUNTIME-RLS-REMEDIATION-TASK.md` and `G4-001-RUNTIME-RLS-REMEDIATION-RUNBOOK.md`. Option A
+was executed on staging: constrained `hivorr_api_login`/`hivorr_worker_login` runtime roles
+(`LOGIN INHERIT ... NOBYPASSRLS`), worker credential separation, credential recovery/rotation
+rehearsal, reproducible password-free provisioning migration, direct RLS probes and final combined
+staging E2E (233 PASS / 0 FAIL + seed 8 PASS / 0 FAIL on `28f583b…`) are recorded in
+`G4-001-RUNTIME-RLS-REMEDIATION-EXECUTION.md`. Review-condition remediation (API runtime-role
+preflight guard, probe TLS certificate verification, full-membership drift assertion, corrected
+docs) deployed on staging release `e59b204…`; round-2 hardening (PR #399 strict shared role guard
+refusing query/fragment overrides + `verify-backend-target` preflight, merged `451da11…`; PR #401
+probe client-TLS observation and reverse-membership assertions, merged `9319a88…`) was deployed to
+staging HEAD `8a26e10…`, where final hardened probes passed API **26/0** and worker **18/0** with
+observed client TLS verification (`TLSv1.3`; backend `pg_stat_ssl=false` under Session Pooler
+disclosed). Staging HEAD also includes the unrelated EP-UPD-004 merge (`a384af0`, migration
+`20261227000100`); G4-001's own diff remains workflow/scripts/tests. Focused specialist re-reviews
+are complete against the final revision: `code-reviewer` and `database-reviewer` **PASS**;
+`devops-platform-engineer`, `architecture-reviewer`, `security-auditor` and `test-reviewer`
+**PASS WITH CONDITIONS**; no BLOCKING/CRITICAL/HIGH finding. **Founder written instruction
+`approve` 2026-12-27** closed `G4-001` (`CLOSED — VERIFIED`), updated `C19` to **Met** (current
+EP-04 tally **23 Met / 1 Partial (`C18`) / 0 N/A / 0 Unmet**; `EP-04-G5-CLOSURE.md` §9), accepted
+E2E runtime-equivalence on `28f583b…` for G4-001's tooling-only diff, and recorded the following
+follow-ups as tracked before production/G4: staging `DATABASE_SSL_CA` (`F-08`), production workflow
+role-guard gap, runtime pool URL-override hardening, privileged fixture seeding and E2E/visual
+refresh for later digests. These follow-ups are not waived for production/G4. No production/G4
+approval and no EP-05 opening; `C18` and other G4 items remain open.
+
 ### Options
 
 **Option A (recommended): constrained runtime role without `BYPASSRLS`.**
@@ -109,14 +136,24 @@ owner and review date.
 
 ## 4. Audit coverage (`G4-002` / `M-01`)
 
+- **Status (2026-12-27):** founder written instruction `Scope G4-002 first` authorised scoping only.
+  Task document, implementation plan and approval request prepared at
+  `G4-002-AUDIT-COVERAGE-TASK.md`; **execution approval pending**; `G4-002` remains `OPEN` and
+  `C18` remains **Partial** (no code/test/catalogue change yet).
 - Extend EP-02 audit action declarations/catalogue for EP-04 `market.*`, `errands.*`, `logistics.*`
-  actions and make `appendAudit` shape enforcement fail for undeclared actions.
+  actions and make `appendAudit` shape enforcement fail for undeclared actions. Scoping observation:
+  `audit-actions.ts` already declares EP-04 `commerce.dispute_*`/`commerce.rating_*` actions but no
+  `market.*`/`errands.*`/`logistics.*` declarations; `tests/audit-coverage.test.ts` prefixes omit
+  EP-04 namespaces, and prefix expansion needs justified non-action handling for capability
+  keys/activity ids/lookup values.
 - Add bidirectional coverage test: every declared audited EP-04 action has a reachable mutation
   check and every inspected mutation has a declared audited action; keep key flows asserting rows.
 - If full catalogue expansion is split from shape enforcement, record partial state honestly and
   keep `C18` Partial until the whole condition is verified.
 - Acceptance evidence: updated catalogue/tests/probes, test failures for seeded omission/missing
-  declaration, no weakening of existing audit tests.
+  declaration, no weakening of existing audit tests; specialist review (`code-reviewer`,
+  `security-auditor`, `test-reviewer`, `architecture-reviewer`) and explicit founder completion
+  approval before `C18`/register update; no production/G4 approval; EP-05 not opened.
 
 ## 5. Other EP-04 residuals (`G4-003`, `G4-008`)
 
@@ -188,9 +225,14 @@ Refresh current state from authoritative release/config records; produce/verify 
 
 ## 9. Immediate founder decision checklist
 
-- [ ] Approve `G4-001` Option A (constrained runtime role without `BYPASSRLS`) and name role/secret
-      owner/window; or select Option B with recorded compensating-control terms.
-- [ ] Approve scoping of `G4-004`–`G4-007` and `G4-002` implementation tasks (or record deferral).
+- [x] Approve `G4-001` Option A (constrained runtime role without `BYPASSRLS`) and name role/secret
+      owner/window (`approved` + `execute G4-00`, 2026-12-26; staging execution/evidence recorded).
+      Founder written instruction `approve` 2026-12-27 closed `G4-001` and updated `C19` to **Met**
+      (current EP-04 tally 23 Met / 1 Partial (`C18`) / 0 N/A / 0 Unmet); recorded follow-ups remain
+      tracked before production/G4; no production/G4 approval and no EP-05 opening.
+- [x] Scope `G4-002` implementation task — founder written instruction `Scope G4-002 first`
+      (2026-12-27); task/plan at `G4-002-AUDIT-COVERAGE-TASK.md`; **execution approval pending**.
+- [ ] Approve scoping of `G4-004`–`G4-007` implementation tasks (or record deferral).
 - [ ] Decide `G4-003` and `G4-008` fix vs residual acceptance.
 - [ ] Start R1/R2 counsel pack (`G4-011`) and decide independent review/VAPT (`G4-012`).
 - [ ] Schedule visual refresh (`G4-013`) and assign G4 evidence owners (`G4-014`/`G4-015`).
