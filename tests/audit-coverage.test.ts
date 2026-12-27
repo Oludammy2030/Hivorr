@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs"
 import path from "node:path"
 
-import { CAPABILITY_IDS } from "@hivorr/shared"
+import { ACTIVITY_IDS, CAPABILITY_IDS } from "@hivorr/shared"
 import { describe, expect, it } from "vitest"
 
 import { requiresReason } from "../server/src/modules/platform"
@@ -30,17 +30,37 @@ const SOURCE_ROOT = path.join(process.cwd(), "server", "src")
 const CATALOGUE = path.join(SOURCE_ROOT, "modules", "platform", "audit-actions.ts")
 
 /**
- * Strings that look like EP-02 actions but are not emitted audit actions:
+ * Strings that look like audit actions but are not emitted audit actions:
  *
  * - `finance.ledger.post` and `profile.verification.submit` are idempotency
  *   scopes, deliberately namespaced like the action they accompany;
  * - `verification.review` is the capability id whose permission key is
- *   `admin.verification.review`; it is an authority name, not an event.
+ *   `admin.verification.review`; it is an authority name, not an event;
+ * - `market.order_paid` and `logistics.dispatch_timeout_scheduled` are
+ *   outbox/notification event types only (their audit actions are
+ *   `market.order_funded` and `logistics.dispatch_offered`; no audit event
+ *   with these names is emitted);
+ * - `logistics.record_evidence_scan` and `logistics.release_evidence_scan`
+ *   are SQL function identifiers called by the worker, not audit actions;
+ * - `market.order.fund` and `errands.request.fund` are idempotency scopes
+ *   (like `finance.ledger.post` above), and
+ *   `logistics.delivery.stop_complete` is an outbox/tracking event name whose
+ *   audit action is `logistics.delivery_stop_completed`.
+ *
+ * Capability ids and activity ids are excluded programmatically below: they
+ * share the EP-04 dotted prefixes but are authority names, not events.
  */
 const NON_ACTION_STRINGS: ReadonlySet<string> = new Set([
   "finance.ledger.post",
   "profile.verification.submit",
   "verification.review",
+  "market.order_paid",
+  "logistics.dispatch_timeout_scheduled",
+  "logistics.delivery.stop_complete",
+  "logistics.record_evidence_scan",
+  "logistics.release_evidence_scan",
+  "market.order.fund",
+  "errands.request.fund",
 ])
 
 const QUOTED_STRING = /"([^"\n]+)"/g
@@ -68,10 +88,13 @@ const EP02_PREFIXES = [
   "messaging.attachment_",
   "notification.read_",
 ]
+const EP04_PREFIXES = ["market.", "errands.", "logistics."]
+const NON_ACTION_AUTHORITIES: ReadonlySet<string> = new Set([...CAPABILITY_IDS, ...ACTIVITY_IDS])
 
 function isEp02Candidate(value: string): boolean {
+  if (NON_ACTION_STRINGS.has(value) || NON_ACTION_AUTHORITIES.has(value)) return false
   if (value === "identity.kyc_tier_changed") return true
-  return EP02_PREFIXES.some((prefix) => value.startsWith(prefix))
+  return [...EP02_PREFIXES, ...EP04_PREFIXES].some((prefix) => value.startsWith(prefix))
 }
 
 function sourceFiles(directory: string): string[] {
@@ -108,18 +131,27 @@ function sorted(values: Iterable<string>): string[] {
   return [...values].sort()
 }
 
-describe("EP-02 audit coverage", () => {
+describe("EP-02 and EP-04 audit coverage", () => {
   const emitted = emittedActions()
   const declared = new Set(EP02_AUDIT_ACTION_NAMES)
 
-  it("emits no EP-02 action that the catalogue does not declare", () => {
+  it("emits no EP-02 or EP-04 action that the catalogue does not declare", () => {
     const undeclared = sorted([...emitted.keys()].filter((action) => !declared.has(action)))
     expect(undeclared).toEqual([])
   })
 
-  it("declares no EP-02 action without an emit site", () => {
+  it("declares no EP-02 or EP-04 action without an emit site", () => {
     const unemitted = sorted([...declared].filter((action) => !emitted.has(action)))
     expect(unemitted).toEqual([])
+  })
+
+  it("covers the EP-04 namespaces", () => {
+    for (const namespace of ["market.", "errands.", "logistics."]) {
+      expect(
+        [...declared].some((action) => action.startsWith(namespace)),
+        namespace,
+      ).toBe(true)
+    }
   })
 
   it("declares every action once", () => {
@@ -140,6 +172,13 @@ describe("EP-02 audit coverage", () => {
       if (entry.authority.kind !== "capability") continue
       expect(entry.authority.capability.trim(), entry.action).not.toBe("")
       expect(CAPABILITY_IDS, entry.action).toContain(entry.authority.capability)
+      for (const alternative of entry.authority.alternatives ?? []) {
+        expect(alternative.trim(), entry.action).not.toBe("")
+        expect(CAPABILITY_IDS, entry.action).toContain(alternative)
+      }
+      if (entry.authority.continuation !== undefined) {
+        expect(entry.authority.continuation.trim().length, entry.action).toBeGreaterThanOrEqual(20)
+      }
     }
   })
 

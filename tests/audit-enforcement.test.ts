@@ -186,3 +186,169 @@ describe("appendAudit declaration enforcement", () => {
     expect(written).toHaveLength(1)
   })
 })
+
+describe("EP-04 declared audit actions", () => {
+  it("accepts either declared capability for a buyer or seller cancellation", async () => {
+    for (const capability of ["market.order.cancel", "market.order.fulfil"]) {
+      const { client, written } = recordingClient()
+      await appendAudit(
+        client,
+        entry({
+          action: "market.order_cancelled",
+          targetType: "market_order",
+          targetId: "order-1",
+          reason: "No longer needed.",
+          beforeSummary: { status: "PAID" },
+          afterSummary: { status: "CANCELLED" },
+          capability,
+        }),
+      )
+      expect(written[0]!.values![15]).toBe(capability)
+    }
+  })
+
+  it("refuses a capability outside the declared set for an EP-04 action", async () => {
+    const error = await failureOf(
+      entry({
+        action: "market.order_cancelled",
+        targetType: "market_order",
+        targetId: "order-1",
+        reason: "No longer needed.",
+        beforeSummary: { status: "PAID" },
+        afterSummary: { status: "CANCELLED" },
+        capability: "market.order.place",
+      }),
+    )
+    expect(error.message).toMatch(/capability required/)
+  })
+
+  it("accepts an obligation continuation without a capability but still refuses a wrong one", async () => {
+    const { client, written } = recordingClient()
+    await appendAudit(
+      client,
+      entry({
+        action: "market.invoice_issued",
+        targetType: "market_invoice",
+        targetId: "invoice-1",
+        beforeSummary: undefined,
+        afterSummary: { status: "ISSUED" },
+        capability: undefined,
+      }),
+    )
+    expect(written[0]!.values![15]).toBeNull()
+
+    const error = await failureOf(
+      entry({
+        action: "market.invoice_issued",
+        targetType: "market_invoice",
+        targetId: "invoice-1",
+        beforeSummary: undefined,
+        afterSummary: { status: "ISSUED" },
+        capability: "market.order.place",
+      }),
+    )
+    expect(error.message).toMatch(/capability required/)
+  })
+
+  it("refuses an EP-04 action with a declared capability when none is recorded", async () => {
+    const error = await failureOf(
+      entry({
+        action: "market.order_placed",
+        targetType: "market_order",
+        targetId: "order-1",
+        beforeSummary: undefined,
+        afterSummary: { status: "PENDING_PAYMENT" },
+        capability: undefined,
+      }),
+    )
+    expect(error.message).toMatch(/capability required/)
+  })
+
+  it("enforces target type, prior state and reason on declared EP-04 actions", async () => {
+    expect(
+      (
+        await failureOf(
+          entry({
+            action: "market.product_created",
+            targetType: "market_order",
+            targetId: "product-1",
+            beforeSummary: undefined,
+            afterSummary: { status: "DRAFT" },
+            capability: "market.product.draft",
+          }),
+        )
+      ).message,
+    ).toMatch(/target mismatch/)
+
+    expect(
+      (
+        await failureOf(
+          entry({
+            action: "market.order_funded",
+            targetType: "market_order",
+            targetId: "order-1",
+            beforeSummary: undefined,
+            afterSummary: { status: "PAID" },
+            capability: "market.order.place",
+          }),
+        )
+      ).message,
+    ).toMatch(/prior-state summary required/)
+
+    expect(
+      (
+        await failureOf(
+          entry({
+            action: "errands.request_cancelled",
+            targetType: "errand_request",
+            targetId: "errand-1",
+            beforeSummary: { status: "SUBMITTED" },
+            afterSummary: { status: "CANCELLED" },
+            capability: "errands.request.cancel",
+          }),
+        )
+      ).message,
+    ).toMatch(/reason required/)
+  })
+
+  it("accepts system and self-service EP-04 actions without a capability and refuses a claimed one", async () => {
+    const { client, written } = recordingClient()
+    await appendAudit(
+      client,
+      entry({
+        actorType: "system",
+        actorAudience: "system",
+        action: "market.order_auto_released",
+        targetType: "market_order",
+        targetId: "order-1",
+        beforeSummary: { status: "DELIVERED" },
+        afterSummary: { status: "DELIVERED" },
+        capability: undefined,
+      }),
+    )
+    await appendAudit(
+      client,
+      entry({
+        action: "logistics.tracking_stream_opened",
+        targetType: "logistics_tracking_context",
+        targetId: "context-1",
+        beforeSummary: undefined,
+        afterSummary: { resumed: false },
+        capability: undefined,
+      }),
+    )
+    expect(written).toHaveLength(2)
+
+    const error = await failureOf(
+      entry({
+        action: "logistics.tracking_stream_opened",
+        targetType: "logistics_tracking_context",
+        targetId: "context-1",
+        beforeSummary: undefined,
+        afterSummary: { resumed: false },
+        capability: "logistics.pool.browse",
+      }),
+    )
+    expect(error.message).toMatch(/capability not applicable/)
+  })
+})

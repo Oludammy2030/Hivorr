@@ -96,9 +96,16 @@ function assertDeclared(entry: AuditEntry): void {
   }
 
   if (declared.authority.kind === "capability") {
-    if (entry.capability !== declared.authority.capability) {
+    const allowed = [declared.authority.capability, ...(declared.authority.alternatives ?? [])]
+    if (entry.capability === undefined) {
+      if (!declared.authority.continuation) {
+        throw new Error(
+          `audit capability required for ${entry.action}: expected ${allowed.join(" or ")}`,
+        )
+      }
+    } else if (!allowed.includes(entry.capability)) {
       throw new Error(
-        `audit capability required for ${entry.action}: expected ${declared.authority.capability}`,
+        `audit capability required for ${entry.action}: expected ${allowed.join(" or ")}`,
       )
     }
   } else if (entry.capability) {
