@@ -132,6 +132,16 @@ suite("EngineeringTelegramRepository database integration", () => {
     await seedInstallation(example, staging, "staging", "1.0.0")
     await seedInstallation(example, production, "production", "1.0.0")
     await seedInstallation(devOnly, development, "development", "1.0.0")
+    const devAdvisory = await adminPool.query<{ id: string }>(
+      `insert into engineering.advisories (source, advisory_id, summary, severity)
+       values ('osv', 'GHSA-dev-critical', 'Development only issue', 'critical') returning id`,
+    )
+    await adminPool.query(
+      `insert into engineering.component_advisories
+         (component_id, advisory_id, installed_version, match_status)
+       values ($1, $2, '1.0.0', 'affected')`,
+      [devOnly, devAdvisory.rows[0].id],
+    )
 
     const critical = await adminPool.query<{ id: string }>(
       `insert into engineering.advisories (source, advisory_id, summary, severity)
@@ -187,7 +197,9 @@ suite("EngineeringTelegramRepository database integration", () => {
     await adminPool.query(
       `insert into engineering.source_states
          (source, status, last_error_code, consecutive_failures, last_attempt_at, last_success_at)
-       values ('osv', 'failed', 'osv_query_failed', 2, now(), now() - interval '1 hour')`,
+       values ('osv', 'failed', 'osv_query_failed', 2, now(), now() - interval '1 hour'),
+              ('npm_registry', 'degraded', 'npm_registry_partial', 1, now(),
+               now() - interval '2 hours')`,
     )
 
     const candidates = await repoA.listCandidates()
@@ -209,8 +221,12 @@ suite("EngineeringTelegramRepository database integration", () => {
       actionType: "engineering.update_decision",
       componentName: "example",
     })
-    expect(candidates.sources).toHaveLength(1)
-    expect(candidates.sources[0]).toMatchObject({
+    expect(candidates.sources).toHaveLength(2)
+    expect(candidates.sources.map((row) => [row.source, row.status])).toEqual([
+      ["npm_registry", "degraded"],
+      ["osv", "failed"],
+    ])
+    expect(candidates.sources[1]).toMatchObject({
       source: "osv",
       status: "failed",
       lastErrorCode: "osv_query_failed",
@@ -353,23 +369,78 @@ suite("EngineeringTelegramRepository database integration", () => {
       alertType: "digest",
       dedupeKey: "digest:2026-12-27",
       severity: "normal",
-      bypassQuietHours: true,
+      bypassQuietHours: false,
       title: "Engineering daily digest - 2026-12-27",
       body: "Digest body",
       payload: {},
     }
-    const cutoff = new Date(now.getTime() + 1_000)
-    expect(await repoA.insertDigest(digest, cutoff)).toBe(true)
-    expect(await repoA.insertDigest(digest, cutoff)).toBe(false)
-    const rows = await adminPool.query<{ dedupe_key: string; status: string }>(
+    expect(await repoA.insertDigest(digest)).toBe(true)
+    expect(await repoA.insertDigest(digest)).toBe(false)
+    const afterInsert = await adminPool.query<{ dedupe_key: string; status: string }>(
       "select dedupe_key, status from engineering.telegram_alerts order by dedupe_key",
     )
-    expect(Object.fromEntries(rows.rows.map((row) => [row.dedupe_key, row.status]))).toEqual({
-      "advisory:pending-critical": "pending",
-      "decision:held-two": "digested",
-      "digest:2026-12-27": "pending",
-      "update:held-one": "digested",
+    expect(Object.fromEntries(afterInsert.rows.map((row) => [row.dedupe_key, row.status]))).toEqual(
+      {
+        "advisory:pending-critical": "pending",
+        "decision:held-two": "held",
+        "digest:2026-12-27": "pending",
+        "update:held-one": "held",
+      },
+    )
+    const digestRow = await adminPool.query<{ id: string }>(
+      "select id from engineering.telegram_alerts where dedupe_key = 'digest:2026-12-27'",
+    )
+    expect(await repoA.markSent(digestRow.rows[0].id, "99")).toBe(true)
+    const afterSend = await adminPool.query<{
+      dedupe_key: string
+      status: string
+      digested_at: string | null
+    }>(
+      "select dedupe_key, status, digested_at from engineering.telegram_alerts order by dedupe_key",
+    )
+    expect(
+      Object.fromEntries(
+        afterSend.rows.map((row) => [
+          row.dedupe_key,
+          { status: row.status, digested: row.digested_at !== null },
+        ]),
+      ),
+    ).toEqual({
+      "advisory:pending-critical": { status: "pending", digested: false },
+      "decision:held-two": { status: "digested", digested: true },
+      "digest:2026-12-27": { status: "sent", digested: false },
+      "update:held-one": { status: "digested", digested: true },
     })
+  })
+
+  it("suppresses non-bypass pending deliveries while quiet hours are active", async () => {
+    if (!repoA || !adminPool) throw new Error("database not configured")
+    const base = { title: "Quiet test", body: "Body", payload: {} }
+    await repoA.insertAlerts(
+      [
+        {
+          ...base,
+          alertType: "update",
+          dedupeKey: "update:non-critical",
+          severity: "normal",
+          bypassQuietHours: false,
+        },
+        {
+          ...base,
+          alertType: "advisory",
+          dedupeKey: "advisory:critical",
+          severity: "critical",
+          bypassQuietHours: true,
+        },
+      ],
+      false,
+    )
+    const quietClaim = await repoA.claimDeliveries(10, true)
+    expect(quietClaim).toHaveLength(1)
+    expect(quietClaim[0].alertType).toBe("advisory")
+    const normalClaim = await repoA.claimDeliveries(10, false)
+    expect(normalClaim).toHaveLength(1)
+    expect(normalClaim[0].alertType).toBe("update")
   })
 
   it("leases delivery attempts, marks sent rows, and retries or dead-letters failures", async () => {

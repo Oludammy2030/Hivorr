@@ -194,10 +194,44 @@ const baseConfigSchema = z.object({
   ),
   RECONCILIATION_INITIAL_DELAY_MS: z.coerce.number().int().min(0).max(3_600_000).default(0),
   /**
-   * Phase 3 founder Telegram alerting (EP-UPD-005). Delivery stays disabled
-   * until both the dedicated founder-owned bot token and chat ID are supplied
-   * by the deployment secret store. Values are never logged or persisted.
+   * The wallet account that funds a payout. Optional: the adapter refuses to
+   * send while it is unset. Never a credential, but financial data, so it is
+   * classified secret in the configuration contract.
    */
+  VFD_SOURCE_ACCOUNT: z.preprocess(
+    (value) => (value === "" || value === undefined ? undefined : value),
+    z
+      .string()
+      .regex(/^[0-9]{10}$/)
+      .optional(),
+  ),
+  // Payout-account encryption. The account number is encrypted with AES-256-GCM
+  // under a managed key; the fingerprint uses a separate HMAC key. Neither key
+  // may be the other, and neither is ever logged or projected.
+  PAYOUT_ENCRYPTION_KEY: z.string().min(1).optional(),
+  PAYOUT_ENCRYPTION_KEY_ID: z
+    .string()
+    .min(1)
+    .max(120)
+    .regex(/^[a-zA-Z0-9._-]+$/)
+    .default("v1"),
+  PAYOUT_FINGERPRINT_KEY: z.string().min(1).optional(),
+  // The approved number of destinations is not decided. Unset means binding is
+  // refused rather than a number being invented in code. An empty template
+  // value is treated as unset.
+  PAYOUT_ACCOUNT_MAX_ACTIVE: z.preprocess(
+    (value) => (value === "" || value === undefined ? undefined : value),
+    z.coerce.number().int().min(1).max(100).optional(),
+  ),
+})
+
+/**
+ * Phase 3 founder Telegram alerting (EP-UPD-005) is parsed separately from the
+ * shared core schema so an optional, malformed or partial notification setting
+ * cannot stop the API or the unrelated worker services from booting. Only the
+ * worker role receives the values; API configuration never carries the token.
+ */
+const engineeringTelegramEnvSchema = z.object({
   ENGINEERING_TELEGRAM_BOT_TOKEN: z.preprocess(
     (value) => {
       if (typeof value !== "string") return value
@@ -236,36 +270,6 @@ const baseConfigSchema = z.object({
   ENGINEERING_TELEGRAM_QUIET_START_HOUR: z.coerce.number().int().min(0).max(23).default(22),
   ENGINEERING_TELEGRAM_QUIET_END_HOUR: z.coerce.number().int().min(0).max(23).default(7),
   ENGINEERING_TELEGRAM_DIGEST_HOUR: z.coerce.number().int().min(0).max(23).default(7),
-  /**
-   * The wallet account that funds a payout. Optional: the adapter refuses to
-   * send while it is unset. Never a credential, but financial data, so it is
-   * classified secret in the configuration contract.
-   */
-  VFD_SOURCE_ACCOUNT: z.preprocess(
-    (value) => (value === "" || value === undefined ? undefined : value),
-    z
-      .string()
-      .regex(/^[0-9]{10}$/)
-      .optional(),
-  ),
-  // Payout-account encryption. The account number is encrypted with AES-256-GCM
-  // under a managed key; the fingerprint uses a separate HMAC key. Neither key
-  // may be the other, and neither is ever logged or projected.
-  PAYOUT_ENCRYPTION_KEY: z.string().min(1).optional(),
-  PAYOUT_ENCRYPTION_KEY_ID: z
-    .string()
-    .min(1)
-    .max(120)
-    .regex(/^[a-zA-Z0-9._-]+$/)
-    .default("v1"),
-  PAYOUT_FINGERPRINT_KEY: z.string().min(1).optional(),
-  // The approved number of destinations is not decided. Unset means binding is
-  // refused rather than a number being invented in code. An empty template
-  // value is treated as unset.
-  PAYOUT_ACCOUNT_MAX_ACTIVE: z.preprocess(
-    (value) => (value === "" || value === undefined ? undefined : value),
-    z.coerce.number().int().min(1).max(100).optional(),
-  ),
 })
 
 /**
@@ -273,7 +277,10 @@ const baseConfigSchema = z.object({
  * the configuration contract (EP-01-043); `pnpm config:check` fails when the
  * committed contract and this list drift apart.
  */
-export const CONFIG_ENV_KEYS: readonly string[] = Object.freeze(Object.keys(baseConfigSchema.shape))
+export const CONFIG_ENV_KEYS: readonly string[] = Object.freeze([
+  ...Object.keys(baseConfigSchema.shape),
+  ...Object.keys(engineeringTelegramEnvSchema.shape),
+])
 
 const STRICT_BASE64_32_BYTES = /^[A-Za-z0-9+/]{43}=$/
 
@@ -310,17 +317,6 @@ function refineConfig(
       code: "custom",
       path: ["VFD_CONSUMER_KEY"],
       message: "VFD credentials are supplied as a key and secret pair",
-    })
-  }
-
-  if (
-    Boolean(value.ENGINEERING_TELEGRAM_BOT_TOKEN) !== Boolean(value.ENGINEERING_TELEGRAM_CHAT_ID)
-  ) {
-    context.addIssue({
-      code: "custom",
-      path: ["ENGINEERING_TELEGRAM_BOT_TOKEN"],
-      message:
-        "ENGINEERING_TELEGRAM_BOT_TOKEN and ENGINEERING_TELEGRAM_CHAT_ID are supplied as a pair",
     })
   }
 
@@ -555,6 +551,44 @@ export function databaseUrlMatchesProjectRef(databaseUrl: string, projectRef: st
     return host === `db.${ref}.supabase.co` || username.includes(ref)
   } catch {
     return false
+  }
+}
+
+function disabledEngineeringTelegramConfig(): EngineeringTelegramConfig {
+  return {
+    token: undefined,
+    chatId: undefined,
+    enabled: false,
+    pollIntervalMs: 60_000,
+    requestTimeoutMs: 5_000,
+    maxAttempts: 5,
+    quietStartHour: 22,
+    quietEndHour: 7,
+    digestHour: 7,
+  }
+}
+
+export function parseEngineeringTelegramConfig(
+  environment: NodeJS.ProcessEnv,
+  role: "api" | "worker" = "api",
+): EngineeringTelegramConfig {
+  if (role !== "worker") return disabledEngineeringTelegramConfig()
+  const parsed = engineeringTelegramEnvSchema.safeParse(environment)
+  if (!parsed.success) return disabledEngineeringTelegramConfig()
+  const value = parsed.data
+  const token = value.ENGINEERING_TELEGRAM_BOT_TOKEN
+  const chatId = value.ENGINEERING_TELEGRAM_CHAT_ID
+  const enabled = Boolean(token && chatId)
+  return {
+    token: enabled ? token : undefined,
+    chatId: enabled ? chatId : undefined,
+    enabled,
+    pollIntervalMs: value.ENGINEERING_TELEGRAM_POLL_INTERVAL_MS,
+    requestTimeoutMs: value.ENGINEERING_TELEGRAM_REQUEST_TIMEOUT_MS,
+    maxAttempts: value.ENGINEERING_TELEGRAM_MAX_ATTEMPTS,
+    quietStartHour: value.ENGINEERING_TELEGRAM_QUIET_START_HOUR,
+    quietEndHour: value.ENGINEERING_TELEGRAM_QUIET_END_HOUR,
+    digestHour: value.ENGINEERING_TELEGRAM_DIGEST_HOUR,
   }
 }
 
@@ -864,17 +898,7 @@ export function parseConfig(
       ownerUserId: value.RECONCILIATION_OWNER_USER_ID,
       initialDelayMs: value.RECONCILIATION_INITIAL_DELAY_MS,
     },
-    engineeringTelegram: {
-      token: value.ENGINEERING_TELEGRAM_BOT_TOKEN,
-      chatId: value.ENGINEERING_TELEGRAM_CHAT_ID,
-      enabled: Boolean(value.ENGINEERING_TELEGRAM_BOT_TOKEN && value.ENGINEERING_TELEGRAM_CHAT_ID),
-      pollIntervalMs: value.ENGINEERING_TELEGRAM_POLL_INTERVAL_MS,
-      requestTimeoutMs: value.ENGINEERING_TELEGRAM_REQUEST_TIMEOUT_MS,
-      maxAttempts: value.ENGINEERING_TELEGRAM_MAX_ATTEMPTS,
-      quietStartHour: value.ENGINEERING_TELEGRAM_QUIET_START_HOUR,
-      quietEndHour: value.ENGINEERING_TELEGRAM_QUIET_END_HOUR,
-      digestHour: value.ENGINEERING_TELEGRAM_DIGEST_HOUR,
-    },
+    engineeringTelegram: parseEngineeringTelegramConfig(environment, options.role ?? "api"),
   }
 }
 

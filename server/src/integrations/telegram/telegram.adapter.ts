@@ -101,6 +101,7 @@ export class HttpTelegramClient implements TelegramClient {
           disable_web_page_preview: true,
         }),
         signal: AbortSignal.timeout(this.timeoutMs),
+        redirect: "error",
       })
     } catch (error) {
       const name = error instanceof Error ? error.name : ""
@@ -116,7 +117,12 @@ export class HttpTelegramClient implements TelegramClient {
       raw = await readBoundedText(response, MAX_TELEGRAM_RESPONSE_BYTES)
     } catch (error) {
       if (error instanceof TelegramError) throw error
-      throw new TelegramError("telegram_response_invalid")
+      const name = error instanceof Error ? error.name : ""
+      throw new TelegramError(
+        name === "TimeoutError" || name === "AbortError"
+          ? "telegram_timeout"
+          : "telegram_response_invalid",
+      )
     }
 
     let body: unknown

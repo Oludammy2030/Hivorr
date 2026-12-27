@@ -80,6 +80,14 @@ jobs:
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           R2_BUCKET_PRIVATE: ${{ secrets.R2_BUCKET_PRIVATE }}
+          ENGINEERING_TELEGRAM_BOT_TOKEN: ${{ secrets.ENGINEERING_TELEGRAM_BOT_TOKEN }}
+          ENGINEERING_TELEGRAM_CHAT_ID: ${{ secrets.ENGINEERING_TELEGRAM_CHAT_ID }}
+          ENGINEERING_TELEGRAM_POLL_INTERVAL_MS: ${{ vars.ENGINEERING_TELEGRAM_POLL_INTERVAL_MS || '60000' }}
+          ENGINEERING_TELEGRAM_REQUEST_TIMEOUT_MS: ${{ vars.ENGINEERING_TELEGRAM_REQUEST_TIMEOUT_MS || '5000' }}
+          ENGINEERING_TELEGRAM_MAX_ATTEMPTS: ${{ vars.ENGINEERING_TELEGRAM_MAX_ATTEMPTS || '5' }}
+          ENGINEERING_TELEGRAM_QUIET_START_HOUR: ${{ vars.ENGINEERING_TELEGRAM_QUIET_START_HOUR || '22' }}
+          ENGINEERING_TELEGRAM_QUIET_END_HOUR: ${{ vars.ENGINEERING_TELEGRAM_QUIET_END_HOUR || '7' }}
+          ENGINEERING_TELEGRAM_DIGEST_HOUR: ${{ vars.ENGINEERING_TELEGRAM_DIGEST_HOUR || '7' }}
         run: |
           set -euo pipefail
           # The API validates these at boot in staging. Without them the deploy
@@ -94,6 +102,35 @@ jobs:
             echo "The API/worker refuse to boot in staging without them; refusing to deploy."
             exit 1
           fi
+          tg_token="${ENGINEERING_TELEGRAM_BOT_TOKEN:-}"
+          tg_chat="${ENGINEERING_TELEGRAM_CHAT_ID:-}"
+          if [ -n "$tg_token" ] || [ -n "$tg_chat" ]; then
+            if [ -z "$tg_token" ] || [ -z "$tg_chat" ]; then
+              echo "ENGINEERING_TELEGRAM_BOT_TOKEN and ENGINEERING_TELEGRAM_CHAT_ID must be supplied as a pair."
+              exit 1
+            fi
+            if ! [[ "$tg_token" =~ ^[0-9]{1,20}:[A-Za-z0-9_-]{1,200}$ ]]; then
+              echo "ENGINEERING_TELEGRAM_BOT_TOKEN has invalid syntax."
+              exit 1
+            fi
+            if ! [[ "$tg_chat" =~ ^(-?[0-9]{1,20}|@[A-Za-z][A-Za-z0-9_]{4,31})$ ]]; then
+              echo "ENGINEERING_TELEGRAM_CHAT_ID has invalid syntax."
+              exit 1
+            fi
+          fi
+          check_telegram_range() {
+            local name="$1" value="$2" min="$3" max="$4"
+            if ! [[ "$value" =~ ^[0-9]+$ ]] || [ "$value" -lt "$min" ] || [ "$value" -gt "$max" ]; then
+              echo "$name must be an integer between $min and $max."
+              exit 1
+            fi
+          }
+          check_telegram_range ENGINEERING_TELEGRAM_POLL_INTERVAL_MS "${ENGINEERING_TELEGRAM_POLL_INTERVAL_MS:-60000}" 10000 3600000
+          check_telegram_range ENGINEERING_TELEGRAM_REQUEST_TIMEOUT_MS "${ENGINEERING_TELEGRAM_REQUEST_TIMEOUT_MS:-5000}" 500 30000
+          check_telegram_range ENGINEERING_TELEGRAM_MAX_ATTEMPTS "${ENGINEERING_TELEGRAM_MAX_ATTEMPTS:-5}" 1 50
+          check_telegram_range ENGINEERING_TELEGRAM_QUIET_START_HOUR "${ENGINEERING_TELEGRAM_QUIET_START_HOUR:-22}" 0 23
+          check_telegram_range ENGINEERING_TELEGRAM_QUIET_END_HOUR "${ENGINEERING_TELEGRAM_QUIET_END_HOUR:-7}" 0 23
+          check_telegram_range ENGINEERING_TELEGRAM_DIGEST_HOUR "${ENGINEERING_TELEGRAM_DIGEST_HOUR:-7}" 0 23
           node scripts/verify-backend-target.mjs
           node scripts/verify-worker-database-role.mjs
           node scripts/verify-api-database-role.mjs
@@ -260,7 +297,7 @@ jobs:
               ENGINEERING_TELEGRAM_QUIET_END_HOUR="$ENGINEERING_TELEGRAM_QUIET_END_HOUR" \
               ENGINEERING_TELEGRAM_DIGEST_HOUR="$ENGINEERING_TELEGRAM_DIGEST_HOUR"
           else
-            echo "Engineering Telegram secrets are not set; staging alert delivery stays disabled."
+            echo "Engineering Telegram secrets are not set; staging alert delivery stays disabled. Remove any previously staged Fly secrets using the runbook deactivation procedure."
           fi
 
       - name: Build the image once

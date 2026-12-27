@@ -10,6 +10,7 @@ import {
   buildDigestDraft,
   buildEventAlertDrafts,
   inQuietHours,
+  telegramDeliveryLeaseMs,
   watDayBounds,
   watTimeParts,
 } from "../server/src/worker/engineering-telegram-worker"
@@ -27,7 +28,6 @@ const candidates: EngineeringAlertCandidates = {
       componentName: "example",
       installedVersion: "1.0.0",
       advisoryId: "GHSA-critical",
-      summary: "Critical issue",
       severity: "critical",
       fixedVersion: "2.0.0",
       environments: ["production", "staging"],
@@ -39,7 +39,6 @@ const candidates: EngineeringAlertCandidates = {
       componentName: "other",
       installedVersion: "3.0.0",
       advisoryId: "GHSA-high",
-      summary: "High issue",
       severity: "high",
       fixedVersion: null,
       environments: ["production"],
@@ -75,7 +74,6 @@ const candidates: EngineeringAlertCandidates = {
       installedVersion: "1.0.0",
       targetVersion: null,
       advisoryCode: "GHSA-critical",
-      rationale: "Temporary acceptance while upgrade is assessed",
       requestedAt: "2026-12-27T00:00:00.000Z",
     },
   ],
@@ -88,6 +86,14 @@ const candidates: EngineeringAlertCandidates = {
       lastAttemptAt: "2026-12-27T00:00:00.000Z",
       lastSuccessAt: "2026-12-26T00:00:00.000Z",
     },
+    {
+      source: "npm_registry",
+      status: "degraded",
+      lastErrorCode: "npm_registry_partial",
+      consecutiveFailures: 1,
+      lastAttemptAt: "2026-12-27T00:00:00.000Z",
+      lastSuccessAt: "2026-12-26T00:00:00.000Z",
+    },
   ],
 }
 
@@ -96,7 +102,7 @@ function repository(overrides: Partial<Record<keyof EngineeringTelegramRepositor
     claimJob: vi.fn(async () => true),
     completeJob: vi.fn(async () => true),
     listCandidates: vi.fn(async () => candidates),
-    insertAlerts: vi.fn(async () => 5),
+    insertAlerts: vi.fn(async () => 6),
     digestSnapshot: vi.fn(async () => ({
       activeHighAdvisories: 2,
       pendingDecisions: 1,
@@ -178,14 +184,15 @@ describe("engineering Telegram time and message planning", () => {
     expect(byType("advisory")).toHaveLength(2)
     expect(byType("update")).toHaveLength(1)
     expect(byType("decision")).toHaveLength(1)
-    expect(byType("source_health")).toHaveLength(1)
+    expect(byType("source_health")).toHaveLength(2)
 
     const critical = byType("advisory").find((draft) => draft.severity === "critical")
     const high = byType("advisory").find((draft) => draft.severity === "high")
     expect(critical?.bypassQuietHours).toBe(true)
-    expect(critical?.dedupeKey).toBe("advisory:match-critical:critical")
+    expect(critical?.dedupeKey).toBe("advisory:c1:GHSA-critical:1.0.0:critical")
     expect(critical?.body).toContain("production, staging")
     expect(critical?.body).toContain("Fixed version: 2.0.0.")
+    expect(critical?.body).not.toContain("Critical issue")
     expect(high?.bypassQuietHours).toBe(false)
     expect(byType("update")[0]).toMatchObject({
       dedupeKey: "update:c1:1.0.0:2.0.0",
@@ -195,11 +202,81 @@ describe("engineering Telegram time and message planning", () => {
     expect(byType("update")[0].body).toContain("latest observed 2.0.0")
     expect(byType("decision")[0].dedupeKey).toBe("decision:d1")
     expect(byType("decision")[0].body).toContain("A different approver must decide")
-    expect(byType("source_health")[0].dedupeKey).toBe(
-      "source:osv:failed:osv_query_failed:2026-12-26T00:00:00.000Z",
-    )
+    expect(byType("decision")[0].body).not.toContain("Rationale")
+    expect(
+      byType("source_health")
+        .map((draft) => draft.dedupeKey)
+        .sort(),
+    ).toEqual([
+      "source:npm_registry:degraded:npm_registry_partial",
+      "source:osv:failed:osv_query_failed",
+    ])
+    expect(
+      byType("source_health").find((draft) => draft.dedupeKey.includes("npm_registry"))?.severity,
+    ).toBe("normal")
     expect(drafts.every((draft) => draft.title.length <= 200)).toBe(true)
     expect(drafts.every((draft) => draft.body.length <= 3500)).toBe(true)
+  })
+
+  it("bounds long update and source dedupe keys deterministically", () => {
+    const installedVersion = `${"1".repeat(150)}.0.0`
+    const latestVersion = `${"2".repeat(150)}.0.0`
+    const drafts = buildEventAlertDrafts({
+      advisories: [],
+      updates: [
+        {
+          componentId: "00000000-0000-7000-8000-000000000001",
+          componentKey: "npm:long",
+          componentName: "long",
+          installedVersion,
+          latestVersion,
+          channel: "stable",
+          environments: ["production"],
+        },
+      ],
+      decisions: [],
+      sources: [
+        {
+          source: "osv",
+          status: "failed",
+          lastErrorCode: "e".repeat(280),
+          consecutiveFailures: 1,
+          lastAttemptAt: null,
+          lastSuccessAt: null,
+        },
+      ],
+    })
+    expect(drafts).toHaveLength(2)
+    for (const draft of drafts) {
+      expect(draft.dedupeKey.length).toBeLessThanOrEqual(300)
+      expect(draft.dedupeKey.length).toBeGreaterThan(50)
+    }
+    const again = buildEventAlertDrafts({
+      advisories: [],
+      updates: [
+        {
+          componentId: "00000000-0000-7000-8000-000000000001",
+          componentKey: "npm:long",
+          componentName: "long",
+          installedVersion,
+          latestVersion,
+          channel: "stable",
+          environments: ["production"],
+        },
+      ],
+      decisions: [],
+      sources: [
+        {
+          source: "osv",
+          status: "failed",
+          lastErrorCode: "e".repeat(280),
+          consecutiveFailures: 1,
+          lastAttemptAt: null,
+          lastSuccessAt: null,
+        },
+      ],
+    })
+    expect(again.map((draft) => draft.dedupeKey)).toEqual(drafts.map((draft) => draft.dedupeKey))
   })
 
   it("builds a bounded daily digest with held-item disclosure", () => {
@@ -220,7 +297,7 @@ describe("engineering Telegram time and message planning", () => {
     expect(draft).toMatchObject({
       alertType: "digest",
       dedupeKey: "digest:2026-12-27",
-      bypassQuietHours: true,
+      bypassQuietHours: false,
       title: "Engineering daily digest - 2026-12-27",
     })
     expect(draft.body).toContain("Active critical/high advisories: 2")
@@ -236,11 +313,34 @@ describe("engineering Telegram time and message planning", () => {
 describe("EngineeringTelegramWorker", () => {
   it("does not claim a job or call Telegram when the client is unconfigured", async () => {
     const repo = repository()
-    const { instance } = worker(repo, { configured: false, sendMessage: vi.fn() })
+    const sendMessage = vi.fn()
+    const { instance } = worker(repo, { configured: false, sendMessage })
     const result = await instance.runOnce()
     expect(result.claimedJob).toBe(false)
     expect(repo.claimJob).not.toHaveBeenCalled()
     expect(repo.listCandidates).not.toHaveBeenCalled()
+    expect(repo.completeJob).not.toHaveBeenCalled()
+    expect(sendMessage).not.toHaveBeenCalled()
+  })
+
+  it("logs a stable claim failure and does not complete or send when the job claim throws", async () => {
+    const repo = repository({
+      claimJob: vi.fn(async () => {
+        throw new Error("db down with secret token")
+      }),
+    })
+    const telegram = client()
+    const { instance, log } = worker(repo, telegram)
+    const result = await instance.runOnce()
+    expect(result.claimedJob).toBe(false)
+    expect(repo.listCandidates).not.toHaveBeenCalled()
+    expect(repo.completeJob).not.toHaveBeenCalled()
+    expect(telegram.sendMessage).not.toHaveBeenCalled()
+    expect(log.error).toHaveBeenCalledWith({
+      message: "engineering.telegram_claim_failed",
+      errorCode: "engineering_alert_claim_failed",
+    })
+    expect(JSON.stringify(log.error.mock.calls)).not.toContain("secret token")
   })
 
   it("skips work when another worker holds the alert lease", async () => {
@@ -259,7 +359,7 @@ describe("EngineeringTelegramWorker", () => {
 
     expect(result).toMatchObject({
       claimedJob: true,
-      inserted: 5,
+      inserted: 6,
       digestInserted: false,
       deliveriesClaimed: 0,
     })
@@ -268,7 +368,7 @@ describe("EngineeringTelegramWorker", () => {
       alertType: string
       bypassQuietHours: boolean
     }>
-    expect(drafts).toHaveLength(5)
+    expect(drafts).toHaveLength(6)
     expect(
       drafts.find((draft) => draft.alertType === "advisory" && draft.bypassQuietHours),
     ).toBeDefined()
@@ -279,6 +379,7 @@ describe("EngineeringTelegramWorker", () => {
     ).toBe(true)
     expect(repo.digestSnapshot).not.toHaveBeenCalled()
     expect(repo.insertDigest).not.toHaveBeenCalled()
+    expect(repo.claimDeliveries).toHaveBeenCalledWith(20, true)
     expect(telegram.sendMessage).not.toHaveBeenCalled()
     expect(repo.completeJob).toHaveBeenCalledWith("succeeded", expect.any(Date), null)
     expect(log.info).toHaveBeenCalledWith(
@@ -327,8 +428,8 @@ describe("EngineeringTelegramWorker", () => {
       expect.objectContaining({
         alertType: "digest",
         dedupeKey: "digest:2026-12-27",
+        bypassQuietHours: false,
       }),
-      new Date("2026-12-27T06:05:00.000Z"),
     )
     expect(telegram.sendMessage).toHaveBeenCalledWith(
       expect.stringContaining("- [update] Update observed: example"),
@@ -375,7 +476,7 @@ describe("EngineeringTelegramWorker", () => {
       expect(log.warn).toHaveBeenCalledWith(
         expect.objectContaining({
           message: "engineering.telegram_delivery_failed",
-          code: "telegram_rate_limited",
+          errorCode: "telegram_rate_limited",
           deadLettered: attempts >= 3,
         }),
       )
@@ -405,10 +506,10 @@ describe("EngineeringTelegramWorker", () => {
     })
     const telegram = client({
       sendMessage: vi.fn(async () => {
-        throw new Error("raw provider detail")
+        throw new Error("raw provider detail token=123456:secretbody")
       }),
     })
-    const { instance } = worker(repo, telegram, new Date("2026-12-27T12:00:00.000Z"))
+    const { instance, log } = worker(repo, telegram, new Date("2026-12-27T12:00:00.000Z"))
     await instance.runOnce()
     expect(repo.markFailed).toHaveBeenCalledWith(
       "alert-1",
@@ -417,6 +518,9 @@ describe("EngineeringTelegramWorker", () => {
       false,
     )
     expect(String(repo.markFailed.mock.calls[0])).not.toContain("raw provider detail")
+    expect(JSON.stringify(log.warn.mock.calls)).not.toContain("raw provider detail")
+    expect(JSON.stringify(log.warn.mock.calls)).not.toContain("123456:secretbody")
+    expect(JSON.stringify(log.info.mock.calls)).not.toContain("raw provider detail")
 
     const failedRepo = repository({
       listCandidates: vi.fn(async () => {
@@ -434,8 +538,140 @@ describe("EngineeringTelegramWorker", () => {
     expect(failed.log.error).toHaveBeenCalledWith(
       expect.objectContaining({
         message: "engineering.telegram_alerts_failed",
-        code: "engineering_alert_worker_failed",
+        errorCode: "engineering_alert_worker_failed",
       }),
     )
+  })
+
+  it("sizes the delivery lease for worst-case batch and timeout settings", () => {
+    expect(
+      telegramDeliveryLeaseMs({
+        workerLeaseMs: 60_000,
+        pollIntervalMs: 60_000,
+        batchSize: 20,
+        requestTimeoutMs: 5_000,
+      }),
+    ).toBe(300_000)
+    const aggressive = telegramDeliveryLeaseMs({
+      workerLeaseMs: 60_000,
+      pollIntervalMs: 10_000,
+      batchSize: 100,
+      requestTimeoutMs: 30_000,
+    })
+    expect(aggressive).toBeGreaterThan(100 * 30_000)
+  })
+
+  it("sends bypassed critical alerts during quiet hours while suppressing non-bypass digest creation", async () => {
+    const repo = repository({
+      listCandidates: vi.fn(async () => ({
+        advisories: [],
+        updates: [],
+        decisions: [],
+        sources: [],
+      })),
+      claimDeliveries: vi.fn(async () => [
+        {
+          id: "critical-1",
+          alertType: "advisory",
+          title: "Critical advisory: GHSA-1",
+          body: "Critical body",
+          attempts: 1,
+        },
+      ]),
+    })
+    const telegram = client()
+    const { instance } = worker(repo, telegram, new Date("2026-12-27T01:00:00.000Z"))
+    const result = await instance.runOnce()
+    expect(result).toMatchObject({ digestInserted: false, deliveriesClaimed: 1, sent: 1 })
+    expect(repo.claimDeliveries).toHaveBeenCalledWith(20, true)
+    expect(telegram.sendMessage).toHaveBeenCalledWith("Critical advisory: GHSA-1\n\nCritical body")
+    expect(repo.markSent).toHaveBeenCalledWith("critical-1", "42")
+    expect(repo.digestSnapshot).not.toHaveBeenCalled()
+    expect(repo.insertDigest).not.toHaveBeenCalled()
+  })
+
+  it("suppresses the daily digest during quiet hours even after the configured digest hour", async () => {
+    const repo = repository({
+      listCandidates: vi.fn(async () => ({
+        advisories: [],
+        updates: [],
+        decisions: [],
+        sources: [],
+      })),
+    })
+    const { instance } = worker(repo, client(), new Date("2026-12-27T22:00:00.000Z"))
+    const result = await instance.runOnce()
+    expect(result.digestInserted).toBe(false)
+    expect(repo.digestSnapshot).not.toHaveBeenCalled()
+    expect(repo.insertDigest).not.toHaveBeenCalled()
+    expect(repo.claimDeliveries).toHaveBeenCalledWith(20, true)
+  })
+
+  it("stops a batch after a rate-limit response and dead-letters attempts beyond the cap", async () => {
+    for (const attempts of [1, 4]) {
+      const repo = repository({
+        listCandidates: vi.fn(async () => ({
+          advisories: [],
+          updates: [],
+          decisions: [],
+          sources: [],
+        })),
+        insertDigest: vi.fn(async () => false),
+        claimDeliveries: vi.fn(async () =>
+          attempts === 1
+            ? [
+                {
+                  id: "first",
+                  alertType: "advisory",
+                  title: "First",
+                  body: "Body",
+                  attempts,
+                },
+                {
+                  id: "second",
+                  alertType: "decision",
+                  title: "Second",
+                  body: "Body",
+                  attempts: 1,
+                },
+              ]
+            : [
+                {
+                  id: "first",
+                  alertType: "advisory",
+                  title: "First",
+                  body: "Body",
+                  attempts,
+                },
+              ],
+        ),
+      })
+      const telegram = client({
+        sendMessage: vi.fn(async () => {
+          if (attempts === 1) throw new TelegramError("telegram_rate_limited", 5)
+          throw new Error("must not send beyond attempt cap")
+        }),
+      })
+      const { instance } = worker(repo, telegram, new Date("2026-12-27T12:00:00.000Z"))
+      const result = await instance.runOnce()
+      expect(result.failed).toBe(1)
+      if (attempts === 1) {
+        expect(telegram.sendMessage).toHaveBeenCalledTimes(1)
+        expect(repo.markFailed).toHaveBeenCalledWith(
+          "first",
+          "telegram_rate_limited",
+          expect.any(Date),
+          false,
+        )
+      } else {
+        expect(telegram.sendMessage).not.toHaveBeenCalled()
+        expect(repo.markFailed).toHaveBeenCalledWith(
+          "first",
+          "telegram_max_attempts_exceeded",
+          expect.any(Date),
+          true,
+        )
+      }
+    }
   })
 })

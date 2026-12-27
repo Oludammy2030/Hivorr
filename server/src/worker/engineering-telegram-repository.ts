@@ -1,4 +1,4 @@
-import type { Pool, PoolClient } from "pg"
+import type { Pool } from "pg"
 
 export type EngineeringAlertType = "advisory" | "update" | "decision" | "source_health" | "digest"
 export type EngineeringAlertSeverity = "critical" | "high" | "normal"
@@ -28,7 +28,6 @@ export interface AdvisoryAlertCandidate {
   readonly componentName: string
   readonly installedVersion: string
   readonly advisoryId: string
-  readonly summary: string
   readonly severity: "critical" | "high"
   readonly fixedVersion: string | null
   readonly environments: readonly string[]
@@ -53,7 +52,6 @@ export interface DecisionAlertCandidate {
   readonly installedVersion: string
   readonly targetVersion: string | null
   readonly advisoryCode: string | null
-  readonly rationale: string
   readonly requestedAt: string
 }
 
@@ -89,7 +87,6 @@ interface AdvisoryRow {
   component_name: string
   installed_version: string
   advisory_id: string
-  summary: string
   severity: string
   fixed_version: string | null
   environments: string[] | null
@@ -114,7 +111,6 @@ interface DecisionRow {
   installed_version: string
   target_version: string | null
   advisory_code: string | null
-  rationale: string
   requested_at: string | Date
 }
 
@@ -214,7 +210,6 @@ export class EngineeringTelegramRepository {
               c.name as component_name,
               ca.installed_version,
               a.advisory_id,
-              a.summary,
               a.severity,
               ca.fixed_version,
               array(
@@ -272,7 +267,6 @@ export class EngineeringTelegramRepository {
               d.installed_version,
               d.target_version,
               a.advisory_id as advisory_code,
-              d.rationale,
               d.requested_at
          from engineering.decisions d
          join engineering.components c on c.id = d.component_id
@@ -297,7 +291,6 @@ export class EngineeringTelegramRepository {
         componentName: row.component_name,
         installedVersion: row.installed_version,
         advisoryId: row.advisory_id,
-        summary: row.summary,
         severity: row.severity === "critical" ? "critical" : "high",
         fixedVersion: row.fixed_version,
         environments: row.environments ?? [],
@@ -323,7 +316,6 @@ export class EngineeringTelegramRepository {
         installedVersion: row.installed_version,
         targetVersion: row.target_version,
         advisoryCode: row.advisory_code,
-        rationale: row.rationale,
         requestedAt: iso(row.requested_at),
       })),
       sources: sources.rows.map((row) => ({
@@ -440,40 +432,12 @@ export class EngineeringTelegramRepository {
     }
   }
 
-  async insertDigest(draft: EngineeringAlertDraft, cutoff: Date): Promise<boolean> {
-    const client = await this.pool.connect()
-    try {
-      await client.query("begin")
-      const inserted = await this.insertDraft(client, draft, true)
-      if (inserted) {
-        await client.query(
-          `update engineering.telegram_alerts
-              set status = 'digested'
-            where status = 'held'
-              and created_at <= $1::timestamptz`,
-          [cutoff.toISOString()],
-        )
-      }
-      await client.query("commit")
-      return inserted
-    } catch (error) {
-      await client.query("rollback").catch(() => undefined)
-      throw error
-    } finally {
-      client.release()
-    }
-  }
-
-  private async insertDraft(
-    client: PoolClient,
-    draft: EngineeringAlertDraft,
-    pending: boolean,
-  ): Promise<boolean> {
-    const result = await client.query(
+  async insertDigest(draft: EngineeringAlertDraft): Promise<boolean> {
+    const result = await this.pool.query(
       `insert into engineering.telegram_alerts
          (alert_type, dedupe_key, severity, bypass_quiet_hours,
           title, body, payload, status, available_at)
-       values ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, now())
+       values ($1, $2, $3, $4, $5, $6, $7::jsonb, 'pending', now())
        on conflict (dedupe_key) do nothing`,
       [
         draft.alertType,
@@ -483,13 +447,15 @@ export class EngineeringTelegramRepository {
         draft.title,
         draft.body,
         JSON.stringify(draft.payload),
-        pending ? "pending" : "held",
       ],
     )
     return result.rowCount === 1
   }
 
-  async claimDeliveries(limit: number): Promise<readonly EngineeringAlertDelivery[]> {
+  async claimDeliveries(
+    limit: number,
+    quietHours = false,
+  ): Promise<readonly EngineeringAlertDelivery[]> {
     const bounded = Math.max(1, Math.min(100, Math.trunc(limit)))
     const result = await this.pool.query<{
       id: string
@@ -503,6 +469,8 @@ export class EngineeringTelegramRepository {
            from engineering.telegram_alerts
           where status = 'pending'
             and available_at <= now()
+            and attempts < 100
+            and (not $3::boolean or bypass_quiet_hours)
           order by available_at, created_at, id
           limit $1
           for update skip locked
@@ -514,7 +482,7 @@ export class EngineeringTelegramRepository {
          from due
         where a.id = due.id
         returning a.id, a.alert_type, a.title, a.body, a.attempts`,
-      [bounded, this.leaseMs],
+      [bounded, this.leaseMs, quietHours],
     )
     return result.rows.map((row) => ({
       id: row.id,
@@ -527,13 +495,28 @@ export class EngineeringTelegramRepository {
 
   async markSent(id: string, telegramMessageId: string): Promise<boolean> {
     const result = await this.pool.query(
-      `update engineering.telegram_alerts
-          set status = 'sent',
-              sent_at = now(),
-              telegram_message_id = $2,
-              last_error_code = null
-        where id = $1
-          and status = 'pending'`,
+      `with sent as (
+         update engineering.telegram_alerts
+            set status = 'sent',
+                sent_at = now(),
+                telegram_message_id = $2,
+                last_error_code = null
+          where id = $1
+            and status = 'pending'
+          returning id, alert_type, created_at
+       ), folded as (
+         update engineering.telegram_alerts a
+            set status = 'digested',
+                digested_at = now(),
+                last_error_code = null
+           from sent s
+          where s.alert_type = 'digest'
+            and a.status = 'held'
+            and a.id <> s.id
+            and a.created_at <= s.created_at
+          returning a.id
+       )
+       select id from sent`,
       [id, telegramMessageId.slice(0, 80)],
     )
     return result.rowCount === 1

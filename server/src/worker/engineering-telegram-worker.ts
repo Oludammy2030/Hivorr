@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto"
+
 import type { TelegramClient } from "../integrations/telegram"
 import { TelegramError } from "../integrations/telegram"
 import { isUpdateAvailable } from "../modules/engineering"
@@ -89,6 +91,29 @@ export function watDayBounds(localDate: string): { readonly start: Date; readonl
   return { start, end: new Date(start.getTime() + 24 * 60 * 60 * 1000) }
 }
 
+export function telegramDeliveryLeaseMs(input: {
+  readonly workerLeaseMs: number
+  readonly pollIntervalMs: number
+  readonly batchSize: number
+  readonly requestTimeoutMs: number
+}): number {
+  const batchWorstCase =
+    Math.max(1, input.batchSize) * (Math.max(1, input.requestTimeoutMs) + 1_000)
+  return Math.max(
+    5 * 60_000,
+    input.workerLeaseMs,
+    input.pollIntervalMs * 5,
+    batchWorstCase + 60_000,
+  )
+}
+
+function boundedDedupeKey(prefix: string, parts: readonly string[]): string {
+  const raw = [prefix, ...parts].join(":")
+  if (raw.length <= 300) return raw
+  const hash = createHash("sha256").update(raw).digest("hex").slice(0, 32)
+  return `${raw.slice(0, 300 - 33)}:${hash}`
+}
+
 export function buildEventAlertDrafts(
   candidates: EngineeringAlertCandidates,
 ): EngineeringAlertDraft[] {
@@ -99,7 +124,12 @@ export function buildEventAlertDrafts(
     const environments = advisory.environments.join(", ") || "environment unknown"
     drafts.push({
       alertType: "advisory",
-      dedupeKey: `advisory:${advisory.matchId}:${advisory.severity}`,
+      dedupeKey: boundedDedupeKey("advisory", [
+        advisory.componentId,
+        advisory.advisoryId,
+        advisory.installedVersion,
+        advisory.severity,
+      ]),
       severity: advisory.severity,
       bypassQuietHours: advisory.severity === "critical",
       title: oneLine(
@@ -114,7 +144,6 @@ export function buildEventAlertDrafts(
         ...(advisory.fixedVersion
           ? [`Fixed version: ${oneLine(advisory.fixedVersion, 200)}.`]
           : []),
-        ...(advisory.summary ? [oneLine(advisory.summary, 300)] : []),
         "Open Control Portal > Engineering > Security advisories.",
       ]),
       payload: {
@@ -134,7 +163,11 @@ export function buildEventAlertDrafts(
     const environments = update.environments.join(", ") || "environment unknown"
     drafts.push({
       alertType: "update",
-      dedupeKey: `update:${update.componentId}:${update.installedVersion}:${update.latestVersion}`,
+      dedupeKey: boundedDedupeKey("update", [
+        update.componentId,
+        update.installedVersion,
+        update.latestVersion,
+      ]),
       severity: "normal",
       bypassQuietHours: false,
       title: oneLine(`Update observed: ${update.componentName}`, MAX_TITLE_LENGTH),
@@ -169,13 +202,12 @@ export function buildEventAlertDrafts(
       .join(" ")
     drafts.push({
       alertType: "decision",
-      dedupeKey: `decision:${decision.decisionId}`,
+      dedupeKey: boundedDedupeKey("decision", [decision.decisionId]),
       severity: "normal",
       bypassQuietHours: false,
       title: oneLine(`Decision requested: ${decision.approvalReference}`, MAX_TITLE_LENGTH),
       body: boundedBody([
         oneLine(`A ${actionLabel} was requested for ${subject}.`, 700),
-        `Rationale: ${oneLine(decision.rationale, 400)}`,
         "A different approver must decide in Control Portal > Engineering > Decisions & risk.",
       ]),
       payload: {
@@ -195,9 +227,11 @@ export function buildEventAlertDrafts(
     if (source.status !== "degraded" && source.status !== "failed") continue
     drafts.push({
       alertType: "source_health",
-      dedupeKey: `source:${source.source}:${source.status}:${
-        source.lastErrorCode ?? "unknown"
-      }:${source.lastSuccessAt ?? "never"}`,
+      dedupeKey: boundedDedupeKey("source", [
+        source.source,
+        source.status,
+        source.lastErrorCode ?? "unknown",
+      ]),
       severity: source.status === "failed" ? "high" : "normal",
       bypassQuietHours: false,
       title: oneLine(`Engineering source ${source.status}: ${source.source}`, MAX_TITLE_LENGTH),
@@ -248,9 +282,9 @@ export function buildDigestDraft(
   }
   return {
     alertType: "digest",
-    dedupeKey: `digest:${localDate}`,
+    dedupeKey: boundedDedupeKey("digest", [localDate]),
     severity: "normal",
-    bypassQuietHours: true,
+    bypassQuietHours: false,
     title: oneLine(`Engineering daily digest - ${localDate}`, MAX_TITLE_LENGTH),
     body: boundedBody(lines),
     payload: {
@@ -330,7 +364,17 @@ export class EngineeringTelegramWorker {
       failed: 0,
     }
     if (!this.client.configured) return skipped
-    if (!(await this.repository.claimJob())) return skipped
+    let claimedJob = false
+    try {
+      claimedJob = await this.repository.claimJob()
+    } catch {
+      this.options.logger.error({
+        message: "engineering.telegram_claim_failed",
+        errorCode: "engineering_alert_claim_failed",
+      })
+      return skipped
+    }
+    if (!claimedJob) return skipped
 
     const now = this.now()
     const local = watTimeParts(now)
@@ -349,18 +393,17 @@ export class EngineeringTelegramWorker {
       const candidates = await this.repository.listCandidates()
       inserted = await this.repository.insertAlerts(buildEventAlertDrafts(candidates), quietHours)
 
-      if (local.minutes >= this.options.digestHour * 60) {
+      if (!quietHours && local.minutes >= this.options.digestHour * 60) {
         const bounds = watDayBounds(local.date)
         const snapshot = await this.repository.digestSnapshot(bounds.start, bounds.end, now)
-        digestInserted = await this.repository.insertDigest(
-          buildDigestDraft(snapshot, local.date),
-          now,
-        )
+        digestInserted = await this.repository.insertDigest(buildDigestDraft(snapshot, local.date))
       }
 
-      const deliveries = await this.repository.claimDeliveries(this.options.batchSize)
+      const deliveries = await this.repository.claimDeliveries(this.options.batchSize, quietHours)
       deliveriesClaimed = deliveries.length
+      let rateLimited = false
       for (const delivery of deliveries) {
+        if (rateLimited) break
         if (delivery.attempts > this.options.maxAttempts) {
           failed += 1
           await this.repository.markFailed(
@@ -373,7 +416,7 @@ export class EngineeringTelegramWorker {
             message: "engineering.telegram_delivery_failed",
             alertId: delivery.id,
             alertType: delivery.alertType,
-            code: "telegram_max_attempts_exceeded",
+            errorCode: "telegram_max_attempts_exceeded",
             attempts: delivery.attempts,
             deadLettered: true,
           })
@@ -412,10 +455,11 @@ export class EngineeringTelegramWorker {
             message: "engineering.telegram_delivery_failed",
             alertId: delivery.id,
             alertType: delivery.alertType,
-            code,
+            errorCode: code,
             attempts: delivery.attempts,
             deadLettered: deadLetter,
           })
+          if (code === "telegram_rate_limited") rateLimited = true
         }
       }
 
@@ -444,7 +488,7 @@ export class EngineeringTelegramWorker {
         .catch(() => undefined)
       this.options.logger.error({
         message: "engineering.telegram_alerts_failed",
-        code: "engineering_alert_worker_failed",
+        errorCode: "engineering_alert_worker_failed",
       })
     }
 

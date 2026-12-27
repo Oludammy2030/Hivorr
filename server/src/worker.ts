@@ -41,7 +41,10 @@ import { OutboxRepository } from "./worker/outbox-repository"
 import { EngineeringMonitorRepository } from "./worker/engineering-monitor-repository"
 import { EngineeringMonitorWorker } from "./worker/engineering-monitor-worker"
 import { EngineeringTelegramRepository } from "./worker/engineering-telegram-repository"
-import { EngineeringTelegramWorker } from "./worker/engineering-telegram-worker"
+import {
+  EngineeringTelegramWorker,
+  telegramDeliveryLeaseMs,
+} from "./worker/engineering-telegram-worker"
 import { OutboxWorker } from "./worker/outbox-worker"
 import { NotificationDispatcher } from "./worker/notification-dispatcher"
 import { createHandlerRegistry } from "./worker/handler-registry"
@@ -164,12 +167,19 @@ async function bootstrap(): Promise<void> {
   )
 
   const engineeringTelegram =
-    config.engineeringTelegram.token && config.engineeringTelegram.chatId
+    config.engineeringTelegram.enabled &&
+    config.engineeringTelegram.token &&
+    config.engineeringTelegram.chatId
       ? new EngineeringTelegramWorker(
           new EngineeringTelegramRepository(
             pool,
             config.worker.workerId,
-            Math.max(config.worker.leaseMs, config.engineeringTelegram.pollIntervalMs * 5),
+            telegramDeliveryLeaseMs({
+              workerLeaseMs: config.worker.leaseMs,
+              pollIntervalMs: config.engineeringTelegram.pollIntervalMs,
+              batchSize: config.worker.batchSize,
+              requestTimeoutMs: config.engineeringTelegram.requestTimeoutMs,
+            }),
           ),
           new HttpTelegramClient({
             token: config.engineeringTelegram.token,
@@ -346,7 +356,7 @@ async function bootstrap(): Promise<void> {
   }
   if (!engineeringTelegram) {
     logger.warn("worker.engineering_telegram_disabled", {
-      reason: "ENGINEERING_TELEGRAM_CONFIGURATION_UNSET",
+      reason: "ENGINEERING_TELEGRAM_CONFIGURATION_UNSET_OR_INVALID",
     })
   }
   logger.info("worker.started", {

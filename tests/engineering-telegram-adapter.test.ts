@@ -15,6 +15,8 @@ describe("HttpTelegramClient", () => {
     const fetchImpl = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       expect(String(input)).toBe(`https://api.telegram.org/bot${TOKEN}/sendMessage`)
       expect(init?.method).toBe("POST")
+      expect(init?.redirect).toBe("error")
+      expect(init?.signal).toBeInstanceOf(AbortSignal)
       expect(JSON.parse(String(init?.body))).toEqual({
         chat_id: CHAT_ID,
         text: "Alert title\n\nAlert body",
@@ -114,6 +116,24 @@ describe("HttpTelegramClient", () => {
       }) as unknown as typeof fetch,
     })
     await expect(timeout.sendMessage("Alert")).rejects.toMatchObject({ code: "telegram_timeout" })
+
+    const bodyTimeout = new HttpTelegramClient({
+      token: TOKEN,
+      chatId: CHAT_ID,
+      timeoutMs: 5000,
+      fetchImpl: (async () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.error(new DOMException("body timed out", "TimeoutError"))
+            },
+          }),
+          { status: 200 },
+        )) as unknown as typeof fetch,
+    })
+    await expect(bodyTimeout.sendMessage("Alert")).rejects.toMatchObject({
+      code: "telegram_timeout",
+    })
   })
 
   it("rejects invalid configuration, empty text and overlong text", async () => {
@@ -136,6 +156,25 @@ describe("HttpTelegramClient", () => {
     await expect(
       client.sendMessage("x".repeat(MAX_TELEGRAM_MESSAGE_LENGTH + 1)),
     ).rejects.toMatchObject({ code: "telegram_message_too_long" })
+  })
+
+  it("accepts the exact maximum message length", async () => {
+    const fetchImpl = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as { text: string }
+      expect(body.text).toHaveLength(MAX_TELEGRAM_MESSAGE_LENGTH)
+      return new Response(JSON.stringify({ ok: true, result: { message_id: 7 } }), {
+        status: 200,
+      })
+    })
+    const client = new HttpTelegramClient({
+      token: TOKEN,
+      chatId: CHAT_ID,
+      timeoutMs: 5000,
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    })
+    await expect(client.sendMessage("x".repeat(MAX_TELEGRAM_MESSAGE_LENGTH))).resolves.toEqual({
+      messageId: "7",
+    })
   })
 
   it("keeps the unconfigured client disabled and refuses to send", async () => {
