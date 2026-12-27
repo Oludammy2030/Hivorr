@@ -4,7 +4,7 @@
 |---|---|
 | **Runbook** | `documents/Engineering-Execution/G4-001-RUNTIME-RLS-REMEDIATION-RUNBOOK.md` |
 | **Task** | `G4-001` — Runtime database role RLS remediation (Option A) |
-| **Status** | **Executed on staging 2026-12-26 (provisioning migration, direct probes, worker separation, recovery rehearsal, final combined E2E) and 2026-12-27 (review-condition remediation, round-2 guard/TLS hardening, final TLS-verified probes) — focused specialist re-review/founder confirmation pending** |
+| **Status** | **Executed on staging 2026-12-26 (provisioning migration, direct probes, worker separation, recovery rehearsal, final combined E2E) and 2026-12-27 (review-condition remediation, round-2 guard/TLS hardening, final TLS-verified probes) — focused specialist re-review complete (no BLOCKING/CRITICAL/HIGH; 2 PASS, 4 PASS WITH CONDITIONS); founder confirmation/condition disposition pending** |
 | **Scope** | Staging runtime Postgres login roles and runtime connection secret path; no production change |
 | **Prepared** | 2026-12-26 |
 | **Executed** | 2026-12-26 (implementation/verification); 2026-12-27 (review-condition remediation, round-2 hardening and final probes on `8a26e10…`) — see `documents/Engineering-Execution/G4-001-RUNTIME-RLS-REMEDIATION-EXECUTION.md` |
@@ -419,8 +419,12 @@ is authorised) and update G4 register/closure/evidence index:
       tests; final probes on staging HEAD `8a26e10…` API **26 PASS / 0 FAIL**, worker
       **18 PASS / 0 FAIL**, both TLS client-verified (`TLSv1.3`), worker probe machine destroyed
       and app scaled idle `0`.
-- [ ] Focused specialist re-review and founder completion confirmation before marking `G4-001`
-      closed / updating `C19`.
+- [x] Focused specialist re-review complete on final revision `9319a88…`/`8a26e10…`: no
+      BLOCKING/CRITICAL/HIGH; `code-reviewer`/`database-reviewer` PASS; 4 specialists PASS WITH
+      CONDITIONS (conditions are founder decisions/recorded follow-ups). Verdicts recorded in
+      execution record §7 and task §14.
+- [ ] Founder completion confirmation and condition dispositions before marking `G4-001` closed /
+      updating `C19`.
 
 Recorded follow-ups (do not weaken runtime roles; not claims of closure):
 

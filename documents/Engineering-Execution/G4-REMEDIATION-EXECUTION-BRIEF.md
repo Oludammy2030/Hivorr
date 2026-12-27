@@ -55,10 +55,14 @@ staging HEAD `8a26e10…`, where final hardened probes passed API **26/0** and w
 observed client TLS verification (`TLSv1.3`; backend `pg_stat_ssl=false` under Session Pooler
 disclosed). Staging HEAD also includes the unrelated EP-UPD-004 merge (`a384af0`, migration
 `20261227000100`); G4-001's own diff remains workflow/scripts/tests. Focused specialist re-reviews
-and explicit founder completion confirmation remain pending before `G4-001`/`C19` closure; recorded
-follow-ups (privileged fixture seeding, staging `DATABASE_SSL_CA` `F-08`, runtime pool URL
-override hardening, production workflow role-guard gap, E2E/visual refresh for later digests) are
-tracked in the execution record. No production/G4 approval and no EP-05 opening.
+are complete against the final revision: `code-reviewer` and `database-reviewer` **PASS**;
+`devops-platform-engineer`, `architecture-reviewer`, `security-auditor` and `test-reviewer`
+**PASS WITH CONDITIONS**; no BLOCKING/CRITICAL/HIGH finding. Explicit founder completion
+confirmation and disposition of remaining conditions/follow-ups remain pending before
+`G4-001`/`C19` closure: acceptance of E2E runtime-equivalence on `28f583b…` for G4-001's
+tooling-only diff (or fresh E2E on `8a26e10…`), staging `DATABASE_SSL_CA` (`F-08`), production
+workflow role-guard gap, runtime pool URL-override hardening, privileged fixture seeding and
+E2E/visual refresh for later digests. No production/G4 approval and no EP-05 opening.
 
 ### Options
 
