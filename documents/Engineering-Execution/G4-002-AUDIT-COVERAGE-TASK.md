@@ -9,7 +9,7 @@
 | **Priority** | High |
 | **GOV-09 class** | `[REVIEW]` — audit contract, coverage enforcement and security/audit-evidence control across EP-04 mutations; no agent self-approval |
 | **Risk level** | High-risk (audit evidence integrity across commerce/errands/logistics/finance/worker paths; potential to break live mutations if declarations do not match actual call sites) |
-| **Status** | `PENDING` — **scoping only authorised** (founder written instruction `Scope G4-002 first`, 2026-12-27); task document, plan and approval request prepared; **execution not authorised**; no code, test, declaration or migration change made by this scoping step |
+| **Status** | `REQUIRES_REVIEW` — executed 2026-12-27 on implementation revision `4c17bb4a59c32c830e34888ad1768f68b831ba24`; 56 EP-04 audit actions declared, coverage/shape enforcement extended, seeded fail-before/pass-after evidence recorded; CI run `52370522787` all jobs passed; independent specialist review and explicit founder completion approval pending; `C18` remains **Partial**; no production/G4 approval; no EP-05 opening |
 | **Created** | 2026-12-27 |
 | **Founder instruction recorded** | Explicit written founder selection **`Scope G4-002 first`** (2026-12-27, in response to the authorisation-scope question) authorises preparation of this task document, implementation plan and approval request for `G4-002` only. It is **not** execution authorisation, not `C18` closure, not production/G4 approval and does not open `EP-05`. |
 | **Governing references** | `G4-PRE-PRODUCTION-REMEDIATION-REGISTER.md`; `G4-REMEDIATION-EXECUTION-BRIEF.md` §4; `EP-04-062-REVIEW.md` §3 (`M-01`) and `C18`; `EP-04-G5-CLOSURE.md` §1.1/§2; `documents/Context/ENGINEERING_SECURITY_AND_TECHNICAL_STANDARDS.md` §11.3/§19; `documents/Context/OWASP_APPLICATION_SECURITY_STANDARD.md`; `documents/Context/Database-Migration-and-Supabase-Data-API-Rules.md`; `documents/Engineering-Execution/Engineering-Execution-Structure/SEQUENTIAL_PHASE_EXECUTION_PROTOCOL.md` |
@@ -256,13 +256,13 @@ completion.
 
 | Field | Value |
 |---|---|
-| **Status** | `PENDING` — scoping authorised 2026-12-27; task/plan prepared; execution approval pending |
-| **Execution date** | — |
-| **Execution record** | To be created as `documents/Engineering-Execution/G4-002-AUDIT-COVERAGE-EXECUTION.md` on execution authorisation |
-| **Specialist review completion** | Not started; planned post-implementation specialists: `code-reviewer`, `security-auditor`, `test-reviewer`, `architecture-reviewer` |
+| **Status** | `REQUIRES_REVIEW` — executed 2026-12-27 on implementation revision `4c17bb4a59c32c830e34888ad1768f68b831ba24`; 56 EP-04 audit actions declared, coverage/shape enforcement extended, seeded fail-before/pass-after evidence recorded; CI run `52370522787` all jobs passed; independent specialist review and explicit founder completion approval pending; `C18` remains **Partial**; no production/G4 approval; no EP-05 opening |
+| **Execution date** | 2026-12-27 |
+| **Execution record** | `documents/Engineering-Execution/G4-002-AUDIT-COVERAGE-EXECUTION.md` |
+| **Specialist review completion** | Implementation and CI complete on `4c17bb4…`; independent specialist review (`code-reviewer`, `security-auditor`, `test-reviewer`, `architecture-reviewer`) pending |
 | **Specialist verdicts** | Pending |
-| **Conditions / dispositions** | `C18`/`M-01` condition carried: extend EP-04 audit catalogue declarations and bidirectional coverage/shape enforcement, with regression evidence; `C18` remains **Partial** until verified and founder-approved |
-| **Accepted residual risks** | None; `G4-002` open and `C18` Partial |
-| **Founder approval** | Scoping instruction `Scope G4-002 first` recorded 2026-12-27 (task document/plan/approval request only); execution approval **pending** |
-| **Blocked by** | Founder execution authorisation |
-| **Notes** | Register row `G4-002` remains `OPEN`; EP-04 tally unchanged 23 Met / 1 Partial (`C18`) / 0 N/A / 0 Unmet; no production/G4 approval; EP-05 not opened; no code/test/migration changes made by this scoping step |
+| **Conditions / dispositions** | `M-01`/`C18` contract gap implemented: 56 `market.*`/`errands.*`/`logistics.*` audit actions declared; additive capability `alternatives`/`continuation` authority rules and strict `assertDeclared` enforcement; EP-04 bidirectional coverage with programmatic authority-id exclusion and commented non-action exclusions; product-update capability call-site fix; EP-04 fail-before/pass-after regression tests and seeded evidence; CI `52370522787` all jobs passed. `C18` remains **Partial** until independent review and explicit founder completion approval. |
+| **Accepted residual risks** | None; `G4-002` remains open pending review/founder approval and `C18` Partial |
+| **Founder approval** | Scoping `Scope G4-002 first` (2026-12-27) and execution `execute G4-002` (2026-12-27) recorded; explicit completion approval **pending** |
+| **Blocked by** | Independent specialist review and explicit founder completion approval |
+| **Notes** | Register row `G4-002` remains tracked as `EVIDENCE PENDING` pending review/founder approval; EP-04 tally unchanged 23 Met / 1 Partial (`C18`) / 0 N/A / 0 Unmet; no production/G4 approval; EP-05 not opened; no deployment or schema/migration/secret change |
