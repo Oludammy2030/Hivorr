@@ -1,7 +1,7 @@
 import { Client } from "pg"
 import { describe, expect, it } from "vitest"
 
-import { buildProbeClientConfig } from "../scripts/lib/probe-connection.mjs"
+import { buildProbeClientConfig, evaluateProbeTls } from "../scripts/lib/probe-connection.mjs"
 
 const password = "S3NT1NEL-PROBE-PW-DO-NOT-ECHO"
 const projectRef = "hkswhaltyqfqkgswukfs"
@@ -65,5 +65,87 @@ describe("G4-001 probe client configuration", () => {
     ]) {
       expect(() => buildProbeClientConfig(value)).toThrow()
     }
+  })
+})
+
+describe("G4-001 probe TLS evidence", () => {
+  const verifiedStream = {
+    encrypted: true,
+    authorized: true,
+    getProtocol: () => "TLSv1.3",
+    getCipher: () => ({ name: "TLS_AES_256_GCM_SHA384", version: "TLSv1.3" }),
+  }
+  const poolerBackend = { ssl: false, version: null, cipher: null, bits: null }
+
+  it("derives certificate verification from effective ssl and the connected socket", () => {
+    const result = evaluateProbeTls({
+      effectiveSsl: { rejectUnauthorized: true },
+      stream: verifiedStream,
+      backendSsl: poolerBackend,
+    })
+    expect(result.certificateVerification).toBe(true)
+    expect(result.verificationConfigured).toBe(true)
+    expect(result.observed).toEqual({
+      client: {
+        encrypted: true,
+        authorized: true,
+        protocol: "TLSv1.3",
+        cipher: "TLS_AES_256_GCM_SHA384",
+        cipherVersion: "TLSv1.3",
+      },
+      backend: { ssl: false, version: null, cipher: null, bits: null },
+    })
+  })
+
+  it("does not claim verification when effective ssl disables it or the socket is not verified TLS", () => {
+    for (const input of [
+      {
+        effectiveSsl: { rejectUnauthorized: false },
+        stream: verifiedStream,
+        backendSsl: poolerBackend,
+      },
+      {
+        effectiveSsl: true,
+        stream: verifiedStream,
+        backendSsl: poolerBackend,
+      },
+      {
+        effectiveSsl: { rejectUnauthorized: true },
+        stream: { ...verifiedStream, encrypted: false },
+        backendSsl: poolerBackend,
+      },
+      {
+        effectiveSsl: { rejectUnauthorized: true },
+        stream: { ...verifiedStream, authorized: false },
+        backendSsl: poolerBackend,
+      },
+      {
+        effectiveSsl: { rejectUnauthorized: true },
+        stream: { ...verifiedStream, getProtocol: () => null },
+        backendSsl: poolerBackend,
+      },
+      {
+        effectiveSsl: { rejectUnauthorized: true },
+        stream: { ...verifiedStream, getProtocol: () => "SSLv3" },
+        backendSsl: poolerBackend,
+      },
+    ]) {
+      expect(evaluateProbeTls(input).certificateVerification).toBe(false)
+    }
+  })
+
+  it("records observed backend pg_stat_ssl state without substituting it for client verification", () => {
+    const result = evaluateProbeTls({
+      effectiveSsl: { rejectUnauthorized: true },
+      stream: verifiedStream,
+      backendSsl: { ssl: true, version: "TLSv1.3", cipher: "TLS_AES_128_GCM_SHA256", bits: 128 },
+    })
+    expect(result.certificateVerification).toBe(true)
+    expect(result.observed.backend).toEqual({
+      ssl: true,
+      version: "TLSv1.3",
+      cipher: "TLS_AES_128_GCM_SHA256",
+      bits: 128,
+    })
   })
 })
