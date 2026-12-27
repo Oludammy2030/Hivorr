@@ -2412,11 +2412,26 @@ try {
       order by r.rolname, m.rolname`,
   )
   const edges = roleMembershipEdges.rows.map((row) => `${row.role}->${row.member}`)
+  // This harness deliberately grants `hivorr_api` to `postgres` with SET so it
+  // can impersonate the API group role for RLS checks; that temporary fixture
+  // edge is expected. Every other edge touching a hivorr_% role must be one of
+  // the two constrained login grants, and nothing may be a member of a login
+  // role (no reverse membership).
+  const expectedEdges = new Set([
+    "hivorr_api->hivorr_api_login",
+    "hivorr_worker->hivorr_worker_login",
+  ])
+  const unexpectedEdges = edges.filter(
+    (edge) => edge !== "hivorr_api->postgres" && !expectedEdges.has(edge),
+  )
   assert(
-    edges.length === 2 &&
+    unexpectedEdges.length === 0 &&
       edges.includes("hivorr_api->hivorr_api_login") &&
-      edges.includes("hivorr_worker->hivorr_worker_login"),
-    "the only hivorr_% role-membership edges are the two constrained login grants; no reverse or transitive membership drift exists",
+      edges.includes("hivorr_worker->hivorr_worker_login") &&
+      roleMembershipEdges.rows.every(
+        (row) => row.role !== "hivorr_api_login" && row.role !== "hivorr_worker_login",
+      ),
+    "the only hivorr_% role-membership edges are the two constrained login grants (plus the harness postgres SET fixture); no reverse or transitive membership drift exists",
   )
 
   const loginMemberships = await testClient.query(
