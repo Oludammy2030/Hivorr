@@ -145,6 +145,64 @@ describe("CI pipeline contract", () => {
     )
   })
 
+  it("stages optional Telegram secrets only on the staging worker after pair/syntax preflight", () => {
+    const stagingDeploy = read(".github/workflows/deploy-fly-staging.yml")
+    const productionDeploy = read(".github/workflows/deploy-production.yml")
+    expect(stagingDeploy).toContain(
+      "ENGINEERING_TELEGRAM_BOT_TOKEN and ENGINEERING_TELEGRAM_CHAT_ID must be supplied as a pair.",
+    )
+    expect(stagingDeploy).toContain("ENGINEERING_TELEGRAM_BOT_TOKEN has invalid syntax.")
+    expect(stagingDeploy).toContain("ENGINEERING_TELEGRAM_CHAT_ID has invalid syntax.")
+    for (const key of [
+      "ENGINEERING_TELEGRAM_POLL_INTERVAL_MS",
+      "ENGINEERING_TELEGRAM_REQUEST_TIMEOUT_MS",
+      "ENGINEERING_TELEGRAM_MAX_ATTEMPTS",
+      "ENGINEERING_TELEGRAM_QUIET_START_HOUR",
+      "ENGINEERING_TELEGRAM_QUIET_END_HOUR",
+      "ENGINEERING_TELEGRAM_DIGEST_HOUR",
+    ]) {
+      expect(stagingDeploy).toContain(`check_telegram_range ${key}`)
+    }
+    expect(stagingDeploy).toContain(
+      "ENGINEERING_TELEGRAM_DIGEST_HOUR must be outside the configured quiet-hours window.",
+    )
+    expect(productionDeploy).not.toContain("ENGINEERING_TELEGRAM")
+
+    const preflightStart = stagingDeploy.indexOf(
+      "- name: Preflight the staging runtime configuration",
+    )
+    const preflightEnd = stagingDeploy.indexOf("- name: Frozen install")
+    expect(preflightStart).toBeGreaterThan(-1)
+    const preflight = stagingDeploy.slice(preflightStart, preflightEnd)
+    expect(preflight).toContain(
+      "ENGINEERING_TELEGRAM_BOT_TOKEN: ${{ secrets.ENGINEERING_TELEGRAM_BOT_TOKEN }}",
+    )
+    expect(preflight).toContain(
+      "ENGINEERING_TELEGRAM_CHAT_ID: ${{ secrets.ENGINEERING_TELEGRAM_CHAT_ID }}",
+    )
+
+    const stageStart = stagingDeploy.indexOf("- name: Stage runtime secrets on Fly")
+    const stageEnd = stagingDeploy.indexOf("- name: Build the image once")
+    const stageBlock = stagingDeploy.slice(stageStart, stageEnd)
+    const telegramBlockStart = stageBlock.indexOf('if [ -n "${ENGINEERING_TELEGRAM_BOT_TOKEN:-}" ]')
+    expect(telegramBlockStart).toBeGreaterThan(-1)
+    const telegramBlock = stageBlock.slice(telegramBlockStart)
+    expect(telegramBlock).toContain("--app hivorr-staging-worker --stage")
+    expect(telegramBlock).not.toContain("hivorr-staging-api")
+    expect(telegramBlock).toContain(
+      'ENGINEERING_TELEGRAM_BOT_TOKEN="$ENGINEERING_TELEGRAM_BOT_TOKEN"',
+    )
+    expect(telegramBlock).toContain('ENGINEERING_TELEGRAM_CHAT_ID="$ENGINEERING_TELEGRAM_CHAT_ID"')
+    expect(telegramBlock).not.toMatch(
+      /echo[^\n]*\$(ENGINEERING_TELEGRAM_BOT_TOKEN|ENGINEERING_TELEGRAM_CHAT_ID)/,
+    )
+
+    const apiStart = stageBlock.indexOf("--app hivorr-staging-api --stage")
+    const apiEnd = stageBlock.indexOf('if [ -n "${ZEPTOMAIL_TOKEN')
+    expect(apiStart).toBeGreaterThan(-1)
+    expect(stageBlock.slice(apiStart, apiEnd)).not.toContain("ENGINEERING_TELEGRAM")
+  })
+
   it("guards the staging API runtime credential as the constrained API role before deploy", () => {
     const stagingDeploy = read(".github/workflows/deploy-fly-staging.yml")
     const deployStart = stagingDeploy.indexOf("\n  deploy:\n")

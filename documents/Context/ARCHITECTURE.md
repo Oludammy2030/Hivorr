@@ -1136,7 +1136,7 @@ interface. A module never reads another module's tables directly.
 | 8 | **Messaging & Notifications** | `messaging` | threads, messages, attachments, notifications, delivery attempts | Identity, Files |
 | 9 | **Administration & Governance** | `admin` | admin roles, review queues, moderation, configuration, audit access, disputes, staff scopes, partner programme, typed approval requests/decisions (including engineering decision action branches) | all (read models only); Engineering Update Management approval-decision synchronisation |
 | 10 | **Shared Platform Services** | `platform` | taxonomy registry, feature flags, media, search, audit log, reference numbers, geo | — |
-| 11 | **Engineering Update Management** | `engineering` | software inventory, SBOM imports, advisory observations, registry release observations, source health, monitor job leases, engineering update-decision and risk-acceptance records | Admin approval engine (`admin.approval_requests`/`admin.decide_approval`, typed engineering actions), Identity (actor display snapshots), and read-only/decision Control Portal surfaces |
+| 11 | **Engineering Update Management** | `engineering` | software inventory, SBOM imports, advisory observations, registry release observations, source health, monitor and alert job leases, engineering update-decision and risk-acceptance records, founder Telegram alert and daily-digest delivery state (`engineering.telegram_alerts`) | Admin approval engine (`admin.approval_requests`/`admin.decide_approval`, typed engineering actions), Identity (actor display snapshots), Telegram Bot API (fixed-origin outbound founder operational alerts only), and read-only/decision Control Portal surfaces |
 
 **Two additions to the previous list**, both consequences of §4: staff scopes and partner programme
 records live in module 9 (governance), and **geo** is named explicitly in module 10 rather than
@@ -1152,6 +1152,26 @@ deliberate, documented synchronous write coupling from the approval engine to en
 records: any future replacement of `admin.decide_approval` must preserve the engineering branches,
 the existing account-closure/case-decision/verification-override branches and their DB tests. No
 other admin read model writes engineering tables.
+
+**Founder engineering alerting exception (EP-UPD-005, 27 December 2026).** Engineering Update
+Management owns `engineering.telegram_alerts` and the `engineering_alerts` job lease for founder
+operational Telegram alerts. These are outbound informational notifications derived from
+engineering observations, not user notifications; they use a dedicated lease-backed polling
+delivery worker rather than module 8's outbox as a documented, bounded exception to §9.11. API-19 /
+DAT-33 integration record: data sent is bounded engineering metadata only (component/advisory/
+version/update identifiers, pending decision reference/action/component/version, source-health
+status/error code, and daily digest counts/held titles); destination is the founder-owned private
+Telegram chat through the fixed `https://api.telegram.org` Bot API; classification is Internal
+operational/governance metadata, excluding requester email/name, decision evidence and free-text
+rationale; founder Phase 3 direction and configuration decisions were recorded 27 December 2026;
+failure handling uses a bounded 64 KB response read, request timeout, default five delivery
+attempts with exponential backoff and Telegram 429 `retry_after`; the exit path is unsetting the
+paired `ENGINEERING_TELEGRAM_BOT_TOKEN`/`ENGINEERING_TELEGRAM_CHAT_ID` environment secrets (delivery
+is disabled and the worker logs `worker.engineering_telegram_disabled`), with production activation
+separately authorised. Telegram requires the bot token in the Bot API URL path, a documented API-34
+exception; the token is never logged, persisted or returned and outbound URL logging must remain
+disabled. The worker receives pending-only, column-level read access to decision metadata and has
+no write authority over decisions.
 
 ### 9.3 How modules communicate
 
@@ -1330,6 +1350,11 @@ use case in writing. See `documents/Engineering-Execution/PAYMENT-WALLET-ESCROW-
 - **[OPEN]** Push notifications are deferred until mobile.
 - **Staff and partner surfaces reuse the same notification infrastructure**, with their own
   templates. They do not get a second notification system.
+- **Documented exception:** founder Engineering Update Management operational alerts use the
+  engineering-owned `engineering.telegram_alerts` delivery state and `engineering_alerts` lease
+  worker via the fixed-origin Telegram Bot API adapter (EP-UPD-005, recorded in §9.2 and API-19).
+  This is a bounded founder operational alerting exception, not a general second notification
+  system for users or staff/partner surfaces.
 
 ### 9.12 Storage
 

@@ -14327,7 +14327,7 @@ try {
       where n.nspname = 'engineering' and c.relkind = 'r'
       order by c.relname`,
   )
-  assert(engineeringTables.rowCount === 10, "ten engineering tables exist")
+  assert(engineeringTables.rowCount === 11, "eleven engineering tables exist")
   assert(
     engineeringTables.rows.every((row) => row.relrowsecurity && row.relforcerowsecurity),
     "all engineering tables force RLS",
@@ -14340,8 +14340,8 @@ try {
         and qual like '%admin.engineering.read%'`,
   )
   assert(
-    engineeringPolicies.rows[0].count === 10,
-    "all ten engineering tables have capability-gated API select policies",
+    engineeringPolicies.rows[0].count === 11,
+    "all eleven engineering tables have capability-gated API select policies",
   )
   const engineeringDefinerPolicies = await testClient.query(
     `select policyname, cmd, roles
@@ -14351,7 +14351,7 @@ try {
       order by policyname`,
   )
   assert(
-    engineeringDefinerPolicies.rowCount === 10 &&
+    engineeringDefinerPolicies.rowCount === 11 &&
       engineeringDefinerPolicies.rows.every(
         (row) =>
           row.cmd === "ALL" &&
@@ -14361,8 +14361,37 @@ try {
           !row.roles.includes("hivorr_worker") &&
           !row.roles.includes("hivorr_readonly"),
       ),
-    "all ten engineering tables have migration-owner-only definer policies under forced RLS",
+    "all eleven engineering tables have migration-owner-only definer policies under forced RLS",
   )
+  const engineeringLeaseConstraint = await testClient.query(
+    `select pg_get_constraintdef(oid) as definition
+       from pg_constraint
+      where conname = 'job_leases_job_key_check'
+        and conrelid = 'engineering.job_leases'::regclass`,
+  )
+  assert(
+    String(engineeringLeaseConstraint.rows[0]?.definition).includes("engineering_alerts"),
+    "engineering job leases include the Phase 3 alert job key",
+  )
+  const decisionWorkerPolicy = await testClient.query(
+    `select qual
+       from pg_policies
+      where schemaname = 'engineering'
+        and tablename = 'decisions'
+        and policyname = 'decisions_worker_select'`,
+  )
+  assert(
+    String(decisionWorkerPolicy.rows[0]?.qual).includes("pending"),
+    "worker decision read policy is limited to pending decisions",
+  )
+  const alertGuardTrigger = await testClient.query(
+    `select tgname
+       from pg_trigger
+      where tgrelid = 'engineering.telegram_alerts'::regclass
+        and tgname = 'engineering_telegram_alerts_guard'
+        and not tgisinternal`,
+  )
+  assert(alertGuardTrigger.rowCount === 1, "telegram alert transition guard trigger exists")
   const engineeringPermission = await testClient.query(
     `select count(*)::int as count
        from admin.role_permissions rp
@@ -14402,7 +14431,28 @@ try {
        has_table_privilege('hivorr_api', 'engineering.decisions', 'update') as api_decisions_update,
        has_table_privilege('hivorr_api', 'engineering.decisions', 'delete') as api_decisions_delete,
        has_table_privilege('hivorr_worker', 'engineering.decisions', 'select') as worker_decisions_select,
+       has_table_privilege('hivorr_worker', 'engineering.decisions', 'insert') as worker_decisions_insert,
+       has_table_privilege('hivorr_worker', 'engineering.decisions', 'update') as worker_decisions_update,
+       has_table_privilege('hivorr_worker', 'engineering.decisions', 'delete') as worker_decisions_delete,
+       has_column_privilege('hivorr_worker', 'engineering.decisions', 'approval_reference', 'select') as worker_decisions_reference_select,
+       has_column_privilege('hivorr_worker', 'engineering.decisions', 'status', 'select') as worker_decisions_status_select,
+       has_column_privilege('hivorr_worker', 'engineering.decisions', 'evidence', 'select') as worker_decisions_evidence_select,
+       has_column_privilege('hivorr_worker', 'engineering.decisions', 'requester_email', 'select') as worker_decisions_email_select,
+       has_column_privilege('hivorr_worker', 'engineering.decisions', 'rationale', 'select') as worker_decisions_rationale_select,
        has_table_privilege('hivorr_readonly', 'engineering.decisions', 'select') as readonly_decisions_select,
+       has_table_privilege('hivorr_api', 'engineering.telegram_alerts', 'select') as api_alerts_select,
+       has_table_privilege('hivorr_api', 'engineering.telegram_alerts', 'insert') as api_alerts_insert,
+       has_table_privilege('hivorr_api', 'engineering.telegram_alerts', 'update') as api_alerts_update,
+       has_table_privilege('hivorr_api', 'engineering.telegram_alerts', 'delete') as api_alerts_delete,
+       has_table_privilege('hivorr_worker', 'engineering.telegram_alerts', 'select') as worker_alerts_select,
+       has_table_privilege('hivorr_worker', 'engineering.telegram_alerts', 'insert') as worker_alerts_insert,
+       has_table_privilege('hivorr_worker', 'engineering.telegram_alerts', 'update') as worker_alerts_update,
+       has_table_privilege('hivorr_worker', 'engineering.telegram_alerts', 'delete') as worker_alerts_delete,
+       has_column_privilege('hivorr_worker', 'engineering.telegram_alerts', 'status', 'update') as worker_alerts_status_update,
+       has_column_privilege('hivorr_worker', 'engineering.telegram_alerts', 'attempts', 'update') as worker_alerts_attempts_update,
+       has_column_privilege('hivorr_worker', 'engineering.telegram_alerts', 'title', 'update') as worker_alerts_title_update,
+       has_column_privilege('hivorr_worker', 'engineering.telegram_alerts', 'body', 'update') as worker_alerts_body_update,
+       has_table_privilege('hivorr_readonly', 'engineering.telegram_alerts', 'select') as readonly_alerts_select,
        has_function_privilege('public', 'engineering.request_decision(uuid,text,uuid,text,text,text,text)', 'execute') as public_request_exec,
        has_function_privilege('hivorr_api', 'engineering.request_decision(uuid,text,uuid,text,text,text,text)', 'execute') as api_request_exec,
        has_function_privilege('hivorr_worker', 'engineering.request_decision(uuid,text,uuid,text,text,text,text)', 'execute') as worker_request_exec,
@@ -14432,7 +14482,28 @@ try {
       engineeringGrants.rows[0].api_decisions_update === false &&
       engineeringGrants.rows[0].api_decisions_delete === false &&
       engineeringGrants.rows[0].worker_decisions_select === false &&
+      engineeringGrants.rows[0].worker_decisions_insert === false &&
+      engineeringGrants.rows[0].worker_decisions_update === false &&
+      engineeringGrants.rows[0].worker_decisions_delete === false &&
+      engineeringGrants.rows[0].worker_decisions_reference_select === true &&
+      engineeringGrants.rows[0].worker_decisions_status_select === true &&
+      engineeringGrants.rows[0].worker_decisions_evidence_select === false &&
+      engineeringGrants.rows[0].worker_decisions_email_select === false &&
+      engineeringGrants.rows[0].worker_decisions_rationale_select === false &&
       engineeringGrants.rows[0].readonly_decisions_select === false &&
+      engineeringGrants.rows[0].api_alerts_select === true &&
+      engineeringGrants.rows[0].api_alerts_insert === false &&
+      engineeringGrants.rows[0].api_alerts_update === false &&
+      engineeringGrants.rows[0].api_alerts_delete === false &&
+      engineeringGrants.rows[0].worker_alerts_select === true &&
+      engineeringGrants.rows[0].worker_alerts_insert === true &&
+      engineeringGrants.rows[0].worker_alerts_update === false &&
+      engineeringGrants.rows[0].worker_alerts_delete === false &&
+      engineeringGrants.rows[0].worker_alerts_status_update === true &&
+      engineeringGrants.rows[0].worker_alerts_attempts_update === true &&
+      engineeringGrants.rows[0].worker_alerts_title_update === false &&
+      engineeringGrants.rows[0].worker_alerts_body_update === false &&
+      engineeringGrants.rows[0].readonly_alerts_select === false &&
       engineeringGrants.rows[0].public_request_exec === false &&
       engineeringGrants.rows[0].api_request_exec === true &&
       engineeringGrants.rows[0].worker_request_exec === false &&
@@ -14500,6 +14571,77 @@ try {
   }
   await testClient.query("begin")
   try {
+    await expectEngineeringDbError(
+      `insert into engineering.telegram_alerts (alert_type, dedupe_key, title, body)
+       values ('update', repeat('k', 301), 'title', 'body')`,
+      [],
+      "23514",
+      "telegram alert dedupe key is bounded to 300 characters",
+      "telegram_alerts_dedupe_key_check",
+    )
+    await expectEngineeringDbError(
+      `insert into engineering.telegram_alerts (alert_type, dedupe_key, title, body)
+       values ('update', 'test:title', repeat('t', 201), 'body')`,
+      [],
+      "23514",
+      "telegram alert title is bounded",
+      "telegram_alerts_title_check",
+    )
+    await expectEngineeringDbError(
+      `insert into engineering.telegram_alerts (alert_type, dedupe_key, title, body)
+       values ('update', 'test:body', 'title', repeat('b', 3501))`,
+      [],
+      "23514",
+      "telegram alert body is bounded",
+      "telegram_alerts_body_check",
+    )
+    await expectEngineeringDbError(
+      `insert into engineering.telegram_alerts (alert_type, dedupe_key, title, body, payload)
+       values ('update', 'test:payload', 'title', 'body', '[]'::jsonb)`,
+      [],
+      "23514",
+      "telegram alert payload must be a bounded object",
+      "telegram_alerts_payload_check",
+    )
+    await expectEngineeringDbError(
+      `insert into engineering.telegram_alerts (alert_type, dedupe_key, title, body, attempts)
+       values ('update', 'test:attempts', 'title', 'body', 101)`,
+      [],
+      "23514",
+      "telegram alert attempts are bounded",
+      "telegram_alerts_attempts_check",
+    )
+    await expectEngineeringDbError(
+      `insert into engineering.telegram_alerts (alert_type, dedupe_key, title, body, status)
+       values ('not-a-type', 'test:type', 'title', 'body', 'pending')`,
+      [],
+      "23514",
+      "telegram alert type is constrained",
+      "telegram_alerts_alert_type_check",
+    )
+    await expectEngineeringDbError(
+      `insert into engineering.telegram_alerts (alert_type, dedupe_key, title, body, status)
+       values ('update', 'test:shape', 'title', 'body', 'sent')`,
+      [],
+      "23514",
+      "telegram alert sent status requires sent_at and message id",
+      "telegram_alerts_delivery_shape_check",
+    )
+    await testClient.query(
+      `insert into engineering.telegram_alerts
+         (alert_type, dedupe_key, title, body, status)
+       values ('update', 'test:transition', 'title', 'body', 'held')`,
+    )
+    await expectEngineeringDbError(
+      `update engineering.telegram_alerts
+          set status = 'sent', sent_at = now(), telegram_message_id = '42'
+        where dedupe_key = 'test:transition'`,
+      [],
+      "22023",
+      "telegram alert transition guard prevents invalid transitions",
+      "engineering_telegram_alert_transition_invalid",
+    )
+
     await testClient.query("set local role hivorr_worker")
     const firstImport = await testClient.query(
       `select import_id, component_count

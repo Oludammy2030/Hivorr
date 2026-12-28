@@ -16,6 +16,7 @@ import {
   UnconfiguredObjectStorage,
   type ObjectStorage,
 } from "./integrations/storage"
+import { HttpTelegramClient } from "./integrations/telegram"
 import {
   EscrowService,
   LedgerService,
@@ -39,6 +40,11 @@ import type { OutboxLogger } from "./worker/outbox"
 import { OutboxRepository } from "./worker/outbox-repository"
 import { EngineeringMonitorRepository } from "./worker/engineering-monitor-repository"
 import { EngineeringMonitorWorker } from "./worker/engineering-monitor-worker"
+import { EngineeringTelegramRepository } from "./worker/engineering-telegram-repository"
+import {
+  EngineeringTelegramWorker,
+  telegramDeliveryLeaseMs,
+} from "./worker/engineering-telegram-worker"
 import { OutboxWorker } from "./worker/outbox-worker"
 import { NotificationDispatcher } from "./worker/notification-dispatcher"
 import { createHandlerRegistry } from "./worker/handler-registry"
@@ -159,6 +165,39 @@ async function bootstrap(): Promise<void> {
       logger: outboxLogger,
     },
   )
+
+  const engineeringTelegram =
+    config.engineeringTelegram.enabled &&
+    config.engineeringTelegram.token &&
+    config.engineeringTelegram.chatId
+      ? new EngineeringTelegramWorker(
+          new EngineeringTelegramRepository(
+            pool,
+            config.worker.workerId,
+            telegramDeliveryLeaseMs({
+              workerLeaseMs: config.worker.leaseMs,
+              pollIntervalMs: config.engineeringTelegram.pollIntervalMs,
+              batchSize: config.worker.batchSize,
+              requestTimeoutMs: config.engineeringTelegram.requestTimeoutMs,
+            }),
+          ),
+          new HttpTelegramClient({
+            token: config.engineeringTelegram.token,
+            chatId: config.engineeringTelegram.chatId,
+            timeoutMs: config.engineeringTelegram.requestTimeoutMs,
+          }),
+          {
+            pollIntervalMs: config.engineeringTelegram.pollIntervalMs,
+            batchSize: config.worker.batchSize,
+            maxAttempts: config.engineeringTelegram.maxAttempts,
+            retryBaseMs: config.worker.retryBaseMs,
+            quietStartHour: config.engineeringTelegram.quietStartHour,
+            quietEndHour: config.engineeringTelegram.quietEndHour,
+            digestHour: config.engineeringTelegram.digestHour,
+            logger: outboxLogger,
+          },
+        )
+      : undefined
 
   const health = await startWorkerHealthServer({
     repository,
@@ -305,6 +344,7 @@ async function bootstrap(): Promise<void> {
   servicesRelease.start()
   autoRelease.start()
   engineeringMonitor.start()
+  engineeringTelegram?.start()
   if (!evidenceScan) {
     logger.warn("worker.evidence_scan_disabled", {
       storage: storage.configured,
@@ -313,6 +353,11 @@ async function bootstrap(): Promise<void> {
   }
   if (!reconciliation) {
     logger.warn("worker.reconciliation_disabled", { reason: "RECONCILIATION_ENABLED=false" })
+  }
+  if (!engineeringTelegram) {
+    logger.warn("worker.engineering_telegram_disabled", {
+      reason: "ENGINEERING_TELEGRAM_CONFIGURATION_UNSET_OR_INVALID",
+    })
   }
   logger.info("worker.started", {
     environment: config.environment,
@@ -323,6 +368,7 @@ async function bootstrap(): Promise<void> {
     servicesRelease: true,
     autoRelease: true,
     engineeringMonitor: true,
+    engineeringTelegram: engineeringTelegram !== undefined,
     notifications: true,
     smsConfigured: smsAdapter.configured,
   })
@@ -335,6 +381,7 @@ async function bootstrap(): Promise<void> {
     await servicesRelease.stop()
     await autoRelease.stop()
     await engineeringMonitor.stop()
+    await engineeringTelegram?.stop()
     await stopWorkerHealthServer(health.server, outboxLogger)
     await pool.end()
     process.exit(0)

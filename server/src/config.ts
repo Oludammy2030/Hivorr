@@ -226,11 +226,58 @@ const baseConfigSchema = z.object({
 })
 
 /**
+ * Phase 3 founder Telegram alerting (EP-UPD-005) is parsed separately from the
+ * shared core schema so an optional, malformed or partial notification setting
+ * cannot stop the API or the unrelated worker services from booting. Only the
+ * worker role receives the values; API configuration never carries the token.
+ */
+function telegramNumber(min: number, max: number, fallback: number) {
+  return z.preprocess(
+    (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+    z.coerce.number().int().min(min).max(max).default(fallback),
+  )
+}
+
+const engineeringTelegramEnvSchema = z.object({
+  ENGINEERING_TELEGRAM_BOT_TOKEN: z.preprocess(
+    (value) => {
+      if (typeof value !== "string") return value
+      const trimmed = value.trim()
+      return trimmed.length === 0 ? undefined : trimmed
+    },
+    z
+      .string()
+      .regex(/^[0-9]{1,20}:[A-Za-z0-9_-]{1,200}$/)
+      .optional(),
+  ),
+  ENGINEERING_TELEGRAM_CHAT_ID: z.preprocess(
+    (value) => {
+      if (typeof value !== "string") return value
+      const trimmed = value.trim()
+      return trimmed.length === 0 ? undefined : trimmed
+    },
+    z
+      .string()
+      .regex(/^(?:-?[0-9]{1,20}|@[A-Za-z][A-Za-z0-9_]{4,31})$/)
+      .optional(),
+  ),
+  ENGINEERING_TELEGRAM_POLL_INTERVAL_MS: telegramNumber(10_000, 3_600_000, 60_000),
+  ENGINEERING_TELEGRAM_REQUEST_TIMEOUT_MS: telegramNumber(500, 30_000, 5_000),
+  ENGINEERING_TELEGRAM_MAX_ATTEMPTS: telegramNumber(1, 50, 5),
+  ENGINEERING_TELEGRAM_QUIET_START_HOUR: telegramNumber(0, 23, 22),
+  ENGINEERING_TELEGRAM_QUIET_END_HOUR: telegramNumber(0, 23, 7),
+  ENGINEERING_TELEGRAM_DIGEST_HOUR: telegramNumber(0, 23, 7),
+})
+
+/**
  * Every environment key the API reads. This is the single source of truth for
  * the configuration contract (EP-01-043); `pnpm config:check` fails when the
  * committed contract and this list drift apart.
  */
-export const CONFIG_ENV_KEYS: readonly string[] = Object.freeze(Object.keys(baseConfigSchema.shape))
+export const CONFIG_ENV_KEYS: readonly string[] = Object.freeze([
+  ...Object.keys(baseConfigSchema.shape),
+  ...Object.keys(engineeringTelegramEnvSchema.shape),
+])
 
 const STRICT_BASE64_32_BYTES = /^[A-Za-z0-9+/]{43}=$/
 
@@ -504,6 +551,59 @@ export function databaseUrlMatchesProjectRef(databaseUrl: string, projectRef: st
   }
 }
 
+function disabledEngineeringTelegramConfig(): EngineeringTelegramConfig {
+  return {
+    token: undefined,
+    chatId: undefined,
+    enabled: false,
+    pollIntervalMs: 60_000,
+    requestTimeoutMs: 5_000,
+    maxAttempts: 5,
+    quietStartHour: 22,
+    quietEndHour: 7,
+    digestHour: 7,
+  }
+}
+
+function hourInQuietWindow(hour: number, startHour: number, endHour: number): boolean {
+  if (startHour === endHour) return false
+  if (startHour < endHour) return hour >= startHour && hour < endHour
+  return hour >= startHour || hour < endHour
+}
+
+export function parseEngineeringTelegramConfig(
+  environment: NodeJS.ProcessEnv,
+  role: "api" | "worker" = "api",
+): EngineeringTelegramConfig {
+  if (role !== "worker") return disabledEngineeringTelegramConfig()
+  const parsed = engineeringTelegramEnvSchema.safeParse(environment)
+  if (!parsed.success) return disabledEngineeringTelegramConfig()
+  const value = parsed.data
+  if (
+    hourInQuietWindow(
+      value.ENGINEERING_TELEGRAM_DIGEST_HOUR,
+      value.ENGINEERING_TELEGRAM_QUIET_START_HOUR,
+      value.ENGINEERING_TELEGRAM_QUIET_END_HOUR,
+    )
+  ) {
+    return disabledEngineeringTelegramConfig()
+  }
+  const token = value.ENGINEERING_TELEGRAM_BOT_TOKEN
+  const chatId = value.ENGINEERING_TELEGRAM_CHAT_ID
+  const enabled = Boolean(token && chatId)
+  return {
+    token: enabled ? token : undefined,
+    chatId: enabled ? chatId : undefined,
+    enabled,
+    pollIntervalMs: value.ENGINEERING_TELEGRAM_POLL_INTERVAL_MS,
+    requestTimeoutMs: value.ENGINEERING_TELEGRAM_REQUEST_TIMEOUT_MS,
+    maxAttempts: value.ENGINEERING_TELEGRAM_MAX_ATTEMPTS,
+    quietStartHour: value.ENGINEERING_TELEGRAM_QUIET_START_HOUR,
+    quietEndHour: value.ENGINEERING_TELEGRAM_QUIET_END_HOUR,
+    digestHour: value.ENGINEERING_TELEGRAM_DIGEST_HOUR,
+  }
+}
+
 export const API_CONFIG = "HIVORR_API_CONFIG" as const
 
 export interface WorkerConfig {
@@ -627,6 +727,19 @@ export interface PodConfirmationConfig {
   readonly keyId: string
 }
 
+/** Phase 3 founder Telegram alerting (EP-UPD-005). Unconfigured means disabled. */
+export interface EngineeringTelegramConfig {
+  readonly token: string | undefined
+  readonly chatId: string | undefined
+  readonly enabled: boolean
+  readonly pollIntervalMs: number
+  readonly requestTimeoutMs: number
+  readonly maxAttempts: number
+  readonly quietStartHour: number
+  readonly quietEndHour: number
+  readonly digestHour: number
+}
+
 export interface ApiConfig {
   readonly environment: DeploymentEnvironment
   readonly backendEnvironment: DeploymentEnvironment
@@ -661,6 +774,7 @@ export interface ApiConfig {
   readonly storage: StorageConfig
   readonly scanner: ScannerConfig
   readonly reconciliation: ReconciliationConfig
+  readonly engineeringTelegram: EngineeringTelegramConfig
 }
 
 export class ConfigurationError extends Error {
@@ -796,6 +910,7 @@ export function parseConfig(
       ownerUserId: value.RECONCILIATION_OWNER_USER_ID,
       initialDelayMs: value.RECONCILIATION_INITIAL_DELAY_MS,
     },
+    engineeringTelegram: parseEngineeringTelegramConfig(environment, options.role ?? "api"),
   }
 }
 

@@ -40,8 +40,20 @@ Founder authorised Phase 2 implementation direction ("approve") on 26 December 2
 - Accepted the non-blocking limitations recorded in `execution-records/EP-UPD-004.md` §13: no interactive browser/DOM walkthrough, Control Portal engineering page requires `admin.engineering.read`, OpenAPI conditional-field documentation limitation, and two pre-existing moderate dependency findings.
 - No installation, deployment, GitHub promotion, Telegram or automated change authority was added. Production promotion remains founder-controlled and Phase 4 remains separately authorised.
 
+## Phase 3 direction and completion approval (27 December 2026)
+
+Founder authorised Phase 3 ("continue phase 3") and selected the configuration positions on 27 December 2026. Founder approved completion of `EP-UPD-005` ("approved") on 27 December 2026 following the final completion decision report; approval reference `FOUNDER-EP-UPD-005-2026-12-27`.
+
+- `EP-UPD-005` - **COMPLETED**: Phase 3 founder Telegram alerting implemented on branch `feat/ep-upd-005-telegram-alerts`, final verified code revision `faeb78a`, merged to `staging` (PR/merge evidence recorded in `execution-records/EP-UPD-005.md`).
+- **Alert categories:** all four - active critical/high advisories, newly observed updates, pending engineering decision requests, and degraded/failed source health.
+- **Quiet hours:** 22:00-07:00 Africa/Lagos (WAT), with critical advisory bypass; non-critical quiet-hour alerts are held for the next digest; non-bypass pending deliveries are suppressed during quiet hours.
+- **Delivery style:** immediate concise alerts plus one daily digest at 07:00 WAT (configured digest hour required outside quiet hours).
+- **Configuration:** environment-secret configuration (`ENGINEERING_TELEGRAM_BOT_TOKEN`, `ENGINEERING_TELEGRAM_CHAT_ID`); delivery disabled until both are set; staging smoke testing first, production activation separately authorised.
+- **Scope retained:** dedicated founder-owned bot; no installation, deployment, approval-decision, GitHub promotion or automated change authority; no Control Portal alert-management UI in Phase 3.
+- Accepted the non-blocking LOW/INFO residuals recorded in `execution-records/EP-UPD-005.md` Section 13.
+
 ## Still pending before later phases
 
-- Phase 3: Telegram bot setup, production/staging chat IDs, alert categories, quiet hours, report content and delivery testing.
 - Phase 4: release-evidence integration and portal/GitHub approval correlation.
 - Retention periods per evidence category.
+- Production Telegram bot/chat activation and secrets (staging activation only after operator supplies staging secrets).

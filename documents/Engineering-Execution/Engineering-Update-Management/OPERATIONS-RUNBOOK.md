@@ -1,10 +1,14 @@
-# Engineering Update Management — Phase 1 Operations Runbook
+# Engineering Update Management - Operations Runbook
 
 ## Scope
 
-Phase 1 is read-only monitoring. It does not install, approve, deploy or roll
+Phase 1 monitoring is read-only. It does not install, approve, deploy or roll
 back software. The worker runs `osv_advisories` (4-hour schedule) and
 `npm_registry_releases` (24-hour schedule) jobs through `engineering.job_leases`.
+
+Phase 2 adds governance-only engineering decision and risk-acceptance records.
+Phase 3 adds founder Telegram alert delivery through a dedicated bot when
+configured; alerts are informational and never change engineering records.
 
 Source target selection is deliberate: only current **npm** installations in
 `staging` and `production` are polled. SBOM imports may also record `development`
@@ -81,6 +85,117 @@ The imported inventory is visible in Control Portal immediately; source health a
 advisory data populate once the staging worker runs. Start the worker with
 `scripts/staging-start.ps1` and then inspect Engineering → Update Management.
 
+## Phase 3 founder Telegram alerting
+
+Phase 3 uses the dedicated founder-owned Telegram bot and a worker job named
+`engineering_alerts` in `engineering.job_leases`. Delivery is **disabled** until
+both environment secrets are supplied:
+
+| Environment key | Classification | Purpose |
+|---|---|---|
+| `ENGINEERING_TELEGRAM_BOT_TOKEN` | secret | Dedicated founder bot token; never logged or stored. |
+| `ENGINEERING_TELEGRAM_CHAT_ID` | secret | Founder chat destination (numeric chat id or `@channel`). |
+| `ENGINEERING_TELEGRAM_POLL_INTERVAL_MS` | public | Poll/schedule interval; default `60000`. |
+| `ENGINEERING_TELEGRAM_REQUEST_TIMEOUT_MS` | public | Per-request timeout; default `5000`. |
+| `ENGINEERING_TELEGRAM_MAX_ATTEMPTS` | public | Delivery attempt cap before `failed`; default `5`. |
+| `ENGINEERING_TELEGRAM_QUIET_START_HOUR` | public | Quiet start in WAT; default `22`. |
+| `ENGINEERING_TELEGRAM_QUIET_END_HOUR` | public | Quiet end in WAT; default `7`. |
+| `ENGINEERING_TELEGRAM_DIGEST_HOUR` | public | Daily digest hour in WAT; default `7`. |
+
+Token and chat ID must be supplied as a pair. `pnpm config:check` fails if the
+configuration contract or `.env.example` drifts. Optional Telegram configuration
+is parsed separately from the core worker configuration: absent, partial or
+malformed Telegram values disable only the alert worker and never stop the API
+or unrelated worker services. The worker logs
+`worker.engineering_telegram_disabled` when configuration is absent or invalid
+and does not make any Telegram network call.
+
+### Alert behaviour
+
+- **Categories:** active critical/high advisories for current staging/production
+  installations, newly observed semver updates, pending engineering decision
+  requests and degraded/failed source health.
+- **Minimisation:** messages contain bounded engineering metadata only. They do
+  not include requester email/name, decision evidence, free-text decision
+  rationale, advisory summary text or secrets.
+- **Quiet hours:** 22:00-07:00 Africa/Lagos (WAT). Critical advisories bypass
+  quiet hours and send immediately; other alerts created during quiet hours are
+  stored as `held` and are **not** sent individually. Pending non-bypass alerts
+  are also suppressed at delivery time during quiet hours and resume after 07:00
+  WAT.
+- **Daily digest:** configured `ENGINEERING_TELEGRAM_DIGEST_HOUR` (default 07:00
+  WAT) must be outside quiet hours; configuration and staging preflight reject or
+  disable a digest hour inside the quiet window. One digest is created per
+  Africa/Lagos calendar day at or after the configured hour while outside quiet
+  hours. If the worker is not running during that non-quiet window, that day's
+  digest is skipped and held alerts roll into the next successful digest. The
+  digest summarises current active critical/high advisories, pending decision
+  requests, unhealthy sources, alerts recorded today and held items; held rows
+  are marked `digested` only after the digest is successfully sent, so a failed
+  digest leaves them available for the next digest.
+- **Delivery state:** `engineering.telegram_alerts` stores deduplicated bounded
+  alert/digest rows with `pending`, `held`, `sent`, `failed` or `digested`
+  status and a `digested_at` timestamp. Delivery attempts are leased with the
+  full formula `max(5 minutes, WORKER_LEASE_MS, pollInterval × 5, batchSize × (requestTimeout + 1s) + 60s)`
+  (minimum five minutes; default 300 seconds); failures record stable error codes
+  and exponential backoff (rate-limit `retry_after` is honoured and stops the
+  current batch). Delivery is at-least-once: a crash between Telegram acceptance
+  and `markSent` can resend after the lease expires. No delete grant exists for
+  the API, worker or readonly roles.
+
+### Activating staging delivery
+
+Staging uses **GitHub `staging` environment secrets as the authoritative source**
+for Telegram configuration. Do not set a competing pair directly on Fly.
+
+1. Create/obtain the dedicated founder-owned bot token and founder chat ID
+   outside the repository; never commit them.
+2. Add `ENGINEERING_TELEGRAM_BOT_TOKEN` and `ENGINEERING_TELEGRAM_CHAT_ID` as
+   staging GitHub environment secrets. Optional tuning values use repository
+   variables with the defaults above. The staging preflight fails closed when
+   only one secret is present or either value has invalid syntax/range; the
+   deployment workflow stages them on `hivorr-staging-worker` only when both are
+   present.
+3. Redeploy the staging worker through the normal staging deployment workflow.
+   The staging workflow scales the worker to zero; start it with
+   `scripts/staging-start.ps1` when delivery/receipt is desired.
+4. Confirm the worker log contains `worker.started` with
+   `engineeringTelegram: true` (not `worker.engineering_telegram_disabled`), and
+   confirm the founder bot receives a real alert or the next digest. A
+   deterministic way to trigger an alert is to create a pending engineering
+   decision request from the Control Portal. Inspect alert state without printing
+   secrets:
+
+```sql
+select alert_type, status, last_error_code, attempts, created_at, sent_at, digested_at
+  from engineering.telegram_alerts
+ order by created_at desc, id desc
+ limit 20;
+```
+
+Production Telegram activation and production chat/bot secrets remain a separate
+founder-authorised deployment step.
+
+### Deactivation and rotation
+
+- **Deactivate staging:** remove both Telegram GitHub environment secrets, merge
+  the change through staging so the workflow preflight accepts disabled delivery,
+  then immediately remove the previously staged Fly secrets on the worker app
+  **without `--stage`** so the change applies to the app and its stopped/running
+  Machines:
+  `bash scripts/flyctl-ci.sh secrets unset --app hivorr-staging-worker ENGINEERING_TELEGRAM_BOT_TOKEN ENGINEERING_TELEGRAM_CHAT_ID ENGINEERING_TELEGRAM_POLL_INTERVAL_MS ENGINEERING_TELEGRAM_REQUEST_TIMEOUT_MS ENGINEERING_TELEGRAM_MAX_ATTEMPTS ENGINEERING_TELEGRAM_QUIET_START_HOUR ENGINEERING_TELEGRAM_QUIET_END_HOUR ENGINEERING_TELEGRAM_DIGEST_HOUR`
+  (`flyctl-ci.sh` passes arguments directly; do not add `--stage`, which would
+  defer the removal until a later deploy). Removing GitHub secrets alone does not
+  clear stale Fly secrets because staging secret staging is snapshot-based.
+  Verify the next worker start logs `worker.engineering_telegram_disabled`; if
+  the bot was compromised, rotate/revoke it in Telegram BotFather as well.
+- **Rotate:** update both GitHub secrets to the new pair, redeploy, restart the
+  worker and verify a fresh alert/digest is delivered. Revoke the old token in
+  Telegram BotFather after the new pair is confirmed.
+- **Disable quickly:** scale the staging worker to zero (`scripts/staging-stop.ps1`
+  if present, or `fly scale count 0 --app hivorr-staging-worker`) to stop all
+  staging alert delivery immediately while preserving alert history.
+
 ## Failure codes
 
 | Code | Meaning | Action |
@@ -94,6 +209,13 @@ advisory data populate once the staging worker runs. Start the worker with
 | `run_stale` | A previous `running` row was older than twice the lease and was reaped on the next claim | Investigate worker restart/crash; no manual data edit is required. |
 | `engineering_sync_failed` | Unexpected internal failure | Inspect worker logs by code; source and job remain retryable. |
 | `engineering.monitor_poll_failed` | Database/job infrastructure failed before a source run | Worker logs at most once per minute and keeps retrying; check database/migrations. |
+| `telegram_http_failed` / `telegram_network_failed` / `telegram_timeout` | Telegram Bot API delivery failed | Alert stays pending with bounded backoff; inspect worker logs and network/Telegram status. |
+| `telegram_rate_limited` | Telegram returned HTTP 429 | Retry honours `retry_after` up to the attempt cap; no token is logged. |
+| `telegram_response_invalid` / `telegram_response_too_large` / `telegram_message_too_long` | Telegram response or message shape was invalid/unbounded | Treat as a delivery defect; inspect adapter/template bounds and alert state. |
+| `telegram_delivery_failed` | Unexpected adapter failure | Generic code only; inspect worker logs (no provider detail is exposed). |
+| `telegram_max_attempts_exceeded` | A claimed alert exceeded the configured attempt cap | Alert is marked `failed`; review token/chat configuration and Telegram availability. |
+| `engineering_alert_worker_failed` | Engineering alert worker database/planning failure | Job lease records `failed`; inspect worker logs and database migrations. |
+| `engineering_alert_claim_failed` | Alert worker could not claim the `engineering_alerts` job lease | Worker logs `engineering.telegram_claim_failed`; inspect engineering job lease table, grants and migrations. |
 
 ## Recovery and constraints
 
@@ -102,7 +224,15 @@ advisory data populate once the staging worker runs. Start the worker with
 - Lost lease ownership: the worker logs `engineering.lease_lost` and does not mark the source
   healthy; the winning worker's run remains authoritative.
 - Worker health endpoint covers outbox health; engineering source health, runs and leases are
-  exposed on the Control Portal Monitoring Health tab. Telegram and external alerting are Phase 3.
+  exposed on the Control Portal Monitoring Health tab. Phase 3 Telegram delivery state is stored
+  in `engineering.telegram_alerts` and inspected through the SQL query above; no Control Portal
+  alert-management UI is part of Phase 3.
+- Stuck alert lease: the default alert job lease is five minutes (sized as
+  `max(5 minutes, WORKER_LEASE_MS, pollInterval × 5, batchSize × (requestTimeout + 1s) + 60s)`);
+  wait for expiry or have the founder authorise a controlled SQL update to clear the
+  `engineering_alerts` lease after confirming no worker is active. Do not delete alert history;
+  inspect `engineering.telegram_alerts` pending/failed rows and `last_error_code`/`attempts`, then
+  allow the worker to retry or investigate the stable error code.
 - No automatic retention deletion exists for advisory observations, runs or source history.
   Retain all rows until the founder approves periods.
 
