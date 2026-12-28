@@ -44,7 +44,7 @@ Founder authorised Phase 2 implementation direction ("approve") on 26 December 2
 
 Founder authorised Phase 3 ("continue phase 3") and selected the configuration positions on 27 December 2026. Founder approved completion of `EP-UPD-005` ("approved") on 27 December 2026 following the final completion decision report; approval reference `FOUNDER-EP-UPD-005-2026-12-27`.
 
-- `EP-UPD-005` - **COMPLETED**: Phase 3 founder Telegram alerting implemented on branch `feat/ep-upd-005-telegram-alerts`, final verified code revision `faeb78a`, merged to `staging` (PR/merge evidence recorded in `execution-records/EP-UPD-005.md`).
+- `EP-UPD-005` - **COMPLETED**: Phase 3 founder Telegram alerting implemented on branch `feat/ep-upd-005-telegram-alerts`, final verified code revision `faeb78a`, branch revision `2b11e56`, merged to `staging` via PR #412 at merge commit `10cc01c` on 27 December 2026; post-merge staging CI and Fly deployment verified successful; merge evidence recorded in `execution-records/EP-UPD-005.md`.
 - **Alert categories:** all four - active critical/high advisories, newly observed updates, pending engineering decision requests, and degraded/failed source health.
 - **Quiet hours:** 22:00-07:00 Africa/Lagos (WAT), with critical advisory bypass; non-critical quiet-hour alerts are held for the next digest; non-bypass pending deliveries are suppressed during quiet hours.
 - **Delivery style:** immediate concise alerts plus one daily digest at 07:00 WAT (configured digest hour required outside quiet hours).

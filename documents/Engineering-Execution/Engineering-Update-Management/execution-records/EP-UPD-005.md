@@ -6,7 +6,7 @@
 | **Programme** | Engineering Update Management - Phase 3 |
 | **Execution date** | 27 December 2026 |
 | **Executed by** | Main agent (Engineering Lead / Primary Developer) |
-| **Final revision** | Branch `feat/ep-upd-005-telegram-alerts`; initial review commit `3b87ecc`; first-review remediation `b24d5ca`; second-review remediation/final verified code revision `faeb78a`; merged to `staging` under founder approval recorded below |
+| **Final revision** | Branch `feat/ep-upd-005-telegram-alerts`, final branch revision `2b11e56` (verified code `faeb78a` plus origin/staging integration), merged to `staging` via PR #412 at merge commit `10cc01c` on 27 December 2026 |
 | **Current / final status** | `COMPLETED` - implementation, independent reviews, remediation, final confirmations, verification gate and founder completion approval complete 27 December 2026 |
 | **Founder approval status** | **APPROVED** 27 December 2026 (`FOUNDER-EP-UPD-005-2026-12-27`) - completion approved ("approved") |
 
@@ -77,7 +77,7 @@ Second independent reviews and final confirmation reviews completed; founder dec
 
 ## 7. Git status
 
-Branch `feat/ep-upd-005-telegram-alerts`, based on `staging` at `8a26e10`; initial review commit `3b87ecc`; first-review remediation `b24d5ca`; final verified code revision `faeb78a`; this execution-record update is the final documentation commit. No push/PR/merge for Phase 3. The migration was created and amended in place on this unmerged branch; the earlier draft `3b87ecc` migration was never applied to any staged/production or persistent shared database (only disposable local test databases, reset for final `test:db`/`test:worker`).
+Branch `feat/ep-upd-005-telegram-alerts`, based on `staging` at `8a26e10`; initial review commit `3b87ecc`; first-review remediation `b24d5ca`; final verified code `faeb78a`; founder approval record `bdba0a9`; origin/staging integration merge `2b11e56`. Merged to `staging` via PR #412 at merge commit `10cc01c` on 27 December 2026 after all required CI checks passed. Post-merge staging CI and Staging Fly deployment completed successfully. The migration was created and amended in place on the unmerged branch; the earlier draft `3b87ecc` migration was never applied to any staged/production or persistent shared database (only disposable local test databases, reset for final `test:db`/`test:worker`).
 
 ## 8. Initial independent specialist reports on `3b87ecc`
 
@@ -186,4 +186,4 @@ Final verification on `faeb78a` completed:
 | Founder approval status | **APPROVED - 27 December 2026** (`FOUNDER-EP-UPD-005-2026-12-27`) - completion approved ("approved") |
 | Approval scope | Phase 3 founder Telegram alerting, including acceptance of the non-blocking LOW/INFO residuals in Section 13 |
 | Task status | `COMPLETED` |
-| Next authorised action | Push/PR/merge to `staging` under this approval and record merge evidence; then separately authorised Phase 4 or production Telegram activation |
+| Next authorised action | Phase 4 release-evidence integration or production Telegram activation under separate founder authorisation; no further Phase 3 work is implied |
