@@ -87,14 +87,16 @@ advisory data populate once the staging worker runs. Start the worker with
 
 ## Phase 3 founder Telegram alerting
 
-Phase 3 uses the dedicated founder-owned Telegram bot and a worker job named
-`engineering_alerts` in `engineering.job_leases`. Delivery is **disabled** until
-both environment secrets are supplied:
+Phase 3 uses **one dedicated founder-owned Telegram bot per environment**
+(staging and production), each with its own bot token and chat ID, and a worker
+job named `engineering_alerts` in `engineering.job_leases`. Tokens and chat IDs
+must never be shared between environments. Delivery is **disabled** until both
+environment secrets are supplied:
 
 | Environment key | Classification | Purpose |
 |---|---|---|
-| `ENGINEERING_TELEGRAM_BOT_TOKEN` | secret | Dedicated founder bot token; never logged or stored. |
-| `ENGINEERING_TELEGRAM_CHAT_ID` | secret | Founder chat destination (numeric chat id or `@channel`). |
+| `ENGINEERING_TELEGRAM_BOT_TOKEN` | secret | Environment's dedicated founder bot token; never logged or stored. |
+| `ENGINEERING_TELEGRAM_CHAT_ID` | secret | That environment's founder chat destination (numeric chat id or `@channel`). |
 | `ENGINEERING_TELEGRAM_POLL_INTERVAL_MS` | public | Poll/schedule interval; default `60000`. |
 | `ENGINEERING_TELEGRAM_REQUEST_TIMEOUT_MS` | public | Per-request timeout; default `5000`. |
 | `ENGINEERING_TELEGRAM_MAX_ATTEMPTS` | public | Delivery attempt cap before `failed`; default `5`. |
@@ -146,10 +148,11 @@ and does not make any Telegram network call.
 ### Activating staging delivery
 
 Staging uses **GitHub `staging` environment secrets as the authoritative source**
-for Telegram configuration. Do not set a competing pair directly on Fly.
+for the staging Telegram bot configuration. Do not set a competing pair
+directly on Fly, and do not reuse the production bot token or chat ID.
 
-1. Create/obtain the dedicated founder-owned bot token and founder chat ID
-   outside the repository; never commit them.
+1. Create/obtain the dedicated **staging** founder-owned bot token and staging
+   chat ID outside the repository; never commit them.
 2. Add `ENGINEERING_TELEGRAM_BOT_TOKEN` and `ENGINEERING_TELEGRAM_CHAT_ID` as
    staging GitHub environment secrets. Optional tuning values use repository
    variables with the defaults above. The staging preflight fails closed when
@@ -173,8 +176,10 @@ select alert_type, status, last_error_code, attempts, created_at, sent_at, diges
  limit 20;
 ```
 
-Production Telegram activation and production chat/bot secrets remain a separate
-founder-authorised deployment step.
+Production Telegram activation, the separate production bot, and production
+chat/bot secrets remain a separate founder-authorised deployment step. When
+approved, production must use its own `ENGINEERING_TELEGRAM_BOT_TOKEN` and
+`ENGINEERING_TELEGRAM_CHAT_ID` secrets, never the staging pair.
 
 ### Deactivation and rotation
 

@@ -8,7 +8,7 @@
 | D-UPD-02 | MVP is Phases 0-3 plus read-only Phase 4 evidence capture. | Selected |
 | D-UPD-03 | Extend the existing typed approval engine. | Selected (Phase 2) |
 | D-UPD-04 | Control Portal is the decision/evidence interface; GitHub remains deployment authority. | Selected (Phase 4) |
-| D-UPD-05 | Use a dedicated founder-owned Telegram bot. | Selected (Phase 3; not installed) |
+| D-UPD-05 | Use a dedicated founder-owned Telegram bot. | Selected (Phase 3; topology clarified 28 December 2026: one dedicated bot per environment) |
 | D-UPD-06 | Use category-based retention. | Selected (periods still pending; no automatic deletion) |
 | D-UPD-07 | Evaluate SBOM/security tools before approval or installation. | Selected; evaluated |
 | D-UPD-08 | Immediately investigate the expired `picomatch` exception. | Selected; investigated and closed as obsolete |
@@ -51,6 +51,15 @@ Founder authorised Phase 3 ("continue phase 3") and selected the configuration p
 - **Configuration:** environment-secret configuration (`ENGINEERING_TELEGRAM_BOT_TOKEN`, `ENGINEERING_TELEGRAM_CHAT_ID`); delivery disabled until both are set; staging smoke testing first, production activation separately authorised.
 - **Scope retained:** dedicated founder-owned bot; no installation, deployment, approval-decision, GitHub promotion or automated change authority; no Control Portal alert-management UI in Phase 3.
 - Accepted the non-blocking LOW/INFO residuals recorded in `execution-records/EP-UPD-005.md` Section 13.
+
+## Phase 3 Telegram bot topology decision (28 December 2026)
+
+Founder decision following the completion report: **each environment has its own dedicated founder-owned Telegram bot, with its own bot token and chat ID**.
+
+- **Staging:** dedicated staging bot, staging bot token and staging chat ID, supplied only through the GitHub `staging` environment secrets and staged only on `hivorr-staging-worker`.
+- **Production:** separate dedicated production bot, production bot token and production chat ID, supplied later through production environment secrets and staged only on the production worker when production activation is separately authorised.
+- Tokens and chat IDs must never be shared across environments. The worker code already supports per-environment configuration; no code change is required.
+- Production secret injection/activation remains separately authorised and is not part of the completed staging deployment.
 
 ## Still pending before later phases
 
