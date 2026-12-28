@@ -1160,10 +1160,12 @@ engineering observations, not user notifications; they use a dedicated lease-bac
 delivery worker rather than module 8's outbox as a documented, bounded exception to §9.11. API-19 /
 DAT-33 integration record: data sent is bounded engineering metadata only (component/advisory/
 version/update identifiers, pending decision reference/action/component/version, source-health
-status/error code, and daily digest counts/held titles); destination is the founder-owned private
-Telegram chat through the fixed `https://api.telegram.org` Bot API; classification is Internal
-operational/governance metadata, excluding requester email/name, decision evidence and free-text
-rationale; founder Phase 3 direction and configuration decisions were recorded 27 December 2026;
+status/error code, and daily digest counts/held titles); destination is the
+environment's dedicated founder-owned private Telegram bot/chat through the fixed
+`https://api.telegram.org` Bot API (staging and production each use a separate bot,
+token and chat ID; tokens/chat IDs are never shared across environments);
+classification is Internal operational/governance metadata, excluding requester email/name,
+decision evidence and free-text rationale; founder Phase 3 direction and configuration decisions were recorded 27 December 2026 and the per-environment bot topology on 28 December 2026;
 failure handling uses a bounded 64 KB response read, request timeout, default five delivery
 attempts with exponential backoff and Telegram 429 `retry_after`; the exit path is unsetting the
 paired `ENGINEERING_TELEGRAM_BOT_TOKEN`/`ENGINEERING_TELEGRAM_CHAT_ID` environment secrets (delivery

@@ -187,3 +187,12 @@ Final verification on `faeb78a` completed:
 | Approval scope | Phase 3 founder Telegram alerting, including acceptance of the non-blocking LOW/INFO residuals in Section 13 |
 | Task status | `COMPLETED` |
 | Next authorised action | Phase 4 release-evidence integration or production Telegram activation under separate founder authorisation; no further Phase 3 work is implied |
+
+## 15. Post-completion founder decision - Telegram bot topology (28 December 2026)
+
+Founder decision: each environment must use its own dedicated founder-owned Telegram bot with its own bot token and chat ID.
+
+- Staging uses a dedicated staging bot/token/chat ID via GitHub `staging` environment secrets and `hivorr-staging-worker`.
+- Production will use a separate dedicated production bot/token/chat ID via production secrets when production activation is separately authorised.
+- Tokens/chat IDs must never be shared across environments. The worker code already supports per-environment configuration; no code change is required.
+- Recorded in `Founder-Decisions.md`, `OPERATIONS-RUNBOOK.md` and `documents/Context/ARCHITECTURE.md`; production secret injection/activation remains separately authorised.
