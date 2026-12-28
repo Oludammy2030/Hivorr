@@ -108,6 +108,8 @@ owner and review date.
 
 ## 3. Definer-binding group (`G4-004`–`G4-007`)
 
+**Status (2026-12-28):** founder written instruction `go on` authorised scoping of `G4-004`–`G4-006` only. Task document, implementation plan and approval request prepared at `documents/Engineering-Execution/G4-Pre-Production-Remediation/G4-004-006-DEFINER-BINDING-TASK.md`; **execution approval pending**; `G4-004`–`G4-006` remain `OPEN`; `G4-007` convention ruling remains pending and separate (no code/migration/grant/test change yet).
+
 ### In scope from EP-04-062 review
 - `G4-004` `market.order_dispatch_context`, `errands.errand_dispatch_context`: bind caller to the
   participant/assigned-provider/dispatch relationship or return a worker-safe projection; add
