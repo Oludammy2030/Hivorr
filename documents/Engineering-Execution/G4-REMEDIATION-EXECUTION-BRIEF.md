@@ -142,8 +142,12 @@ owner and review date.
   `alternatives`/`continuation` rules and strict `assertDeclared` enforcement are in place; EP-04
   bidirectional coverage, non-action exclusions and EP-04 shape/continuation regression tests were
   added; seeded fail-before/pass-after evidence and CI run `52370522787` (all jobs passed) are
-  recorded in `G4-002-AUDIT-COVERAGE-EXECUTION.md`. **Independent specialist review and explicit
-  founder completion approval pending**; `G4-002` is `EVIDENCE PENDING` and `C18` remains
+  recorded in `G4-002-AUDIT-COVERAGE-EXECUTION.md`. Final revision `aa9fb42…` (tests/comments
+  delta) CI run `52376629466` all jobs passed; independent reviews: `code-reviewer` PASS,
+  `security-auditor` PASS, `test-reviewer` PASS WITH CONDITIONS (M1 literal-presence emit-site
+  scan; M2 19-action continuation optional-capability surface), `architecture-reviewer` PASS WITH
+  CONDITIONS (same M1/M2 disposition); no BLOCKING/CRITICAL/HIGH. **Explicit founder completion
+  approval and M1/M2 disposition pending**; `G4-002` is `EVIDENCE PENDING` and `C18` remains
   **Partial**; no schema/migration/deployment/secret change; no production/G4 approval; EP-05 not
   opened.
 - Extend EP-02 audit action declarations/catalogue for EP-04 `market.*`, `errands.*`, `logistics.*`
@@ -239,8 +243,9 @@ Refresh current state from authoritative release/config records; produce/verify 
 - [x] Scope and execute `G4-002` implementation task — scoping `Scope G4-002 first` and execution
       `execute G4-002` (2026-12-27); task/plan `G4-002-AUDIT-COVERAGE-TASK.md`; implementation
       `4c17bb4…` (PR #411) and CI `52370522787` all green recorded in
-      `G4-002-AUDIT-COVERAGE-EXECUTION.md`; **independent specialist review and founder completion
-      approval pending**; `C18` remains Partial.
+      `G4-002-AUDIT-COVERAGE-EXECUTION.md`; independent specialist reviews complete (2 PASS, 2 PASS
+      WITH CONDITIONS; no BLOCKING/CRITICAL/HIGH); final `aa9fb42…` CI `52376629466` green;
+      **founder completion approval and M1/M2 disposition pending**; `C18` remains Partial.
 - [ ] Approve scoping of `G4-004`–`G4-007` implementation tasks (or record deferral).
 - [ ] Decide `G4-003` and `G4-008` fix vs residual acceptance.
 - [ ] Start R1/R2 counsel pack (`G4-011`) and decide independent review/VAPT (`G4-012`).
