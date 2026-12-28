@@ -63,9 +63,7 @@ try {
   process.exit(1)
 } catch (error) {
   console.error(
-    `verify-pr-merge: ERROR - ${
-      error instanceof Error ? error.message : String(error)
-    }`,
+    `verify-pr-merge: ERROR - ${error instanceof Error ? error.message : String(error)}`,
   )
   process.exit(2)
 }
