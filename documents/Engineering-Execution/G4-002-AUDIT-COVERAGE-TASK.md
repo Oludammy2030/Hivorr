@@ -9,7 +9,7 @@
 | **Priority** | High |
 | **GOV-09 class** | `[REVIEW]` — audit contract, coverage enforcement and security/audit-evidence control across EP-04 mutations; no agent self-approval |
 | **Risk level** | High-risk (audit evidence integrity across commerce/errands/logistics/finance/worker paths; potential to break live mutations if declarations do not match actual call sites) |
-| **Status** | `PENDING` — **scoping only authorised** (founder written instruction `Scope G4-002 first`, 2026-12-27); task document, plan and approval request prepared; **execution not authorised**; no code, test, declaration or migration change made by this scoping step |
+| **Status** | `COMPLETED` — founder written instruction `approved` (2026-12-28) closed `G4-002` and updated `C18` to **Met**, accepting M1/M2 as documented residual limitations; implementation final `aa9fb4224b2633bf73065240eaa553e5f19a24c1` (logic `4c17bb4…` + tests/comments `aa9fb42…`), CI run `52376629466`/`52380964858` green, specialist reviews complete (2 PASS, 2 PASS WITH CONDITIONS; no BLOCKING/CRITICAL/HIGH); EP-04 tally **24 Met / 0 Partial / 0 N/A / 0 Unmet**; EP-04 remains Closed through G5; no production/G4 approval; no EP-05 opening |
 | **Created** | 2026-12-27 |
 | **Founder instruction recorded** | Explicit written founder selection **`Scope G4-002 first`** (2026-12-27, in response to the authorisation-scope question) authorises preparation of this task document, implementation plan and approval request for `G4-002` only. It is **not** execution authorisation, not `C18` closure, not production/G4 approval and does not open `EP-05`. |
 | **Governing references** | `G4-PRE-PRODUCTION-REMEDIATION-REGISTER.md`; `G4-REMEDIATION-EXECUTION-BRIEF.md` §4; `EP-04-062-REVIEW.md` §3 (`M-01`) and `C18`; `EP-04-G5-CLOSURE.md` §1.1/§2; `documents/Context/ENGINEERING_SECURITY_AND_TECHNICAL_STANDARDS.md` §11.3/§19; `documents/Context/OWASP_APPLICATION_SECURITY_STANDARD.md`; `documents/Context/Database-Migration-and-Supabase-Data-API-Rules.md`; `documents/Engineering-Execution/Engineering-Execution-Structure/SEQUENTIAL_PHASE_EXECUTION_PROTOCOL.md` |
@@ -256,13 +256,13 @@ completion.
 
 | Field | Value |
 |---|---|
-| **Status** | `PENDING` — scoping authorised 2026-12-27; task/plan prepared; execution approval pending |
-| **Execution date** | — |
-| **Execution record** | To be created as `documents/Engineering-Execution/G4-002-AUDIT-COVERAGE-EXECUTION.md` on execution authorisation |
-| **Specialist review completion** | Not started; planned post-implementation specialists: `code-reviewer`, `security-auditor`, `test-reviewer`, `architecture-reviewer` |
-| **Specialist verdicts** | Pending |
-| **Conditions / dispositions** | `C18`/`M-01` condition carried: extend EP-04 audit catalogue declarations and bidirectional coverage/shape enforcement, with regression evidence; `C18` remains **Partial** until verified and founder-approved |
-| **Accepted residual risks** | None; `G4-002` open and `C18` Partial |
-| **Founder approval** | Scoping instruction `Scope G4-002 first` recorded 2026-12-27 (task document/plan/approval request only); execution approval **pending** |
-| **Blocked by** | Founder execution authorisation |
-| **Notes** | Register row `G4-002` remains `OPEN`; EP-04 tally unchanged 23 Met / 1 Partial (`C18`) / 0 N/A / 0 Unmet; no production/G4 approval; EP-05 not opened; no code/test/migration changes made by this scoping step |
+| **Status** | `COMPLETED` — founder written instruction `approved` (2026-12-28) closed `G4-002` and updated `C18` to **Met**, accepting M1/M2 as documented residual limitations; implementation final `aa9fb4224b2633bf73065240eaa553e5f19a24c1` (logic `4c17bb4…` + tests/comments `aa9fb42…`), CI run `52376629466`/`52380964858` green, specialist reviews complete (2 PASS, 2 PASS WITH CONDITIONS; no BLOCKING/CRITICAL/HIGH); EP-04 tally **24 Met / 0 Partial / 0 N/A / 0 Unmet**; EP-04 remains Closed through G5; no production/G4 approval; no EP-05 opening |
+| **Execution date** | 2026-12-27 |
+| **Execution record** | `documents/Engineering-Execution/G4-002-AUDIT-COVERAGE-EXECUTION.md` |
+| **Specialist review completion** | Complete on final revision `aa9fb42…` (incl. delta re-confirmations): `code-reviewer` PASS, `security-auditor` PASS, `test-reviewer` PASS WITH CONDITIONS, `architecture-reviewer` PASS WITH CONDITIONS; no BLOCKING/CRITICAL/HIGH |
+| **Specialist verdicts** | `code-reviewer`: PASS; `security-auditor`: PASS; `test-reviewer`: PASS WITH CONDITIONS (MEDIUM M1 literal-presence emit-site scan; MEDIUM M2 19-action continuation optional-capability surface); `architecture-reviewer`: PASS WITH CONDITIONS (same M1/M2 founder disposition; M-03 evidence boundary resolved by `aa9fb42` commit/CI; L-01/L-02 fixed) |
+| **Conditions / dispositions** | Implementation conditions resolved: 56 declarations, additive `alternatives`/`continuation` + strict `assertDeclared`, product-update capability fix, EP-04 coverage/shape tests, exclusion-disjointness guard, EP-04 outcome-summary negative test, corrected exclusion comments/docstrings, seeded evidence, CI runs `52376629466`/`52380964858` all green. **M1** (literal-presence emit-site scan) and **M2** (19-action capability-optional continuation surface) accepted by founder written instruction `approved` 2026-12-28 as documented residual limitations (tracked for any later hardening). |
+| **Accepted residual risks** | M1 and M2 (audit-invariant/test-strength limitations; no access-control bypass) accepted by founder written instruction `approved` 2026-12-28; tracked for later hardening; not production/G4 approval |
+| **Founder approval** | Scoping `Scope G4-002 first` (2026-12-27), execution `execute G4-002` (2026-12-27), and **completion `approved` (2026-12-28)** recorded (`G4-002` closed; `C18` Met; EP-04 tally 24/0/0/0; M1/M2 accepted) |
+| **Blocked by** | None for `G4-002`; M1/M2 tracked for any later hardening; other G4 items remain open; no production/G4 approval; no EP-05 opening |
+| **Notes** | Register row `G4-002` `CLOSED — VERIFIED`; `C18` **Met**; EP-04 tally 24 Met / 0 Partial / 0 N/A / 0 Unmet; execution record §6 founder confirmation; no deployment/secret/schema/migration change by task; PR #411 merged to staging; no production/G4 approval; EP-05 not opened |
