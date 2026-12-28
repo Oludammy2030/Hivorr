@@ -68,7 +68,7 @@ export function formatViolations(violations, config) {
     "",
     "If you believe this is an emergency, do not bypass the hook. Ask the",
     "founder/architect to record the exception and use the GitHub UI merge path.",
-    "See documents/Engineering-Execution/BRANCH_PROTECTION.md.",
+    "See documents/Engineering-Execution/Platform-Runbooks/BRANCH_PROTECTION.md.",
   )
   return lines.join("\n")
 }

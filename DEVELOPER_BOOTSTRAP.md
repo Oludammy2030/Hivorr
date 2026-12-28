@@ -55,7 +55,7 @@ pnpm hooks:install
 The hook blocks direct pushes to `main` and `staging`, force-pushes and deletions. Work on a
 `feature/*`, `fix/*`, `chore/*`, `docs/*` or `test/*` branch and open a pull request. The flow is
 `feature/* → PR → staging → PR → main`. See
-`documents/Engineering-Execution/BRANCH_PROTECTION.md`.
+`documents/Engineering-Execution/Platform-Runbooks/BRANCH_PROTECTION.md`.
 
 ## 3. Verify
 

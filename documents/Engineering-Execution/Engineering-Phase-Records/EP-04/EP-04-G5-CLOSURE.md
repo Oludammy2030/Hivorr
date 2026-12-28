@@ -127,11 +127,11 @@ state (`Met`, 2026-12-27, §9).
 | `C3` | Seller-lane and logistics-lane enforcement proven | **Met** | Seller/logistics service + capability tests; staging deny lines in `documents/Engineering-Execution/Engineering-Phase-Records/EP-04/evidence/EP-04-060-staging-run.md`; `EP-04-011/015/020/024/060.md` |
 | `C4` | Store, product catalogue and taxonomy | **Met** | `supabase/migrations/20261221000100_market_create_tables.sql`, `20261221000200_market_add_product_media_uploads.sql`; market catalogue service/tests; `EP-04-011.md` |
 | `C5` | Cart, checkout and order workflow | **Met** | `server/src/modules/market/cart.service.ts`, `server/src/modules/market/checkout.service.ts`, `server/src/modules/market/orders.service.ts`; `tests/market-cart-orders-services.test.ts`, `tests/market-cart-orders-domain.test.ts`, `tests/market-cart-orders-api.test.ts`; `EP-04-012/060.md` |
-| `C6` | Geo capability and Mapbox adapter | **Met** | `server/src/modules/platform/geo*.ts`; `server/src/integrations/mapbox/*`; geo tests; `documents/Engineering-Execution/EP-04-MAPBOX-PROCESSOR-DATA-INVENTORY.md`; `EP-04-013.md` |
+| `C6` | Geo capability and Mapbox adapter | **Met** | `server/src/modules/platform/geo*.ts`; `server/src/integrations/mapbox/*`; geo tests; `documents/Engineering-Execution/Phase-Specifications/EP-04-MAPBOX-PROCESSOR-DATA-INVENTORY.md`; `EP-04-013.md` |
 | `C7` | Shared request pool and errand workflow | **Met** | `errands` migrations/services/tests; `logistics/request-pool.service.ts`; `EP-04-014/015/023/060.md` |
 | `C8` | Dispatch eligibility and assignment | **Met** | Dispatch migrations/service/domain/tests; staging dispatch/accept; `EP-04-020/060.md` |
 | `C9` | Delivery legs, proof of delivery and multi-stop | **Met** | `logistics` delivery/POD migrations/services/tests; staging proof scan + recipient confirmation code; `EP-04-021/022/023/053/060.md` |
-| `C10` | Multi-payee split arithmetic | **Met** | `documents/Engineering-Execution/EP-04-DISPATCH-PRICING-SPLIT-SPECIFICATION.md`; `ep04-split.ts`; `split-arithmetic.ts`; property/config tests; staging computed split holds; `EP-04-003/031/060.md` |
+| `C10` | Multi-payee split arithmetic | **Met** | `documents/Engineering-Execution/Phase-Specifications/EP-04-DISPATCH-PRICING-SPLIT-SPECIFICATION.md`; `ep04-split.ts`; `split-arithmetic.ts`; property/config tests; staging computed split holds; `EP-04-003/031/060.md` |
 | `C11` | Escrow funding, split release and reconciliation | **Met** | `split-settlement.service.ts`/`split-release.ts`; split/refund integration tests; staging Buy/Errand settlement statements; `EP-04-030/060.md` |
 | `C12` | Seller/rider earnings and KYC-gated withdrawal | **Met** | `earnings.service.ts`; earnings tests; staging `tier_0`/unapproved-payee denies; `EP-04-032/060.md`; dual-control trigger fix in `EP-04-062.md` |
 | `C13` | Cancellation, refund and 48-hour auto-release | **Met** | Refund/auto-release migration/services/tests; staging API-driven refund/dispute; `EP-04-033/060.md` |
@@ -323,7 +323,7 @@ Post-closure verification evidence:
 ## 9. Post-closure `G4-001` completion — `C19` updated to Met (2026-12-27)
 
 `G4-001` (runtime database role RLS remediation, Option A) remediated the `C19`/M-10 condition
-carried at G5. Evidence: `documents/Engineering-Execution/G4-001-RUNTIME-RLS-REMEDIATION-EXECUTION.md`,
+carried at G5. Evidence: `documents/Engineering-Execution/G4-Pre-Production-Remediation/G4-001-RUNTIME-RLS-REMEDIATION-EXECUTION.md`,
 `G4-001-RUNTIME-RLS-REMEDIATION-TASK.md`, `G4-001-RUNTIME-RLS-REMEDIATION-RUNBOOK.md`, and
 `G4-PRE-PRODUCTION-REMEDIATION-REGISTER.md`.
 
@@ -361,7 +361,7 @@ carried at G5. Evidence: `documents/Engineering-Execution/G4-001-RUNTIME-RLS-REM
 
 ## 10. Post-closure `G4-002` completion — `C18` updated to Met (2026-12-28)
 
-`G4-002` (audit catalogue and coverage remediation for EP-04 namespaces, `M-01`) remediated the `C18` condition carried at G5. Evidence: `documents/Engineering-Execution/G4-002-AUDIT-COVERAGE-EXECUTION.md`, `G4-002-AUDIT-COVERAGE-TASK.md`, and `G4-PRE-PRODUCTION-REMEDIATION-REGISTER.md`.
+`G4-002` (audit catalogue and coverage remediation for EP-04 namespaces, `M-01`) remediated the `C18` condition carried at G5. Evidence: `documents/Engineering-Execution/G4-Pre-Production-Remediation/G4-002-AUDIT-COVERAGE-EXECUTION.md`, `G4-002-AUDIT-COVERAGE-TASK.md`, and `G4-PRE-PRODUCTION-REMEDIATION-REGISTER.md`.
 
 - **Remediation (final revision `aa9fb42…`, logic `4c17bb4…`):** 56 genuine EP-04 `market.*`/`errands.*`/`logistics.*` audit actions declared in `audit-actions.ts` with target type, authority, reason and prior-state posture; additive capability `alternatives`/`continuation` rules with strict `assertDeclared` enforcement (EP-02 declarations unchanged); product-update capability call-site correction; EP-04 bidirectional coverage with programmatic authority-id exclusion, commented non-action exclusions and disjointness guard; EP-04 shape/continuation/outcome-summary regression tests. No schema/migration/deployment/secret change by the task.
 - **Verification:** CI runs `52370522787` (`4c17bb4…`), `52376629466` (`aa9fb42…`) and `52380964858` (docs) all jobs passed including database migrations/integration suites; local targeted audit tests 31/31 passed; 60 relevant non-integration unit files / 427 tests passed; seeded fail-before/pass-after evidence recorded in the execution record §3.1.

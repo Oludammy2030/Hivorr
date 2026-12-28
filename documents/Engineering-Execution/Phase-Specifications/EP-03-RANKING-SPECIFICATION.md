@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| **Document** | `documents/Engineering-Execution/EP-03-RANKING-SPECIFICATION.md` |
+| **Document** | `documents/Engineering-Execution/Phase-Specifications/EP-03-RANKING-SPECIFICATION.md` |
 | **Task** | `EP-03-003` — Deterministic ranking and matching specification |
 | **Phase** | `EP-03` — Two-Party Transaction Engine & Professional Services Platform |
 | **Specification version** | `ep03-v1` (`RANKING_VERSION` in `packages/shared/src/ranking.ts`) |

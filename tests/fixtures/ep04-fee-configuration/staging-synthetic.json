@@ -6,7 +6,7 @@
   "purpose": "Labelled synthetic fixture for EP-04-031 tests and staging test-mode E2E operator seeding. It is never read as a code fallback, never seeded by a migration, and never represents founder-approved production fee values or launch dates (G0-02).",
   "environment": "staging-test-mode-only",
   "currency": "NGN",
-  "specification": "documents/Engineering-Execution/EP-04-DISPATCH-PRICING-SPLIT-SPECIFICATION.md",
+  "specification": "documents/Engineering-Execution/Phase-Specifications/EP-04-DISPATCH-PRICING-SPLIT-SPECIFICATION.md",
   "deliveryFeeConfiguration": {
     "id": "01900000-0000-7000-8000-000000000201",
     "currency": "NGN",

@@ -2,13 +2,13 @@
 
 | Field | Value |
 |---|---|
-| **Document** | `documents/Engineering-Execution/G4-PRE-PRODUCTION-REMEDIATION-REGISTER.md` |
+| **Document** | `documents/Engineering-Execution/G4-Pre-Production-Remediation/G4-PRE-PRODUCTION-REMEDIATION-REGISTER.md` |
 | **Status** | **Draft / open register** — founder-approved preparation; **no item is closed, accepted, waived or approved by this register**, and this is **not** a G4 production-release approval |
 | **Date opened** | 2026-12-26 |
 | **Trigger** | EP-04 closed through G5 (`EP-04-063`) and post-closure staging re-verification recorded |
 | **Owner** | Founder / Architect (remediation owners per item); AI agents may implement only after separate task authorisation |
 | **Scope** | Cross-phase pre-production/G4 conditions carried from EP-04 G5 closure, EP-04-062 review, inherited EP-03/EP-02 carry-overs, and production-readiness evidence |
-| **Companion briefs** | `documents/Engineering-Execution/G4-REMEDIATION-EXECUTION-BRIEF.md` |
+| **Companion briefs** | `documents/Engineering-Execution/G4-Pre-Production-Remediation/G4-REMEDIATION-EXECUTION-BRIEF.md` |
 | **Governing references** | `EP-04-063` closure/review; `ENGINEERING_SECURITY_AND_TECHNICAL_STANDARDS.md`; `OWASP_APPLICATION_SECURITY_STANDARD.md`; `Database-Migration-and-Supabase-Data-API-Rules.md`; `BRANCH_PROTECTION.md`; `Control-Portal/PRODUCTION-READINESS.md`; `Control-Portal/PRODUCTION-DECISIONS.md`; `Control-Portal/PRODUCTION-RELEASES.md` |
 
 > **Non-claims.** This register does not approve production/G4, open EP-05, resolve R1/R2

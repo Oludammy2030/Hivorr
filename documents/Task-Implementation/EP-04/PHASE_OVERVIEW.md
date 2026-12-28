@@ -553,10 +553,10 @@ errand completion (`023`), ratings (`040`), analytics (`041`), messaging (`042`)
 - `documents/Engineering-Execution/Engineering-Phase-Records/EP-03/EP-03-G5-CLOSURE.md`
 - `documents/Engineering-Execution/Engineering-Phase-Records/EP-03/EP-03-ENTRY-RECORD.md`
 - `documents/Engineering-Execution/Engineering-Phase-Records/EP-04/EP-04-ENTRY-RECORD.md`
-- `documents/Engineering-Execution/PAYMENT-WALLET-ESCROW-ARCHITECTURE.md`
-- `documents/Engineering-Execution/SECRET_MANAGEMENT.md`
-- `documents/Engineering-Execution/EP-04-MAPBOX-PROCESSOR-DATA-INVENTORY.md`
-- `documents/Engineering-Execution/EP-03-RANKING-SPECIFICATION.md`
+- `documents/Engineering-Execution/Platform-Architecture/PAYMENT-WALLET-ESCROW-ARCHITECTURE.md`
+- `documents/Engineering-Execution/Platform-Runbooks/SECRET_MANAGEMENT.md`
+- `documents/Engineering-Execution/Phase-Specifications/EP-04-MAPBOX-PROCESSOR-DATA-INVENTORY.md`
+- `documents/Engineering-Execution/Phase-Specifications/EP-03-RANKING-SPECIFICATION.md`
 - `documents/Task-Implementation/EP-03/EP-03-EVIDENCE-INDEX.md`
 
 ---

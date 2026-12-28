@@ -70,7 +70,7 @@ the owning document wins and the conflict is recorded, not resolved (`GOV-05`).
 | `documents/Engineering-Execution/Engineering-Phase-Records/EP-00/EP-00-ENTRY-RECORD.md` | `Verified`, 2026-11-04 | §3 entry-gate verification; §5 decision closure; §8 blocker matrix; §11 signature |
 | `documents/Task-Implementation/EP-00/EP-00-010 — Phase evidence pack and traceability index.md` | `Verified` for the index | §1 work-package evidence; §2 completion criteria C1–C14; §3 run index; §4 commit and tag evidence |
 | `documents/Task-Implementation/EP-00/EP-00-011 — G5 phase closure record.md` | `Verified` — G5 signed 2026-11-07 | §1 closure decision; §3 dispositions; §4 accepted residual risks; §5 EP-01 entry conditions; §6 signature |
-| `documents/Engineering-Execution/BRANCH_PROTECTION.md` | Implemented 2026-11-06 | §2 local pre-push control; §3 CI-side guard; §5 GitHub Free capability findings; §6 limitations; §8–§9 tests and evidence |
+| `documents/Engineering-Execution/Platform-Runbooks/BRANCH_PROTECTION.md` | Implemented 2026-11-06 | §2 local pre-push control; §3 CI-side guard; §5 GitHub Free capability findings; §6 limitations; §8–§9 tests and evidence |
 | `documents/Context/ENGINEERING_SECURITY_AND_TECHNICAL_STANDARDS.md` §13.3 `DEV-002` | Recorded 2026-11-07 | C8 acceptance; compensating controls; condition-based expiry; no G4 extension |
 
 **Register ownership.** This record is not a decision register. Each settled decision must be folded

@@ -89,7 +89,7 @@ describe("environment database contract", () => {
   })
 
   it("points the staging runbook at the declared project", () => {
-    const runbook = read("documents/Engineering-Execution/STAGING_PROVISIONING.md")
+    const runbook = read("documents/Engineering-Execution/Platform-Runbooks/STAGING_PROVISIONING.md")
     const projects = readJson("config/backend-projects.json") as {
       staging: { projectRef: string }
     }

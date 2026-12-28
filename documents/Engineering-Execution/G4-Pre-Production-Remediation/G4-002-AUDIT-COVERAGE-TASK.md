@@ -5,7 +5,7 @@
 | **Task ID** | `G4-002` |
 | **Task title** | Audit catalogue and coverage remediation for EP-04 namespaces (`market.*`, `errands.*`, `logistics.*`) |
 | **Parent programme** | `G4` — Pre-production remediation (cross-phase; not an opened EP phase) |
-| **Register item** | `G4-002` / `C18` / `M-01` in `documents/Engineering-Execution/G4-PRE-PRODUCTION-REMEDIATION-REGISTER.md` |
+| **Register item** | `G4-002` / `C18` / `M-01` in `documents/Engineering-Execution/G4-Pre-Production-Remediation/G4-PRE-PRODUCTION-REMEDIATION-REGISTER.md` |
 | **Priority** | High |
 | **GOV-09 class** | `[REVIEW]` — audit contract, coverage enforcement and security/audit-evidence control across EP-04 mutations; no agent self-approval |
 | **Risk level** | High-risk (audit evidence integrity across commerce/errands/logistics/finance/worker paths; potential to break live mutations if declarations do not match actual call sites) |
@@ -184,7 +184,7 @@ inventoried during implementation):
 - `tests/audit-coverage.test.ts`; `tests/audit-enforcement.test.ts`; `tests/audit-reason.test.ts`
   and/or new EP-04 audit regression tests; possibly existing EP-04 integration tests where seeded
   gaps are proven.
-- Documentation: `documents/Engineering-Execution/G4-002-AUDIT-COVERAGE-EXECUTION.md` (new at
+- Documentation: `documents/Engineering-Execution/G4-Pre-Production-Remediation/G4-002-AUDIT-COVERAGE-EXECUTION.md` (new at
   execution), `G4-002-AUDIT-COVERAGE-TASK.md` (status updates), `G4-PRE-PRODUCTION-REMEDIATION-REGISTER.md`,
   `G4-REMEDIATION-EXECUTION-BRIEF.md`, EP-04 evidence/closure records only at approved closure.
 - No DB migration, dependency, secret or deployment config expected.
@@ -258,7 +258,7 @@ completion.
 |---|---|
 | **Status** | `COMPLETED` — founder written instruction `approved` (2026-12-28) closed `G4-002` and updated `C18` to **Met**, accepting M1/M2 as documented residual limitations; implementation final `aa9fb4224b2633bf73065240eaa553e5f19a24c1` (logic `4c17bb4…` + tests/comments `aa9fb42…`), CI run `52376629466`/`52380964858` green, specialist reviews complete (2 PASS, 2 PASS WITH CONDITIONS; no BLOCKING/CRITICAL/HIGH); EP-04 tally **24 Met / 0 Partial / 0 N/A / 0 Unmet**; EP-04 remains Closed through G5; no production/G4 approval; no EP-05 opening |
 | **Execution date** | 2026-12-27 |
-| **Execution record** | `documents/Engineering-Execution/G4-002-AUDIT-COVERAGE-EXECUTION.md` |
+| **Execution record** | `documents/Engineering-Execution/G4-Pre-Production-Remediation/G4-002-AUDIT-COVERAGE-EXECUTION.md` |
 | **Specialist review completion** | Complete on final revision `aa9fb42…` (incl. delta re-confirmations): `code-reviewer` PASS, `security-auditor` PASS, `test-reviewer` PASS WITH CONDITIONS, `architecture-reviewer` PASS WITH CONDITIONS; no BLOCKING/CRITICAL/HIGH |
 | **Specialist verdicts** | `code-reviewer`: PASS; `security-auditor`: PASS; `test-reviewer`: PASS WITH CONDITIONS (MEDIUM M1 literal-presence emit-site scan; MEDIUM M2 19-action continuation optional-capability surface); `architecture-reviewer`: PASS WITH CONDITIONS (same M1/M2 founder disposition; M-03 evidence boundary resolved by `aa9fb42` commit/CI; L-01/L-02 fixed) |
 | **Conditions / dispositions** | Implementation conditions resolved: 56 declarations, additive `alternatives`/`continuation` + strict `assertDeclared`, product-update capability fix, EP-04 coverage/shape tests, exclusion-disjointness guard, EP-04 outcome-summary negative test, corrected exclusion comments/docstrings, seeded evidence, CI runs `52376629466`/`52380964858` all green. **M1** (literal-presence emit-site scan) and **M2** (19-action capability-optional continuation surface) accepted by founder written instruction `approved` 2026-12-28 as documented residual limitations (tracked for any later hardening). |

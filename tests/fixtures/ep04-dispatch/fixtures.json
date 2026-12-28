@@ -1,6 +1,6 @@
 {
   "version": "ep04-v1",
-  "specification": "documents/Engineering-Execution/EP-04-DISPATCH-PRICING-SPLIT-SPECIFICATION.md",
+  "specification": "documents/Engineering-Execution/Phase-Specifications/EP-04-DISPATCH-PRICING-SPLIT-SPECIFICATION.md",
   "synthetic": true,
   "orderKeys": ["distanceMetres", "providerAccountId"],
   "exclusionReasons": [

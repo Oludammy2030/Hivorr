@@ -2,12 +2,12 @@
 
 | Field | Value |
 |---|---|
-| **Runbook** | `documents/Engineering-Execution/G4-001-RUNTIME-RLS-REMEDIATION-RUNBOOK.md` |
+| **Runbook** | `documents/Engineering-Execution/G4-Pre-Production-Remediation/G4-001-RUNTIME-RLS-REMEDIATION-RUNBOOK.md` |
 | **Task** | `G4-001` — Runtime database role RLS remediation (Option A) |
 | **Status** | **Executed on staging 2026-12-26 (provisioning migration, direct probes, worker separation, recovery rehearsal, final combined E2E) and 2026-12-27 (review-condition remediation, round-2 guard/TLS hardening, final TLS-verified probes) — focused specialist re-review complete (no BLOCKING/CRITICAL/HIGH; 2 PASS, 4 PASS WITH CONDITIONS); founder written instruction `approve` 2026-12-27 closed `G4-001` and updated `C19` to Met; recorded follow-ups tracked before production/G4** |
 | **Scope** | Staging runtime Postgres login roles and runtime connection secret path; no production change |
 | **Prepared** | 2026-12-26 |
-| **Executed** | 2026-12-26 (implementation/verification); 2026-12-27 (review-condition remediation, round-2 hardening and final probes on `8a26e10…`) — see `documents/Engineering-Execution/G4-001-RUNTIME-RLS-REMEDIATION-EXECUTION.md` |
+| **Executed** | 2026-12-26 (implementation/verification); 2026-12-27 (review-condition remediation, round-2 hardening and final probes on `8a26e10…`) — see `documents/Engineering-Execution/G4-Pre-Production-Remediation/G4-001-RUNTIME-RLS-REMEDIATION-EXECUTION.md` |
 | **Owner** | Architect (role design) + DevOps/platform (secret/deploy window) + Founder (go-ahead) |
 | **Related** | `G4-001-RUNTIME-RLS-REMEDIATION-TASK.md`; `G4-PRE-PRODUCTION-REMEDIATION-REGISTER.md`; `STAGING_PROVISIONING.md` §5.1; `BACKEND_ENVIRONMENT_SETUP.md`; `SECRET_MANAGEMENT.md` |
 

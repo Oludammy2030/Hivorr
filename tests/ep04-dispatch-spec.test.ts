@@ -63,7 +63,7 @@ describe("EP-04 deterministic dispatch specification", () => {
     expect(fixtureFile.version).toBe(DISPATCH_SPEC_VERSION)
     expect(fixtureFile.synthetic).toBe(true)
     expect(fixtureFile.specification).toBe(
-      "documents/Engineering-Execution/EP-04-DISPATCH-PRICING-SPLIT-SPECIFICATION.md",
+      "documents/Engineering-Execution/Phase-Specifications/EP-04-DISPATCH-PRICING-SPLIT-SPECIFICATION.md",
     )
     expect(fixtureFile.orderKeys).toEqual([...EP04_DISPATCH_ORDER])
     expect(EP04_DISPATCH_ORDER).toEqual(["distanceMetres", "providerAccountId"])

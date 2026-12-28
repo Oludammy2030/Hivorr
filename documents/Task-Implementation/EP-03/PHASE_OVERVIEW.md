@@ -259,7 +259,7 @@ Critical path: `001 → 002 → 003 → 010 → 011 → 012 → 013 → 020 → 
 - `documents/Engineering-Execution/Engineering-Phase-Records/EP-02/EP-02-G5-CLOSURE.md`
 - `documents/Engineering-Execution/Engineering-Phase-Records/EP-02/EP-02-ENTRY-RECORD.md`
 - `documents/Engineering-Execution/Engineering-Phase-Records/EP-03/EP-03-ENTRY-RECORD.md`
-- `documents/Engineering-Execution/PAYMENT-WALLET-ESCROW-ARCHITECTURE.md`
+- `documents/Engineering-Execution/Platform-Architecture/PAYMENT-WALLET-ESCROW-ARCHITECTURE.md`
 - `documents/Task-Implementation/EP-02/EP-02-EVIDENCE-INDEX.md`
 
 ---

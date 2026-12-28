@@ -1027,7 +1027,7 @@ decided on 3 November 2026 and are marked as such; the rest remain open.
 > safeguarding, segregation, insolvency and reporting treatment; VFD must confirm the account
 > structure and marketplace escrow use case in writing. The 3 November analysis remains the record of
 > why the earlier model was chosen and what risks the new model must answer. See
-> `documents/Engineering-Execution/PAYMENT-WALLET-ESCROW-ARCHITECTURE.md`.
+> `documents/Engineering-Execution/Platform-Architecture/PAYMENT-WALLET-ESCROW-ARCHITECTURE.md`.
 
 **Decision — 3 November 2026: partner-held, in two distinct roles.** A licensed payment processor
 collects funds and executes payouts; a licensed deposit-taking institution is the account of record

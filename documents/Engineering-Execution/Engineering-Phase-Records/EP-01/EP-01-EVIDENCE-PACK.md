@@ -183,5 +183,5 @@ that the promotion gate is real.
 | Database | `supabase/migrations/`, `scripts/test-db-migrations.mjs`, `scripts/apply-migrations.mjs` |
 | Visual | `visual/baseline/`, `scripts/visual-*.mjs`, `scripts/slice-screen-parity.mjs` |
 | Design | `packages/design/`, `tests/design-primitives.test.tsx` |
-| Staging | `Engineering-Execution/STAGING_PROVISIONING.md`, `evidence/staging-topology/2026-11-10.md` |
+| Staging | `Engineering-Execution/Platform-Runbooks/STAGING_PROVISIONING.md`, `evidence/staging-topology/2026-11-10.md` |
 | Smoke / E2E | `scripts/smoke-staging.mjs`, `scripts/e2e-slice.mjs` |
