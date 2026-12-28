@@ -1333,7 +1333,7 @@ settlement account operated by Hivorr under a VFD-approved banking arrangement, 
 balances and internal escrow in Hivorr's ledger. This supersedes the BD-D01 partner-held product model
 for engineering. Counsel must still confirm the licensing, safeguarding, segregation, insolvency and
 reporting treatment before production; VFD must confirm the account structure and marketplace escrow
-use case in writing. See `documents/Engineering-Execution/PAYMENT-WALLET-ESCROW-ARCHITECTURE.md`.
+use case in writing. See `documents/Engineering-Execution/Platform-Architecture/PAYMENT-WALLET-ESCROW-ARCHITECTURE.md`.
 
 ### 9.11 Messaging and notifications
 
@@ -1954,7 +1954,7 @@ consuming application. That is a recorded architecture change, not an operationa
 
 **[DECIDED]** The legacy Flutter applications formerly serving `hivorr.com` and
 `staging.hivorr.com` were retired by **immediate detach** on 7 November 2026. The operational record is
-`documents/Engineering-Execution/LEGACY_FLUTTER_CUTOVER.md`.
+`documents/Engineering-Execution/Platform-Runbooks/LEGACY_FLUTTER_CUTOVER.md`.
 
 What happened:
 

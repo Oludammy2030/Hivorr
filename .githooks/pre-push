@@ -6,7 +6,7 @@
 # or:
 #   pnpm hooks:install
 #
-# See scripts/pre-push.mjs and documents/Engineering-Execution/BRANCH_PROTECTION.md.
+# See scripts/pre-push.mjs and documents/Engineering-Execution/Platform-Runbooks/BRANCH_PROTECTION.md.
 
 root=$(git rev-parse --show-toplevel) || exit 1
 

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| **Record** | `documents/Engineering-Execution/EP-04-MAPBOX-PROCESSOR-DATA-INVENTORY.md` |
+| **Record** | `documents/Engineering-Execution/Phase-Specifications/EP-04-MAPBOX-PROCESSOR-DATA-INVENTORY.md` |
 | **Phase / task** | `EP-04` — `EP-04-013` Platform geo capability and Mapbox adapter |
 | **Status** | **RECORDED for review — not an approval or legal determination** (2026-12-21) |
 | **Authority** | `EP-04-ENTRY-RECORD.md` §4A and D-04-03; standards §19.6 (`AUD-32`–`AUD-38`); `ARCHITECTURE.md` §9.14 |
@@ -65,7 +65,7 @@ deterministic fake and makes no live provider call.
 ## 5. Evidence links
 
 - Configuration contract: `config/configuration-contract.json`, `.env.example`,
-  `server/src/config.ts`, `documents/Engineering-Execution/SECRET_MANAGEMENT.md` §2/§4.7.
+  `server/src/config.ts`, `documents/Engineering-Execution/Platform-Runbooks/SECRET_MANAGEMENT.md` §2/§4.7.
 - Port and adapter: `server/src/modules/platform/geo.ts`, `geo.service.ts`,
   `server/src/integrations/mapbox/client.ts`, `adapter.ts`, `fake.ts`.
 - Boundary rule: `scripts/lint-boundaries.mjs`; tests: `tests/geo-platform.test.ts`,

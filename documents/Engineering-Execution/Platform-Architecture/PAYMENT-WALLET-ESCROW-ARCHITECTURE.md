@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| **Document** | `documents/Engineering-Execution/PAYMENT-WALLET-ESCROW-ARCHITECTURE.md` |
+| **Document** | `documents/Engineering-Execution/Platform-Architecture/PAYMENT-WALLET-ESCROW-ARCHITECTURE.md` |
 | **Status** | **APPROVED — product and custody model, 15 November 2026** |
 | **Authority** | Founder (AfriNova) |
 | **Supersedes** | BD-D01 partner-held custody model for the product architecture |

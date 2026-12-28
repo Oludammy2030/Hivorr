@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| **Document** | `documents/Engineering-Execution/G4-REMEDIATION-EXECUTION-BRIEF.md` |
+| **Document** | `documents/Engineering-Execution/G4-Pre-Production-Remediation/G4-REMEDIATION-EXECUTION-BRIEF.md` |
 | **Status** | **Planning / decision brief — no implementation authorised by this document alone** |
 | **Date** | 2026-12-26 |
-| **Companion register** | `documents/Engineering-Execution/G4-PRE-PRODUCTION-REMEDIATION-REGISTER.md` |
+| **Companion register** | `documents/Engineering-Execution/G4-Pre-Production-Remediation/G4-PRE-PRODUCTION-REMEDIATION-REGISTER.md` |
 | **Scope** | Scoped options, evidence requirements, review needs and decision ownership for the open G4 register items; no production/G4 approval, no EP-05 opening, no application/schema/infrastructure change by this brief |
 
 > **Authority boundary.** This brief supports the founder/architect decisions needed to authorise

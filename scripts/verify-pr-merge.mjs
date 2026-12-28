@@ -58,7 +58,7 @@ try {
     `verify-pr-merge: BLOCKED - ${branch} push ${sha.slice(0, 7)} has no merged pull request into ${branch}.`,
   )
   console.error(
-    "Protected branches accept changes through pull requests only. See documents/Engineering-Execution/BRANCH_PROTECTION.md.",
+    "Protected branches accept changes through pull requests only. See documents/Engineering-Execution/Platform-Runbooks/BRANCH_PROTECTION.md.",
   )
   process.exit(1)
 } catch (error) {

@@ -15,7 +15,7 @@ import {
  * Pure deterministic ranking and matching engine (EP-03-013).
  *
  * Implements the approved `ep03-v1` specification
- * (`documents/Engineering-Execution/EP-03-RANKING-SPECIFICATION.md`). This
+ * (`documents/Engineering-Execution/Phase-Specifications/EP-03-RANKING-SPECIFICATION.md`). This
  * module performs no I/O, reads no clock, uses no randomness and never calls a
  * model or external service. The service layer loads the server-owned
  * candidates and calls `prepare` then `rank`.

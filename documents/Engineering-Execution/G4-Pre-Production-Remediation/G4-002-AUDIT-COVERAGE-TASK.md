@@ -5,7 +5,7 @@
 | **Task ID** | `G4-002` |
 | **Task title** | Audit catalogue and coverage remediation for EP-04 namespaces (`market.*`, `errands.*`, `logistics.*`) |
 | **Parent programme** | `G4` — Pre-production remediation (cross-phase; not an opened EP phase) |
-| **Register item** | `G4-002` / `C18` / `M-01` in `documents/Engineering-Execution/G4-PRE-PRODUCTION-REMEDIATION-REGISTER.md` |
+| **Register item** | `G4-002` / `C18` / `M-01` in `documents/Engineering-Execution/G4-Pre-Production-Remediation/G4-PRE-PRODUCTION-REMEDIATION-REGISTER.md` |
 | **Priority** | High |
 | **GOV-09 class** | `[REVIEW]` — audit contract, coverage enforcement and security/audit-evidence control across EP-04 mutations; no agent self-approval |
 | **Risk level** | High-risk (audit evidence integrity across commerce/errands/logistics/finance/worker paths; potential to break live mutations if declarations do not match actual call sites) |

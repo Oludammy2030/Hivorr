@@ -215,7 +215,7 @@ describe("EP-04 deterministic pricing and split specification", () => {
     expect(fixtureFile.version).toBe(EP04_SPLIT_SPEC_VERSION)
     expect(fixtureFile.synthetic).toBe(true)
     expect(fixtureFile.specification).toBe(
-      "documents/Engineering-Execution/EP-04-DISPATCH-PRICING-SPLIT-SPECIFICATION.md",
+      "documents/Engineering-Execution/Phase-Specifications/EP-04-DISPATCH-PRICING-SPLIT-SPECIFICATION.md",
     )
     expect(fixtureFile.roundingPolicy).toBe(EP04_ROUNDING_POLICY)
     expect(fixtureFile.currency).toBe(EP04_NGN_CURRENCY)

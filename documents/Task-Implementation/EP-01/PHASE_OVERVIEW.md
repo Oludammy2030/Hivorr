@@ -410,11 +410,11 @@ Worked examples for the next tasks:
   — gates, work-package protocol and status vocabulary.
 - `documents/Engineering-Execution/Engineering-Phase-Records/EP-01/EP-01-ENTRY-RECORD.md` — entry gate,
   decisions and blocker matrix.
-- `documents/Engineering-Execution/STAGING_PROVISIONING.md` — live staging topology.
-- `documents/Engineering-Execution/RELEASE_PIPELINE.md` — build-once and promotion.
-- `documents/Engineering-Execution/WORKER_AND_OUTBOX.md` — outbox contract.
-- `documents/Engineering-Execution/BACKEND_ENVIRONMENT_SETUP.md` — environment variables and secrets.
-- `documents/Engineering-Execution/TEC-12-VENDOR-DATA-PROCESSING.md` — vendor processing record.
+- `documents/Engineering-Execution/Platform-Runbooks/STAGING_PROVISIONING.md` — live staging topology.
+- `documents/Engineering-Execution/Platform-Runbooks/RELEASE_PIPELINE.md` — build-once and promotion.
+- `documents/Engineering-Execution/Platform-Architecture/WORKER_AND_OUTBOX.md` — outbox contract.
+- `documents/Engineering-Execution/Platform-Runbooks/BACKEND_ENVIRONMENT_SETUP.md` — environment variables and secrets.
+- `documents/Engineering-Execution/Platform-Architecture/TEC-12-VENDOR-DATA-PROCESSING.md` — vendor processing record.
 
 ---
 

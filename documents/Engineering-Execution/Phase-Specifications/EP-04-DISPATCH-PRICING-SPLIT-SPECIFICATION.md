@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| **Document** | `documents/Engineering-Execution/EP-04-DISPATCH-PRICING-SPLIT-SPECIFICATION.md` |
+| **Document** | `documents/Engineering-Execution/Phase-Specifications/EP-04-DISPATCH-PRICING-SPLIT-SPECIFICATION.md` |
 | **Task** | `EP-04-003` — Deterministic dispatch, pricing and split specification |
 | **Phase** | `EP-04` — Three-Party Commerce Orchestration Engine |
 | **Specification version** | `ep04-v1` (`DISPATCH_SPEC_VERSION` in `packages/shared/src/logistics.ts`; `EP04_SPLIT_SPEC_VERSION` in `server/src/domain/ep04-split.ts`) |
