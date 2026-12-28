@@ -146,9 +146,9 @@ owner and review date.
   delta) CI run `52376629466` all jobs passed; independent reviews: `code-reviewer` PASS,
   `security-auditor` PASS, `test-reviewer` PASS WITH CONDITIONS (M1 literal-presence emit-site
   scan; M2 19-action continuation optional-capability surface), `architecture-reviewer` PASS WITH
-  CONDITIONS (same M1/M2 disposition); no BLOCKING/CRITICAL/HIGH. **Explicit founder completion
-  approval and M1/M2 disposition pending**; `G4-002` is `EVIDENCE PENDING` and `C18` remains
-  **Partial**; no schema/migration/deployment/secret change; no production/G4 approval; EP-05 not
+  CONDITIONS (same M1/M2 disposition); no BLOCKING/CRITICAL/HIGH. **Founder written instruction `approved` (2026-12-28) closed `G4-002` and updated `C18` to
+  Met** (EP-04 tally **24 Met / 0 Partial / 0 N/A / 0 Unmet**, EP-04 remains Closed through G5),
+  accepting M1/M2 as documented residual limitations tracked for later hardening; no schema/migration/deployment/secret change; no production/G4 approval; EP-05 not
   opened.
 - Extend EP-02 audit action declarations/catalogue for EP-04 `market.*`, `errands.*`, `logistics.*`
   actions and make `appendAudit` shape enforcement fail for undeclared actions. Scoping observation:
@@ -245,7 +245,7 @@ Refresh current state from authoritative release/config records; produce/verify 
       `4c17bb4…` (PR #411) and CI `52370522787` all green recorded in
       `G4-002-AUDIT-COVERAGE-EXECUTION.md`; independent specialist reviews complete (2 PASS, 2 PASS
       WITH CONDITIONS; no BLOCKING/CRITICAL/HIGH); final `aa9fb42…` CI `52376629466` green;
-      **founder completion approval and M1/M2 disposition pending**; `C18` remains Partial.
+      **founder written instruction `approved` (2026-12-28) closed `G4-002` and updated `C18` to Met** (EP-04 tally 24/0/0/0; M1/M2 accepted as documented residual limitations); other G4 items remain open; no production/G4 approval; EP-05 not opened.
 - [ ] Approve scoping of `G4-004`–`G4-007` implementation tasks (or record deferral).
 - [ ] Decide `G4-003` and `G4-008` fix vs residual acceptance.
 - [ ] Start R1/R2 counsel pack (`G4-011`) and decide independent review/VAPT (`G4-012`).
