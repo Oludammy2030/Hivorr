@@ -491,6 +491,7 @@ export class MarketProductsService {
               weightKg: next.weight_kg,
               sku: next.sku,
             },
+            row.status === "DRAFT" ? "market.product.draft" : "market.product.publish",
           )
           return this.loadProductView(transaction, next)
         },

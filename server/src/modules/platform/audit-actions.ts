@@ -1,11 +1,13 @@
 /**
- * The EP-02 audit list (EP-02-056).
+ * The platform audit catalogue (EP-02-056; extended for EP-04 `market.*`,
+ * `errands.*` and `logistics.*` namespaces by G4-002).
  *
- * One declared entry per verification or financial action. The list is the
- * contract that `tests/audit-coverage.test.ts` enforces in both directions: an
- * EP-02 action emitted without a declaration fails the test, and a declaration
- * with no emit site fails it too. A new financial or verification mutation
- * therefore cannot reach `main` without an audit record and a declared owner.
+ * One declared entry per verification, financial or EP-04 commerce action. The
+ * list is the contract that `tests/audit-coverage.test.ts` enforces in both
+ * directions: a declared-namespace action emitted without a declaration fails
+ * the test, and a declaration with no emit site fails it too. A new financial,
+ * verification or EP-04 commerce mutation therefore cannot reach `main`
+ * without an audit record and a declared owner.
  *
  * `authority` records what allowed the action:
  *
@@ -26,7 +28,23 @@
  * changed is not evidence.
  */
 export type AuditAuthority =
-  | { readonly kind: "capability"; readonly capability: string }
+  | {
+      readonly kind: "capability"
+      readonly capability: string
+      /**
+       * Other platform capabilities that may legitimately authorise the same
+       * event (for example a buyer and a seller both cancelling an order).
+       * The recorded capability must still be one of the declared set.
+       */
+      readonly alternatives?: readonly string[]
+      /**
+       * Why this action may be recorded with no capability at all. Used only
+       * for governed obligation continuations and system/approval-driven
+       * denials where no platform permission was exercised; every other
+       * capability action must carry a declared capability.
+       */
+      readonly continuation?: string
+    }
   | { readonly kind: "self_service"; readonly note: string }
   | { readonly kind: "system"; readonly note: string }
 
@@ -891,11 +909,541 @@ const EP02_AUDIT_ACTIONS: readonly Ep02AuditAction[] = [
     reason: "required",
     beforeSummary: "required",
   },
+
+  // --- Local Market (EP-04) -------------------------------------------------
+  {
+    action: "market.cart_created",
+    targetType: "market_cart",
+    authority: { kind: "capability", capability: "market.cart.manage" },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    // Upsert-style event: creating an item has no prior state, while merging an
+    // existing item also records the prior quantity in beforeSummary.
+    action: "market.cart_item_added",
+    targetType: "market_cart_item",
+    authority: { kind: "capability", capability: "market.cart.manage" },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "market.cart_item_updated",
+    targetType: "market_cart_item",
+    authority: { kind: "capability", capability: "market.cart.manage" },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "market.cart_item_removed",
+    targetType: "market_cart_item",
+    authority: { kind: "capability", capability: "market.cart.manage" },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "market.invoice_issued",
+    targetType: "market_invoice",
+    authority: {
+      kind: "capability",
+      capability: "market.invoice.issue",
+      continuation:
+        "existing-order invoice continuation when the Sell activity is inactive; ownership and seller lane are still checked",
+    },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "market.product_media_upload_granted",
+    targetType: "market_product_media",
+    authority: { kind: "capability", capability: "market.product.draft" },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "market.product_media_added",
+    targetType: "market_product_media",
+    authority: {
+      kind: "capability",
+      capability: "market.product.draft",
+      alternatives: ["market.product.publish"],
+    },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "market.order_placed",
+    targetType: "market_order",
+    authority: { kind: "capability", capability: "market.order.place" },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "market.order_funded",
+    targetType: "market_order",
+    authority: { kind: "capability", capability: "market.order.place" },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "market.order_completed",
+    targetType: "market_order",
+    authority: { kind: "capability", capability: "market.order.place" },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "market.order_auto_released",
+    targetType: "market_order",
+    authority: {
+      kind: "system",
+      note: "worker/system 48-hour auto-release after delivery when no dispute is open",
+    },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "market.order_cancelled",
+    targetType: "market_order",
+    authority: {
+      kind: "capability",
+      capability: "market.order.cancel",
+      alternatives: ["market.order.fulfil"],
+      continuation:
+        "seller cancellation of an existing pre-dispatch order after Sell activity deactivation carries no acting capability; buyer cancellation always carries market.order.cancel",
+    },
+    reason: "required",
+    beforeSummary: "required",
+  },
+  {
+    action: "market.order_accepted",
+    targetType: "market_order",
+    authority: {
+      kind: "capability",
+      capability: "market.order.fulfil",
+      continuation:
+        "seller fulfilment continuation of an existing paid order after Sell activity deactivation",
+    },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "market.order_ready_for_dispatch",
+    targetType: "market_order",
+    authority: {
+      kind: "capability",
+      capability: "market.order.fulfil",
+      continuation:
+        "seller fulfilment continuation of an existing accepted order after Sell activity deactivation",
+    },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "market.order_dispatched",
+    targetType: "market_order",
+    authority: { kind: "capability", capability: "logistics.assignment.accept" },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "market.order_delivered",
+    targetType: "market_order",
+    authority: {
+      kind: "capability",
+      capability: "logistics.delivery.complete",
+      continuation:
+        "assigned rider delivery-completion continuation after logistics activity deactivation",
+    },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "market.product_created",
+    targetType: "market_product",
+    authority: { kind: "capability", capability: "market.product.draft" },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "market.product_updated",
+    targetType: "market_product",
+    authority: {
+      kind: "capability",
+      capability: "market.product.draft",
+      alternatives: ["market.product.publish"],
+    },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "market.product_published",
+    targetType: "market_product",
+    authority: { kind: "capability", capability: "market.product.publish" },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "market.product_paused",
+    targetType: "market_product",
+    authority: { kind: "capability", capability: "market.product.publish" },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "market.product_unpublished",
+    targetType: "market_product",
+    authority: { kind: "capability", capability: "market.product.publish" },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "market.product_archived",
+    targetType: "market_product",
+    authority: { kind: "capability", capability: "market.product.draft" },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "market.inventory_adjusted",
+    targetType: "market_inventory",
+    authority: { kind: "capability", capability: "market.inventory.manage" },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "market.store_created",
+    targetType: "market_store",
+    authority: { kind: "capability", capability: "market.product.draft" },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "market.store_updated",
+    targetType: "market_store",
+    authority: { kind: "capability", capability: "market.product.draft" },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "market.order_funding_denied",
+    targetType: "market_order",
+    authority: { kind: "capability", capability: "market.order.place" },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "market.order_release_denied",
+    targetType: "market_order",
+    authority: {
+      kind: "capability",
+      capability: "market.order.place",
+      alternatives: ["market.order.cancel", "market.order.fulfil"],
+      continuation:
+        "release denials recorded from system auto-release or approval-driven dispute outcomes carry no acting capability",
+    },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+
+  // --- Errands (EP-04) ------------------------------------------------------
+  {
+    action: "errands.request_created",
+    targetType: "errand_request",
+    authority: { kind: "capability", capability: "errands.request.create" },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "errands.request_updated",
+    targetType: "errand_request",
+    authority: { kind: "capability", capability: "errands.request.create" },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "errands.request_submitted",
+    targetType: "errand_request",
+    authority: { kind: "capability", capability: "errands.request.create" },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "errands.request_cancelled",
+    targetType: "errand_request",
+    authority: {
+      kind: "capability",
+      capability: "errands.request.cancel",
+      continuation:
+        "requester cancellation continuation of an existing submitted errand after Errand activity deactivation",
+    },
+    reason: "required",
+    beforeSummary: "required",
+  },
+  {
+    action: "errands.request_funded",
+    targetType: "errand_request",
+    authority: {
+      kind: "capability",
+      capability: "errands.request.track",
+      continuation:
+        "requester funding continuation of an existing errand after Errand activity deactivation",
+    },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "errands.request_completed",
+    targetType: "errand_request",
+    authority: {
+      kind: "capability",
+      capability: "errands.request.track",
+      continuation:
+        "requester completion-confirmation continuation of an existing errand after Errand activity deactivation",
+    },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "errands.request_auto_released",
+    targetType: "errand_request",
+    authority: {
+      kind: "system",
+      note: "worker/system 48-hour errand auto-release after delivery when no dispute is open",
+    },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "errands.request_assigned",
+    targetType: "errand_request",
+    authority: { kind: "capability", capability: "logistics.assignment.accept" },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "errands.request_progressed",
+    targetType: "errand_request",
+    authority: {
+      kind: "capability",
+      capability: "logistics.delivery.progress",
+      continuation:
+        "assigned rider delivery-progress continuation after logistics activity deactivation",
+    },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "errands.request_delivered",
+    targetType: "errand_request",
+    authority: {
+      kind: "capability",
+      capability: "logistics.delivery.complete",
+      continuation:
+        "assigned rider delivery-completion continuation after logistics activity deactivation",
+    },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "errands.request_funding_denied",
+    targetType: "errand_request",
+    authority: {
+      kind: "capability",
+      capability: "errands.request.track",
+      continuation:
+        "denied errand funding recorded from an obligation continuation carries no acting capability",
+    },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "errands.request_release_denied",
+    targetType: "errand_request",
+    authority: {
+      kind: "capability",
+      capability: "errands.request.track",
+      alternatives: ["errands.request.cancel"],
+      continuation:
+        "release denials recorded from system auto-release, cancellation continuation or approval-driven dispute outcomes carry no acting capability",
+    },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+
+  // --- Logistics (EP-04) ----------------------------------------------------
+  {
+    action: "logistics.assignment_accepted",
+    targetType: "logistics_assignment",
+    authority: { kind: "capability", capability: "logistics.assignment.accept" },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "logistics.assignment_cancelled",
+    targetType: "logistics_assignment",
+    authority: { kind: "capability", capability: "logistics.assignment.accept" },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "logistics.assignment_expired",
+    targetType: "logistics_assignment",
+    authority: {
+      kind: "system",
+      note: "worker/system expiry when a dispatch offer passes its server-owned expiry",
+    },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "logistics.dispatch_reassignment_hint",
+    targetType: "dispatch",
+    authority: {
+      kind: "system",
+      note: "worker/system reassignment hint emitted by offer expiry when no active assignment remains",
+    },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "logistics.dispatch_offered",
+    targetType: "dispatch",
+    authority: {
+      kind: "self_service",
+      note: "request owner broadcasting dispatch for their own dispatch-ready order or errand; ownership and eligibility are checked by the dispatch service",
+    },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "logistics.assignment_started",
+    targetType: "logistics_assignment",
+    authority: {
+      kind: "capability",
+      capability: "logistics.delivery.progress",
+      continuation:
+        "assigned rider delivery-progress continuation after logistics activity deactivation",
+    },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "logistics.assignment_completed",
+    targetType: "logistics_assignment",
+    authority: {
+      kind: "capability",
+      capability: "logistics.delivery.complete",
+      continuation:
+        "assigned rider delivery-completion continuation after logistics activity deactivation",
+    },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "logistics.delivery_progressed",
+    targetType: "logistics_delivery",
+    authority: {
+      kind: "capability",
+      capability: "logistics.delivery.progress",
+      continuation:
+        "assigned rider delivery-progress continuation after logistics activity deactivation",
+    },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "logistics.delivery_stop_completed",
+    targetType: "logistics_delivery",
+    authority: {
+      kind: "capability",
+      capability: "logistics.delivery.progress",
+      continuation:
+        "assigned rider delivery-progress continuation after logistics activity deactivation",
+    },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "logistics.delivery_completed",
+    targetType: "logistics_delivery",
+    authority: {
+      kind: "capability",
+      capability: "logistics.delivery.complete",
+      continuation:
+        "assigned rider delivery-completion continuation after logistics activity deactivation",
+    },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "logistics.delivery_confirmation_code_viewed",
+    targetType: "logistics_delivery",
+    authority: {
+      kind: "self_service",
+      note: "delivery requester/recipient viewing the recipient confirmation code for their own delivery; the assigned rider and non-recipients receive not-found",
+    },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "logistics.provider_profile_created",
+    targetType: "provider_profile",
+    authority: { kind: "capability", capability: "logistics.pool.browse" },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "logistics.provider_profile_updated",
+    targetType: "provider_profile",
+    authority: { kind: "capability", capability: "logistics.pool.browse" },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "logistics.provider_availability_updated",
+    targetType: "provider_profile",
+    authority: { kind: "capability", capability: "logistics.pool.browse" },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "logistics.tracking_stream_opened",
+    targetType: "logistics_tracking_context",
+    authority: {
+      kind: "self_service",
+      note: "order/errand/delivery participant opening a tracking stream for their own context; participation and cursor are validated in scope",
+    },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "logistics.proof_of_delivery_upload_granted",
+    targetType: "delivery_evidence",
+    authority: {
+      kind: "capability",
+      capability: "logistics.delivery.complete",
+      continuation:
+        "assigned rider proof-of-delivery upload continuation after logistics activity deactivation",
+    },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
+  {
+    action: "logistics.proof_of_delivery_read_granted",
+    targetType: "delivery_evidence",
+    authority: {
+      kind: "self_service",
+      note: "delivery participant reading CLEAN proof-of-delivery evidence for their own delivery; participation is bounded by delivery scope",
+    },
+    reason: "not_applicable",
+    beforeSummary: "not_applicable",
+  },
 ]
 
 const BY_ACTION = new Map(EP02_AUDIT_ACTIONS.map((entry) => [entry.action, entry]))
 
-/** Every declared EP-02 audit action, in declaration order. */
+/** Every declared platform audit action, in declaration order (name retained for compatibility). */
 export const EP02_AUDIT_ACTION_LIST = EP02_AUDIT_ACTIONS
 
 /** The declared action names, for the coverage test and for documentation. */
@@ -903,7 +1451,7 @@ export const EP02_AUDIT_ACTION_NAMES: readonly string[] = EP02_AUDIT_ACTIONS.map
   (entry) => entry.action,
 )
 
-/** The declaration for an action, or undefined when it is not an EP-02 action. */
+/** The declaration for an action, or undefined when it is not declared. */
 export function findEp02AuditAction(action: string): Ep02AuditAction | undefined {
   return BY_ACTION.get(action)
 }
