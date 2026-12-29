@@ -22,12 +22,12 @@
     "ep04Pngs": 141,
     "priorSha256File": "visual/slice-baseline/prior-sha256.json",
     "priorAggregateSha256": "37a977ec12b9b880f93b047c2f81e75e2597c748e506fa03f42c9e6ba8c9eaa4",
-    "baselineAggregateSha256": "8de05a1b1564f6fec1191bbbad8d77752d5e570ce07a81152e7e3fcf3013487d"
+    "baselineAggregateSha256": "ff2f09f5fc58e69cff152d2b9c82884c9bace6e6e724e4fa3e566abcf7dc9b72"
   },
   "repeatCapture": {
     "currentDirectory": "visual/slice-current",
     "pngs": 237,
-    "currentAggregateSha256": "8de05a1b1564f6fec1191bbbad8d77752d5e570ce07a81152e7e3fcf3013487d",
+    "currentAggregateSha256": "ff2f09f5fc58e69cff152d2b9c82884c9bace6e6e724e4fa3e566abcf7dc9b72",
     "byteIdentical": true,
     "command": "node scripts/slice-e2e.mjs --out visual/slice-baseline && node scripts/slice-e2e.mjs --out visual/slice-current && pnpm visual:identity"
   },
