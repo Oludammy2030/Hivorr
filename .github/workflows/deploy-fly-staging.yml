@@ -180,6 +180,8 @@ jobs:
               exit 1
             fi
           }
+          # Keep these bounds/defaults/patterns in sync with server/src/config.ts
+          # (engineeringGithubEnvSchema) and server/src/integrations/github.
           check_github_range ENGINEERING_GITHUB_POLL_INTERVAL_MS "${ENGINEERING_GITHUB_POLL_INTERVAL_MS:-900000}" 60000 3600000
           check_github_range ENGINEERING_GITHUB_REQUEST_TIMEOUT_MS "${ENGINEERING_GITHUB_REQUEST_TIMEOUT_MS:-10000}" 500 30000
           check_github_range ENGINEERING_GITHUB_RUNS_LIMIT "${ENGINEERING_GITHUB_RUNS_LIMIT:-20}" 1 50
