@@ -6,8 +6,8 @@
 | **Programme** | Engineering Update Management - Phase 4 operational activation |
 | **Execution date** | 29 December 2026 |
 | **Executed by** | Main agent (Engineering Lead / Primary Developer) |
-| **Final revision** | Branch `feat/ep-upd-007-staging-github-activation`; initial commit `1e9217e`, first-review remediation in progress |
-| **Current / final status** | `IN_PROGRESS` |
+| **Final revision** | Branch `feat/ep-upd-007-staging-github-activation`, verified/reviewed commit `3be4a4e` (based on `staging` at `500284e`) |
+| **Current / final status** | `IN_PROGRESS` - verified, awaiting explicit founder completion approval |
 | **Founder approval status** | Staging activation direction authorised 29 December 2026 ("let do it"); completion approval pending |
 
 ## 1. Implementation summary
@@ -56,11 +56,11 @@ rotation/disable instructions. No production or release-authority change.
 
 | Specialist | Required | Assignment | First verdict | Second verdict |
 |---|---|---|---|---|
-| `code-reviewer` | Yes - mandatory | Staging workflow wiring, tests and scope | CHANGES REQUIRED - MEDIUM F-01 missing matrix-required architecture reviewer; MEDIUM F-02 task doc missing template sections; LOW test/doc items | Pending |
-| `architecture-reviewer` | Yes - matrix Infrastructure/deployment row | Deployment/environment architecture, staging workflow boundary, no-production scope, integration consistency | Added after review selection finding; pending | Pending |
-| `security-auditor` | Yes | Token/secrets handling, fail-closed preflight, no secret echo, no production/GitHub write expansion | PASS - no BLOCKING/CRITICAL/HIGH/MEDIUM; LOW/INFO residuals | Pending |
-| `test-reviewer` | Yes | Workflow regression tests and validation coverage | CHANGES REQUIRED - MEDIUM echo regex, staging assertions, preflight/bounds structural assertions; LOW doc/test items | Pending |
-| `devops-platform-engineer` | Yes (additional operational reviewer) | Staging Fly secret staging, operator activation/deactivation, worker scale-to-zero | PASS - no BLOCKING/CRITICAL/HIGH/MEDIUM; LOW/INFO residuals | Pending |
+| `code-reviewer` | Yes - mandatory | Staging workflow wiring, tests and scope | CHANGES REQUIRED - MEDIUM F-01 missing matrix-required architecture reviewer; MEDIUM F-02 task doc missing template sections; LOW test/doc items | **PASS** on `3be4a4e` - prior MEDIUMs resolved; LOW F-09 record/stale text, F-10 optional config-import drift test, F-11 process pending |
+| `architecture-reviewer` | Yes - matrix Infrastructure/deployment row | Deployment/environment architecture, staging workflow boundary, no-production scope, integration consistency | **PASS** on `3be4a4e` - initial review added after selection finding; no BLOCKING/CRITICAL/HIGH/MEDIUM; LOW/INFO residuals |
+| `security-auditor` | Yes | Token/secrets handling, fail-closed preflight, no secret echo, no production/GitHub write expansion | **PASS** on `1e9217e` | **PASS** on `3be4a4e` - prior PASS stands, echo-test hardening sound, LOW/INFO residuals documented |
+| `test-reviewer` | Yes | Workflow regression tests and validation coverage | CHANGES REQUIRED - MEDIUM echo regex, staging assertions, preflight/bounds structural assertions; LOW doc/test items | **PASS** on `3be4a4e` - MEDIUMs resolved; LOW tail-slice/exit1-adjacency residuals |
+| `devops-platform-engineer` | Yes (additional operational reviewer) | Staging Fly secret staging, operator activation/deactivation, worker scale-to-zero | **PASS** on `1e9217e` | **PASS** on `3be4a4e` - prior PASS stands, all prior LOW docs items addressed |
 
 ## 6. Tests and checks
 
@@ -74,12 +74,25 @@ Initial checks on implementation commit (before review):
 | `pnpm test:gates` | Pass - 41/41 proofs |
 | `pnpm format`, `pnpm security:secrets` | Pass |
 
-Remaining gates and specialist reviews are pending.
+Final verification on `3be4a4e`:
+
+| Check | Result |
+|---|---|
+| `pnpm vitest run tests/ci-pipeline.test.ts` | Pass - 14 tests |
+| Full Vitest `pnpm exec vitest run --testTimeout=30000` | Pass - 241 files / 2106 tests passed, 43 files / 265 skipped |
+| `pnpm typecheck`, `pnpm lint`, `lint:boundaries`, `lint:migrations`, `docs:check`, `config:check`, `security:secrets`, `format:check` | Pass |
+| `pnpm test:gates` | Pass - 41/41 proofs |
+| `pnpm test:contracts` | Pass - 29 tests |
+
+No database/schema/API/runtime code changed in this task; `test:db`/`test:worker` are unchanged from EP-UPD-006 and not re-executed for this workflow/docs-only task.
 
 ## 7. Git status
 
-Branch `feat/ep-upd-007-staging-github-activation`, based on `staging` at `500284e`; initial
-implementation commit to be created, not yet pushed or merged.
+Branch `feat/ep-upd-007-staging-github-activation`, based on `staging` at `500284e`:
+`1e9217e` initial staging workflow/test/docs implementation; `3be4a4e` first-review
+remediation (specialist selection, full task template, stricter workflow regression
+assertions, docs wording). Not yet pushed or merged; awaiting explicit founder
+completion approval. No production workflow or secret was changed.
 
 ## 8. Initial independent specialist reports
 
@@ -105,25 +118,51 @@ Remediation after initial reviews:
 
 ## 10. Second independent review and final confirmation
 
-Pending.
+Second/final confirmations on `3be4a4e`:
+
+| Specialist | Final verdict | Residuals |
+|---|---|---|
+| `code-reviewer` | **PASS** | LOW: execution-record stale text updated before completion; optional config-import bounds drift test; process gate for remaining confirmations. |
+| `architecture-reviewer` | **PASS** | LOW/INFO: workflow/config validation duplication with sync comment; founder-login matching operator instruction; manual Fly secret unset for snapshot staging; malformed config fails staging preflight; tuning validated when disabled; static-only workflow tests; pre-existing shared preflight env/checkout credential pattern; operator env-scoping responsibility. |
+| `security-auditor` | **PASS** | LOW/INFO: documented manual Fly secret unset; echo-regex test hardening resolved with minor brittleness trade-off; pre-existing shared preflight env; token passed as masked flyctl argument on ephemeral runner; tuning validated when disabled; manual post-activation log check. |
+| `test-reviewer` | **PASS** | LOW: `githubBlock` tail slice mitigated by anchored condition/command regex; `exit 1` adjacency/helper body indirectly covered; static tests not executed in review. |
+| `devops-platform-engineer` | **PASS** | INFO: live Fly/GitHub secret state and actual staging workflow run remain operator/live verification; manual unset remains snapshot-staging property. |
+
+No unresolved BLOCKING, CRITICAL, HIGH or MEDIUM findings remain on final code commit `3be4a4e`.
 
 ## 11. Final verification gate
 
-Pending.
+Final checks on `3be4a4e` passed as recorded in Section 6: targeted workflow tests (14),
+full Vitest suite (241 files / 2106 tests), typecheck, lint, boundaries, migrations lint,
+docs, config, secret scan, format check, gates 41/41 and contracts 29 tests. No runtime/DB/
+API/UI code changed, so database/worker integration suites are not affected.
 
 ## 12. DoD verification
 
-Pending.
+| # | Condition | Status |
+|---|---|---|
+| DoD-01 | R-01-R-05 implemented within scope | Met - staging workflow/GitHub_* preflight and worker-only staging with tests/docs |
+| DoD-02 | Required targeted/full checks pass and results recorded | Met - Section 6 and 11 |
+| DoD-03 | All matrix-required and selected specialists complete reviews on final revision; no unresolved BLOCKING/CRITICAL/HIGH/MEDIUM | Met - all five final PASS on `3be4a4e`; LOW/INFO recorded |
+| DoD-04 | Execution record/task status updated and explicit founder completion approval recorded | **Pending** - completion report to be presented before push/merge |
 
 ## 13. Outstanding issues and accepted non-blocking conditions
 
-Pending.
+Residual LOW/INFO items from final reviews (non-blocking, to be accepted with completion approval):
+
+- Workflow preflight mirrors config/adapter validation with a sync comment and pinned bounds tests; a future config bound/regex change must update workflow preflight (optional automated config-import test later).
+- `ENGINEERING_GITHUB_FOUNDER_LOGIN` must match repository `FOUNDER_GITHUB_LOGIN` (documented operator requirement; evidence correlation only, no release authority).
+- Removing GitHub staging environment values does not unset already staged Fly secrets because `--stage` staging is snapshot-based; runbook requires manual `flyctl secrets unset` before starting worker.
+- Malformed optional GitHub config now fails staging deploy preflight (fail-closed); tuning variables are validated even when capture is disabled; matches Telegram pattern.
+- Pre-existing shared preflight-step environment includes all runtime secrets for repository verification scripts; token passed as masked flyctl CLI argument on ephemeral runner; env-scoped secret resolution depends on GitHub environment protection configuration.
+- Static workflow tests do not execute shell control flow; `exit 1` adjacency/helper body and tail-slice bounds are indirectly covered.
+- Actual GitHub `staging` token/repository/founder values, live Fly secret application, worker start and evidence smoke test remain operator actions after merge and are not part of repo change.
 
 ## 14. Founder approval and completion
 
 | Field | Value |
 |---|---|
-| Founder approval status | `PENDING` completion approval (staging activation direction authorised 29 December 2026) |
-| Approval scope | Phase 4 staging release-evidence workflow activation wiring |
-| Task status | `IN_PROGRESS` |
-| Next authorised action | Commit initial implementation, independent specialist reviews, verification and founder completion decision |
+| Founder approval status | `PENDING` completion approval (staging activation direction authorised 29 December 2026 via "let do it") |
+| Approval scope | Phase 4 staging release-evidence workflow activation wiring and acceptance of Section 13 non-blocking residuals |
+| Task status | `IN_PROGRESS` - verified, awaiting explicit founder completion decision |
+| Next authorised action | Present completion decision report; await explicit founder approval before marking `COMPLETED`, pushing and merging PR to `staging`, then operator supplies staging GitHub secret/variables and runs smoke test |
