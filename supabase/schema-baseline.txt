@@ -5222,7 +5222,7 @@ services | service_listings | postgres | TRIGGER | YES
 services | service_listings | postgres | TRUNCATE | YES
 services | service_listings | postgres | UPDATE | YES
 
-## functions (330)
+## functions (332)
 admin | accept_staff_invite | p_token_hash text, p_password_hash text, p_display_name text | true | v | search_path=""
 admin | activity_has_open_dispute | p_activity_id text, p_activity_ref uuid | true | s | search_path=""
 admin | actor_has_platform_permission | p_permission text | true | s | search_path=""
@@ -5378,11 +5378,13 @@ identity | set_kyc_tier | p_actor_user_id uuid, p_account_id uuid, p_tier text, 
 identity | set_kyc_upgrade_hold | p_account_id uuid | true | v | search_path=""
 logistics | cancel_competing_dispatch_offers | p_winning_assignment_id uuid | true | v | search_path=""
 logistics | claim_evidence_for_scan | p_worker text, p_limit integer, p_lease_ms bigint | true | v | search_path=""
+logistics | consume_delivery_confirmation | p_delivery_id uuid | true | v | search_path=""
 logistics | delivery_messaging_context | p_delivery_id uuid | true | s | search_path=""
 logistics | expire_due_dispatch_offers | p_context_type text, p_context_id uuid, p_due_at timestamp with time zone, p_limit integer | true | v | search_path=""
 logistics | public_active_assignment_provider_ids | p_context_type text, p_context_id uuid, p_account_ids uuid[] | true | s | search_path=""
 logistics | public_context_active_assignment | p_context_type text, p_context_id uuid | true | s | search_path=""
 logistics | public_dispatch_provider_profiles | p_context_type text, p_context_id uuid | true | s | search_path=""
+logistics | record_delivery_confirmation_failure | p_delivery_id uuid | true | v | search_path=""
 logistics | record_evidence_scan | p_id uuid, p_worker text, p_state text, p_detail text | true | v | search_path=""
 logistics | release_evidence_scan | p_id uuid, p_worker text, p_detail text | true | v | search_path=""
 market | assign_order_rider | p_order_id uuid, p_provider_account_id uuid | true | v | search_path=""

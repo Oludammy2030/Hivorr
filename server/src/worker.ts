@@ -30,9 +30,8 @@ import {
 } from "./modules/finance/reconciliation.service"
 import type { IdentityService } from "./modules/identity"
 import { ServicesEscrowService, ServicesFeesService } from "./modules/services"
-import { MarketOrdersService, type MarketCheckoutService } from "./modules/market"
+import { MarketOrdersService } from "./modules/market"
 import { ErrandsService } from "./modules/errands"
-import type { GeoService } from "./modules/platform"
 import { AutoReleaseRepository } from "./worker/auto-release-repository"
 import { AutoReleaseWorker } from "./worker/auto-release-worker"
 import { EvidenceScanRepository } from "./worker/evidence-scan-repository"
@@ -340,14 +339,16 @@ async function bootstrap(): Promise<void> {
     new EscrowService(servicesReleaseDatabase),
     new WalletService(servicesReleaseDatabase),
   )
+  // Release-only worker instances never receive a checkout/geo dependency;
+  // both services require them only on non-release paths.
   const autoReleaseOrders = new MarketOrdersService(
     servicesReleaseDatabase,
-    {} as unknown as MarketCheckoutService,
+    undefined,
     autoReleaseSplit,
   )
   const autoReleaseErrands = new ErrandsService(
     servicesReleaseDatabase,
-    {} as unknown as GeoService,
+    undefined,
     autoReleaseSplit,
   )
   const autoRelease = new AutoReleaseWorker(

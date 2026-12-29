@@ -161,7 +161,7 @@ export function LogisticsEarningsView({
         }}
       >
         <LogisticsStatTile
-          label="Gross earnings"
+          label="Gross earnings (latest page)"
           value={
             loading
               ? "Loading…"
@@ -169,12 +169,12 @@ export function LogisticsEarningsView({
                 ? moneyLabel(earnings.summary.gross, currency)
                 : "Not available"
           }
-          sub="Server-released split gross"
+          sub="Server summary for newest earnings page"
           icon={<Wallet size={18} />}
           tone="success"
         />
         <LogisticsStatTile
-          label="Platform fee"
+          label="Platform fee (latest page)"
           value={
             loading
               ? "Loading…"
@@ -182,12 +182,12 @@ export function LogisticsEarningsView({
                 ? moneyLabel(earnings.summary.fee, currency)
                 : "Not available"
           }
-          sub="Server-returned delivery margin"
+          sub="Server summary for newest earnings page"
           icon={<ArrowDownToLine size={18} />}
           tone="brand"
         />
         <LogisticsStatTile
-          label="Net released payout"
+          label="Net released payout (latest page)"
           value={
             loading
               ? "Loading…"
@@ -195,7 +195,7 @@ export function LogisticsEarningsView({
                 ? moneyLabel(earnings.summary.net, currency)
                 : "Not available"
           }
-          sub="Server-returned rider payout"
+          sub="Server summary for newest earnings page"
           icon={<Wallet size={18} />}
           tone="success"
         />

@@ -96,3 +96,20 @@ conditions in §3, rather than authorising a migration of all module-schema help
 - `EP-04-062-REVIEW.md` §3 `M-09`; `AR-EP04-060-04`/`AR-EP04-062-02`.
 - Existing migration/probe evidence: `scripts/test-db-migrations.mjs` definer/`search_path`/grant
   assertions; `supabase/schema-baseline.txt` function definitions; G4-004–G4-006 execution record.
+
+## 6. Addendum - G4-008 L-05 new helpers (2026-12-29)
+
+Under conditions 6-8 above, the `G4-008` L-05 remediation adds two new module-schema
+`SECURITY DEFINER` helpers in a forward-only migration
+(`20261229000900_logistics_alter_pod_confirmation_guards.sql`):
+
+- `logistics.record_delivery_confirmation_failure(p_delivery_id uuid)`
+- `logistics.consume_delivery_confirmation(p_delivery_id uuid)`
+
+Both pin `search_path = ''`, schema-qualify identifiers, revoke all execute from `PUBLIC`,
+grant execute only to `hivorr_api`, bind the caller to the assigned delivery provider via
+`platform.current_account_id()`, and retain forced RLS/definer policies and server-owned
+timestamps. `scripts/test-db-migrations.mjs` asserts these attributes plus the intended
+direct-update/reset/terminal deny paths. They are recorded in the G4 register change log
+(v0.18) and `G4-008-LOW-RESIDUALS-EXECUTION.md`; no other new definer helper is approved by
+this addendum. The deviation remains subject to re-review at production/G4.

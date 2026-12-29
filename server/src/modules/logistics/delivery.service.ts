@@ -1043,8 +1043,7 @@ export class LogisticsDeliveryService {
       `select code_hash, key_id, failed_attempts, locked_until, used_at, invalidated_at,
               (locked_until is not null and locked_until > now()) as is_locked
          from logistics.delivery_confirmation_codes
-        where delivery_id = $1
-        for update`,
+        where delivery_id = $1`,
       [deliveryId],
     )
     const confirmation = confirmationResult.rows[0]
@@ -1067,19 +1066,10 @@ export class LogisticsDeliveryService {
       )
     if (!verified) {
       if (!confirmation.is_locked) {
-        const nextAttempts =
-          confirmation.failed_attempts >= 5 ? 1 : confirmation.failed_attempts + 1
         await transaction.query(
-          `update logistics.delivery_confirmation_codes
-              set failed_attempts = $2,
-                  locked_until = case
-                    when $2 >= 5 then now() + interval '15 minutes'
-                    else null
-                  end
-            where delivery_id = $1
-              and used_at is null
-              and invalidated_at is null`,
-          [deliveryId, nextAttempts],
+          `select failed_attempts, locked_until
+             from logistics.record_delivery_confirmation_failure($1)`,
+          [deliveryId],
         )
       }
       if (idempotency) {
@@ -1095,18 +1085,11 @@ export class LogisticsDeliveryService {
       return { kind: "refused" }
     }
 
-    const consumed = await transaction.query(
-      `update logistics.delivery_confirmation_codes
-          set used_at = now(),
-              failed_attempts = 0,
-              locked_until = null
-        where delivery_id = $1
-          and used_at is null
-          and invalidated_at is null
-          and (locked_until is null or locked_until <= now())`,
+    const consumed = await transaction.query<{ consumed: boolean }>(
+      `select logistics.consume_delivery_confirmation($1) as consumed`,
       [deliveryId],
     )
-    if ((consumed.rowCount ?? 0) !== 1) {
+    if (consumed.rows[0]?.consumed !== true) {
       invalidTransition("This delivery confirmation code is no longer available.")
     }
 

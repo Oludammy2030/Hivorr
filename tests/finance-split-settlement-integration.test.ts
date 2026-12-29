@@ -14,13 +14,8 @@ import {
   WalletService,
   listSplitSettlementReconciliation,
 } from "../server/src/modules/finance"
-import type { GeoService } from "../server/src/modules/platform"
 import { ErrandsService, type ErrandStatus } from "../server/src/modules/errands"
-import {
-  MarketOrdersService,
-  recordOrderDeliveryCompleted,
-  type MarketCheckoutService,
-} from "../server/src/modules/market"
+import { MarketOrdersService, recordOrderDeliveryCompleted } from "../server/src/modules/market"
 
 /**
  * Multi-party escrow funding and split settlement integration (EP-04-030)
@@ -119,16 +114,12 @@ function splitService(database: DatabaseService): SplitSettlementService {
 
 function ordersService() {
   const database = adapterFor("hivorr_api")
-  return new MarketOrdersService(
-    database,
-    {} as unknown as MarketCheckoutService,
-    splitService(database),
-  )
+  return new MarketOrdersService(database, undefined, splitService(database))
 }
 
 function errandsService() {
   const database = adapterFor("hivorr_api")
-  return new ErrandsService(database, {} as unknown as GeoService, splitService(database))
+  return new ErrandsService(database, undefined, splitService(database))
 }
 
 function actorFor(account: Account) {

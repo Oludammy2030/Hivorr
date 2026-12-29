@@ -316,7 +316,11 @@ function splitActorFor(input: ErrandActor, capability?: string): SplitActor {
 export class ErrandsService {
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
-    @Inject(GeoService) private readonly geo: GeoService,
+    // Required by Nest DI for API routes (provider always registered); typed
+    // as possibly undefined only so the worker can construct a release-only
+    // instance without a geo dependency.
+    @Inject(GeoService)
+    private readonly geo: GeoService | undefined,
     @Optional()
     @Inject(SplitSettlementService)
     private readonly splitSettlement?: SplitSettlementService,
@@ -324,6 +328,17 @@ export class ErrandsService {
     @Inject(CancellationRefundService)
     private readonly cancellationRefund?: CancellationRefundService,
   ) {}
+
+  private requireGeo(): GeoService {
+    if (!this.geo) {
+      throw new ApiError(
+        "INTERNAL_ERROR",
+        "Geo is not configured for this errands service instance.",
+        500,
+      )
+    }
+    return this.geo
+  }
 
   async create(input: CreateErrandInput): Promise<ErrandRequest> {
     try {
@@ -1467,7 +1482,7 @@ export class ErrandsService {
     const dropoff = await this.geocodeAddress(input.dropoffAddress, "drop-off")
     let metres: number
     try {
-      const result = await this.geo.distance({ from: pickup, to: dropoff })
+      const result = await this.requireGeo().distance({ from: pickup, to: dropoff })
       metres = result.distanceMetres
     } catch (error) {
       if (error instanceof ApiError) throw error
@@ -1534,7 +1549,7 @@ export class ErrandsService {
     }
     let response: Awaited<ReturnType<GeoService["geocode"]>>
     try {
-      response = await this.geo.geocode({ address: query })
+      response = await this.requireGeo().geocode({ address: query })
     } catch (error) {
       if (error instanceof ApiError) throw error
       throw new ApiError(
