@@ -1262,9 +1262,9 @@ it are part of the same boundary.
 **DDL/RLS cross-references (outside the function-level table, same contract):** cross-schema FKs
 `admin.disputes.escrow_id -> finance.escrow_accounts` and
 `finance.split_refunds.approval_request_id -> admin.approval_requests`; the finance migration
-creates the pending-split-refund unique index on `admin.approval_requests` and the
-`admin.activity_has_open_dispute` function plus a definer select policy on `admin.disputes`; the
-admin migration creates the `escrow_accounts_definer_select` policy on `finance.escrow_accounts`;
+creates the pending-split-refund unique index on `admin.approval_requests`, the
+`admin.activity_has_open_dispute` function, a definer select policy on `admin.disputes` and the
+`cases_provider_reference_exception_unique` index on `admin.cases`; the admin migration creates the `escrow_accounts_definer_select` policy on `finance.escrow_accounts`;
 and RLS policies on `finance.limits` call `admin.actor_holds_platform_permission`. These DDL/RLS
 references must be included in the same ordering and coordinated-change rules.
 
