@@ -20,6 +20,22 @@ function assert(condition, message) {
   if (!condition) throw new Error(`database assertion failed: ${message}`)
 }
 
+async function expectDbSqlState(sql, params, expectedCode, label) {
+  await testClient.query("savepoint probe_expected_error")
+  let observed = null
+  try {
+    await testClient.query(sql, params)
+  } catch (error) {
+    observed = error?.code ?? "unknown"
+  } finally {
+    await testClient.query("rollback to savepoint probe_expected_error")
+  }
+  assert(
+    observed === expectedCode,
+    `${label} (expected SQLSTATE ${expectedCode}, observed ${observed})`,
+  )
+}
+
 try {
   await admin.connect()
   await admin.query(`create database "${databaseName}"`)
@@ -8959,10 +8975,12 @@ try {
        from pg_proc p
        join pg_namespace n on n.oid = p.pronamespace
       where (n.nspname = 'market' and p.proname in (
-               'reveal_due_order_ratings', 'moderate_order_rating', 'public_order_rating_summary'
+               'reveal_due_order_ratings', 'reveal_all_due_order_ratings',
+               'moderate_order_rating', 'public_order_rating_summary'
              ))
          or (n.nspname = 'errands' and p.proname in (
-               'reveal_due_errand_ratings', 'moderate_errand_rating',
+               'reveal_due_errand_ratings', 'reveal_all_due_errand_ratings',
+               'moderate_errand_rating',
                'public_errand_rating_summary', 'errand_rating_context'
              ))
          or (n.nspname = 'private' and p.proname in (
@@ -8971,8 +8989,8 @@ try {
              ))`,
   )
   assert(
-    ratingFunctionDefs.rowCount === 11,
-    "rating reveal, moderation, aggregate and validation functions exist",
+    ratingFunctionDefs.rowCount === 13,
+    "rating reveal, aggregate-refresh, moderation, aggregate and validation functions exist",
   )
   for (const row of ratingFunctionDefs.rows) {
     assert(row.definer === true, `rating function ${row.proname} is security definer`)
@@ -8981,6 +8999,11 @@ try {
   const ratingFunctionGrants = await testClient.query(
     `select has_function_privilege('hivorr_api', 'market.reveal_due_order_ratings(uuid)', 'execute') as api_reveal_order,
             has_function_privilege('hivorr_api', 'errands.reveal_due_errand_ratings(uuid)', 'execute') as api_reveal_errand,
+            has_function_privilege('hivorr_api', 'market.reveal_all_due_order_ratings()', 'execute') as api_reveal_all_order,
+            has_function_privilege('hivorr_api', 'errands.reveal_all_due_errand_ratings()', 'execute') as api_reveal_all_errand,
+            has_function_privilege('hivorr_worker', 'market.reveal_all_due_order_ratings()', 'execute') as worker_reveal_all_order,
+            has_function_privilege('hivorr_worker', 'errands.reveal_all_due_errand_ratings()', 'execute') as worker_reveal_all_errand,
+            has_function_privilege('hivorr_readonly', 'market.reveal_all_due_order_ratings()', 'execute') as readonly_reveal_all_order,
             has_function_privilege('hivorr_api', 'market.moderate_order_rating(uuid, uuid, text)', 'execute') as api_moderate_order,
             has_function_privilege('hivorr_api', 'errands.moderate_errand_rating(uuid, uuid, text)', 'execute') as api_moderate_errand,
             has_function_privilege('hivorr_api', 'market.public_order_rating_summary(uuid[])', 'execute') as api_summary_order,
@@ -8994,6 +9017,8 @@ try {
   assert(
     ratingGrants.api_reveal_order === true &&
       ratingGrants.api_reveal_errand === true &&
+      ratingGrants.api_reveal_all_order === true &&
+      ratingGrants.api_reveal_all_errand === true &&
       ratingGrants.api_moderate_order === true &&
       ratingGrants.api_moderate_errand === true &&
       ratingGrants.api_summary_order === true &&
@@ -9003,9 +9028,12 @@ try {
   )
   assert(
     ratingGrants.readonly_reveal_order === false &&
+      ratingGrants.worker_reveal_all_order === false &&
+      ratingGrants.worker_reveal_all_errand === false &&
+      ratingGrants.readonly_reveal_all_order === false &&
       ratingGrants.worker_moderate_order === false &&
       ratingGrants.worker_moderate_errand === false,
-    "rating reveal and moderation functions stay off readonly, worker and public roles",
+    "rating participant reveal/aggregate-refresh and moderation functions stay off readonly, worker and public roles",
   )
   const ratingViewDefs = await testClient.query(
     `select n.nspname as schema_name, c.relname, c.reloptions as options,
@@ -9029,6 +9057,31 @@ try {
       `hivorr_readonly cannot select ${row.schema_name}.${row.relname}`,
     )
   }
+
+  const ratingRevealShapes = await testClient.query(
+    `select pg_get_function_result('market.reveal_all_due_order_ratings()'::regprocedure) as order_result,
+            pg_get_function_result('errands.reveal_all_due_errand_ratings()'::regprocedure) as errand_result`,
+  )
+  assert(
+    !ratingRevealShapes.rows[0].order_result.includes("rating integer") &&
+      !ratingRevealShapes.rows[0].order_result.includes("comment") &&
+      !ratingRevealShapes.rows[0].errand_result.includes("rating integer") &&
+      !ratingRevealShapes.rows[0].errand_result.includes("comment"),
+    "aggregate-refresh reveal functions return only transitioned identifiers/metadata, never rating value or comment",
+  )
+  await testClient.query("select platform.set_identity_context(null::uuid, null::uuid)")
+  await expectDbSqlState(
+    "select * from market.reveal_all_due_order_ratings()",
+    [],
+    "42501",
+    "unset context cannot call the order aggregate-refresh reveal function",
+  )
+  await expectDbSqlState(
+    "select * from errands.reveal_all_due_errand_ratings()",
+    [],
+    "42501",
+    "unset context cannot call the errand aggregate-refresh reveal function",
+  )
 
   await testClient.query("select platform.set_identity_context($1, $2)", [
     mktSellerId,
@@ -9274,6 +9327,32 @@ try {
   assert(
     sellerBuyerRating.rows[0].rater_role === "seller",
     "seller-to-buyer derives the seller role",
+  )
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktOutsiderId,
+    mktOutsiderUserId,
+  ])
+  await expectDbSqlState(
+    "select * from market.reveal_due_order_ratings($1::uuid)",
+    [ratingOrderId],
+    "42501",
+    "an outsider cannot reveal order ratings for another account's order",
+  )
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktSellerId,
+    mktSellerUserId,
+  ])
+  await expectDbSqlState(
+    "select * from market.reveal_due_order_ratings(null::uuid)",
+    [],
+    "42501",
+    "null-context order rating reveal is refused",
+  )
+  await expectDbSqlState(
+    "select * from market.reveal_due_order_ratings('00000000-0000-4000-8000-000000000001'::uuid)",
+    [],
+    "42501",
+    "a foreign or unknown order id cannot be revealed by a non-participant",
   )
   const orderPairRevealed = await testClient.query(
     "select rating_id, trigger_reason from market.reveal_due_order_ratings($1::uuid) order by rating_id",
@@ -10438,6 +10517,32 @@ try {
     riderRequesterRating.rows[0].rater_role === "rider",
     "rider-to-requester derives the rider role",
   )
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    errOutsiderId,
+    errOutsiderUserId,
+  ])
+  await expectDbSqlState(
+    "select * from errands.reveal_due_errand_ratings($1::uuid)",
+    [lcErrandId],
+    "42501",
+    "an outsider cannot reveal errand ratings for another account's errand",
+  )
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    errProviderId,
+    errProviderUserId,
+  ])
+  await expectDbSqlState(
+    "select * from errands.reveal_due_errand_ratings(null::uuid)",
+    [],
+    "42501",
+    "null-context errand rating reveal is refused",
+  )
+  await expectDbSqlState(
+    "select * from errands.reveal_due_errand_ratings('00000000-0000-4000-8000-000000000002'::uuid)",
+    [],
+    "42501",
+    "a foreign or unknown errand id cannot be revealed by a non-participant",
+  )
   const errandPairRevealed = await testClient.query(
     "select rating_id, trigger_reason from errands.reveal_due_errand_ratings($1::uuid) order by rating_id",
     [lcErrandId],
@@ -11431,8 +11536,8 @@ try {
       false,
     ],
     ["admin.decide_split_refund(uuid, uuid, text, text)", false],
-    ["logistics.public_dispatch_provider_profiles()", false],
-    ["logistics.public_active_assignment_provider_ids(uuid[])", false],
+    ["logistics.public_dispatch_provider_profiles(text, uuid)", false],
+    ["logistics.public_active_assignment_provider_ids(text, uuid, uuid[])", false],
     ["logistics.public_context_active_assignment(text, uuid)", false],
     ["logistics.cancel_competing_dispatch_offers(uuid)", false],
     ["logistics.expire_due_dispatch_offers(text, uuid, timestamptz, integer)", true],
@@ -11504,6 +11609,36 @@ try {
   const asgContext1 = "01900000-0000-7000-8000-00000000a101"
   const asgContext2 = "01900000-0000-7000-8000-00000000a102"
   const asgContext3 = "01900000-0000-7000-8000-00000000a103"
+  const asgErrandContext = "01900000-0000-7000-8000-00000000a104"
+
+  // Real order/errand context rows for the G4-004/G4-005 direct SQL probes.
+  const asgStore = await testClient.query(
+    `insert into market.stores (owner_account_id, name)
+     values ($1, 'Assignment Probe Store')
+     returning id`,
+    [asgSellerId],
+  )
+  await testClient.query(
+    `insert into market.orders
+       (id, buyer_account_id, seller_account_id, store_id, status,
+        item_subtotal, delivery_fee, buyer_payment, delivery_address)
+     values ($1, $2, $3, $4, 'PENDING_PAYMENT', 100.0000, 0.0000, 100.0000, '{}'::jsonb)`,
+    [asgContext1, asgRequesterId, asgSellerId, asgStore.rows[0].id],
+  )
+  await testClient.query(
+    `insert into errands.errand_requests
+       (id, requester_account_id, title, pickup_area, dropoff_area, weight_kg, status)
+     values ($1, $2, 'Assignment Probe Errand', 'Lagos', 'Abuja', 1.000, 'DRAFT')`,
+    [asgErrandContext, asgRequesterId],
+  )
+  await testClient.query(
+    `insert into logistics.provider_profiles
+       (account_id, display_name, service_area_text, transport_type, availability)
+     values
+       ($1, 'Provider A', 'Lagos', 'MOTORCYCLE', 'AVAILABLE'),
+       ($2, 'Provider B', 'Lagos', 'MOTORCYCLE', 'AVAILABLE')`,
+    [asgProviderAId, asgProviderBId],
+  )
 
   await testClient.query("set local role hivorr_api")
   await testClient.query("select platform.set_identity_context($1, $2)", [
@@ -11588,6 +11723,146 @@ try {
     "only one active assignment per order/errand is enforceable by partial unique index",
   )
 
+  // G4-004/G4-005 direct SQL caller-binding probes.
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    asgRequesterId,
+    asgRequesterUserId,
+  ])
+  assert(
+    (
+      await testClient.query(
+        "select count(*)::int as count from market.order_dispatch_context($1::uuid)",
+        [asgContext1],
+      )
+    ).rows[0].count === 1,
+    "the order buyer/requester reads its dispatch context",
+  )
+  assert(
+    (
+      await testClient.query(
+        "select count(*)::int as count from errands.errand_dispatch_context($1::uuid)",
+        [asgErrandContext],
+      )
+    ).rows[0].count === 1,
+    "the errand requester reads its dispatch context",
+  )
+  const asgProfilesAsOwner = await testClient.query(
+    "select count(*)::int as count from logistics.public_dispatch_provider_profiles('order', $1::uuid)",
+    [asgContext1],
+  )
+  assert(
+    asgProfilesAsOwner.rows[0].count === 2,
+    "request owner reads dispatch provider profiles for its own context",
+  )
+  const asgActiveAsOwner = await testClient.query(
+    "select account_id from logistics.public_active_assignment_provider_ids('order', $1::uuid, $2::uuid[])",
+    [asgContext1, [asgProviderAId, asgProviderBId]],
+  )
+  assert(
+    asgActiveAsOwner.rowCount === 1 && asgActiveAsOwner.rows[0].account_id === asgProviderAId,
+    "request owner reads active-assignment eligibility for its own dispatch context",
+  )
+  assert(
+    (
+      await testClient.query(
+        "select logistics.public_context_active_assignment('order', $1::uuid) as active",
+        [asgContext1],
+      )
+    ).rows[0].active === true,
+    "request owner reads active-assignment status for its own dispatch context",
+  )
+
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    asgOutsiderId,
+    asgOutsiderUserId,
+  ])
+  assert(
+    (
+      await testClient.query(
+        "select count(*)::int as count from market.order_dispatch_context($1::uuid)",
+        [asgContext1],
+      )
+    ).rows[0].count === 0,
+    "an arbitrary authenticated account cannot read another account's order dispatch context",
+  )
+  assert(
+    (
+      await testClient.query(
+        "select count(*)::int as count from errands.errand_dispatch_context($1::uuid)",
+        [asgErrandContext],
+      )
+    ).rows[0].count === 0,
+    "an arbitrary authenticated account cannot read another account's errand dispatch context",
+  )
+  assert(
+    (
+      await testClient.query(
+        "select count(*)::int as count from logistics.public_dispatch_provider_profiles('order', $1::uuid)",
+        [asgContext1],
+      )
+    ).rows[0].count === 0,
+    "an arbitrary authenticated account cannot read dispatch provider profiles",
+  )
+  assert(
+    (
+      await testClient.query(
+        "select count(*)::int as count from logistics.public_active_assignment_provider_ids('order', $1::uuid, $2::uuid[])",
+        [asgContext1, [asgProviderAId, asgProviderBId]],
+      )
+    ).rows[0].count === 0,
+    "an arbitrary authenticated account cannot read active-assignment provider ids",
+  )
+  assert(
+    (
+      await testClient.query(
+        "select logistics.public_context_active_assignment('order', $1::uuid) as active",
+        [asgContext1],
+      )
+    ).rows[0].active === false,
+    "an arbitrary authenticated account cannot read dispatch context active status",
+  )
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    asgProviderBId,
+    asgProviderBUserId,
+  ])
+  assert(
+    (
+      await testClient.query(
+        "select count(*)::int as count from market.order_dispatch_context($1::uuid)",
+        [asgContext1],
+      )
+    ).rows[0].count === 1,
+    "a provider holding an OFFERED assignment reads that order's dispatch context",
+  )
+  assert(
+    (
+      await testClient.query(
+        "select count(*)::int as count from logistics.public_dispatch_provider_profiles('order', $1::uuid)",
+        [asgContext1],
+      )
+    ).rows[0].count === 2,
+    "a provider holding an OFFERED assignment reads dispatch provider profiles for that context",
+  )
+  await expectDbSqlState(
+    "select * from logistics.cancel_competing_dispatch_offers($1::uuid)",
+    [asgOfferAId],
+    "42501",
+    "a non-winning provider cannot cancel competing dispatch offers for another assignment",
+  )
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    asgOutsiderId,
+    asgOutsiderUserId,
+  ])
+  await expectDbSqlState(
+    "select * from logistics.cancel_competing_dispatch_offers($1::uuid)",
+    [asgOfferAId],
+    "42501",
+    "an outsider cannot cancel competing dispatch offers",
+  )
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    asgProviderAId,
+    asgProviderAUserId,
+  ])
   const asgCompeting = await testClient.query(
     "select * from logistics.cancel_competing_dispatch_offers($1)",
     [asgOfferAId],
@@ -11598,6 +11873,10 @@ try {
       asgCompeting.rows[0].cancelled_at !== null,
     "winning acceptance cancels competing offers atomically",
   )
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    asgProviderBId,
+    asgProviderBUserId,
+  ])
   const asgCancelledFresh = await testClient.query(
     "select status, cancelled_at from logistics.assignments where id = $1",
     [asgOfferBId],
@@ -11727,6 +12006,24 @@ try {
     [asgContext3, asgProviderBId, asgRequesterId, asgSellerId],
   )
   assert(asgExpiredOffer.rowCount === 1, "due offer fixture is recorded")
+  await testClient.query("reset role")
+  await testClient.query("set session authorization hivorr_api_login")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    asgOutsiderId,
+    asgOutsiderUserId,
+  ])
+  await expectDbSqlState(
+    "select * from logistics.expire_due_dispatch_offers('order', $1, now(), 100)",
+    [asgContext3],
+    "42501",
+    "an API login without a worker role or active context assignment cannot expire dispatch offers",
+  )
+  await testClient.query("reset session authorization")
+  await testClient.query("set local role hivorr_api")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    asgRequesterId,
+    asgRequesterUserId,
+  ])
   const asgExpiredRows = await testClient.query(
     `select id, provider_account_id, reassignment_hint_needed
        from logistics.expire_due_dispatch_offers('order', $1, now(), 100)`,

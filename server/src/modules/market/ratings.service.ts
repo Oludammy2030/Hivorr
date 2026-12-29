@@ -129,7 +129,6 @@ interface RatingRevealRow {
   rater_role: string
   target_account_id: string
   target_role: string
-  rating: number | string
   revealed_at: string | Date
   trigger_reason: string
 }
@@ -745,12 +744,19 @@ export class MarketRatingsService {
     input: MarketActor,
     orderId: string | null,
   ): Promise<void> {
-    const result = await transaction.query<RatingRevealRow>(
-      `select rating_id, order_id, rater_account_id, rater_role,
-              target_account_id, target_role, rating, revealed_at, trigger_reason
-         from market.reveal_due_order_ratings($1::uuid)`,
-      [orderId],
-    )
+    const result =
+      orderId === null
+        ? await transaction.query<RatingRevealRow>(
+            `select rating_id, order_id, rater_account_id, rater_role,
+                    target_account_id, target_role, revealed_at, trigger_reason
+               from market.reveal_all_due_order_ratings()`,
+          )
+        : await transaction.query<RatingRevealRow>(
+            `select rating_id, order_id, rater_account_id, rater_role,
+                    target_account_id, target_role, revealed_at, trigger_reason
+               from market.reveal_due_order_ratings($1::uuid)`,
+            [orderId],
+          )
     for (const row of result.rows) {
       const revealedAt = toIso(row.revealed_at)
       await appendAudit(transaction.client, {

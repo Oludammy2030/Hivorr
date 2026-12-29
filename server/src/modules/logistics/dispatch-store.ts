@@ -26,10 +26,13 @@ interface DispatchProviderProfileRow {
 
 export async function listDispatchProviderProfiles(
   transaction: TransactionContext,
+  contextType: string,
+  contextId: string,
 ): Promise<readonly DispatchProviderProfileRecord[]> {
   const result = await transaction.query<DispatchProviderProfileRow>(
     `select account_id, service_area_text, transport_type, availability, active
-       from logistics.public_dispatch_provider_profiles()`,
+       from logistics.public_dispatch_provider_profiles($1::text, $2::uuid)`,
+    [contextType, contextId],
   )
   return result.rows.map((row) => ({
     accountId: row.account_id,
@@ -42,13 +45,15 @@ export async function listDispatchProviderProfiles(
 
 export async function listActiveAssignmentProviderIds(
   transaction: TransactionContext,
+  contextType: string,
+  contextId: string,
   accountIds: readonly string[],
 ): Promise<Set<string>> {
   if (accountIds.length === 0) return new Set()
   const result = await transaction.query<{ account_id: string }>(
     `select account_id
-       from logistics.public_active_assignment_provider_ids($1::uuid[])`,
-    [accountIds],
+       from logistics.public_active_assignment_provider_ids($1::text, $2::uuid, $3::uuid[])`,
+    [contextType, contextId, accountIds],
   )
   return new Set(result.rows.map((row) => row.account_id))
 }
