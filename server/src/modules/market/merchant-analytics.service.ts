@@ -115,6 +115,7 @@ export class MarketAnalyticsService {
             storeId: store.id,
             orderIds: ledger.orderIds,
             grossSales: ledger.grossSales,
+            orderItemGross: ledger.orderItemGross,
             cursor,
             limit,
           })
@@ -182,6 +183,7 @@ export class MarketAnalyticsService {
       readonly storeId: string
       readonly orderIds: readonly string[]
       readonly grossSales: string
+      readonly orderItemGross: string
       readonly cursor: MerchantBestSellerCursor | null
       readonly limit: number
     },
@@ -198,12 +200,15 @@ export class MarketAnalyticsService {
     )
     const totalRow = totals.rows[0]
     const ledgerGross = moneyToMinorUnits(input.grossSales)
+    const expectedOrderGross = moneyToMinorUnits(input.orderItemGross)
     const orderGross = moneyToMinorUnits(totalRow?.item_total ?? "")
     if (
       !totalRow ||
       ledgerGross === null ||
+      expectedOrderGross === null ||
       orderGross === null ||
-      ledgerGross !== orderGross ||
+      orderGross !== expectedOrderGross ||
+      ledgerGross < orderGross ||
       Number(totalRow.order_count) !== input.orderIds.length
     ) {
       throw new ApiError(

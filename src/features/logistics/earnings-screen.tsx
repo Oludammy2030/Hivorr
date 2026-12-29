@@ -261,7 +261,10 @@ export function LogisticsEarningsView({
                       {formatDateTime(entry.releasedAt)}
                     </p>
                     <p style={{ fontSize: 10, color: colorTokens.mutedText, marginTop: 2 }}>
-                      {entry.releaseTrigger} · {entry.riderShareBps} bps
+                      {entry.releaseTrigger} ·{" "}
+                      {entry.riderShareBps === null
+                        ? "partial refund outcome (no rate applied)"
+                        : `${entry.riderShareBps} bps`}
                     </p>
                   </div>
                   <strong style={{ fontSize: 13, color: colorTokens.success, flexShrink: 0 }}>

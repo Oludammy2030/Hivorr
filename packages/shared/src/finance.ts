@@ -887,13 +887,19 @@ export type SplitRefundDecisionView = z.infer<typeof splitRefundDecisionViewSche
 
 /**
  * EP-04 seller/rider earnings read models and KYC-gated withdrawal projection
- * (EP-04-032).
+ * (EP-04-032; G4-003 partial-refund reporting).
  *
- * Entry amounts are ledger-derived: gross and fee come from the immutable split
- * allocation and net is the payee's wallet debit posting on the release entry.
- * No client supplies an earnings amount, balance or split field. WITHDRAWAL is
- * the existing EP-02 payout request/execution path; these shapes only project
- * eligibility and outcomes.
+ * Entry amounts are ledger-derived: net is the payee's wallet debit posting on
+ * the release entry and fee is the recorded commission/margin. For a normal
+ * `released` settlement, gross is the immutable item subtotal/delivery fee and
+ * bps is non-null. For a dual-control `partially_refunded` outcome, reporting
+ * uses the realized net-of-refund basis: gross and fee are derived from the
+ * recorded payout allocation (`sellerPayout + sellerCommission` for sellers,
+ * `riderPayout + platformDeliveryMargin` for riders), seller commission is
+ * zero, and `sellerCommissionBps` / `riderShareBps` are null because no rate
+ * applied. No client supplies an earnings amount, balance or split field.
+ * WITHDRAWAL is the existing EP-02 payout request/execution path; these shapes
+ * only project eligibility and outcomes.
  */
 export const EARNINGS_ROLES = ["seller", "rider"] as const
 
@@ -918,11 +924,16 @@ export const earningsWithdrawalReasonCodeSchema = z.enum(EARNINGS_WITHDRAWAL_REA
 
 export const earningsSummarySchema = z.strictObject({
   currency: ngnCurrencySchema,
-  /** Seller: item subtotal. Rider: delivery/errand fee base. */
+  /**
+   * Seller: item subtotal, or realized net-of-refund seller gross for a
+   * partially refunded outcome. Rider: delivery/errand fee base, or realized
+   * gross (`riderPayout + platformDeliveryMargin`) for a partially refunded
+   * outcome. Gross minus fee always equals net.
+   */
   gross: moneyAmountSchema,
   /** Seller: seller commission. Rider: platform delivery margin. */
   fee: moneyAmountSchema,
-  /** Seller: seller payout. Rider: rider payout. */
+  /** Seller: seller payout. Rider: rider payout. Matches the release entry wallet debit. */
   net: moneyAmountSchema,
 })
 
@@ -933,8 +944,10 @@ export const sellerEarningsEntrySchema = z.strictObject({
   orderId: z.string().uuid(),
   ledgerEntryId: z.string().uuid(),
   currency: ngnCurrencySchema,
+  /** Item subtotal for released splits; realized net-of-refund gross for partially refunded outcomes. */
   itemSubtotal: moneyAmountSchema,
-  sellerCommissionBps: z.number().int().min(0).max(10000),
+  /** Non-null for released splits; null only for a dual-control partially refunded outcome. */
+  sellerCommissionBps: z.number().int().min(0).max(10000).nullable(),
   sellerCommission: moneyAmountSchema,
   sellerPayout: moneyAmountSchema,
   releaseTrigger: splitReleaseTriggerSchema,
@@ -956,8 +969,10 @@ export const riderEarningsEntrySchema = z.strictObject({
   activityRef: z.string().uuid(),
   ledgerEntryId: z.string().uuid(),
   currency: ngnCurrencySchema,
+  /** Delivery/errand fee for released splits; realized gross for partially refunded outcomes. */
   deliveryFee: moneyAmountSchema,
-  riderShareBps: z.number().int().min(0).max(10000),
+  /** Non-null for released splits; null only for a dual-control partially refunded outcome. */
+  riderShareBps: z.number().int().min(0).max(10000).nullable(),
   riderPayout: moneyAmountSchema,
   platformDeliveryMargin: moneyAmountSchema,
   releaseTrigger: splitReleaseTriggerSchema,

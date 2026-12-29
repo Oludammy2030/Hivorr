@@ -424,7 +424,9 @@ export function SellerEarningsView({
                     ))}
                   </div>
                   <p style={{ fontSize: 10, color: colorTokens.mutedText, marginTop: 8 }}>
-                    Server commission rate: {entry.sellerCommissionBps} bps
+                    {entry.sellerCommissionBps === null
+                      ? "Partial refund outcome: commission rate not applicable; realized net-of-refund basis"
+                      : `Server commission rate: ${entry.sellerCommissionBps} bps`}
                   </p>
                 </div>
               ))}

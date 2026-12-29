@@ -1325,6 +1325,38 @@ describe("Seller Earnings", () => {
     expect(html).not.toContain("$")
   })
 
+  it("renders a partial-refund outcome entry without a commission rate", () => {
+    const html = render(
+      "/earn/sell/earnings",
+      <SellerEarningsView
+        {...earningsProps({
+          earnings: {
+            summary: {
+              currency: "NGN",
+              gross: "15000.0000",
+              fee: "0.0000",
+              net: "15000.0000",
+            },
+            entries: [
+              {
+                ...earnings().entries[0]!,
+                itemSubtotal: "15000.0000",
+                sellerCommissionBps: null,
+                sellerCommission: "0.0000",
+                sellerPayout: "15000.0000",
+                releaseTrigger: "DUAL_CONTROL_OUTCOME",
+              },
+            ],
+          },
+        })}
+      />,
+    )
+    expect(html).toContain(
+      "Partial refund outcome: commission rate not applicable; realized net-of-refund basis",
+    )
+    expect(html).not.toContain("null bps")
+  })
+
   it("shows pagination for older earnings pages without claiming a lifetime total", () => {
     const html = render(
       "/earn/sell/earnings",

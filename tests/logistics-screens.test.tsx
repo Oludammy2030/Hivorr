@@ -1275,6 +1275,35 @@ describe("Logistics Earnings and Analysis", () => {
     expect(tierZero).toContain("Tier 0 cannot withdraw rider earnings")
   })
 
+  it("renders a partial-refund outcome entry without a rider share rate", () => {
+    const html = render(
+      "/earn/logistics/earnings",
+      <LogisticsEarningsView
+        {...earningsProps({
+          earnings: earnings({
+            summary: {
+              currency: "NGN",
+              gross: "5000.0000",
+              fee: "1000.0000",
+              net: "4000.0000",
+            },
+            entries: [
+              earningsEntry({
+                deliveryFee: "5000.0000",
+                riderShareBps: null,
+                riderPayout: "4000.0000",
+                platformDeliveryMargin: "1000.0000",
+                releaseTrigger: "DUAL_CONTROL_OUTCOME",
+              }),
+            ],
+          }),
+        })}
+      />,
+    )
+    expect(html).toContain("partial refund outcome (no rate applied)")
+    expect(html).not.toContain("null bps")
+  })
+
   it("renders the withdrawal dialog with idempotent server-authority copy", () => {
     const html = render(
       "/earn/logistics/earnings",
