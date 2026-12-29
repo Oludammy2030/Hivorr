@@ -17157,6 +17157,10 @@ try {
        has_function_privilege('public', 'security.get_defensive_rules()', 'execute') as public_rules,
        has_function_privilege('hivorr_api', 'security.get_defensive_rules()', 'execute') as api_rules,
        has_function_privilege('hivorr_worker', 'security.get_defensive_rules()', 'execute') as worker_rules,
+       has_function_privilege('public', 'security.get_event_defense_state(uuid)', 'execute') as public_defense_state,
+       has_function_privilege('hivorr_api', 'security.get_event_defense_state(uuid)', 'execute') as api_defense_state,
+       has_function_privilege('hivorr_worker', 'security.get_event_defense_state(uuid)', 'execute') as worker_defense_state,
+       has_function_privilege('hivorr_readonly', 'security.get_event_defense_state(uuid)', 'execute') as readonly_defense_state,
        has_function_privilege('public', 'security.record_defensive_action(uuid,text,text,text,text,text,text,text,jsonb)', 'execute') as public_defense_action,
        has_function_privilege('hivorr_api', 'security.record_defensive_action(uuid,text,text,text,text,text,text,text,jsonb)', 'execute') as api_defense_action,
        has_function_privilege('hivorr_worker', 'security.record_defensive_action(uuid,text,text,text,text,text,text,text,jsonb)', 'execute') as worker_defense_action,
@@ -17206,6 +17210,10 @@ try {
       securityGrantRow.public_rules === false &&
       securityGrantRow.api_rules === true &&
       securityGrantRow.worker_rules === true &&
+      securityGrantRow.public_defense_state === false &&
+      securityGrantRow.api_defense_state === true &&
+      securityGrantRow.worker_defense_state === true &&
+      securityGrantRow.readonly_defense_state === false &&
       securityGrantRow.public_defense_action === false &&
       securityGrantRow.api_defense_action === true &&
       securityGrantRow.worker_defense_action === true &&
@@ -17242,6 +17250,7 @@ try {
     "security.record_evidence_scan(uuid,text,text,text)",
     "security.release_evidence_scan(uuid,text,text)",
     "security.get_defensive_rules()",
+    "security.get_event_defense_state(uuid)",
     "security.record_defensive_action(uuid,text,text,text,text,text,text,text,jsonb)",
   ]) {
     const metadata = await testClient.query(
@@ -18222,6 +18231,31 @@ try {
       readerActions.rows[0].count === 2,
       "API reader with admin.security.read sees defensive action rows",
     )
+    const storedDefenseState = await testClient.query(
+      "select * from security.get_event_defense_state($1)",
+      [defenseEventId],
+    )
+    assert(
+      storedDefenseState.rows[0]?.defensive_action === "rate_limited" &&
+        storedDefenseState.rows[0]?.defensive_result === "unknown" &&
+        storedDefenseState.rows[0]?.rule_key === "api_abuse.high.rate_limited",
+      "duplicate-event read helper returns stored event action/result and rule key",
+    )
+    const mismatchEvent = await testClient.query(
+      "select event_id from security.append_event($1::jsonb)",
+      [
+        JSON.stringify({
+          ...securityEventPayload,
+          eventType: "infra.rate_limited",
+          category: "infrastructure",
+          severity: "high",
+          defensiveAction: "rate_limited",
+          defensiveResult: "unknown",
+          dedupeFingerprint: "6".repeat(64),
+        }),
+      ],
+    )
+    const mismatchEventId = mismatchEvent.rows[0]?.event_id
     await expectDbSqlState(
       "insert into security.defensive_actions (rule_key, event_id, action, result, target_kind, reason) values ('malware.detected.quarantined', $1, 'quarantined', 'unknown', 'system', 'Direct insert defensive action probe')",
       [securityEventId],
@@ -18264,6 +18298,22 @@ try {
       "select security.record_defensive_action($1, $2, $3, $4, $5, $6, $7, $8, $9)",
       [
         securityEventId,
+        "api_abuse.high.rate_limited",
+        "rate_limited",
+        "unknown",
+        "network_identifier",
+        "a".repeat(64),
+        "Rule action mismatch probe with observed event",
+        null,
+        "{}",
+      ],
+      "22023",
+      "defensive action must match the event stored action",
+    )
+    await expectDbSqlState(
+      "select security.record_defensive_action($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+      [
+        mismatchEventId,
         "api_abuse.high.rate_limited",
         "rate_limited",
         "unknown",
@@ -18365,6 +18415,102 @@ try {
         "unknown",
         "system",
         null,
+        "x".repeat(501),
+        null,
+        "{}",
+      ],
+      "22023",
+      "defensive action reason maximum is bounded",
+    )
+    await expectDbSqlState(
+      "select security.record_defensive_action($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+      [
+        null,
+        "api_abuse.high.rate_limited",
+        "rate_limited",
+        "unknown",
+        "system",
+        null,
+        "Null event defensive action probe",
+        null,
+        "{}",
+      ],
+      "22023",
+      "defensive action event id is required",
+    )
+    await expectDbSqlState(
+      "select security.record_defensive_action($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+      [
+        defenseEventId,
+        "api_abuse.high.rate_limited",
+        "rate_limited",
+        "unknown",
+        "ip_address",
+        "a".repeat(64),
+        "Invalid target kind defensive action probe",
+        null,
+        "{}",
+      ],
+      "22023",
+      "defensive action target kind is bounded",
+    )
+    await expectDbSqlState(
+      "select security.record_defensive_action($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+      [
+        defenseEventId,
+        "api_abuse.high.rate_limited",
+        "rate_limited",
+        "unknown",
+        "resource",
+        "a".repeat(64),
+        "Resource target cannot carry a hash probe",
+        null,
+        "{}",
+      ],
+      "22023",
+      "resource target cannot carry a hashed reference",
+    )
+    await expectDbSqlState(
+      "select security.record_defensive_action($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+      [
+        defenseEventId,
+        "api_abuse.high.rate_limited",
+        "rate_limited",
+        "unknown",
+        "system",
+        null,
+        "Non-object metadata defensive action probe",
+        null,
+        "[]",
+      ],
+      "22023",
+      "defensive action metadata must be an object",
+    )
+    await expectDbSqlState(
+      "select security.record_defensive_action($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+      [
+        defenseEventId,
+        "api_abuse.high.rate_limited",
+        "rate_limited",
+        "unknown",
+        "system",
+        null,
+        "Correlation too long probe",
+        "x".repeat(121),
+        "{}",
+      ],
+      "22023",
+      "defensive action correlation id is bounded",
+    )
+    await expectDbSqlState(
+      "select security.record_defensive_action($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+      [
+        defenseEventId,
+        "api_abuse.high.rate_limited",
+        "rate_limited",
+        "unknown",
+        "system",
+        null,
         "Metadata secret probe",
         null,
         JSON.stringify({ client_secret: "x" }),
@@ -18401,6 +18547,17 @@ try {
     assert(
       outsiderRules.rows[0].count === 0 && outsiderActions.rows[0].count === 0,
       "API caller without admin.security.read sees no defensive rules or actions",
+    )
+    await testClient.query("reset role")
+    await testClient.query("set local role hivorr_worker")
+    const workerDefenseState = await testClient.query(
+      "select * from security.get_event_defense_state($1)",
+      [defenseEventId],
+    )
+    assert(
+      workerDefenseState.rows[0]?.defensive_action === "rate_limited" &&
+        workerDefenseState.rows[0]?.rule_key === "api_abuse.high.rate_limited",
+      "worker duplicate-event read helper works without table grants",
     )
     await testClient.query("reset role")
     await expectDbSqlState(

@@ -219,14 +219,39 @@ access plus approved definer functions `security.get_defensive_rules()` and
 `security.record_defensive_action(...)`; the worker has execute-only on those same internal
 ingestion functions and no table access (retained for the approved internal ingestion trust model,
 same as `security.append_event`); `hivorr_readonly` has no access. These internal definer functions
-are intentionally callable by the trusted server/worker roles without actor capability because
+(including `security.get_event_defense_state(uuid)` for idempotent duplicate read-back) are
+intentionally callable by the trusted server/worker roles without actor capability because
 `recordEvent` runs inside ingestion transactions; the user-facing API still enforces
 `admin.security.read` and table RLS. No new configuration or secret is required. Apply migration
 `20261229001100_security_add_defensive_controls.sql` before deploying API/worker code that calls the
-new functions; the new read endpoints return errors if the tables/functions are absent. Future
-external enforcement (for example Cloudflare/WAF or a shared rate-limit store) requires a separate
-founder/vendor/credential decision, approved adapter, staging verification and update to this
-runbook; do not represent the current `unknown` results as enforced blocks.
+new functions; the new read endpoints return errors if the tables/functions are absent.
+
+**Pre-migration legacy-row preflight (Phase 2 environments):** Phase 2 permitted `observed`/`none`
+events with `success`/`failure`/`unknown` results. The Phase 3 migration adds
+`events_defensive_action_result_check` as `NOT VALID`, so legacy rows are not rewritten and new
+events are validated immediately. Before applying in any environment with existing `security.events`
+data, run this read-only check and record the count:
+
+```sql
+select count(*) as legacy_nonconforming_events
+  from security.events
+ where not (
+   (defensive_action in ('none', 'observed')
+     and (defensive_result is null or defensive_result = 'not_applicable'))
+   or
+   (defensive_action in ('rejected', 'rate_limited', 'blocked', 'quarantined')
+     and defensive_result = 'unknown')
+ );
+```
+
+If the count is non-zero, preserve the append-only rows and escalate for an explicitly approved
+legacy-row remediation/validation decision before merge or production rollout; do not delete or
+rewrite append-only audit rows automatically. Also note that `security.events` dedupe fingerprints
+now exclude rule-derived defensive action/result; a replay of an observation recorded before the
+upgrade can insert one duplicate event once (no data loss). Future external enforcement (for example
+Cloudflare/WAF or a shared rate-limit store) requires a separate founder/vendor/credential decision,
+approved adapter, staging verification and update to this runbook; do not represent the current
+`unknown` results as enforced blocks.
 
 ## Limitations and open items
 

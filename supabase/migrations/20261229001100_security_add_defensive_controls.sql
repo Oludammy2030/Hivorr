@@ -26,6 +26,11 @@ alter table security.events
 alter table security.events
   drop constraint if exists events_defensive_action_result_check;
 
+-- NOT VALID avoids aborting deployment on any legacy Phase 2 append-only
+-- event rows with an untruthful pair (UPDATE/DELETE are guarded). New inserts
+-- and updates are validated immediately; operators should run the preflight
+-- query documented in OPERATIONS-RUNBOOK.md before applying and decide any
+-- legacy-row remediation separately.
 alter table security.events
   add constraint events_defensive_action_result_check
   check (
@@ -34,7 +39,7 @@ alter table security.events
     or
     (defensive_action in ('rejected', 'rate_limited', 'blocked', 'quarantined')
       and defensive_result = 'unknown')
-  );
+  ) not valid;
 
 create table security.defensive_rules (
   id uuid primary key default platform.uuidv7(),
@@ -240,6 +245,36 @@ comment on function security.get_defensive_rules() is
 
 revoke all on function security.get_defensive_rules() from public;
 grant execute on function security.get_defensive_rules() to hivorr_api, hivorr_worker;
+
+create function security.get_event_defense_state(p_event_id uuid)
+returns table (
+  defensive_action text,
+  defensive_result text,
+  rule_key text
+)
+language sql
+security definer
+stable
+set search_path = ''
+as $$
+  select e.defensive_action,
+         e.defensive_result,
+         (
+           select a.rule_key
+             from security.defensive_actions a
+            where a.event_id = e.id
+            order by a.occurred_at, a.id
+            limit 1
+         ) as rule_key
+    from security.events e
+   where e.id = p_event_id;
+$$;
+
+comment on function security.get_event_defense_state(uuid) is
+  'Returns the stored event defensive action/result and earliest deterministic rule key for idempotent duplicate handling. Security definer; read-only; no identity context required by the trusted internal ingestion path.';
+
+revoke all on function security.get_event_defense_state(uuid) from public;
+grant execute on function security.get_event_defense_state(uuid) to hivorr_api, hivorr_worker;
 
 create function security.record_defensive_action(
   p_event_id uuid,

@@ -764,22 +764,16 @@ export class SecurityService {
           const stored = await transaction.query<{
             defensive_action: string
             defensive_result: string | null
-          }>("select defensive_action, defensive_result from security.events where id = $1", [
-            row.event_id,
-          ])
+            rule_key: string | null
+          }>(
+            "select defensive_action, defensive_result, rule_key from security.get_event_defense_state($1)",
+            [row.event_id],
+          )
           if (stored.rows[0]) {
             defensiveAction = stored.rows[0].defensive_action as SecurityDefensiveAction
             defensiveResult = stored.rows[0].defensive_result as SecurityDefensiveResult | null
+            ruleKey = stored.rows[0].rule_key
           }
-          const priorRule = await transaction.query<{ rule_key: string }>(
-            `select rule_key
-               from security.defensive_actions
-              where event_id = $1
-              order by occurred_at, id
-              limit 1`,
-            [row.event_id],
-          )
-          ruleKey = priorRule.rows[0]?.rule_key ?? null
         }
         return {
           eventId: row.event_id,

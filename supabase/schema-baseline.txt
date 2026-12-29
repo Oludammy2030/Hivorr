@@ -2812,7 +2812,7 @@ security | events | events_country_code_check | c | CHECK (country_code IS NULL 
 security | events | events_dedupe_fingerprint_check | c | CHECK (dedupe_fingerprint ~ '^[0-9a-f]{64}$'::text)
 security | events | events_dedupe_fingerprint_key | u | UNIQUE (dedupe_fingerprint)
 security | events | events_defensive_action_check | c | CHECK (defensive_action = ANY (ARRAY['none'::text, 'observed'::text, 'rejected'::text, 'rate_limited'::text, 'blocked'::text, 'quarantined'::text]))
-security | events | events_defensive_action_result_check | c | CHECK ((defensive_action = ANY (ARRAY['none'::text, 'observed'::text])) AND (defensive_result IS NULL OR defensive_result = 'not_applicable'::text) OR (defensive_action = ANY (ARRAY['rejected'::text, 'rate_limited'::text, 'blocked'::text, 'quarantined'::text])) AND defensive_result = 'unknown'::text)
+security | events | events_defensive_action_result_check | c | CHECK ((defensive_action = ANY (ARRAY['none'::text, 'observed'::text])) AND (defensive_result IS NULL OR defensive_result = 'not_applicable'::text) OR (defensive_action = ANY (ARRAY['rejected'::text, 'rate_limited'::text, 'blocked'::text, 'quarantined'::text])) AND defensive_result = 'unknown'::text) NOT VALID
 security | events | events_defensive_result_check | c | CHECK (defensive_result IS NULL OR (defensive_result = ANY (ARRAY['not_applicable'::text, 'success'::text, 'failure'::text, 'unknown'::text])))
 security | events | events_event_source_check | c | CHECK (event_source = ANY (ARRAY['api'::text, 'worker'::text, 'security_service'::text, 'admin_audit'::text, 'identity_auth'::text]))
 security | events | events_event_type_check | c | CHECK (length(event_type) >= 3 AND length(event_type) <= 120 AND event_type ~ '^[a-z][a-z0-9_]{0,39}\.[a-z][a-z0-9_]{0,79}$'::text)
@@ -5459,7 +5459,7 @@ services | service_listings | postgres | TRIGGER | YES
 services | service_listings | postgres | TRUNCATE | YES
 services | service_listings | postgres | UPDATE | YES
 
-## functions (351)
+## functions (352)
 admin | accept_staff_invite | p_token_hash text, p_password_hash text, p_display_name text | true | v | search_path=""
 admin | activity_has_open_dispute | p_activity_id text, p_activity_ref uuid | true | s | search_path=""
 admin | actor_has_platform_permission | p_permission text | true | s | search_path=""
@@ -5780,6 +5780,7 @@ profile | verification_transition_allowed | p_from text, p_to text | false | i |
 security | append_event | p_event jsonb | true | v | search_path=""
 security | claim_evidence_for_scan | p_worker text, p_limit integer, p_lease_ms bigint | true | v | search_path=""
 security | get_defensive_rules |  | true | s | search_path=""
+security | get_event_defense_state | p_event_id uuid | true | s | search_path=""
 security | guard_defensive_actions_append_only |  | false | v | search_path=""
 security | guard_defensive_rules_append_only |  | false | v | search_path=""
 security | guard_events_append_only |  | false | v | search_path=""

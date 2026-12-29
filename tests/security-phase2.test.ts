@@ -283,6 +283,11 @@ function serviceHarness(options?: {
   readonly defensiveRules?: readonly Record<string, unknown>[]
   readonly defensiveActionRows?: readonly Record<string, unknown>[]
   readonly appendInserted?: boolean
+  readonly defenseStateRow?: {
+    readonly defensive_action: string
+    readonly defensive_result: string | null
+    readonly rule_key: string | null
+  }
   readonly failOn?: { readonly match: string; readonly error: unknown }
 }) {
   const auditCalls: unknown[][] = []
@@ -294,6 +299,9 @@ function serviceHarness(options?: {
     if (options?.failOn && sql.includes(options.failOn.match)) throw options.failOn.error
     if (sql.includes("security.get_defensive_rules")) {
       return { rows: [...(options?.defensiveRules ?? [])] }
+    }
+    if (sql.includes("security.get_event_defense_state")) {
+      return { rows: options?.defenseStateRow ? [options.defenseStateRow] : [] }
     }
     if (sql.includes("from security.defensive_rules")) {
       return { rows: [...(options?.defensiveRules ?? [])] }
@@ -496,6 +504,39 @@ describe("deterministic defensive controls (Phase 3)", () => {
         [{ ...rules[0]!, conditions: { untrusted: "condition" } }],
       ),
     ).toBeNull()
+    expect(
+      evaluateSecurityDefense(
+        { category: "not_a_category" as never, eventType: "x.event", severity: "high" },
+        rules,
+      ),
+    ).toBeNull()
+    expect(
+      evaluateSecurityDefense({ category: "api_abuse", eventType: "", severity: "high" }, rules),
+    ).toBeNull()
+    const tieBreak = evaluateSecurityDefense(
+      { category: "other", eventType: "other.event", severity: "high" },
+      [
+        {
+          ...rules[0]!,
+          ruleKey: "z.rule",
+          category: "other",
+          eventType: null,
+          minSeverity: "high",
+          action: "observed",
+          priority: 1,
+        },
+        {
+          ...rules[0]!,
+          ruleKey: "a.rule",
+          category: "other",
+          eventType: null,
+          minSeverity: "high",
+          action: "rejected",
+          priority: 1,
+        },
+      ],
+    )
+    expect(tieBreak?.ruleKey).toBe("a.rule")
   })
 
   it("applies a matched rule to event action/result and appends a deduplicated defensive action", async () => {
@@ -510,6 +551,8 @@ describe("deterministic defensive controls (Phase 3)", () => {
       requestMethod: "GET",
       requestResource: "/v1/wallet/statement",
       authResult: "authenticated",
+      defensiveAction: "observed",
+      defensiveResult: "success",
       networkIdentifier: "203.0.113.20",
       actorUserId: USER_ID,
       correlationId: "corr-defense-1",
@@ -641,8 +684,11 @@ describe("deterministic defensive controls (Phase 3)", () => {
     const { service, defenseActionCalls } = serviceHarness({
       defensiveRules: [defensiveRuleRow],
       appendInserted: false,
-      eventRows: [{ defensive_action: "observed", defensive_result: "not_applicable" }],
-      defensiveActionRows: [{ rule_key: "infrastructure.critical.observed" }],
+      defenseStateRow: {
+        defensive_action: "observed",
+        defensive_result: "not_applicable",
+        rule_key: "infrastructure.critical.observed",
+      },
     })
     const result = await service.recordEvent({
       eventSource: "api",
