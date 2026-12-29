@@ -237,8 +237,14 @@ Staging uses **GitHub `staging` environment secrets/variables as the authoritati
 source**. The staging deployment workflow preflight fails closed when only part of
 the required trio is supplied or any value has invalid syntax/ranges, and stages
 the values only on `hivorr-staging-worker` when all three required values exist.
-Production GitHub configuration/activation is not wired by the current production
-workflow and remains separately authorised.
+staging capture therefore requires either (a) a separately founder-authorised
+deployment workflow change to preflight and stage the GitHub values, or (b) with
+founder authorisation, manually staging the required Fly secrets on the staging
+worker, restarting it and running `scripts/staging-start.ps1` (the staging deploy
+scales the worker to zero). Do not commit the token or set it in client code.
+Production worker deployment/activation is manual and separately authorised. See
+`PRODUCTION-ACTIVATION-CHECKLIST.md` for the recorded production plan and
+prerequisites; production remains inactive until separately authorised.
 
 1. Create a dedicated **fine-grained read-only GitHub token** scoped to the
    `Oludammy2030/Hivorr` repository with **Actions: read**, **Issues: read** and
