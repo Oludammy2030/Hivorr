@@ -9,7 +9,7 @@
 | **Priority** | High |
 | **GOV-09 class** | `[REVIEW]` — database privilege, `SECURITY DEFINER` caller binding, cross-account data-boundary and direct SQL deny-probe changes; no agent self-approval |
 | **Risk level** | High-risk (authorisation/data boundary across market, errands, logistics, messaging and finance flows; migration/function/grant changes; staging deploy verification required) |
-| **Status** | `PENDING` — **scoping only authorised** (founder written instruction `go on`, 2026-12-28, in response to the recommendation to scope `G4-004`–`G4-006` and take a `G4-007` ruling); task document, plan and approval request prepared; **execution not authorised**; no code, migration, grant, test or deployment change made by this scoping step |
+| **Status** | `REQUIRES_REVIEW` — executed 2026-12-29 on implementation revision `7ea545a5bd967b931a171c41763c1c7cce308eb6` (PR #425); four forward-only migrations bind dispatch context, logistics helpers/expiry/cancel and rating reveal, with direct SQL allow/deny probes, schema baseline refresh and happy-path integration compatibility; local `test:db`/`test:integration:ep04` (83/83) and CI run `52450841008` all passed; independent specialist review and explicit founder completion approval pending; `G4-004`–`G4-006` remain `EVIDENCE PENDING`; `G4-007` untouched; no production/G4 approval; no EP-05 opening |
 | **Created** | 2026-12-28 |
 | **Founder instruction recorded** | Explicit written founder instruction **`go on`** (2026-12-28) authorises preparation of this scoped task document, implementation plan and approval request for `G4-004`–`G4-006`. It is **not** execution authorisation, not a `G4-007` convention ruling, not closure of `G4-004`–`G4-006`, not production/G4 approval and does not open `EP-05`. |
 | **Governing references** | `G4-PRE-PRODUCTION-REMEDIATION-REGISTER.md`; `G4-REMEDIATION-EXECUTION-BRIEF.md` §3; `EP-04-062-REVIEW.md` §3 (`M-06`, `M-07`, `M-08`, `M-09`) and `DB-EP04-02`/`DB-EP04-06`/`DB-EP04-07`; `documents/Context/Database-Migration-and-Supabase-Data-API-Rules.md`; `documents/Context/ENGINEERING_SECURITY_AND_TECHNICAL_STANDARDS.md`; `documents/Context/OWASP_APPLICATION_SECURITY_STANDARD.md`; `documents/Engineering-Execution/Engineering-Execution-Structure/SEQUENTIAL_PHASE_EXECUTION_PROTOCOL.md` |
@@ -291,13 +291,13 @@ unresolved blocking/high prevent completion.
 
 | Field | Value |
 |---|---|
-| **Status** | `PENDING` — scoping authorised 2026-12-28 (`go on`); task/plan/approval request prepared; execution approval pending |
-| **Execution date** | — |
-| **Execution record** | To be created as `documents/Engineering-Execution/G4-Pre-Production-Remediation/G4-004-006-DEFINER-BINDING-EXECUTION.md` on execution authorisation |
-| **Specialist review completion** | Not started; planned post-implementation: `code-reviewer`, `database-reviewer`, `security-auditor`, `test-reviewer`, `architecture-reviewer` |
+| **Status** | `REQUIRES_REVIEW` — executed 2026-12-29 on implementation revision `7ea545a5bd967b931a171c41763c1c7cce308eb6` (PR #425); four forward-only migrations bind dispatch context, logistics helpers/expiry/cancel and rating reveal, with direct SQL allow/deny probes, schema baseline refresh and happy-path integration compatibility; local `test:db`/`test:integration:ep04` (83/83) and CI run `52450841008` all passed; independent specialist review and explicit founder completion approval pending; `G4-004`–`G4-006` remain `EVIDENCE PENDING`; `G4-007` untouched; no production/G4 approval; no EP-05 opening |
+| **Execution date** | 2026-12-29 |
+| **Execution record** | `documents/Engineering-Execution/G4-Pre-Production-Remediation/G4-004-006-DEFINER-BINDING-EXECUTION.md` |
+| **Specialist review completion** | Implementation and CI complete on `7ea545a…`; independent review (`code-reviewer`, `database-reviewer`, `security-auditor`, `test-reviewer`, `architecture-reviewer`) pending |
 | **Specialist verdicts** | Pending |
-| **Conditions / dispositions** | `G4-004`/`M-06`, `G4-005`/`M-07`, `G4-006`/`M-08` OPEN; conditions carried pending execution/verification/review/founder approval |
-| **Accepted residual risks** | None; items remain OPEN; `G4-007` separate founder ruling pending |
-| **Founder approval** | Scoping instruction `go on` recorded 2026-12-28 (scoping only); execution approval **pending**; no `G4-007` ruling recorded |
-| **Blocked by** | Founder execution authorisation |
-| **Notes** | Register rows `G4-004`–`G4-006` remain OPEN; `G4-007` open/unchanged; EP-04 tally **24 Met / 0 Partial / 0 N/A / 0 Unmet** unchanged; no production/G4 approval; EP-05 not opened; no code/migration/grant/test/deploy change made by this scoping step |
+| **Conditions / dispositions** | Implementation evidence recorded: four forward-only migrations (dispatch context participant/active-assignment binding; logistics helpers context/caller binding, cancel winning-provider binding, expiry worker/assignment binding; rating participant binding plus minimal aggregate-refresh function); schema baseline updated; direct SQL allow/deny probes added; local `test:db`, `test:integration:ep04` (83/83), 517 targeted unit tests and CI `52450841008` passed. Independent specialist review and explicit founder completion approval pending. |
+| **Accepted residual risks** | None yet; items remain `EVIDENCE PENDING`; global aggregate-refresh reveal functions return only transitioned identifiers/metadata for authenticated callers (documented limitation pending review); `G4-007` separate and pending |
+| **Founder approval** | Scoping `go on` (2026-12-28) and execution `continue` (2026-12-29) recorded; explicit completion approval **pending**; no `G4-007` ruling recorded |
+| **Blocked by** | Independent specialist review and explicit founder completion approval |
+| **Notes** | Register rows `G4-004`–`G4-006` `EVIDENCE PENDING`; `G4-007` OPEN/unchanged; EP-04 tally 24 Met / 0 Partial / 0 N/A / 0 Unmet unchanged; no production/G4 approval; EP-05 not opened; no staging/production deployment performed |

@@ -108,7 +108,7 @@ owner and review date.
 
 ## 3. Definer-binding group (`G4-004`–`G4-007`)
 
-**Status (2026-12-28):** founder written instruction `go on` authorised scoping of `G4-004`–`G4-006` only. Task document, implementation plan and approval request prepared at `documents/Engineering-Execution/G4-Pre-Production-Remediation/G4-004-006-DEFINER-BINDING-TASK.md`; **execution approval pending**; `G4-004`–`G4-006` remain `OPEN`; `G4-007` convention ruling remains pending and separate (no code/migration/grant/test change yet).
+**Status (2026-12-29):** scoped under `go on` (2026-12-28) and executed under founder written instruction `continue` (2026-12-29) on implementation revision `7ea545a…` (PR #425): four forward-only migrations bind dispatch context (`G4-004`), logistics helpers/cancel/expiry (`G4-005`) and rating reveal plus minimal aggregate-refresh functions (`G4-006`), with schema baseline refresh, direct SQL allow/deny probes, local `test:db`/`test:integration:ep04` (83/83)/517 targeted unit tests and CI `52450841008` all passed. **Independent specialist review and explicit founder completion approval pending**; `G4-004`–`G4-006` are `EVIDENCE PENDING`; `G4-007` remains OPEN/pending founder ruling and untouched; no production/G4 approval; EP-05 not opened.
 
 ### In scope from EP-04-062 review
 - `G4-004` `market.order_dispatch_context`, `errands.errand_dispatch_context`: bind caller to the
@@ -248,7 +248,11 @@ Refresh current state from authoritative release/config records; produce/verify 
       `G4-002-AUDIT-COVERAGE-EXECUTION.md`; independent specialist reviews complete (2 PASS, 2 PASS
       WITH CONDITIONS; no BLOCKING/CRITICAL/HIGH); final `aa9fb42…` CI `52376629466` green;
       **founder written instruction `approved` (2026-12-28) closed `G4-002` and updated `C18` to Met** (EP-04 tally 24/0/0/0; M1/M2 accepted as documented residual limitations); other G4 items remain open; no production/G4 approval; EP-05 not opened.
-- [ ] Approve scoping of `G4-004`–`G4-007` implementation tasks (or record deferral).
+- [x] Scope and execute `G4-004`–`G4-006` implementation task — scoping `go on` (2026-12-28),
+      execution `continue` (2026-12-29); implementation `7ea545a…` (PR #425), CI
+      `52450841008` green, execution record `G4-004-006-DEFINER-BINDING-EXECUTION.md`;
+      **independent specialist review and founder completion approval pending**; items remain
+      `EVIDENCE PENDING`; `G4-007` separate/pending.
 - [ ] Decide `G4-003` and `G4-008` fix vs residual acceptance.
 - [ ] Start R1/R2 counsel pack (`G4-011`) and decide independent review/VAPT (`G4-012`).
 - [ ] Schedule visual refresh (`G4-013`) and assign G4 evidence owners (`G4-014`/`G4-015`).
