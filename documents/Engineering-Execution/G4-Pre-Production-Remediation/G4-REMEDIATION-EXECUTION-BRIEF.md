@@ -22,7 +22,7 @@
 |---|---|---|---|
 | **`G4-001` runtime-role RLS** | **Option A — remediate to a constrained runtime DB role without `BYPASSRLS`** (Option B compensating control only if A is infeasible with recorded scope/owner/expiry and re-review) | Founder/Architect approve role target, transition/rollback plan and staging verification window | Platform-wide runtime RLS enforcement; inherited EP-03/EP-02/EP-04 condition |
 | **`G4-004`–`G4-006` definer binding** | Fix in database functions with caller-context/participant/worker-eligibility checks and direct SQL deny probes | Approve scoped migration task(s) and review requirements | Prevents arbitrary authenticated-call data exposure/helper misuse |
-| **`G4-007` module-schema definer convention** | Prefer migrating helpers to `private`/rule-conformant form if feasible; otherwise record explicit time-bounded founder/architect deviation | Architect/Founder ruling on deviation vs migration | Database Rules §7.4/§11.5 consistency |
+| **`G4-007` module-schema definer convention** | **Formal deviation recorded 2026-12-29** (founder selection `Record formal deviation (Recommended)`): existing module-schema `SECURITY DEFINER` helpers accepted under mandatory conditions (pinned search_path, PUBLIC revoked + least-privilege grants, caller-context binding, Data API disabled, forced RLS/definer policies, new-helper checklist, re-review at production/G4); not migrated to `private` | Deviation record `documents/Engineering-Execution/G4-Pre-Production-Remediation/G4-007-MODULE-SCHEMA-DEFINER-DEVIATION.md`; conditions remain in force | `G4-007` CLOSED — VERIFIED; no silent expansion |
 | **`G4-002` audit coverage** | Extend audit catalogue declarations and bidirectional coverage/shape enforcement for `market.*`/`errands.*`/`logistics.*` | Approve scoped catalogue/test task | Ensures future omitted events fail coverage tests |
 | **`G4-003` partial-refund earnings** | Define/implement representation and tests (preferred); residual acceptance only by explicit founder decision | Product/Architect decision on reporting semantics and task scope | Reporting correctness (no money loss reported) |
 | **`G4-008` low residuals** | Resolve or record explicit G4 residual acceptance item-by-item | Founder accepts remaining low items only if not fixed | Honest residual register |
@@ -124,7 +124,7 @@ owner and review date.
 - `G4-007` module-schema `SECURITY DEFINER` convention conflict (Database Rules §7.4/§11.5;
   existing mitigations pinned `search_path`, revoked PUBLIC, API-only grants, definer-only
   policies and Data API disabled): decide between migration to `private`/conformant helpers or a
-  formal recorded deviation. Do not mix a convention ruling with G4-004–006 fixes silently.
+  formal recorded deviation. **Ruling 2026-12-29:** founder selected `Record formal deviation (Recommended)` — formal deviation recorded with mandatory conditions in `documents/Engineering-Execution/G4-Pre-Production-Remediation/G4-007-MODULE-SCHEMA-DEFINER-DEVIATION.md`; `G4-007` closed; no migration to `private` authorised; conditions remain in force and re-review occurs at production/G4 decision.
 
 ### Task/migration constraints
 - Prefer additive, forward-only migrations with precise function signatures/grants and rollback
@@ -251,8 +251,8 @@ Refresh current state from authoritative release/config records; produce/verify 
 - [x] Scope and execute `G4-004`–`G4-006` implementation task — scoping `go on` (2026-12-28),
       execution `continue` (2026-12-29); final `bad54240921d8a79ddcb8c916ec36be7ccc9a2a6` (PR #425; merge of staging), CI `52464094570` green, execution record `G4-004-006-DEFINER-BINDING-EXECUTION.md`; independent specialist
       reviews complete (no BLOCKING/CRITICAL/HIGH); **founder written instruction `let do it now`
-      (2026-12-29) closed `G4-004`–`G4-006` and accepted MEDIUM-01**; `G4-007` remains
-      separate/pending; no production/G4 approval; EP-05 not opened.
+      (2026-12-29) closed `G4-004`–`G4-006` and accepted MEDIUM-01**; `G4-007` formal deviation
+      recorded 2026-12-29 (closed); no production/G4 approval; EP-05 not opened.
 - [ ] Decide `G4-003` and `G4-008` fix vs residual acceptance.
 - [ ] Start R1/R2 counsel pack (`G4-011`) and decide independent review/VAPT (`G4-012`).
 - [ ] Schedule visual refresh (`G4-013`) and assign G4 evidence owners (`G4-014`/`G4-015`).
