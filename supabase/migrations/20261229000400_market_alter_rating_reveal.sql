@@ -7,11 +7,11 @@
 --   foreign or outsider calls fail closed with 42501. The participant path may
 --   return the revealed rows for that participant's own context only.
 -- * market.reveal_all_due_order_ratings() / errands.reveal_all_due_errand_ratings()
---   are the bounded system-style refresh used by rating summary/rider-stat
---   reads for any authenticated caller; they require an authenticated caller
---   and return only transitioned event identifiers/metadata (rating id,
---   context id, rater/target account ids and roles, revealed_at, trigger
---   reason) — never the rating value or comment.
+--   are participant-scoped bounded (limit 100) refresh helpers used by rating
+--   summary/rider-stat reads; they require an authenticated caller, only touch
+--   the caller's own orders/errands, and return only transitioned event
+--   identifiers/metadata (rating id, context id, rater/target account ids and
+--   roles, revealed_at, trigger reason) — never the rating value or comment.
 --
 -- All functions remain SECURITY DEFINER with pinned search_path and API-only
 -- execute; readonly/worker/public receive no execute grant.
