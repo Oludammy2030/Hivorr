@@ -939,20 +939,38 @@ export const earningsSummarySchema = z.strictObject({
 
 export type EarningsSummary = z.infer<typeof earningsSummarySchema>
 
-export const sellerEarningsEntrySchema = z.strictObject({
-  settlementId: z.string().uuid(),
-  orderId: z.string().uuid(),
-  ledgerEntryId: z.string().uuid(),
-  currency: ngnCurrencySchema,
-  /** Item subtotal for released splits; realized net-of-refund gross for partially refunded outcomes. */
-  itemSubtotal: moneyAmountSchema,
-  /** Non-null for released splits; null only for a dual-control partially refunded outcome. */
-  sellerCommissionBps: z.number().int().min(0).max(10000).nullable(),
-  sellerCommission: moneyAmountSchema,
-  sellerPayout: moneyAmountSchema,
-  releaseTrigger: splitReleaseTriggerSchema,
-  releasedAt: z.string().datetime(),
-})
+export const sellerEarningsEntrySchema = z
+  .strictObject({
+    settlementId: z.string().uuid(),
+    orderId: z.string().uuid(),
+    ledgerEntryId: z.string().uuid(),
+    currency: ngnCurrencySchema,
+    /** Item subtotal for released splits; realized net-of-refund gross for partially refunded outcomes. */
+    itemSubtotal: moneyAmountSchema,
+    /** Non-null for released splits; null only for a dual-control partially refunded outcome. */
+    sellerCommissionBps: z.number().int().min(0).max(10000).nullable(),
+    sellerCommission: moneyAmountSchema,
+    sellerPayout: moneyAmountSchema,
+    releaseTrigger: splitReleaseTriggerSchema,
+    releasedAt: z.string().datetime(),
+  })
+  .superRefine((entry, context) => {
+    if (entry.sellerCommissionBps !== null) return
+    if (entry.releaseTrigger !== "DUAL_CONTROL_OUTCOME") {
+      context.addIssue({
+        code: "custom",
+        path: ["sellerCommissionBps"],
+        message: "A null seller commission rate requires a dual-control partial-refund outcome.",
+      })
+    }
+    if (!/^0(?:\.0{1,4})?$/.test(entry.sellerCommission)) {
+      context.addIssue({
+        code: "custom",
+        path: ["sellerCommission"],
+        message: "A null seller commission rate requires zero recorded seller commission.",
+      })
+    }
+  })
 
 export type SellerEarningsEntry = z.infer<typeof sellerEarningsEntrySchema>
 
@@ -963,21 +981,31 @@ export const sellerEarningsViewSchema = z.strictObject({
 
 export type SellerEarningsView = z.infer<typeof sellerEarningsViewSchema>
 
-export const riderEarningsEntrySchema = z.strictObject({
-  settlementId: z.string().uuid(),
-  activityId: z.enum(["market.buy", "errands.request"]),
-  activityRef: z.string().uuid(),
-  ledgerEntryId: z.string().uuid(),
-  currency: ngnCurrencySchema,
-  /** Delivery/errand fee for released splits; realized gross for partially refunded outcomes. */
-  deliveryFee: moneyAmountSchema,
-  /** Non-null for released splits; null only for a dual-control partially refunded outcome. */
-  riderShareBps: z.number().int().min(0).max(10000).nullable(),
-  riderPayout: moneyAmountSchema,
-  platformDeliveryMargin: moneyAmountSchema,
-  releaseTrigger: splitReleaseTriggerSchema,
-  releasedAt: z.string().datetime(),
-})
+export const riderEarningsEntrySchema = z
+  .strictObject({
+    settlementId: z.string().uuid(),
+    activityId: z.enum(["market.buy", "errands.request"]),
+    activityRef: z.string().uuid(),
+    ledgerEntryId: z.string().uuid(),
+    currency: ngnCurrencySchema,
+    /** Delivery/errand fee for released splits; realized gross for partially refunded outcomes. */
+    deliveryFee: moneyAmountSchema,
+    /** Non-null for released splits; null only for a dual-control partially refunded outcome. */
+    riderShareBps: z.number().int().min(0).max(10000).nullable(),
+    riderPayout: moneyAmountSchema,
+    platformDeliveryMargin: moneyAmountSchema,
+    releaseTrigger: splitReleaseTriggerSchema,
+    releasedAt: z.string().datetime(),
+  })
+  .superRefine((entry, context) => {
+    if (entry.riderShareBps === null && entry.releaseTrigger !== "DUAL_CONTROL_OUTCOME") {
+      context.addIssue({
+        code: "custom",
+        path: ["riderShareBps"],
+        message: "A null rider share rate requires a dual-control partial-refund outcome.",
+      })
+    }
+  })
 
 export type RiderEarningsEntry = z.infer<typeof riderEarningsEntrySchema>
 

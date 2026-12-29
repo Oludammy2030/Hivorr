@@ -286,7 +286,7 @@ describe("EP-04 commerce, errand and logistics contracts", () => {
     ).toBe(true)
   })
 
-  it("accepts nullable earnings rates only as valid partial-refund report fields", () => {
+  it("accepts nullable earnings rates only for dual-control partial-refund report fields", () => {
     const sellerEntry = {
       settlementId: ID,
       orderId: ID2,
@@ -326,6 +326,23 @@ describe("EP-04 commerce, errand and logistics contracts", () => {
     expect(riderEarningsEntrySchema.safeParse({ ...riderEntry, riderShareBps: -1 }).success).toBe(
       false,
     )
+    expect(
+      sellerEarningsEntrySchema.safeParse({ ...sellerEntry, releaseTrigger: "CONFIRMED" }).success,
+    ).toBe(false)
+    expect(
+      sellerEarningsEntrySchema.safeParse({ ...sellerEntry, sellerCommission: "1.0000" }).success,
+    ).toBe(false)
+    expect(
+      riderEarningsEntrySchema.safeParse({ ...riderEntry, releaseTrigger: "AUTO_RELEASE_DUE" })
+        .success,
+    ).toBe(false)
+    expect(
+      sellerEarningsEntrySchema.safeParse({
+        ...sellerEntry,
+        sellerCommissionBps: 500,
+        releaseTrigger: "CONFIRMED",
+      }).success,
+    ).toBe(true)
   })
 
   it("accepts valid commerce requests and rejects unknown fields and client authority", () => {

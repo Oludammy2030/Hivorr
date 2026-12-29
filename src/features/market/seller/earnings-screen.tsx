@@ -124,7 +124,7 @@ export function SellerEarningsView({
       <SellerPageHeader
         eyebrow="Seller earnings"
         title="Earnings"
-        description="Your shared wallet position and server-computed seller earnings. Gross, fee and net come from released split-settlement postings."
+        description="Your shared wallet position and server-computed seller earnings. Gross, fee and net come from reportable split-settlement outcomes (released and partially refunded)."
         action={
           <SellerLinkButton to="/earn/sell/analysis" variant="secondary">
             Sales Analysis
@@ -315,7 +315,7 @@ export function SellerEarningsView({
         <Card>
           <SectionHeader
             title="Seller earnings history"
-            description="Released split-settlement postings only; gross, fee and net are server-returned"
+            description="Reportable split-settlement outcomes (released and partially refunded); gross, fee and net are server-returned"
           />
           <p
             style={{
@@ -326,7 +326,7 @@ export function SellerEarningsView({
             }}
           >
             Summary tiles show the server summary for the newest earnings page. Load more pages to
-            view older released settlements.
+            view older reportable settlements.
           </p>
           {loading && !earnings ? (
             <p role="status" style={{ fontSize: 12, color: colorTokens.gray }}>
@@ -335,8 +335,8 @@ export function SellerEarningsView({
           ) : !earnings || earnings.entries.length === 0 ? (
             <EmptyState
               icon={<Wallet size={22} color={colorTokens.seller} />}
-              title="No released seller earnings yet"
-              description="When an order settlement releases to your seller wallet, the server-computed gross, fee and net appear here with their order and ledger references."
+              title="No reportable seller earnings yet"
+              description="When an order settlement releases or a partial refund pays out to your seller wallet, the server-computed gross, fee and net appear here with their order and ledger references."
             />
           ) : (
             <div style={{ display: "flex", flexDirection: "column" }}>

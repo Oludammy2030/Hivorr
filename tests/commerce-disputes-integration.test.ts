@@ -1316,6 +1316,8 @@ describeIntegration("EP-04 commerce and errand dispute integration", () => {
       ...actorFor(rider),
       ...analyticsPeriod,
     })
+    const sellerEarningsBefore = await earnings.listSellerEarnings({ ...actorFor(seller) })
+    const riderEarningsBefore = await earnings.listRiderEarnings({ ...actorFor(rider) })
     const partial = await service.decideOutcome({
       ...actorFor(approverAdmin, "control"),
       disputeId: orderDispute.id,
@@ -1423,21 +1425,36 @@ describeIntegration("EP-04 commerce and errand dispute integration", () => {
       releaseTrigger: "DUAL_CONTROL_OUTCOME",
     })
     const sellerList = await earnings.listSellerEarnings({ ...actorFor(seller) })
+    expect(sellerList.entries).toHaveLength(sellerEarningsBefore.entries.length + 1)
     expect(
       sellerList.entries.find((entry) => entry.settlementId === sellerOrderEarnings.settlementId),
     ).toEqual(sellerOrderEarnings)
+    expect(sellerList.summary.gross).toBe(
+      addMoney(sellerEarningsBefore.summary.gross, "15000.0000"),
+    )
+    expect(sellerList.summary.fee).toBe(sellerEarningsBefore.summary.fee)
+    expect(sellerList.summary.net).toBe(addMoney(sellerEarningsBefore.summary.net, "15000.0000"))
     const riderList = await earnings.listRiderEarnings({ ...actorFor(rider) })
+    expect(riderList.entries).toHaveLength(riderEarningsBefore.entries.length + 1)
     expect(
       riderList.entries.find((entry) => entry.settlementId === riderOrderEarnings.settlementId),
     ).toEqual(riderOrderEarnings)
+    expect(riderList.summary.gross).toBe(addMoney(riderEarningsBefore.summary.gross, "5000.0000"))
+    expect(riderList.summary.fee).toBe(addMoney(riderEarningsBefore.summary.fee, "1000.0000"))
+    expect(riderList.summary.net).toBe(addMoney(riderEarningsBefore.summary.net, "4000.0000"))
 
     const merchantAfter = await analytics.getMerchantSalesAnalytics({
       ...actorFor(seller),
       ...analyticsPeriod,
     })
-    expect(merchantAfter.grossSales).toBe(addMoney(merchantBefore.grossSales, "25000.0000"))
-    expect(merchantAfter.sellerFees).toBe(addMoney(merchantBefore.sellerFees, "10000.0000"))
+    // Merchant analytics uses the same realized net-of-refund basis as the
+    // seller earnings summary: partial gross = payout + commission (commission
+    // is zero), fees = recorded commission (zero), net = payout.
+    expect(merchantAfter.grossSales).toBe(addMoney(merchantBefore.grossSales, "15000.0000"))
+    expect(merchantAfter.sellerFees).toBe(merchantBefore.sellerFees)
     expect(merchantAfter.netPayout).toBe(addMoney(merchantBefore.netPayout, "15000.0000"))
+    // Best-seller gross remains the original immutable order-item snapshot
+    // (25,000.00) for the reportable order, so it exceeds realized gross here.
     const bestBefore = merchantBefore.bestSellers.find((item) => item.productId === productId)
     const bestAfter = merchantAfter.bestSellers.find((item) => item.productId === productId)
     expect(bestAfter?.unitsSold).toBe((bestBefore?.unitsSold ?? 0) + 1)
@@ -1449,6 +1466,44 @@ describeIntegration("EP-04 commerce and errand dispute integration", () => {
     })
     expect(riderAfter.totalEarnings).toBe(addMoney(riderBefore.totalEarnings, "4000.0000"))
     expect(riderAfter.completedDeliveries).toBe(riderBefore.completedDeliveries)
+
+    // Malformed partial rows must fail closed in both earnings and analytics.
+    const partialSettlementId = sellerOrderEarnings.settlementId
+    await db.query("set session_replication_role = 'replica'")
+    try {
+      await db.query(
+        `update finance.split_settlements
+            set seller_commission_bps = 500
+          where id = $1`,
+        [partialSettlementId],
+      )
+    } finally {
+      await db.query("set session_replication_role = 'origin'")
+    }
+    try {
+      await expect(earnings.listSellerEarnings({ ...actorFor(seller) })).rejects.toMatchObject({
+        code: "INTERNAL_ERROR",
+        statusCode: 500,
+      })
+      await expect(
+        analytics.getMerchantSalesAnalytics({ ...actorFor(seller), ...analyticsPeriod }),
+      ).rejects.toMatchObject({ code: "INTERNAL_ERROR", statusCode: 500 })
+      await expect(
+        performance.getRiderPerformance({ ...actorFor(rider), ...analyticsPeriod }),
+      ).rejects.toMatchObject({ code: "INTERNAL_ERROR", statusCode: 500 })
+    } finally {
+      await db.query("set session_replication_role = 'replica'")
+      try {
+        await db.query(
+          `update finance.split_settlements
+              set seller_commission_bps = null
+            where id = $1`,
+          [partialSettlementId],
+        )
+      } finally {
+        await db.query("set session_replication_role = 'origin'")
+      }
+    }
     await expectLedgerBalanced()
   })
 

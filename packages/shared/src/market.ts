@@ -704,6 +704,11 @@ export const merchantAnalyticsQuerySchema = z.strictObject({
 
 export type MerchantAnalyticsQuery = z.infer<typeof merchantAnalyticsQuerySchema>
 
+/**
+ * Best-seller row across reportable orders in the period. `grossSales` is the
+ * original immutable order-item snapshot line subtotal (pre-refund), so it can
+ * exceed the realized summary gross for partially refunded orders.
+ */
 export const merchantBestSellerSchema = z.strictObject({
   productId: z.string().uuid(),
   title: z.string().min(1).max(160),
@@ -730,10 +735,18 @@ export const merchantOrderStatusCountsSchema = z.strictObject({
 export type MerchantOrderStatusCounts = z.infer<typeof merchantOrderStatusCountsSchema>
 
 /**
- * Server-derived merchant sales summary from released order settlements and
- * order records. Financial metrics are ledger-reconciled; the best-seller page
- * is newest-period, deterministic units/gross/product-id descending/ascending
- * with an opaque keyset cursor.
+ * Server-derived merchant sales summary from reportable (`released` or
+ * dual-control `partially_refunded`) order settlements windowed by `released_at`
+ * and placed order records. Financial metrics use the realized net-of-refund
+ * basis and are ledger-reconciled: `grossSales` is the released item subtotal or
+ * the partially refunded `seller_payout + seller_commission`, `sellerFees` is
+ * the recorded seller commission (zero for a partial outcome), and `netPayout`
+ * is the recorded seller payout matching release-entry wallet debits, so
+ * `grossSales - sellerFees = netPayout`. Best-seller `grossSales` remains the
+ * immutable original order-item snapshot line subtotal for reportable orders
+ * and can exceed the realized summary gross after a partial refund. The
+ * best-seller page is newest-period, deterministic units/gross/product-id
+ * descending/ascending with an opaque keyset cursor.
  */
 export const merchantSalesSummarySchema = z.strictObject({
   storeId: z.string().uuid(),

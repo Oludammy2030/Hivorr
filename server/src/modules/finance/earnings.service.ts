@@ -30,9 +30,10 @@ import { WalletService } from "./wallet.service"
  * Seller and rider earnings read models and KYC-gated withdrawal integration
  * (EP-04-032, D-04-05 / D-04-08).
  *
- * Entries come from released `finance.split_settlements` rows and the wallet
- * debit postings on the linked release journal entry; stored split allocation
- * fields are only used for consistency checks. No balance or earnings figure is
+ * Entries come from reportable (`released` and dual-control `partially_refunded`)
+ * `finance.split_settlements` rows and the wallet debit postings on the linked
+ * release journal entry; stored split allocation fields are only used for
+ * consistency checks. No balance or earnings figure is
  * supplied by a client and no new ledger, payout provider or withdrawal stack
  * exists: withdrawals call the existing EP-02 `PayoutRequestService` and
  * `PayoutExecutionService` with an in-transaction payee-lane/identity/KYC gate.
@@ -292,6 +293,9 @@ function parsePartialSettlement(row: EarningsRow, role: EarningsRole): PartialSe
   if (sellerCommission !== 0n) {
     earningsLedgerError("a partially refunded settlement cannot carry seller commission.")
   }
+  if (row.activity_id === "errands.request" && sellerPayout !== 0n) {
+    earningsLedgerError("an errand partial refund cannot carry a seller payout.")
+  }
   if (sellerPayout + riderPayout + platformFee <= 0n) {
     earningsLedgerError("a partially refunded settlement has no payout legs.")
   }
@@ -532,10 +536,16 @@ function summariseEntries(
 
 export interface SellerSalesLedgerSummary {
   readonly orderIds: readonly string[]
+  /**
+   * Realized seller gross on the reportable settlements (released item subtotal;
+   * partially refunded `seller_payout + seller_commission`).
+   */
   readonly grossSales: string
   /** Sum of immutable original `item_subtotal` values for best-seller reconciliation. */
   readonly orderItemGross: string
+  /** Recorded seller commission (zero for a partially refunded outcome). */
   readonly sellerFees: string
+  /** Recorded seller payout, reconciled to the release-entry wallet debits. */
   readonly netPayout: string
 }
 
@@ -563,7 +573,7 @@ function requireAnalyticsMoney(value: string | null | undefined, label: string):
 }
 
 interface SellerSalesLedgerRow {
-  released_count: number | string
+  reportable_count: number | string
   gross_sales: string
   order_item_gross: string
   seller_fees: string
@@ -575,7 +585,7 @@ interface SellerSalesLedgerRow {
 }
 
 interface RiderPerformanceLedgerRow {
-  released_count: number | string
+  reportable_count: number | string
   recorded_payout: string
   ledger_payout: string
   invalid_partial_count: number | string
@@ -892,9 +902,18 @@ export class FinanceEarningsService {
   }
 
   /**
-   * Ledger-reconciled seller sales totals and released order references for a
-   * period. Used by the market merchant analytics read model through the
-   * public finance interface; no client supplies these figures.
+   * Ledger-reconciled seller sales totals and reportable (released or
+   * partially refunded) order references for a period. Used by the market
+   * merchant analytics read model through the public finance interface; no
+   * client supplies these figures.
+   *
+   * Basis: merchant summary metrics use the realized net-of-refund basis for
+   * partially refunded outcomes (gross = `seller_payout + seller_commission`,
+   * fees = recorded `seller_commission` which is zero, net = `seller_payout`),
+   * windowed by `released_at`. `orderItemGross` separately returns the original
+   * immutable `item_subtotal` so best-seller order-item reconciliation remains
+   * exact; best-seller gross can therefore exceed realized summary gross after
+   * a partial refund.
    */
   async readSellerAnalyticsSummaryInTransaction(
     transaction: TransactionContext,
@@ -906,6 +925,7 @@ export class FinanceEarningsService {
                 ss.activity_ref,
                 ss.released_at,
                 ss.status,
+                ss.activity_id,
                 ss.item_subtotal,
                 ss.delivery_fee,
                 ss.buyer_payment,
@@ -922,7 +942,7 @@ export class FinanceEarningsService {
                 sr.buyer_refund,
                 sr.release_entry_id as refund_release_entry_id,
                 case when ss.status = 'partially_refunded'
-                     then greatest(ss.item_subtotal, ss.seller_payout)
+                     then ss.seller_payout + ss.seller_commission
                      else ss.item_subtotal end as gross_item,
                 coalesce((
                   select sum(p.amount)
@@ -942,10 +962,10 @@ export class FinanceEarningsService {
             and ss.released_at >= $2::timestamptz
             and ss.released_at < $3::timestamptz
        )
-       select count(*)::int as released_count,
+       select count(*)::int as reportable_count,
               coalesce(sum(gross_item), 0)::numeric(20, 4)::text as gross_sales,
               coalesce(sum(item_subtotal), 0)::numeric(20, 4)::text as order_item_gross,
-              coalesce(sum(gross_item - seller_payout), 0)::numeric(20, 4)::text as seller_fees,
+              coalesce(sum(seller_commission), 0)::numeric(20, 4)::text as seller_fees,
               coalesce(sum(seller_payout), 0)::numeric(20, 4)::text as net_payout,
               coalesce(sum(ledger_payout), 0)::numeric(20, 4)::text as ledger_net_payout,
               count(*) filter (
@@ -968,6 +988,10 @@ export class FinanceEarningsService {
                     and item_subtotal + delivery_fee = buyer_payment
                     and coalesce(buyer_refund, 0) + seller_payout + rider_payout + platform_fee
                       = buyer_payment
+                    and (
+                      activity_id = 'market.buy'
+                      or (activity_id = 'errands.request' and seller_payout = 0)
+                    )
                   )
               )::int as invalid_partial_count,
               count(*) filter (
@@ -1007,16 +1031,16 @@ export class FinanceEarningsService {
     const sellersFees = requireAnalyticsMoney(row.seller_fees, "seller fees")
     const net = requireAnalyticsMoney(row.net_payout, "net payout")
     const ledgerNet = requireAnalyticsMoney(row.ledger_net_payout, "ledger net payout")
-    if (gross < orderItemGross || gross - sellersFees !== net || net !== ledgerNet) {
+    if (orderItemGross < 0n || gross - sellersFees !== net || net !== ledgerNet) {
       analyticsLedgerError("the seller split allocation and ledger payout do not reconcile.")
     }
-    const releasedCount = Number(row.released_count)
+    const reportableCount = Number(row.reportable_count)
     if (
       !Array.isArray(row.order_ids) ||
-      row.order_ids.length !== releasedCount ||
+      row.order_ids.length !== reportableCount ||
       !row.order_ids.every((value) => typeof value === "string" && UUID_PATTERN.test(value))
     ) {
-      analyticsLedgerError("the released order references are malformed.")
+      analyticsLedgerError("the reportable order references are malformed.")
     }
     return {
       orderIds: row.order_ids as string[],
@@ -1028,9 +1052,9 @@ export class FinanceEarningsService {
   }
 
   /**
-   * Ledger-reconciled rider earnings total for a released-at period. Used by
-   * the logistics rider performance read model through the public finance
-   * interface.
+   * Ledger-reconciled rider earnings total for a `released_at` period across
+   * released and partially refunded settlements. Used by the logistics rider
+   * performance read model through the public finance interface.
    */
   async readRiderPerformanceEarningsInTransaction(
     transaction: TransactionContext,
@@ -1073,7 +1097,7 @@ export class FinanceEarningsService {
             and ss.released_at >= $2::timestamptz
             and ss.released_at < $3::timestamptz
        )
-       select count(*)::int as released_count,
+       select count(*)::int as reportable_count,
               coalesce(sum(rider_payout), 0)::numeric(20, 4)::text as recorded_payout,
               coalesce(sum(ledger_payout), 0)::numeric(20, 4)::text as ledger_payout,
               count(*) filter (
@@ -1096,6 +1120,10 @@ export class FinanceEarningsService {
                     and item_subtotal + delivery_fee = buyer_payment
                     and coalesce(buyer_refund, 0) + seller_payout + rider_payout + platform_fee
                       = buyer_payment
+                    and (
+                      activity_id = 'market.buy'
+                      or (activity_id = 'errands.request' and seller_payout = 0)
+                    )
                   )
               )::int as invalid_partial_count,
               count(*) filter (

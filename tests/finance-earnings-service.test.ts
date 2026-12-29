@@ -137,6 +137,28 @@ function partialRiderRow(overrides: Partial<EarningsRow> = {}): EarningsRow {
   })
 }
 
+function partialErrandRiderRow(overrides: Partial<EarningsRow> = {}): EarningsRow {
+  return errandRiderRow({
+    status: "partially_refunded",
+    seller_commission_bps: null,
+    rider_share_bps: null,
+    item_subtotal: "0.0000",
+    delivery_fee: "5700.0000",
+    buyer_payment: "5700.0000",
+    ledger_payout: "4000.0000",
+    recorded_seller_commission: "0.0000",
+    recorded_seller_payout: "0.0000",
+    recorded_rider_payout: "4000.0000",
+    recorded_platform_delivery_margin: "1000.0000",
+    recorded_platform_fee: "1000.0000",
+    release_trigger: "DUAL_CONTROL_OUTCOME",
+    refund_outcome: "PARTIAL_REFUND",
+    buyer_refund: "700.0000",
+    refund_release_entry_id: "01900000-0000-7000-8000-000000000912",
+    ...overrides,
+  })
+}
+
 function orderRiderRow(overrides: Partial<EarningsRow> = {}): EarningsRow {
   return sellerRow({
     settlement_id: "01900000-0000-7000-8000-000000000921",
@@ -542,6 +564,49 @@ describe("EP-04-032 seller and rider earnings service", () => {
     })
   })
 
+  it("reports a partially refunded errand rider outcome with zero seller payout", async () => {
+    const h = harness({ earningsRows: [partialErrandRiderRow()] })
+    const view = await h.service.listRiderEarnings({
+      accountId: ACCOUNT_ID,
+      userId: USER_ID,
+    })
+
+    expect(view).toEqual({
+      summary: {
+        currency: "NGN",
+        gross: "5000.0000",
+        fee: "1000.0000",
+        net: "4000.0000",
+      },
+      entries: [
+        {
+          settlementId: "01900000-0000-7000-8000-000000000911",
+          activityId: "errands.request",
+          activityRef: "01900000-0000-7000-8000-000000000e01",
+          ledgerEntryId: "01900000-0000-7000-8000-000000000912",
+          currency: "NGN",
+          deliveryFee: "5000.0000",
+          riderShareBps: null,
+          riderPayout: "4000.0000",
+          platformDeliveryMargin: "1000.0000",
+          releaseTrigger: "DUAL_CONTROL_OUTCOME",
+          releasedAt: AT,
+        },
+      ],
+    })
+
+    const activity = await h.service.getRiderActivityEarnings({
+      accountId: ACCOUNT_ID,
+      userId: USER_ID,
+      activityRef: "01900000-0000-7000-8000-000000000e01",
+    })
+    expect(activity).toMatchObject({
+      activityId: "errands.request",
+      riderShareBps: null,
+      riderPayout: "4000.0000",
+    })
+  })
+
   it("fails closed when a partial outcome is malformed or a released row carries a refund or null rate", async () => {
     const cases: readonly {
       readonly label: string
@@ -601,6 +666,64 @@ describe("EP-04-032 seller and rider earnings service", () => {
       {
         label: "released row with an attached refund",
         row: sellerRow({ refund_outcome: "PARTIAL_REFUND", buyer_refund: "1.0000" }),
+        role: "seller",
+      },
+      {
+        label: "partial row with the wrong refund outcome",
+        row: partialSellerRow({ refund_outcome: "FULL_REFUND" }),
+        role: "seller",
+      },
+      {
+        label: "partial row without a release entry",
+        row: partialSellerRow({ release_entry_id: null }),
+        role: "seller",
+      },
+      {
+        label: "partial row without a refund release entry",
+        row: partialSellerRow({ refund_release_entry_id: null }),
+        role: "seller",
+      },
+      {
+        label: "partial row with zero payout legs",
+        row: partialSellerRow({
+          item_subtotal: "0.0000",
+          delivery_fee: "5700.0000",
+          buyer_payment: "5700.0000",
+          buyer_refund: "5700.0000",
+          ledger_payout: "0.0000",
+          recorded_seller_payout: "0.0000",
+          recorded_rider_payout: "0.0000",
+          recorded_platform_delivery_margin: "0.0000",
+          recorded_platform_fee: "0.0000",
+        }),
+        role: "seller",
+      },
+      {
+        label: "partial row whose original terms do not conserve the buyer payment",
+        row: partialSellerRow({ item_subtotal: "19000.0000" }),
+        role: "seller",
+      },
+      {
+        label: "partial row whose platform allocation does not reconcile",
+        row: partialSellerRow({ recorded_platform_delivery_margin: "999.0000" }),
+        role: "seller",
+      },
+      {
+        label: "partial rider row whose ledger posting disagrees",
+        row: partialRiderRow({ ledger_payout: "3999.0000" }),
+        role: "rider",
+      },
+      {
+        label: "partial errand row with a non-zero seller payout",
+        row: partialErrandRiderRow({
+          recorded_seller_payout: "1.0000",
+          buyer_refund: "699.0000",
+        }),
+        role: "rider",
+      },
+      {
+        label: "released row without a release entry",
+        row: sellerRow({ release_entry_id: null }),
         role: "seller",
       },
     ]

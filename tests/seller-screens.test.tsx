@@ -1280,7 +1280,7 @@ describe("Seller Sales Analysis", () => {
       />,
     )
     expect(denied).toContain("Temporarily unavailable")
-    expect(denied).toContain("No released sales in this period")
+    expect(denied).toContain("No reportable sales in this period")
   })
 })
 
@@ -1427,7 +1427,7 @@ describe("Seller Earnings", () => {
         })}
       />,
     )
-    expect(empty).toContain("No released seller earnings yet")
+    expect(empty).toContain("No reportable seller earnings yet")
     expect(empty).toContain("Loading withdrawal eligibility")
   })
 })

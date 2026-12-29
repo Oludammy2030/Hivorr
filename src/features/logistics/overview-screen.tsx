@@ -276,7 +276,7 @@ export function LogisticsOverviewView({
                   ? moneyLabel(earnings.summary.net, earnings.summary.currency)
                   : "Not loaded"
           }
-          sub="Server-returned released rider earnings"
+          sub="Server-returned ledger-reconciled rider earnings"
           icon={<Wallet size={18} />}
           tone="success"
         />

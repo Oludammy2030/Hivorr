@@ -29,11 +29,15 @@ import { mapMarketError } from "./errors"
  * Caller-scoped by session account: the store is resolved from the caller's
  * own `market.stores` row (one store per seller), and every order/order-item
  * query includes explicit store/seller predicates in addition to forced RLS.
- * Financial totals are reconciled to released seller split allocations and
- * wallet release ledger postings through the public finance interface; best
- * sellers derive from the released orders' immutable order-item snapshots.
- * No client calculation, cross-schema joins, addresses, contacts or other
- * account data are exposed.
+ * Financial totals are reconciled to reportable (released or partially
+ * refunded) seller split allocations and wallet release ledger postings through
+ * the public finance interface on a realized net-of-refund basis (released item
+ * subtotal / seller commission / seller payout; partial payout / zero
+ * commission / payout, windowed by `released_at`). Best sellers derive from the
+ * reportable orders' immutable original order-item snapshots, so their gross
+ * value can exceed the realized summary gross after a partial refund. No client
+ * calculation, cross-schema joins, addresses, contacts or other account data
+ * are exposed.
  */
 export interface MerchantAnalyticsInput extends MarketActor {
   readonly from: string
@@ -114,7 +118,6 @@ export class MarketAnalyticsService {
           const bestSellers = await this.loadBestSellers(transaction, {
             storeId: store.id,
             orderIds: ledger.orderIds,
-            grossSales: ledger.grossSales,
             orderItemGross: ledger.orderItemGross,
             cursor,
             limit,
@@ -182,7 +185,6 @@ export class MarketAnalyticsService {
     input: {
       readonly storeId: string
       readonly orderIds: readonly string[]
-      readonly grossSales: string
       readonly orderItemGross: string
       readonly cursor: MerchantBestSellerCursor | null
       readonly limit: number
@@ -198,17 +200,18 @@ export class MarketAnalyticsService {
           and oi.order_id = any($2::uuid[])`,
       [input.storeId, input.orderIds],
     )
+    // Best-seller gross is the immutable original order-item snapshot total for
+    // every reportable settlement order; it is reconciled separately from the
+    // realized summary gross because a partial refund can reduce seller payout
+    // below the original item subtotal.
     const totalRow = totals.rows[0]
-    const ledgerGross = moneyToMinorUnits(input.grossSales)
     const expectedOrderGross = moneyToMinorUnits(input.orderItemGross)
     const orderGross = moneyToMinorUnits(totalRow?.item_total ?? "")
     if (
       !totalRow ||
-      ledgerGross === null ||
       expectedOrderGross === null ||
       orderGross === null ||
       orderGross !== expectedOrderGross ||
-      ledgerGross < orderGross ||
       Number(totalRow.order_count) !== input.orderIds.length
     ) {
       throw new ApiError(

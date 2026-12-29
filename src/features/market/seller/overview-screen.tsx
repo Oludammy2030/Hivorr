@@ -260,7 +260,7 @@ export function SellerOverviewView({
                 ? "Loading…"
                 : "Not loaded"
           }
-          sub="Server-returned released ledger total"
+          sub="Server-returned ledger-reconciled realized total"
           icon={<ArrowDownToLine size={18} />}
           tone="attention"
         />

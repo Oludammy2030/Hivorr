@@ -144,7 +144,7 @@ export function SellerAnalyticsView({
                 ? "Loading…"
                 : "Not loaded"
           }
-          sub="Server-returned released ledger total"
+          sub="Server-returned ledger-reconciled realized total"
           icon={<BarChart2 size={18} />}
           tone="seller"
         />
@@ -170,7 +170,7 @@ export function SellerAnalyticsView({
                 ? "Loading…"
                 : "Not loaded"
           }
-          sub="Server-returned released payout"
+          sub="Server-returned ledger-reconciled payout"
           icon={<Wallet size={18} />}
           tone="success"
         />
@@ -356,8 +356,8 @@ export function SellerAnalyticsView({
         ) : bestSellers.length === 0 ? (
           <EmptyState
             icon={<BarChart2 size={22} color={colorTokens.seller} />}
-            title="No released sales in this period"
-            description="Best-selling products appear when orders in the selected period are released to the seller ledger. Try a wider period or check again after settlement."
+            title="No reportable sales in this period"
+            description="Best-selling products appear when orders in the selected period are released or partially refunded to the seller ledger. Try a wider period or check again after settlement."
           />
         ) : (
           <div style={{ display: "flex", flexDirection: "column" }}>

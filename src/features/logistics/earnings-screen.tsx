@@ -225,7 +225,7 @@ export function LogisticsEarningsView({
         <Card>
           <SectionHeader
             title="Rider earnings history"
-            description="Released rider split entries from the ledger, newest first."
+            description="Reportable rider split entries (released and partially refunded) from the ledger, newest first."
           />
           {loading ? (
             <p role="status" style={{ fontSize: 12, color: colorTokens.gray }}>
@@ -234,8 +234,8 @@ export function LogisticsEarningsView({
           ) : entries.length === 0 ? (
             <EmptyState
               icon={<Wallet size={22} color={colorTokens.success} />}
-              title="No released rider earnings yet"
-              description="Earnings appear after the server releases the split settlement for a completed delivery."
+              title="No reportable rider earnings yet"
+              description="Earnings appear after the server releases a split settlement or pays out a dual-control partial refund for a completed delivery."
             />
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
