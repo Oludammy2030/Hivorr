@@ -13,7 +13,13 @@ import type { EvidenceScanState } from "@hivorr/shared"
  * can decide a file wrongly but cannot rewrite a decided one.
  */
 
-export type EvidenceScanSource = "profile" | "services" | "messaging" | "logistics" | "admin"
+export type EvidenceScanSource =
+  | "profile"
+  | "services"
+  | "messaging"
+  | "logistics"
+  | "admin"
+  | "security"
 
 export interface ClaimedEvidence {
   readonly id: string
@@ -75,6 +81,17 @@ interface LogisticsClaimRow {
 }
 
 interface AdminClaimRow {
+  id: string
+  account_id: string
+  object_key: string
+  content_type: string
+  size_bytes: string | number
+  sha256: string
+  attempts: number
+  uploaded_at: string | Date
+}
+
+interface SecurityClaimRow {
   id: string
   account_id: string
   object_key: string
@@ -160,6 +177,20 @@ function toAdminClaimed(row: AdminClaimRow): ClaimedEvidence {
   }
 }
 
+function toSecurityClaimed(row: SecurityClaimRow): ClaimedEvidence {
+  return {
+    id: row.id,
+    accountId: row.account_id,
+    objectKey: row.object_key,
+    contentType: row.content_type,
+    sizeBytes: Number(row.size_bytes),
+    sha256: row.sha256,
+    attempts: row.attempts,
+    uploadedAt: uploadedIso(row.uploaded_at),
+    source: "security",
+  }
+}
+
 export class EvidenceScanRepository {
   constructor(
     private readonly pool: Pool,
@@ -201,6 +232,13 @@ export class EvidenceScanRepository {
       )
       claimed.push(...disputeEvidence.rows.map(toAdminClaimed))
     }
+    if (claimed.length < limit) {
+      const securityEvidence = await this.pool.query<SecurityClaimRow>(
+        "select * from security.claim_evidence_for_scan($1, $2, $3)",
+        [this.workerId, limit - claimed.length, this.leaseMs],
+      )
+      claimed.push(...securityEvidence.rows.map(toSecurityClaimed))
+    }
     return claimed.sort((left, right) => left.uploadedAt.localeCompare(right.uploadedAt))
   }
 
@@ -219,7 +257,9 @@ export class EvidenceScanRepository {
             ? "logistics.record_evidence_scan"
             : source === "admin"
               ? "admin.record_dispute_evidence_scan"
-              : "profile.record_evidence_scan"
+              : source === "security"
+                ? "security.record_evidence_scan"
+                : "profile.record_evidence_scan"
     await this.pool.query(`select ${fn}($1, $2, $3, $4)`, [id, this.workerId, state, detail])
   }
 
@@ -234,7 +274,9 @@ export class EvidenceScanRepository {
             ? "logistics.release_evidence_scan"
             : source === "admin"
               ? "admin.release_dispute_evidence_scan"
-              : "profile.release_evidence_scan"
+              : source === "security"
+                ? "security.release_evidence_scan"
+                : "profile.release_evidence_scan"
     await this.pool.query(`select ${fn}($1, $2, $3)`, [id, this.workerId, detail])
   }
 }

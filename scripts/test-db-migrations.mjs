@@ -5215,7 +5215,7 @@ try {
   } catch (error) {
     invalidAvailabilityDayRejected = error?.code === "23514"
   }
-  assert(invalidAvailabilityDayRejected, "availability dayOfWeek is limited to ISO 1–7")
+  assert(invalidAvailabilityDayRejected, "availability dayOfWeek is limited to ISO 1â€“7")
   let offsetAvailabilityTimezoneRejected = false
   try {
     await testClient.query(
@@ -17014,8 +17014,544 @@ try {
     throw error
   }
 
+  // ---- HSI Phase 2 security telemetry and evidence foundation ----
+  const securityTables = await testClient.query(
+    `select c.relname, c.relrowsecurity, c.relforcerowsecurity
+       from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'security' and c.relkind = 'r'
+      order by c.relname`,
+  )
+  assert(
+    securityTables.rowCount === 3 &&
+      securityTables.rows.every((row) => row.relrowsecurity && row.relforcerowsecurity),
+    "three security tables exist and all force RLS",
+  )
+  const securityApiPolicies = await testClient.query(
+    `select count(*)::int as count
+       from pg_policies
+      where schemaname = 'security'
+        and policyname in (
+          'events_select_api', 'evidence_select_api', 'evidence_access_select_api'
+        )
+        and qual like '%admin.security.read%'`,
+  )
+  assert(
+    securityApiPolicies.rows[0].count === 3,
+    "all three security tables have capability-gated API select policies",
+  )
+  const securityDefinerPolicies = await testClient.query(
+    `select policyname, cmd, roles
+       from pg_policies
+      where schemaname = 'security'
+        and policyname like '%_definer_all'
+      order by policyname`,
+  )
+  assert(
+    securityDefinerPolicies.rowCount === 3 &&
+      securityDefinerPolicies.rows.every(
+        (row) =>
+          row.cmd === "ALL" &&
+          row.roles.includes("hivorr_migrator") &&
+          row.roles.includes("postgres") &&
+          !row.roles.includes("hivorr_api") &&
+          !row.roles.includes("hivorr_worker") &&
+          !row.roles.includes("hivorr_readonly"),
+      ),
+    "all three security tables have migration-owner-only definer policies under forced RLS",
+  )
+  const securityTriggerRows = await testClient.query(
+    `select c.relname, t.tgname
+       from pg_trigger t
+       join pg_class c on c.oid = t.tgrelid
+       join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'security' and not t.tgisinternal
+      order by c.relname, t.tgname`,
+  )
+  const securityTriggerNames = new Set(securityTriggerRows.rows.map((row) => row.tgname))
+  for (const triggerName of [
+    "security_events_immutable",
+    "security_events_no_truncate",
+    "security_evidence_guard",
+    "security_evidence_no_truncate",
+    "security_evidence_access_immutable",
+    "security_evidence_access_no_truncate",
+  ]) {
+    assert(securityTriggerNames.has(triggerName), `security trigger ${triggerName} exists`)
+  }
+  const securityPermissionCounts = await testClient.query(
+    `select rp.permission_key, count(*)::int as count
+       from admin.role_permissions rp
+      where rp.permission_key in ('admin.security.read', 'admin.security.manage')
+      group by rp.permission_key
+      order by rp.permission_key`,
+  )
+  const securityPermissionMap = new Map(
+    securityPermissionCounts.rows.map((row) => [row.permission_key, row.count]),
+  )
+  assert(
+    securityPermissionMap.get("admin.security.read") === 3 &&
+      securityPermissionMap.get("admin.security.manage") === 2,
+    "security read/manage permissions map to least-privilege governance roles",
+  )
+  const securityGrants = await testClient.query(
+    `select
+       has_function_privilege('public', 'security.append_event(jsonb)', 'execute') as public_append,
+       has_function_privilege('hivorr_api', 'security.append_event(jsonb)', 'execute') as api_append,
+       has_function_privilege('hivorr_worker', 'security.append_event(jsonb)', 'execute') as worker_append,
+       has_function_privilege('hivorr_readonly', 'security.append_event(jsonb)', 'execute') as readonly_append,
+       has_function_privilege('public', 'security.register_evidence(uuid,text,text,text,bigint,text,text,text,boolean,uuid,uuid,text)', 'execute') as public_register,
+       has_function_privilege('hivorr_api', 'security.register_evidence(uuid,text,text,text,bigint,text,text,text,boolean,uuid,uuid,text)', 'execute') as api_register,
+       has_function_privilege('hivorr_worker', 'security.register_evidence(uuid,text,text,text,bigint,text,text,text,boolean,uuid,uuid,text)', 'execute') as worker_register,
+       has_function_privilege('hivorr_api', 'security.supersede_evidence(uuid,uuid,uuid,text)', 'execute') as api_supersede,
+       has_function_privilege('hivorr_worker', 'security.supersede_evidence(uuid,uuid,uuid,text)', 'execute') as worker_supersede,
+       has_function_privilege('hivorr_api', 'security.record_evidence_access(uuid,uuid,text,text,text,text)', 'execute') as api_access,
+       has_function_privilege('hivorr_worker', 'security.record_evidence_access(uuid,uuid,text,text,text,text)', 'execute') as worker_access,
+       has_function_privilege('public', 'security.claim_evidence_for_scan(text,integer,bigint)', 'execute') as public_claim,
+       has_function_privilege('hivorr_api', 'security.claim_evidence_for_scan(text,integer,bigint)', 'execute') as api_claim,
+       has_function_privilege('hivorr_worker', 'security.claim_evidence_for_scan(text,integer,bigint)', 'execute') as worker_claim,
+       has_function_privilege('hivorr_api', 'security.record_evidence_scan(uuid,text,text,text)', 'execute') as api_record_scan,
+       has_function_privilege('hivorr_worker', 'security.record_evidence_scan(uuid,text,text,text)', 'execute') as worker_record_scan,
+       has_function_privilege('hivorr_api', 'security.release_evidence_scan(uuid,text,text)', 'execute') as api_release_scan,
+       has_function_privilege('hivorr_worker', 'security.release_evidence_scan(uuid,text,text)', 'execute') as worker_release_scan,
+       has_schema_privilege('hivorr_readonly', 'security', 'usage') as readonly_schema,
+       has_table_privilege('hivorr_api', 'security.events', 'select') as api_events_select,
+       has_table_privilege('hivorr_api', 'security.events', 'insert') as api_events_insert,
+       has_table_privilege('hivorr_api', 'security.events', 'update') as api_events_update,
+       has_table_privilege('hivorr_api', 'security.evidence', 'select') as api_evidence_select,
+       has_table_privilege('hivorr_api', 'security.evidence', 'insert') as api_evidence_insert,
+       has_table_privilege('hivorr_api', 'security.evidence', 'update') as api_evidence_update,
+       has_table_privilege('hivorr_api', 'security.evidence_access', 'select') as api_access_select,
+       has_table_privilege('hivorr_api', 'security.evidence_access', 'insert') as api_access_insert,
+       has_table_privilege('hivorr_worker', 'security.events', 'select') as worker_events_select,
+       has_table_privilege('hivorr_worker', 'security.evidence', 'select') as worker_evidence_select,
+       has_table_privilege('hivorr_worker', 'security.evidence', 'insert') as worker_evidence_insert,
+       has_table_privilege('hivorr_worker', 'security.evidence', 'update') as worker_evidence_update,
+       has_table_privilege('hivorr_worker', 'security.evidence_access', 'select') as worker_access_select,
+       has_table_privilege('hivorr_worker', 'security.evidence_access', 'insert') as worker_access_insert`,
+  )
+  const securityGrantRow = securityGrants.rows[0]
+  assert(
+    securityGrantRow.public_append === false &&
+      securityGrantRow.api_append === true &&
+      securityGrantRow.worker_append === true &&
+      securityGrantRow.readonly_append === false &&
+      securityGrantRow.public_register === false &&
+      securityGrantRow.api_register === true &&
+      securityGrantRow.worker_register === false &&
+      securityGrantRow.api_supersede === true &&
+      securityGrantRow.worker_supersede === false &&
+      securityGrantRow.api_access === true &&
+      securityGrantRow.worker_access === false &&
+      securityGrantRow.public_claim === false &&
+      securityGrantRow.api_claim === false &&
+      securityGrantRow.worker_claim === true &&
+      securityGrantRow.api_record_scan === false &&
+      securityGrantRow.worker_record_scan === true &&
+      securityGrantRow.api_release_scan === false &&
+      securityGrantRow.worker_release_scan === true &&
+      securityGrantRow.readonly_schema === false &&
+      securityGrantRow.api_events_select === true &&
+      securityGrantRow.api_events_insert === false &&
+      securityGrantRow.api_events_update === false &&
+      securityGrantRow.api_evidence_select === true &&
+      securityGrantRow.api_evidence_insert === false &&
+      securityGrantRow.api_evidence_update === false &&
+      securityGrantRow.api_access_select === true &&
+      securityGrantRow.api_access_insert === false &&
+      securityGrantRow.worker_events_select === false &&
+      securityGrantRow.worker_evidence_select === false &&
+      securityGrantRow.worker_evidence_insert === false &&
+      securityGrantRow.worker_evidence_update === false &&
+      securityGrantRow.worker_access_select === false &&
+      securityGrantRow.worker_access_insert === false,
+    "security function and table grants stay least-privilege",
+  )
+  for (const signature of [
+    "security.append_event(jsonb)",
+    "security.register_evidence(uuid,text,text,text,bigint,text,text,text,boolean,uuid,uuid,text)",
+    "security.supersede_evidence(uuid,uuid,uuid,text)",
+    "security.record_evidence_access(uuid,uuid,text,text,text,text)",
+    "security.claim_evidence_for_scan(text,integer,bigint)",
+    "security.record_evidence_scan(uuid,text,text,text)",
+    "security.release_evidence_scan(uuid,text,text)",
+  ]) {
+    const metadata = await testClient.query(
+      `select p.prosecdef as secdef,
+              exists (
+                select 1 from unnest(coalesce(p.proconfig, array[]::text[])) as cfg
+                 where cfg like 'search_path=%'
+              ) as pinned
+         from pg_proc p
+        where p.oid = $1::regprocedure`,
+      [signature],
+    )
+    assert(
+      metadata.rows[0]?.secdef === true && metadata.rows[0]?.pinned === true,
+      `${signature} is security definer with pinned search_path`,
+    )
+  }
+
+  await testClient.query("begin")
+  try {
+    const securityManagerAccount = await testClient.query(
+      "insert into identity.accounts (legal_name, kyc_tier) values ('Security Manager Probe', 'tier_0') returning id",
+    )
+    const securityReaderAccount = await testClient.query(
+      "insert into identity.accounts (legal_name, kyc_tier) values ('Security Reader Probe', 'tier_0') returning id",
+    )
+    const securityOutsiderAccount = await testClient.query(
+      "insert into identity.accounts (legal_name, kyc_tier) values ('Security Outsider Probe', 'tier_0') returning id",
+    )
+    const securityManagerAccountId = securityManagerAccount.rows[0].id
+    const securityReaderAccountId = securityReaderAccount.rows[0].id
+    const securityOutsiderAccountId = securityOutsiderAccount.rows[0].id
+    const securityManagerUser = await testClient.query(
+      "insert into identity.users (account_id, email) values ($1, $2) returning id",
+      [securityManagerAccountId, `security-manager-${Date.now()}@example.test`],
+    )
+    const securityReaderUser = await testClient.query(
+      "insert into identity.users (account_id, email) values ($1, $2) returning id",
+      [securityReaderAccountId, `security-reader-${Date.now()}@example.test`],
+    )
+    const securityOutsiderUser = await testClient.query(
+      "insert into identity.users (account_id, email) values ($1, $2) returning id",
+      [securityOutsiderAccountId, `security-outsider-${Date.now()}@example.test`],
+    )
+    const securityManagerId = securityManagerUser.rows[0].id
+    const securityReaderId = securityReaderUser.rows[0].id
+    const securityOutsiderId = securityOutsiderUser.rows[0].id
+    await testClient.query(
+      `insert into admin.permission_grants (user_id, permission_key, scope_type, reason)
+       values ($1, 'admin.security.manage', 'platform', 'Security Phase 2 DB test'),
+              ($1, 'admin.security.read', 'platform', 'Security Phase 2 DB test'),
+              ($2, 'admin.security.read', 'platform', 'Security Phase 2 DB test')`,
+      [securityManagerId, securityReaderId],
+    )
+
+    const securityFingerprint = "e".repeat(64)
+    const securityEventPayload = {
+      eventSource: "api",
+      eventType: "api.request_denied",
+      category: "authorization",
+      severity: "medium",
+      classification: "internal",
+      requestMethod: "POST",
+      requestResource: "/v1/wallet/withdrawals",
+      authResult: "denied",
+      ruleSource: "deterministic_guard",
+      defensiveAction: "observed",
+      defensiveResult: "success",
+      networkIdentifierHash: "a".repeat(64),
+      countryCode: "NG",
+      actorUserId: securityManagerId,
+      correlationId: "security-db-correlation-1",
+      occurredAt: "2026-12-29T10:00:00.000Z",
+      metadata: { ruleVersion: 1, reasonCode: "capability_denied" },
+      dedupeFingerprint: securityFingerprint,
+    }
+    await expectDbSqlState(
+      "select * from security.append_event($1::jsonb)",
+      [
+        JSON.stringify({
+          ...securityEventPayload,
+          dedupeFingerprint: "f".repeat(64),
+          metadata: { password: "x" },
+        }),
+      ],
+      "23514",
+      "security event metadata rejects forbidden credential keys",
+    )
+    await expectDbSqlState(
+      "select * from security.append_event($1::jsonb)",
+      [
+        JSON.stringify({
+          ...securityEventPayload,
+          dedupeFingerprint: "f".repeat(64),
+          requestResource: "/v1/x?token=abc",
+        }),
+      ],
+      "23514",
+      "security event request resource rejects query strings",
+    )
+    await expectDbSqlState(
+      "select * from security.append_event($1::jsonb)",
+      [
+        JSON.stringify({
+          ...securityEventPayload,
+          dedupeFingerprint: "f".repeat(64),
+          networkIdentifierHash: "raw-ip",
+        }),
+      ],
+      "23514",
+      "security event network identifier must be a SHA-256 hash",
+    )
+    const firstEvent = await testClient.query(
+      "select event_id, inserted from security.append_event($1::jsonb)",
+      [JSON.stringify(securityEventPayload)],
+    )
+    assert(
+      firstEvent.rows[0]?.inserted === true && typeof firstEvent.rows[0]?.event_id === "string",
+      "first deterministic security event append inserts a row",
+    )
+    const duplicateEvent = await testClient.query(
+      "select event_id, inserted from security.append_event($1::jsonb)",
+      [JSON.stringify(securityEventPayload)],
+    )
+    assert(
+      duplicateEvent.rows[0]?.inserted === false &&
+        duplicateEvent.rows[0]?.event_id === firstEvent.rows[0].event_id,
+      "duplicate security event fingerprint is deduplicated to the existing row",
+    )
+    const securityEventId = firstEvent.rows[0].event_id
+    const securityEventCount = await testClient.query(
+      "select count(*)::int as count from security.events",
+    )
+    assert(securityEventCount.rows[0].count === 1, "security event dedupe leaves one row")
+    await expectDbSqlState(
+      "update security.events set severity = 'low' where id = $1",
+      [securityEventId],
+      "42501",
+      "security events reject update",
+    )
+    await expectDbSqlState(
+      "delete from security.events where id = $1",
+      [securityEventId],
+      "42501",
+      "security events reject delete",
+    )
+    await expectDbSqlState(
+      "truncate security.events",
+      [],
+      "0A000",
+      "security events reject truncate (referenced by evidence foreign key before guard trigger)",
+    )
+
+    await testClient.query("set local role hivorr_api")
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityManagerAccountId,
+      securityManagerId,
+    ])
+    const securityEvidence = await testClient.query(
+      `select * from security.register_evidence(
+         $1, 'security/probe/evidence-1.bin', 'evidence-1.bin', 'application/pdf',
+         1024, $2, 'sensitive', 'standard', false, null, null, 'Preserve suspected attack evidence'
+       )`,
+      [securityManagerId, "b".repeat(64)],
+    )
+    const securityEvidenceId = securityEvidence.rows[0]?.id
+    assert(
+      typeof securityEvidenceId === "string" &&
+        securityEvidence.rows[0]?.status === "quarantined" &&
+        securityEvidence.rows[0]?.scan_state === "PENDING",
+      "security evidence registers in quarantined pending-scan state",
+    )
+    const securityEvidenceInitial = await testClient.query(
+      "select status, scan_state, retention_class, legal_hold from security.evidence where id = $1",
+      [securityEvidenceId],
+    )
+    assert(
+      securityEvidenceInitial.rows[0]?.status === "quarantined" &&
+        securityEvidenceInitial.rows[0]?.retention_class === "standard" &&
+        securityEvidenceInitial.rows[0]?.legal_hold === false,
+      "security evidence stores retention class and legal-hold fields without automatic deletion",
+    )
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityReaderAccountId,
+      securityReaderId,
+    ])
+    await expectDbSqlState(
+      `select * from security.register_evidence(
+         $1, 'security/probe/denied.bin', 'denied.bin', 'application/pdf',
+         10, $2, 'internal', 'unset', false, null, null, 'Reader lacks manage permission'
+       )`,
+      [securityReaderId, "d".repeat(64)],
+      "42501",
+      "security evidence registration requires admin.security.manage",
+    )
+    const readerVisibleEvents = await testClient.query(
+      "select count(*)::int as count from security.events",
+    )
+    const readerVisibleEvidence = await testClient.query(
+      "select count(*)::int as count from security.evidence",
+    )
+    assert(
+      readerVisibleEvents.rows[0].count === 1 && readerVisibleEvidence.rows[0].count === 1,
+      "API caller with admin.security.read sees traffic under forced RLS",
+    )
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityOutsiderAccountId,
+      securityOutsiderId,
+    ])
+    const outsiderVisibleEvents = await testClient.query(
+      "select count(*)::int as count from security.events",
+    )
+    const outsiderVisibleEvidence = await testClient.query(
+      "select count(*)::int as count from security.evidence",
+    )
+    assert(
+      outsiderVisibleEvents.rows[0].count === 0 && outsiderVisibleEvidence.rows[0].count === 0,
+      "API caller without admin.security.read sees no security rows",
+    )
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityManagerAccountId,
+      securityManagerId,
+    ])
+    const accessRecorded = await testClient.query(
+      "select security.record_evidence_access($1, $2, 'metadata_read', 'DB probe access purpose', 'security-db-correlation-1', 'allowed') as access_id",
+      [securityReaderId, securityEvidenceId],
+    )
+    const securityAccessId = accessRecorded.rows[0]?.access_id
+    assert(typeof securityAccessId === "string", "security evidence access audit row is created")
+    await expectDbSqlState(
+      "select security.record_evidence_access($1, $2, 'metadata_read', 'x', null, 'allowed')",
+      [securityReaderId, securityEvidenceId],
+      "22023",
+      "security evidence access purpose is bounded",
+    )
+    await testClient.query("reset role")
+
+    await testClient.query("set local role hivorr_worker")
+    const claimedSecurityEvidence = await testClient.query(
+      "select * from security.claim_evidence_for_scan('security-worker-a', 10, 60000)",
+    )
+    const claimedSecurityRow = claimedSecurityEvidence.rows.find(
+      (row) => row.id === securityEvidenceId,
+    )
+    assert(
+      claimedSecurityRow?.attempts === 1 &&
+        claimedSecurityRow?.object_key === "security/probe/evidence-1.bin",
+      "worker claims pending security evidence for scanning",
+    )
+    await expectDbSqlState(
+      "select * from security.evidence",
+      [],
+      "42501",
+      "worker has no direct security evidence table access",
+    )
+    const recordedScan = await testClient.query(
+      "select security.record_evidence_scan($1, 'security-worker-a', 'CLEAN', 'stream: OK') as state",
+      [securityEvidenceId],
+    )
+    assert(recordedScan.rows[0]?.state === "CLEAN", "worker records clean security evidence scan")
+    await expectDbSqlState(
+      "select security.record_evidence_scan($1, 'security-worker-a', 'INFECTED', 'second verdict')",
+      [securityEvidenceId],
+      "23514",
+      "security evidence scan verdict is terminal",
+    )
+    await testClient.query("reset role")
+    const securityEvidenceClean = await testClient.query(
+      "select status, scan_state, scanned_at from security.evidence where id = $1",
+      [securityEvidenceId],
+    )
+    assert(
+      securityEvidenceClean.rows[0]?.status === "active" &&
+        securityEvidenceClean.rows[0]?.scan_state === "CLEAN" &&
+        securityEvidenceClean.rows[0]?.scanned_at !== null,
+      "clean scan activates security evidence",
+    )
+    await expectDbSqlState(
+      "update security.evidence set sha256 = $2 where id = $1",
+      [securityEvidenceId, "c".repeat(64)],
+      "42501",
+      "security evidence immutable digest cannot be changed",
+    )
+    await expectDbSqlState(
+      "delete from security.evidence where id = $1",
+      [securityEvidenceId],
+      "42501",
+      "security evidence cannot be deleted",
+    )
+    await expectDbSqlState(
+      "truncate security.evidence",
+      [],
+      "0A000",
+      "security evidence rejects truncate (referenced by access foreign key before guard trigger)",
+    )
+
+    // Second evidence record for supersede history.
+    const replacementEvidence = await testClient.query(
+      `select * from security.register_evidence(
+         $1, 'security/probe/evidence-2.bin', 'evidence-2.bin', 'application/pdf',
+         2048, $2, 'sensitive', 'extended', true, null, null, 'Corrected evidence preserving original'
+       )`,
+      [securityManagerId, "1".repeat(64)],
+    )
+    const replacementEvidenceId = replacementEvidence.rows[0]?.id
+    await testClient.query("set local role hivorr_worker")
+    await testClient.query(
+      "select * from security.claim_evidence_for_scan('security-worker-a', 10, 60000)",
+    )
+    await testClient.query(
+      "select security.record_evidence_scan($1, 'security-worker-a', 'CLEAN', 'stream: OK')",
+      [replacementEvidenceId],
+    )
+    await testClient.query("reset role")
+    await testClient.query("set local role hivorr_api")
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityManagerAccountId,
+      securityManagerId,
+    ])
+    const supersededSecurity = await testClient.query(
+      "select * from security.supersede_evidence($1, $2, $3, 'Replacement corrects capture metadata')",
+      [securityManagerId, securityEvidenceId, replacementEvidenceId],
+    )
+    assert(
+      supersededSecurity.rows[0]?.id === replacementEvidenceId &&
+        supersededSecurity.rows[0]?.supersedes_id === securityEvidenceId,
+      "security evidence supersede links replacement to the retained original",
+    )
+    const originalSuperseded = await testClient.query(
+      "select status from security.evidence where id = $1",
+      [securityEvidenceId],
+    )
+    assert(
+      originalSuperseded.rows[0]?.status === "superseded",
+      "original security evidence remains retained as superseded",
+    )
+    await expectDbSqlState(
+      "select * from security.supersede_evidence($1, $2, $3, 'Original already superseded')",
+      [securityManagerId, securityEvidenceId, replacementEvidenceId],
+      "23514",
+      "superseded security evidence cannot be superseded again",
+    )
+    const accessVisible = await testClient.query(
+      "select count(*)::int as count from security.evidence_access",
+    )
+    assert(accessVisible.rows[0].count === 1, "API read permission sees evidence access audit rows")
+    await expectDbSqlState(
+      "insert into security.evidence_access (evidence_id, actor_user_id, access_type, result, purpose) values ($1, $2, 'download', 'allowed', 'direct insert probe')",
+      [securityEvidenceId, securityManagerId],
+      "42501",
+      "API cannot insert evidence access rows directly",
+    )
+    await testClient.query("reset role")
+    await expectDbSqlState(
+      "update security.evidence_access set purpose = 'changed' where id = $1",
+      [securityAccessId],
+      "42501",
+      "security evidence access rows reject update",
+    )
+    await expectDbSqlState(
+      "delete from security.evidence_access where id = $1",
+      [securityAccessId],
+      "42501",
+      "security evidence access rows reject delete",
+    )
+    await expectDbSqlState(
+      "truncate security.evidence_access",
+      [],
+      "P0001",
+      "security evidence access rows reject truncate",
+    )
+    await testClient.query("rollback")
+  } catch (error) {
+    await testClient.query("rollback").catch(() => undefined)
+    throw error
+  }
+
   console.log(
-    "database: OK â€” schemas, platform tables, identity spine, roles, append-only audit, services, messaging, market commerce, errands, logistics and split settlement schema verified",
+    "database: OK Ã¢â‚¬â€ schemas, platform tables, identity spine, roles, append-only audit, services, messaging, market commerce, errands, logistics and split settlement schema verified",
   )
 } finally {
   if (testClient) await testClient.end()

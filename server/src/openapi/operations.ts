@@ -309,6 +309,13 @@ import {
   engineeringDecisionViewResponse,
   createEngineeringDecisionRequest,
   decideEngineeringDecisionRequest,
+  securityEventListResponse,
+  securityEvidenceListResponse,
+  securityEvidenceViewResponse,
+  registerSecurityEvidenceRequest,
+  supersedeSecurityEvidenceRequest,
+  recordSecurityEvidenceAccessRequest,
+  securityEvidenceAccessResponse,
 } from "../contracts/schemas"
 
 export type ApiAudience = PortalId | "public"
@@ -350,6 +357,7 @@ export interface ApiOperation {
     | "notifications"
     | "disputes"
     | "ratings"
+    | "security"
   readonly audience: readonly ApiAudience[]
   readonly request?: {
     readonly schema: z.ZodType
@@ -6305,5 +6313,125 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
       },
     ],
     expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "listSecurityEvents",
+    method: "get",
+    path: "/v1/control/security/events",
+    summary: "Read bounded recent security events",
+    tag: "security",
+    audience: ["control"],
+    optionalQueryParams: ["limit", "source", "category", "severity", "correlationId"],
+    success: [
+      {
+        status: 200,
+        description:
+          "A bounded, newest-first page of minimised security events for a caller holding admin.security.read; support and public callers are refused; the read is audited in platform.audit_log",
+        schema: securityEventListResponse,
+      },
+    ],
+    expected: [400, 403, 429],
+  },
+  {
+    id: "listSecurityEvidence",
+    method: "get",
+    path: "/v1/control/security/evidence",
+    summary: "Read bounded security evidence metadata",
+    tag: "security",
+    audience: ["control"],
+    optionalQueryParams: ["limit", "status"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Bounded private R2 evidence metadata for a caller holding admin.security.read; storage keys are omitted; scan and supersede state are reported truthfully and the read is audited",
+        schema: securityEvidenceListResponse,
+      },
+    ],
+    expected: [400, 403, 429],
+  },
+  {
+    id: "getSecurityEvidence",
+    method: "get",
+    path: "/v1/control/security/evidence/{id}",
+    summary: "Read one security evidence metadata record",
+    tag: "security",
+    audience: ["control"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "One security evidence metadata record for a caller holding admin.security.read; records an append-only security.evidence_access metadata_read row and a platform.audit_log entry; no object bytes are returned",
+        schema: securityEvidenceViewResponse,
+      },
+    ],
+    expected: [400, 403, 404, 429],
+  },
+  {
+    id: "registerSecurityEvidence",
+    method: "post",
+    path: "/v1/control/security/evidence",
+    summary: "Register private security evidence metadata",
+    tag: "security",
+    audience: ["control"],
+    request: {
+      schema: registerSecurityEvidenceRequest,
+      description:
+        "Private security/ storage key, file metadata, SHA-256 digest, classification, retention class, legal hold, optional source references and reason",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "New quarantined security evidence metadata awaiting ClamAV scanning; requires admin.security.manage; the original metadata is immutable and no delete path exists",
+        schema: securityEvidenceViewResponse,
+      },
+    ],
+    expected: [400, 403, 409, 429],
+  },
+  {
+    id: "supersedeSecurityEvidence",
+    method: "post",
+    path: "/v1/control/security/evidence/{id}/supersede",
+    summary: "Mark security evidence superseded by a clean replacement",
+    tag: "security",
+    audience: ["control"],
+    pathParams: ["id"],
+    request: {
+      schema: supersedeSecurityEvidenceRequest,
+      description: "Clean replacement evidence id and reason",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The clean active replacement carrying the supersede link; the original is retained with status superseded; requires admin.security.manage",
+        schema: securityEvidenceViewResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "recordSecurityEvidenceAccess",
+    method: "post",
+    path: "/v1/control/security/evidence/{id}/access",
+    summary: "Record a security evidence access, download or export attempt",
+    tag: "security",
+    audience: ["control"],
+    pathParams: ["id"],
+    request: {
+      schema: recordSecurityEvidenceAccessRequest,
+      description: "Access type, result, purpose and optional correlation id",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "Appends an immutable security.evidence_access audit row and platform.audit_log entry; requires admin.security.read; no evidence payload is recorded",
+        schema: securityEvidenceAccessResponse,
+      },
+    ],
+    expected: [400, 403, 404, 429],
   },
 ]

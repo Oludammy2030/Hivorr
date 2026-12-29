@@ -158,6 +158,23 @@ describe("evidence scan worker — verdicts", () => {
     expect(test.sources).toEqual(["admin"])
   })
 
+  it("records HSI security evidence through the security scan source", async () => {
+    const test = harness({
+      rows: [
+        claimed({
+          source: "security",
+          objectKey: "security/2026/case-1/capture.bin",
+        }),
+      ],
+    })
+
+    await test.worker.runOnce()
+
+    expect(test.records[0]).toMatchObject({ state: "CLEAN" })
+    expect(test.sources).toEqual(["security"])
+    expect(test.headCalls).toEqual(["security/2026/case-1/capture.bin"])
+  })
+
   it("records an infected file with the signature", async () => {
     const test = harness({
       outcome: { kind: "infected", detail: "Eicar-Test-Signature" },

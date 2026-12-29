@@ -12,6 +12,7 @@ import { SessionController } from "../server/src/api/session.controller"
 import { ActivityController } from "../server/src/api/activity.controller"
 import { AuditController } from "../server/src/api/audit.controller"
 import { EngineeringController } from "../server/src/api/engineering.controller"
+import { SecurityController } from "../server/src/api/security.controller"
 
 const CONTROLLERS = [
   HealthController,
@@ -20,6 +21,7 @@ const CONTROLLERS = [
   ActivityController,
   AuditController,
   EngineeringController,
+  SecurityController,
   GrantsController,
 ]
 
@@ -61,6 +63,7 @@ describe("audience declarations", () => {
   it("keeps infrastructure health public and control routes control-only", () => {
     expect(declaredAudiences(HealthController)).toEqual(["public"])
     expect(declaredAudiences(EngineeringController)).toEqual(["control"])
+    expect(declaredAudiences(SecurityController)).toEqual(["control"])
 
     const list = Object.getOwnPropertyDescriptor(GrantsController.prototype, "list")!.value as (
       ...args: never[]
