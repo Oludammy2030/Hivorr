@@ -3,14 +3,15 @@ import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req } from "@nest
 import type { FastifyRequest } from "fastify"
 
 import { Audience } from "../common/audience"
-import { requireCapability } from "../common/errors"
+import { rateLimited, requireCapability } from "../common/errors"
+import { FixedWindowRateLimiter } from "../common/rate-limiter"
 import { parseBody, parseQuery } from "../common/validation"
 import { API_CONFIG, type ApiConfig } from "../config"
 import {
-  recordSecurityEvidenceAccessRequest,
   registerSecurityEvidenceRequest,
   securityEventListQuerySchema,
   securityEvidenceListQuerySchema,
+  securityEvidenceUploadRequest,
   supersedeSecurityEvidenceRequest,
 } from "../contracts/schemas"
 import { DatabaseService } from "../db/database.service"
@@ -24,24 +25,30 @@ import {
 } from "../modules/identity"
 import { SecurityService } from "../modules/security"
 import type {
-  SecurityAccessResult,
-  SecurityAccessType,
   SecurityEventCategory,
   SecurityEventSource,
   SecurityEvidenceStatus,
   SecuritySeverity,
 } from "../modules/security"
 
+const LIMITS = {
+  read: { windowMs: 60_000, max: 60 },
+  write: { windowMs: 15 * 60_000, max: 30 },
+} as const
+
 /**
- * Internal Control Portal HSI telemetry/evidence read surface (Phase 2).
+ * Internal Control Portal HSI telemetry/evidence surface (Phase 2).
  *
- * Capability-gated and audited, control audience only. There is no public
- * ingestion endpoint, no Attack Watch UI and no evidence download endpoint in
- * Phase 2; the read model exists for the later Control Room implementation.
+ * Capability-gated, rate-limited and audited; control audience only. There is
+ * no public ingestion endpoint, no Attack Watch UI and no evidence download
+ * endpoint in Phase 2. Metadata reads are audited automatically and no endpoint
+ * lets a caller author an access outcome.
  */
 @Controller("control/security")
 @Audience("control")
 export class SecurityController {
+  private readonly limiter = new FixedWindowRateLimiter()
+
   constructor(
     @Inject(IdentityService) private readonly identity: IdentityService,
     @Inject(DatabaseService) private readonly database: DatabaseService,
@@ -65,14 +72,21 @@ export class SecurityController {
     return { context, identity }
   }
 
+  private limit(userId: string, action: keyof typeof LIMITS): void {
+    const result = this.limiter.check(`${userId}:${action}`, LIMITS[action])
+    if (!result.allowed) throw rateLimited(result.retryAfterSeconds)
+  }
+
   @Get("events")
   async listEvents(@Req() request: FastifyRequest) {
     const { context, identity } = await this.authorize(request, "admin.security.read")
+    this.limit(identity.userId, "read")
     const query = parseQuery(securityEventListQuerySchema, request.query)
     return this.security.listEvents(
       identity,
       {
         limit: query.limit === undefined ? undefined : Number(query.limit),
+        cursor: query.cursor,
         source: query.source as SecurityEventSource | undefined,
         category: query.category as SecurityEventCategory | undefined,
         severity: query.severity as SecuritySeverity | undefined,
@@ -85,11 +99,13 @@ export class SecurityController {
   @Get("evidence")
   async listEvidence(@Req() request: FastifyRequest) {
     const { context, identity } = await this.authorize(request, "admin.security.read")
+    this.limit(identity.userId, "read")
     const query = parseQuery(securityEvidenceListQuerySchema, request.query)
     return this.security.listEvidence(
       identity,
       {
         limit: query.limit === undefined ? undefined : Number(query.limit),
+        cursor: query.cursor,
         status: query.status as SecurityEvidenceStatus | undefined,
       },
       context,
@@ -99,6 +115,7 @@ export class SecurityController {
   @Get("evidence/:id")
   async getEvidence(@Param("id") id: string, @Req() request: FastifyRequest) {
     const { context, identity } = await this.authorize(request, "admin.security.read")
+    this.limit(identity.userId, "read")
     return this.security.getEvidence(identity, id, context)
   }
 
@@ -106,11 +123,36 @@ export class SecurityController {
   @HttpCode(201)
   async registerEvidence(@Body() body: unknown, @Req() request: FastifyRequest) {
     const { context, identity } = await this.authorize(request, "admin.security.manage")
+    this.limit(identity.userId, "write")
     const input = parseBody(registerSecurityEvidenceRequest, body)
     return this.security.registerEvidence(
       identity,
       {
         storageKey: input.storageKey,
+        fileName: input.fileName,
+        mimeType: input.mimeType,
+        sizeBytes: input.sizeBytes,
+        sha256: input.sha256,
+        classification: input.classification,
+        retentionClass: input.retentionClass,
+        legalHold: input.legalHold,
+        sourceEventId: input.sourceEventId,
+        sourceCaseId: input.sourceCaseId,
+        reason: input.reason,
+      },
+      context,
+    )
+  }
+
+  @Post("evidence/upload")
+  @HttpCode(201)
+  async beginEvidenceUpload(@Body() body: unknown, @Req() request: FastifyRequest) {
+    const { context, identity } = await this.authorize(request, "admin.security.manage")
+    this.limit(identity.userId, "write")
+    const input = parseBody(securityEvidenceUploadRequest, body)
+    return this.security.beginEvidenceUpload(
+      identity,
+      {
         fileName: input.fileName,
         mimeType: input.mimeType,
         sizeBytes: input.sizeBytes,
@@ -134,30 +176,12 @@ export class SecurityController {
     @Req() request: FastifyRequest,
   ) {
     const { context, identity } = await this.authorize(request, "admin.security.manage")
+    this.limit(identity.userId, "write")
     const input = parseBody(supersedeSecurityEvidenceRequest, body)
     return this.security.supersedeEvidence(identity, {
       evidenceId: id,
       replacementId: input.replacementId,
       reason: input.reason,
-      context,
-    })
-  }
-
-  @Post("evidence/:id/access")
-  @HttpCode(200)
-  async recordAccess(
-    @Param("id") id: string,
-    @Body() body: unknown,
-    @Req() request: FastifyRequest,
-  ) {
-    const { context, identity } = await this.authorize(request, "admin.security.read")
-    const input = parseBody(recordSecurityEvidenceAccessRequest, body)
-    return this.security.recordEvidenceAccess(identity, {
-      evidenceId: id,
-      accessType: input.accessType as SecurityAccessType,
-      result: input.result as SecurityAccessResult,
-      purpose: input.purpose,
-      correlationId: input.correlationId,
       context,
     })
   }

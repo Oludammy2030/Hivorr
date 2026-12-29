@@ -313,9 +313,9 @@ import {
   securityEvidenceListResponse,
   securityEvidenceViewResponse,
   registerSecurityEvidenceRequest,
+  securityEvidenceUploadRequest,
+  securityEvidenceUploadResponse,
   supersedeSecurityEvidenceRequest,
-  recordSecurityEvidenceAccessRequest,
-  securityEvidenceAccessResponse,
 } from "../contracts/schemas"
 
 export type ApiAudience = PortalId | "public"
@@ -6321,12 +6321,12 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
     summary: "Read bounded recent security events",
     tag: "security",
     audience: ["control"],
-    optionalQueryParams: ["limit", "source", "category", "severity", "correlationId"],
+    optionalQueryParams: ["limit", "cursor", "source", "category", "severity", "correlationId"],
     success: [
       {
         status: 200,
         description:
-          "A bounded, newest-first page of minimised security events for a caller holding admin.security.read; support and public callers are refused; the read is audited in platform.audit_log",
+          "A bounded, newest-first page of minimised security events for a caller holding admin.security.read with an opaque cursor for continuation; support and public callers are refused; the read is audited in platform.audit_log",
         schema: securityEventListResponse,
       },
     ],
@@ -6339,12 +6339,12 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
     summary: "Read bounded security evidence metadata",
     tag: "security",
     audience: ["control"],
-    optionalQueryParams: ["limit", "status"],
+    optionalQueryParams: ["limit", "cursor", "status"],
     success: [
       {
         status: 200,
         description:
-          "Bounded private R2 evidence metadata for a caller holding admin.security.read; storage keys are omitted; scan and supersede state are reported truthfully and the read is audited",
+          "Bounded private R2 evidence metadata with an opaque cursor for continuation for a caller holding admin.security.read; storage keys are omitted; scan and supersede state are reported truthfully; every returned record gets an append-only metadata_read access entry and the read is audited",
         schema: securityEvidenceListResponse,
       },
     ],
@@ -6384,11 +6384,33 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
       {
         status: 201,
         description:
-          "New quarantined security evidence metadata awaiting ClamAV scanning; requires admin.security.manage; the original metadata is immutable and no delete path exists",
+          "New quarantined security evidence metadata awaiting ClamAV scanning; requires admin.security.manage; the original metadata is immutable, the MIME type must be in the security evidence allowlist and no delete path exists",
         schema: securityEvidenceViewResponse,
       },
     ],
     expected: [400, 403, 409, 429],
+  },
+  {
+    id: "beginSecurityEvidenceUpload",
+    method: "post",
+    path: "/v1/control/security/evidence/upload",
+    summary: "Create security evidence metadata and issue a private upload URL",
+    tag: "security",
+    audience: ["control"],
+    request: {
+      schema: securityEvidenceUploadRequest,
+      description:
+        "File metadata, approved MIME type, SHA-256 digest, classification, retention class, legal hold, optional source references and reason",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "New quarantined metadata plus a short-lived private R2 pre-signed PUT URL bound to the generated security/ key and declared content type; requires admin.security.manage and configured private storage; the API never handles evidence bytes",
+        schema: securityEvidenceUploadResponse,
+      },
+    ],
+    expected: [400, 403, 409, 429, 503],
   },
   {
     id: "supersedeSecurityEvidence",
@@ -6406,32 +6428,10 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
       {
         status: 200,
         description:
-          "The clean active replacement carrying the supersede link; the original is retained with status superseded; requires admin.security.manage",
+          "The clean active replacement carrying the supersede link; an active or quarantined original is retained as superseded; requires admin.security.manage",
         schema: securityEvidenceViewResponse,
       },
     ],
     expected: [400, 403, 404, 409, 429],
-  },
-  {
-    id: "recordSecurityEvidenceAccess",
-    method: "post",
-    path: "/v1/control/security/evidence/{id}/access",
-    summary: "Record a security evidence access, download or export attempt",
-    tag: "security",
-    audience: ["control"],
-    pathParams: ["id"],
-    request: {
-      schema: recordSecurityEvidenceAccessRequest,
-      description: "Access type, result, purpose and optional correlation id",
-    },
-    success: [
-      {
-        status: 200,
-        description:
-          "Appends an immutable security.evidence_access audit row and platform.audit_log entry; requires admin.security.read; no evidence payload is recorded",
-        schema: securityEvidenceAccessResponse,
-      },
-    ],
-    expected: [400, 403, 404, 429],
   },
 ]

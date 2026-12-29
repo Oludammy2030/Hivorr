@@ -1220,15 +1220,20 @@ fingerprint and hashed-only network identifiers; ingestion is an internal server
 function (`security.append_event(jsonb)`), with no public ingestion endpoint. `security.evidence`
 stores private R2 metadata under the `security/` key prefix with required SHA-256 digest,
 classification, retention class, legal-hold flag, append-only access audit, quarantine/active scan
-state and traceable supersede history; originals cannot be overwritten or deleted, and the existing
-ClamAV evidence-scan worker consumes the new `security` scan source through worker-only definer
-functions. `security.evidence_access` records every metadata read/download/export attempt with
-actor, purpose, correlation, result and timestamp, and is append-only. Internal capability-gated
-control endpoints expose bounded event and evidence metadata reads and evidence registration/
-supersede/access recording under `admin.security.read` (founder, governance_admin, auditor) and
-`admin.security.manage` (founder, governance_admin); no UI, public Attack Watch/IP exposure,
-evidence download endpoint, AI/provider/agent orchestration, blocking/containment action,
-notification/ORACLE change, GitHub write or retention deletion exists in Phase 2. API-19 / DAT-33
+state and traceable supersede history; originals cannot be overwritten or deleted, MIME types are
+restricted to the approved security-evidence allowlist, and the existing ClamAV evidence-scan
+worker consumes the new `security` scan source through worker-only definer functions while
+verifying the stored SHA-256 digest against the streamed object before it can become `active`.
+`security.evidence_access` records every metadata read/download/export attempt with actor, purpose,
+correlation, result and timestamp, and is append-only; list and single-record metadata reads
+automatically append `metadata_read` rows and no Phase 2 endpoint lets a client author an access
+result. Internal capability-gated, rate-limited control endpoints expose bounded cursor-paginated
+event and evidence metadata reads, private R2 signed-upload initiation, metadata registration and
+supersede under `admin.security.read` (founder, governance_admin, auditor) and
+`admin.security.manage` (founder, governance_admin); definer functions bind the actor to the
+transaction identity. There is no UI, public Attack Watch/IP exposure, evidence download endpoint,
+AI/provider/agent orchestration, blocking/containment action, notification/ORACLE change, GitHub
+write or retention deletion in Phase 2. API-19 / DAT-33
 integration record: Phase 2 sends no data to any new external service and adds no Cloudflare/WAF
 provider credentials or SIEM export; data remains internal to PostgreSQL, private R2 object storage
 through the existing storage adapter, and the existing ClamAV scanner path, classified

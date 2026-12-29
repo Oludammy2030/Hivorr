@@ -88,6 +88,32 @@ export type SecurityEvidenceStatus = (typeof SECURITY_EVIDENCE_STATUSES)[number]
 export const SECURITY_SCAN_STATES = ["PENDING", "CLEAN", "INFECTED", "FAILED"] as const
 export type SecurityScanState = (typeof SECURITY_SCAN_STATES)[number]
 
+/**
+ * Approved security evidence content types. Security captures are wider than
+ * identity documents (which keep the narrower profile allowlist), but the set
+ * stays explicit and is enforced both by the API and the database.
+ */
+export const SECURITY_EVIDENCE_CONTENT_TYPES = [
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+  "text/plain",
+  "application/json",
+  "application/zip",
+  "application/gzip",
+  "application/octet-stream",
+] as const
+export type SecurityEvidenceContentType = (typeof SECURITY_EVIDENCE_CONTENT_TYPES)[number]
+
+export function normalizeSecurityEvidenceContentType(value: string): string | null {
+  const bare = value.split(";")[0]?.trim().toLowerCase() ?? ""
+  return (SECURITY_EVIDENCE_CONTENT_TYPES as readonly string[]).includes(bare) ? bare : null
+}
+
+export function isAllowedSecurityEvidenceContentType(value: string): boolean {
+  return normalizeSecurityEvidenceContentType(value) !== null
+}
+
 export const SECURITY_ACCESS_TYPES = ["metadata_read", "download", "export"] as const
 export type SecurityAccessType = (typeof SECURITY_ACCESS_TYPES)[number]
 
@@ -177,20 +203,17 @@ export interface SecurityEvidenceAccessView {
   readonly occurredAt: string
 }
 
-export interface SecurityEvidenceListResult<T> {
-  readonly items: readonly T[]
-  readonly nextCursor: string | null
-}
-
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const HEX64_PATTERN = /^[0-9a-f]{64}$/
 const EVENT_TYPE_PATTERN = /^[a-z][a-z0-9_]{0,39}\.[a-z][a-z0-9_]{0,79}$/
 const STORAGE_KEY_PATTERN = /^security\/[A-Za-z0-9][A-Za-z0-9._/-]*$/
 const COUNTRY_PATTERN = /^[A-Z]{2}$/
 const FORBIDDEN_METADATA_KEY =
-  /^(password|passwd|secret|token|api_?key|authorization|cookie|private_?key|refresh_?token|access_?token|credential|credentials)$/i
+  /(password|passwd|secret|token|api[_-]?key|apikey|authorization|cookie|private[_-]?key|credential|card[_-]?number|cvv)/i
 const OBVIOUS_SECRET_VALUE =
-  /^(bearer\s+|basic\s+|sk_(live|test)_|ghp_|github_pat_|eyJ[A-Za-z0-9_-]{10,}\.)|-----BEGIN [A-Z ]*PRIVATE KEY-----/i
+  /(bearer\s+\S+|basic\s+\S+|(?:token|password|passwd|secret|api[_-]?key)\s*[=:]\s*\S+|sk_(live|test)_[a-z0-9]+|ghp_[a-z0-9]+|github_pat_[a-z0-9_]+|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+|-----BEGIN [A-Z ]*PRIVATE KEY-----)/i
+const RAW_IPV4_VALUE = /\b(?:\d{1,3}\.){3}\d{1,3}\b/
+const EMAIL_VALUE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/
 
 export function isSecurityEventSource(value: unknown): value is SecurityEventSource {
   return typeof value === "string" && (SECURITY_EVENT_SOURCES as readonly string[]).includes(value)
@@ -338,6 +361,12 @@ export function securityMetadataError(value: unknown): string | null {
       if (OBVIOUS_SECRET_VALUE.test(current)) {
         return "Security event metadata must not contain credentials or secrets."
       }
+      if (RAW_IPV4_VALUE.test(current)) {
+        return "Security event metadata must not contain raw network identifiers; hash them first."
+      }
+      if (EMAIL_VALUE.test(current)) {
+        return "Security event metadata must not contain email addresses."
+      }
       return null
     }
     if (Array.isArray(current)) {
@@ -381,6 +410,11 @@ export function securityMetadataError(value: unknown): string | null {
 export function isValidRequestResource(value: string): boolean {
   const trimmed = value.trim()
   return (
-    trimmed.length >= 1 && trimmed.length <= 500 && !trimmed.includes("?") && !trimmed.includes("#")
+    trimmed.length >= 1 &&
+    trimmed.length <= 500 &&
+    !trimmed.includes("?") &&
+    !trimmed.includes("#") &&
+    !trimmed.includes("\n") &&
+    !trimmed.includes("\r")
   )
 }

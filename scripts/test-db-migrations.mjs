@@ -5215,7 +5215,7 @@ try {
   } catch (error) {
     invalidAvailabilityDayRejected = error?.code === "23514"
   }
-  assert(invalidAvailabilityDayRejected, "availability dayOfWeek is limited to ISO 1â€“7")
+  assert(invalidAvailabilityDayRejected, "availability dayOfWeek is limited to ISO 1–7")
   let offsetAvailabilityTimezoneRejected = false
   try {
     await testClient.query(
@@ -17267,11 +17267,35 @@ try {
         JSON.stringify({
           ...securityEventPayload,
           dedupeFingerprint: "f".repeat(64),
+          metadata: { client_secret: "x" },
+        }),
+      ],
+      "23514",
+      "security event metadata rejects substring credential keys",
+    )
+    await expectDbSqlState(
+      "select * from security.append_event($1::jsonb)",
+      [
+        JSON.stringify({
+          ...securityEventPayload,
+          dedupeFingerprint: "f".repeat(64),
           requestResource: "/v1/x?token=abc",
         }),
       ],
       "23514",
       "security event request resource rejects query strings",
+    )
+    await expectDbSqlState(
+      "select * from security.append_event($1::jsonb)",
+      [
+        JSON.stringify({
+          ...securityEventPayload,
+          dedupeFingerprint: "f".repeat(64),
+          requestResource: "/v1/x\ninjected",
+        }),
+      ],
+      "23514",
+      "security event request resource rejects line breaks",
     )
     await expectDbSqlState(
       "select * from security.append_event($1::jsonb)",
@@ -17320,10 +17344,10 @@ try {
       "security events reject delete",
     )
     await expectDbSqlState(
-      "truncate security.events",
+      "truncate security.events cascade",
       [],
-      "0A000",
-      "security events reject truncate (referenced by evidence foreign key before guard trigger)",
+      "P0001",
+      "security events truncate guard trigger fires on cascade",
     )
 
     await testClient.query("set local role hivorr_api")
@@ -17331,19 +17355,26 @@ try {
       securityManagerAccountId,
       securityManagerId,
     ])
+    await expectDbSqlState(
+      "insert into security.events (event_source, event_type, category, severity, occurred_at, dedupe_fingerprint) values ('api', 'api.direct_insert', 'other', 'low', now(), $1)",
+      ["2".repeat(64)],
+      "42501",
+      "API cannot insert security events directly",
+    )
     const securityEvidence = await testClient.query(
       `select * from security.register_evidence(
          $1, 'security/probe/evidence-1.bin', 'evidence-1.bin', 'application/pdf',
          1024, $2, 'sensitive', 'standard', false, null, null, 'Preserve suspected attack evidence'
        )`,
-      [securityManagerId, "b".repeat(64)],
+      [securityManagerId, "B".repeat(64)],
     )
     const securityEvidenceId = securityEvidence.rows[0]?.id
     assert(
       typeof securityEvidenceId === "string" &&
         securityEvidence.rows[0]?.status === "quarantined" &&
-        securityEvidence.rows[0]?.scan_state === "PENDING",
-      "security evidence registers in quarantined pending-scan state",
+        securityEvidence.rows[0]?.scan_state === "PENDING" &&
+        securityEvidence.rows[0]?.sha256 === "b".repeat(64),
+      "security evidence registers in quarantined pending-scan state with normalized digest",
     )
     const securityEvidenceInitial = await testClient.query(
       "select status, scan_state, retention_class, legal_hold from security.evidence where id = $1",
@@ -17354,6 +17385,72 @@ try {
         securityEvidenceInitial.rows[0]?.retention_class === "standard" &&
         securityEvidenceInitial.rows[0]?.legal_hold === false,
       "security evidence stores retention class and legal-hold fields without automatic deletion",
+    )
+    await expectDbSqlState(
+      `select * from security.register_evidence(
+         $1, 'security/probe/evidence-1.bin', 'duplicate.bin', 'application/pdf',
+         10, $2, 'internal', 'unset', false, null, null, 'Duplicate storage key probe'
+       )`,
+      [securityManagerId, "d".repeat(64)],
+      "23505",
+      "security evidence storage key is unique",
+    )
+    await expectDbSqlState(
+      `select * from security.register_evidence(
+         $1, 'security/probe/bad-mime.bin', 'bad.html', 'text/html',
+         10, $2, 'internal', 'unset', false, null, null, 'Disallowed MIME probe'
+       )`,
+      [securityManagerId, "d".repeat(64)],
+      "23514",
+      "security evidence MIME type is limited to the approved allowlist",
+    )
+    await expectDbSqlState(
+      `select * from security.register_evidence(
+         $1, 'security/../escape.bin', 'escape.bin', 'text/plain',
+         10, $2, 'internal', 'unset', false, null, null, 'Path traversal probe'
+       )`,
+      [securityManagerId, "d".repeat(64)],
+      "23514",
+      "security evidence storage key rejects traversal",
+    )
+    await expectDbSqlState(
+      `select * from security.register_evidence(
+         $1, 'security/probe/short-reason.bin', 'short.bin', 'text/plain',
+         10, $2, 'internal', 'unset', false, null, null, 'no'
+       )`,
+      [securityManagerId, "d".repeat(64)],
+      "22023",
+      "security evidence registration requires a bounded reason",
+    )
+    await expectDbSqlState(
+      `select * from security.register_evidence(
+         $1, 'security/probe/orphan-event.bin', 'orphan-event.bin', 'text/plain',
+         10, $2, 'internal', 'unset', false, '00000000-0000-7000-8000-000000000001'::uuid, null, 'Unknown source event probe'
+       )`,
+      [securityManagerId, "d".repeat(64)],
+      "23503",
+      "security evidence source event must exist",
+    )
+    await expectDbSqlState(
+      `select * from security.register_evidence(
+         $1, 'security/probe/orphan-case.bin', 'orphan-case.bin', 'text/plain',
+         10, $2, 'internal', 'unset', false, null, '00000000-0000-7000-8000-000000000002'::uuid, 'Unknown source case probe'
+       )`,
+      [securityManagerId, "d".repeat(64)],
+      "23503",
+      "security evidence source case must exist",
+    )
+    await expectDbSqlState(
+      "insert into security.evidence (storage_key, file_name, mime_type, size_bytes, sha256, classification, registered_by) values ('security/probe/direct.bin', 'direct.bin', 'text/plain', 1, $1, 'internal', $2)",
+      ["d".repeat(64), securityManagerId],
+      "42501",
+      "API cannot insert security evidence directly",
+    )
+    await expectDbSqlState(
+      "insert into security.evidence_access (evidence_id, actor_user_id, access_type, result, purpose) values ($1, $2, 'download', 'allowed', 'direct insert probe')",
+      [securityEvidenceId, securityManagerId],
+      "42501",
+      "API cannot insert evidence access rows directly",
     )
     await testClient.query("select platform.set_identity_context($1, $2)", [
       securityReaderAccountId,
@@ -17378,24 +17475,6 @@ try {
       readerVisibleEvents.rows[0].count === 1 && readerVisibleEvidence.rows[0].count === 1,
       "API caller with admin.security.read sees traffic under forced RLS",
     )
-    await testClient.query("select platform.set_identity_context($1, $2)", [
-      securityOutsiderAccountId,
-      securityOutsiderId,
-    ])
-    const outsiderVisibleEvents = await testClient.query(
-      "select count(*)::int as count from security.events",
-    )
-    const outsiderVisibleEvidence = await testClient.query(
-      "select count(*)::int as count from security.evidence",
-    )
-    assert(
-      outsiderVisibleEvents.rows[0].count === 0 && outsiderVisibleEvidence.rows[0].count === 0,
-      "API caller without admin.security.read sees no security rows",
-    )
-    await testClient.query("select platform.set_identity_context($1, $2)", [
-      securityManagerAccountId,
-      securityManagerId,
-    ])
     const accessRecorded = await testClient.query(
       "select security.record_evidence_access($1, $2, 'metadata_read', 'DB probe access purpose', 'security-db-correlation-1', 'allowed') as access_id",
       [securityReaderId, securityEvidenceId],
@@ -17408,6 +17487,45 @@ try {
       "22023",
       "security evidence access purpose is bounded",
     )
+    await expectDbSqlState(
+      "select security.record_evidence_access($1, $2, 'download', 'DB probe access purpose', null, 'allowed')",
+      [securityManagerId, securityEvidenceId],
+      "42501",
+      "security access actor must match the transaction identity",
+    )
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityOutsiderAccountId,
+      securityOutsiderId,
+    ])
+    const outsiderVisibleEvents = await testClient.query(
+      "select count(*)::int as count from security.events",
+    )
+    const outsiderVisibleEvidence = await testClient.query(
+      "select count(*)::int as count from security.evidence",
+    )
+    const outsiderVisibleAccess = await testClient.query(
+      "select count(*)::int as count from security.evidence_access",
+    )
+    assert(
+      outsiderVisibleEvents.rows[0].count === 0 &&
+        outsiderVisibleEvidence.rows[0].count === 0 &&
+        outsiderVisibleAccess.rows[0].count === 0,
+      "API caller without admin.security.read sees no security rows or access audit",
+    )
+    await expectDbSqlState(
+      "select security.record_evidence_access($1, $2, 'metadata_read', 'Outsider denied purpose', null, 'denied')",
+      [securityOutsiderId, securityEvidenceId],
+      "42501",
+      "outsider cannot record security evidence access",
+    )
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityReaderAccountId,
+      securityReaderId,
+    ])
+    const readerVisibleAccess = await testClient.query(
+      "select count(*)::int as count from security.evidence_access",
+    )
+    assert(readerVisibleAccess.rows[0].count === 1, "reader sees evidence access audit rows")
     await testClient.query("reset role")
 
     await testClient.query("set local role hivorr_worker")
@@ -17427,6 +17545,12 @@ try {
       [],
       "42501",
       "worker has no direct security evidence table access",
+    )
+    await expectDbSqlState(
+      "select security.record_evidence_scan($1, 'security-worker-b', 'CLEAN', 'wrong worker')",
+      [securityEvidenceId],
+      "42501",
+      "another worker cannot record a security evidence scan",
     )
     const recordedScan = await testClient.query(
       "select security.record_evidence_scan($1, 'security-worker-a', 'CLEAN', 'stream: OK') as state",
@@ -17463,11 +17587,17 @@ try {
       "security evidence cannot be deleted",
     )
     await expectDbSqlState(
-      "truncate security.evidence",
+      "truncate security.evidence cascade",
       [],
-      "0A000",
-      "security evidence rejects truncate (referenced by access foreign key before guard trigger)",
+      "P0001",
+      "security evidence truncate guard trigger fires on cascade",
     )
+
+    await testClient.query("set local role hivorr_api")
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityManagerAccountId,
+      securityManagerId,
+    ])
 
     // Second evidence record for supersede history.
     const replacementEvidence = await testClient.query(
@@ -17478,6 +17608,20 @@ try {
       [securityManagerId, "1".repeat(64)],
     )
     const replacementEvidenceId = replacementEvidence.rows[0]?.id
+    // Third evidence record for scan retry/exhaustion/supersede-negative coverage.
+    const retryEvidence = await testClient.query(
+      `select * from security.register_evidence(
+         $1, 'security/probe/evidence-3.log', 'evidence-3.log', 'text/plain',
+         4096, $2, 'internal', 'unset', false, null, null, 'Retry and negative-case evidence'
+       )`,
+      [securityManagerId, "3".repeat(64)],
+    )
+    const retryEvidenceId = retryEvidence.rows[0]?.id
+    assert(
+      typeof replacementEvidenceId === "string" && typeof retryEvidenceId === "string",
+      "extra security evidence records register",
+    )
+
     await testClient.query("set local role hivorr_worker")
     await testClient.query(
       "select * from security.claim_evidence_for_scan('security-worker-a', 10, 60000)",
@@ -17492,6 +17636,30 @@ try {
       securityManagerAccountId,
       securityManagerId,
     ])
+    await expectDbSqlState(
+      "select * from security.supersede_evidence($1, $2, $3, 'Reader cannot supersede evidence')",
+      [securityReaderId, securityEvidenceId, replacementEvidenceId],
+      "42501",
+      "security evidence supersede requires admin.security.manage and matching actor",
+    )
+    await expectDbSqlState(
+      "select * from security.supersede_evidence($1, $2, $2, 'Self supersede is invalid')",
+      [securityManagerId, replacementEvidenceId],
+      "22023",
+      "security evidence self-supersede is rejected",
+    )
+    await expectDbSqlState(
+      "select * from security.supersede_evidence($1, $2, $3, 'Replacement is still pending scan')",
+      [securityManagerId, securityEvidenceId, retryEvidenceId],
+      "22023",
+      "security evidence replacement must be clean and active",
+    )
+    await expectDbSqlState(
+      "select * from security.supersede_evidence($1, '00000000-0000-7000-8000-000000000099'::uuid, $2, 'Unknown original evidence')",
+      [securityManagerId, replacementEvidenceId],
+      "P0002",
+      "security evidence supersede requires an existing original",
+    )
     const supersededSecurity = await testClient.query(
       "select * from security.supersede_evidence($1, $2, $3, 'Replacement corrects capture metadata')",
       [securityManagerId, securityEvidenceId, replacementEvidenceId],
@@ -17519,13 +17687,90 @@ try {
       "select count(*)::int as count from security.evidence_access",
     )
     assert(accessVisible.rows[0].count === 1, "API read permission sees evidence access audit rows")
+    await testClient.query("reset role")
+
+    // Retry, lease expiry, backoff and exhaustion boundary (attempts 100 -> 101).
+    await testClient.query(
+      `update security.evidence
+          set scan_attempts = 100,
+              scan_claimed_at = null,
+              scan_claimed_by = null,
+              scan_next_attempt_at = null
+        where id = $1`,
+      [retryEvidenceId],
+    )
+    await testClient.query("set local role hivorr_worker")
     await expectDbSqlState(
-      "insert into security.evidence_access (evidence_id, actor_user_id, access_type, result, purpose) values ($1, $2, 'download', 'allowed', 'direct insert probe')",
-      [securityEvidenceId, securityManagerId],
-      "42501",
-      "API cannot insert evidence access rows directly",
+      "select * from security.claim_evidence_for_scan('security-worker-a', 0, 60000)",
+      [],
+      "22023",
+      "security scan claim rejects invalid limit",
+    )
+    const retryClaim = await testClient.query(
+      "select * from security.claim_evidence_for_scan('security-worker-a', 10, 60000)",
+    )
+    const retryClaimedRow = retryClaim.rows.find((row) => row.id === retryEvidenceId)
+    assert(
+      retryClaimedRow?.attempts === 101,
+      "security scan claim supports attempts beyond 100 without poisoning the queue",
+    )
+    const wrongRelease = await testClient.query(
+      "select security.release_evidence_scan($1, 'security-worker-b', 'wrong worker') as released",
+      [retryEvidenceId],
+    )
+    assert(
+      wrongRelease.rows[0]?.released === false,
+      "wrong worker cannot release a security scan claim",
+    )
+    const released = await testClient.query(
+      "select security.release_evidence_scan($1, 'security-worker-a', 'temporary scanner outage') as released",
+      [retryEvidenceId],
+    )
+    assert(released.rows[0]?.released === true, "owning worker releases a security scan claim")
+    await testClient.query("reset role")
+    const backoffRow = await testClient.query(
+      "select scan_next_attempt_at > now() as backoff from security.evidence where id = $1",
+      [retryEvidenceId],
+    )
+    assert(backoffRow.rows[0]?.backoff === true, "released security scan enters retry backoff")
+    await testClient.query("set local role hivorr_worker")
+    const earlyClaim = await testClient.query(
+      "select * from security.claim_evidence_for_scan('security-worker-a', 10, 60000)",
+    )
+    assert(
+      !earlyClaim.rows.some((row) => row.id === retryEvidenceId),
+      "security scan claim honours retry backoff",
     )
     await testClient.query("reset role")
+    await testClient.query(
+      "update security.evidence set scan_next_attempt_at = now() - interval '1 second' where id = $1",
+      [retryEvidenceId],
+    )
+    await testClient.query("set local role hivorr_worker")
+    const reClaim = await testClient.query(
+      "select * from security.claim_evidence_for_scan('security-worker-a', 10, 60000)",
+    )
+    const reClaimedRow = reClaim.rows.find((row) => row.id === retryEvidenceId)
+    assert(reClaimedRow?.attempts === 102, "security scan re-claims after backoff window")
+    const infectedResult = await testClient.query(
+      "select security.record_evidence_scan($1, 'security-worker-a', 'INFECTED', 'Eicar-Test-Signature') as state",
+      [retryEvidenceId],
+    )
+    assert(
+      infectedResult.rows[0]?.state === "INFECTED",
+      "worker records infected security evidence",
+    )
+    await testClient.query("reset role")
+    const infectedRow = await testClient.query(
+      "select status, scan_state from security.evidence where id = $1",
+      [retryEvidenceId],
+    )
+    assert(
+      infectedRow.rows[0]?.status === "quarantined" &&
+        infectedRow.rows[0]?.scan_state === "INFECTED",
+      "infected security evidence remains quarantined",
+    )
+
     await expectDbSqlState(
       "update security.evidence_access set purpose = 'changed' where id = $1",
       [securityAccessId],
@@ -17551,7 +17796,7 @@ try {
   }
 
   console.log(
-    "database: OK Ã¢â‚¬â€ schemas, platform tables, identity spine, roles, append-only audit, services, messaging, market commerce, errands, logistics and split settlement schema verified",
+    "database: OK — schemas, platform tables, identity spine, roles, append-only audit, services, messaging, market commerce, errands, logistics and split settlement schema verified",
   )
 } finally {
   if (testClient) await testClient.end()

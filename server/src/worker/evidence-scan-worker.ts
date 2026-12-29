@@ -1,6 +1,9 @@
+import { createHash } from "node:crypto"
+
 import { type MalwareScanner, TerminalScanError } from "../integrations/scanner"
 import type { ObjectStorage } from "../integrations/storage"
 import { isAllowedEvidenceContentType } from "../modules/profile/domain/evidence"
+import { isAllowedSecurityEvidenceContentType } from "../modules/security/security"
 import type { EvidenceScanRepository, EvidenceScanSource } from "./evidence-scan-repository"
 import type { OutboxLogger } from "./outbox"
 
@@ -91,6 +94,7 @@ export class EvidenceScanWorker {
             sizeBytes: row.sizeBytes,
             uploadedAt: row.uploadedAt,
             attempts: row.attempts,
+            sha256: row.sha256,
           },
           row.source ?? "profile",
         )
@@ -118,10 +122,14 @@ export class EvidenceScanWorker {
     id: string,
     objectKey: string,
     contentType: string,
-    declared: { sizeBytes: number; uploadedAt: string; attempts: number },
+    declared: { sizeBytes: number; uploadedAt: string; attempts: number; sha256: string },
     source: EvidenceScanSource,
   ): Promise<Outcome> {
-    if (!isAllowedEvidenceContentType(contentType)) {
+    const contentTypeAllowed =
+      source === "security"
+        ? isAllowedSecurityEvidenceContentType(contentType)
+        : isAllowedEvidenceContentType(contentType)
+    if (!contentTypeAllowed) {
       return this.decide(id, "FAILED", `unsupported content type: ${bareType(contentType)}`, source)
     }
 
@@ -187,12 +195,40 @@ export class EvidenceScanWorker {
       return this.release(id, "object disappeared before it could be read", source)
     }
 
+    const digest = createHash("sha256")
+    let hashedBytes = 0
+    let streamCompleted = false
+    const hashingStream = (async function* () {
+      for await (const chunk of read.stream) {
+        digest.update(chunk)
+        hashedBytes += chunk.byteLength
+        yield chunk
+      }
+      streamCompleted = true
+    })()
+
     try {
       const outcome = await this.scanner.scan({
-        stream: read.stream,
+        stream: hashingStream,
         maxBytes: declared.sizeBytes,
       })
-      if (outcome.kind === "clean") return this.decide(id, "CLEAN", outcome.detail, source)
+      if (outcome.kind === "clean") {
+        if (!streamCompleted) {
+          return this.decide(id, "FAILED", "sha256 digest could not be verified", source)
+        }
+        if (hashedBytes !== declared.sizeBytes) {
+          return this.decide(
+            id,
+            "FAILED",
+            `sha256 object size mismatch: read ${hashedBytes} bytes, declared ${declared.sizeBytes}`,
+            source,
+          )
+        }
+        if (digest.digest("hex") !== declared.sha256) {
+          return this.decide(id, "FAILED", "sha256 digest mismatch", source)
+        }
+        return this.decide(id, "CLEAN", outcome.detail, source)
+      }
       if (outcome.kind === "infected") return this.decide(id, "INFECTED", outcome.detail, source)
       return this.decide(id, "FAILED", `scanner error: ${outcome.detail}`, source)
     } catch (error) {

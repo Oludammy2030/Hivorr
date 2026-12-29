@@ -20,7 +20,12 @@ Establish the deterministic, secure foundation for HSI security telemetry and ev
 
 ### Founder-confirmed decisions (29 December 2026)
 
-The founder answered the Phase 2 decision questions and authorised implementation:
+The founder answered the Phase 2 decision questions and authorised implementation. Implementation
+remediation (29 December 2026) additionally made the signed private upload path explicit, enforced
+an approved security-evidence MIME allowlist, verified the stored SHA-256 digest during scanning,
+bound definer actors to the transaction identity, added cursor continuation to the bounded list
+read model, and removed the client-writable access-audit endpoint so access rows are recorded only
+by server-side operations:
 
 | Decision | Founder-confirmed choice |
 |---|---|

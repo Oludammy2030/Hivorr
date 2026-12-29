@@ -50,6 +50,8 @@ create table security.events (
         length(request_resource) between 1 and 500
         and position('?' in request_resource) = 0
         and position('#' in request_resource) = 0
+        and position(chr(10) in request_resource) = 0
+        and position(chr(13) in request_resource) = 0
       )
     ),
   auth_result text
@@ -81,7 +83,7 @@ create table security.events (
     check (
       jsonb_typeof(metadata) = 'object'
       and octet_length(metadata::text) <= 16384
-      and lower(metadata::text) !~ '"(password|passwd|secret|token|api_key|apikey|authorization|cookie|private_key|refresh_token|access_token)"[[:space:]]*:'
+      and lower(metadata::text) !~ '"[a-z0-9_-]*(password|passwd|secret|token|api_?key|apikey|authorization|cookie|private_?key|credential|card_?number|cvv)[a-z0-9_-]*"[[:space:]]*:'
     ),
   dedupe_fingerprint text not null unique
     check (dedupe_fingerprint ~ '^[0-9a-f]{64}$')
@@ -112,7 +114,14 @@ create table security.evidence (
   file_name text not null
     check (length(btrim(file_name)) between 1 and 255),
   mime_type text not null
-    check (length(btrim(mime_type)) between 1 and 120),
+    check (
+      length(btrim(mime_type)) between 1 and 120
+      and lower(btrim(mime_type)) in (
+        'application/pdf', 'image/jpeg', 'image/png', 'text/plain',
+        'application/json', 'application/zip', 'application/gzip',
+        'application/octet-stream'
+      )
+    ),
   size_bytes bigint not null
     check (size_bytes between 1 and 104857600),
   sha256 text not null
@@ -126,7 +135,7 @@ create table security.evidence (
     check (status in ('quarantined', 'active', 'superseded', 'released')),
   supersedes_id uuid references security.evidence (id) on delete restrict,
   source_event_id uuid references security.events (id) on delete restrict,
-  source_case_id uuid,
+  source_case_id uuid references admin.cases (id) on delete restrict,
   registered_by uuid,
   registered_by_service text
     check (registered_by_service is null or length(btrim(registered_by_service)) between 1 and 120),
@@ -136,7 +145,7 @@ create table security.evidence (
   scan_detail text
     check (scan_detail is null or length(scan_detail) <= 500),
   scan_attempts integer not null default 0
-    check (scan_attempts between 0 and 100),
+    check (scan_attempts >= 0),
   scan_claimed_at timestamptz,
   scan_claimed_by text,
   scan_next_attempt_at timestamptz,
@@ -440,6 +449,7 @@ declare
   v_id uuid;
 begin
   if p_actor_user_id is null
+     or platform.current_user_id() is distinct from p_actor_user_id
      or not admin.actor_holds_platform_permission(p_actor_user_id, 'admin.security.manage') then
     raise exception 'security_evidence_manage_forbidden' using errcode = '42501';
   end if;
@@ -485,6 +495,7 @@ declare
   v_replacement_supersedes uuid;
 begin
   if p_actor_user_id is null
+     or platform.current_user_id() is distinct from p_actor_user_id
      or not admin.actor_holds_platform_permission(p_actor_user_id, 'admin.security.manage') then
     raise exception 'security_evidence_manage_forbidden' using errcode = '42501';
   end if;
@@ -505,8 +516,8 @@ begin
   if not found then
     raise exception 'security_evidence_not_found' using errcode = 'P0002';
   end if;
-  if v_original_status <> 'active' then
-    raise exception 'security_evidence_not_active' using errcode = '23514';
+  if v_original_status not in ('active', 'quarantined') then
+    raise exception 'security_evidence_not_supersedable' using errcode = '23514';
   end if;
 
   select e.status, e.scan_state, e.supersedes_id
@@ -557,6 +568,7 @@ declare
   v_id uuid;
 begin
   if p_actor_user_id is null
+     or platform.current_user_id() is distinct from p_actor_user_id
      or not (
        admin.actor_holds_platform_permission(p_actor_user_id, 'admin.security.read')
        or admin.actor_holds_platform_permission(p_actor_user_id, 'admin.security.manage')

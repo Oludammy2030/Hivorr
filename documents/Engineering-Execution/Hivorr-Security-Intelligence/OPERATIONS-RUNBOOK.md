@@ -22,69 +22,162 @@ and no purge path exists.
 
 Approved internal source catalogue: `api`, `worker`, `security_service`,
 `admin_audit`, `identity_auth`. External Cloudflare/WAF/provider ingestion is
-deferred to a separately approved integration.
+deferred to a separately approved integration. Phase 2 currently emits
+`security_service` events for evidence registration/supersede/access reads; the
+other catalogue sources are available for later approved internal producers and
+must route through `SecurityService.recordEvent(...)` (not direct table or
+function calls) so hashing and minimisation are applied.
 
-Server code calls `SecurityService.recordEvent(...)`; there is no public HTTP
-ingestion endpoint. The database call is
+There is no public HTTP ingestion endpoint. The database call is
 `security.append_event(jsonb)`, executable only by `hivorr_api` and
 `hivorr_worker`. Events are deduplicated by SHA-256 `dedupe_fingerprint`:
 replaying the same observation returns the existing event id with
 `inserted = false`. Raw network identifiers supplied to the service are hashed
-with SHA-256 before persistence; metadata containing credential/secret keys or
-obvious secret values is rejected. Events reject update, delete and truncate.
+with SHA-256 before persistence and never stored; metadata is limited to 16 KB
+and rejects credential/secret-like keys (including substring variants such as
+`client_secret` or `user_password`), obvious credential values, raw IPv4
+addresses and email addresses. Events reject update, delete and truncate.
 
 ## Security evidence handling
 
-1. Upload the object to the existing private R2 bucket under a `security/`
-   key prefix. The bucket/credentials stay environment-local and are never
-   exposed to clients.
-2. Register metadata through `POST /v1/control/security/evidence` (requires
-   `admin.security.manage`). Provide the `security/` storage key, file name,
-   MIME type, bounded size, SHA-256 digest, classification, optional retention
-   class (`unset` default, `standard`, `extended`), legal-hold flag, optional
-   source event/case reference and a reason.
-3. New evidence starts `quarantined` with `scan_state = PENDING`. The existing
-   ClamAV evidence-scan worker claims the `security` source through
-   worker-only definer functions. `CLEAN` moves the record to `active`;
-   `INFECTED`/`FAILED` remain quarantined; transient scanner failures release
-   with 30-second exponential backoff capped at 30 minutes.
-4. Originals are immutable. A correction registers a new clean evidence record
-   and calls `POST /v1/control/security/evidence/{id}/supersede` with the
-   replacement id and reason. The original is retained with status `superseded`
-   and the replacement carries `supersedes_id`.
-5. There is no delete path, no evidence download endpoint and no public or
-   Attack Watch exposure in Phase 2. Metadata reads are audited in
-   `platform.audit_log`; `GET /v1/control/security/evidence/{id}` also appends a
-   `metadata_read` row to `security.evidence_access`. Future download/export
-   actions must record their attempts through
-   `POST /v1/control/security/evidence/{id}/access` or an approved successor
-   design before exposing any signed URL.
+### Approved content types
 
-## Access and capabilities
+Security evidence accepts only the explicit HSI allowlist (the shared ClamAV
+worker applies this wider set only to the `security` source; its other sources
+keep their existing allowlists):
 
-- `admin.security.read`: read bounded event/evidence metadata and record
-  evidence access; seeded to `founder`, `governance_admin`, `auditor`.
-- `admin.security.manage`: register evidence and supersede an active record
-  with a clean replacement; seeded to `founder`, `governance_admin`.
+- `application/pdf`, `image/jpeg`, `image/png`
+- `text/plain`, `application/json`
+- `application/zip`, `application/gzip`
+- `application/octet-stream`
+
+The stored MIME type is normalised to the bare lowercase media type. The
+uploaded object's R2 `Content-Type` must equal that bare type; the worker marks a
+different stored type terminal `FAILED`.
+
+### Preferred upload flow (signed private R2 PUT)
+
+1. Call `POST /v1/control/security/evidence/upload` (requires
+   `admin.security.manage` and configured private R2 storage). The API validates
+   the metadata, creates the `security/<yyyymmdd>/<uuid>` key and quarantined
+   `PENDING` evidence record, and returns a short-lived (10 minute) private R2
+   pre-signed PUT URL plus the exact required headers. The API never handles
+   evidence bytes. If private storage is not configured the endpoint fails closed
+   with `503 SERVICE_UNAVAILABLE`.
+2. PUT the exact bytes to the returned URL with the returned headers and the
+   declared SHA-256/size. The existing client-visible verification upload flow
+   is not changed by Phase 2.
+3. The existing ClamAV evidence-scan worker claims the record through the
+   `security` scan source. It verifies object size, content type and the SHA-256
+   digest while streaming to the scanner. `CLEAN` moves the record to `active`;
+   digest mismatch, an unread/partially consumed stream, `INFECTED` or `FAILED`
+   keep it `quarantined` with the terminal verdict shown truthfully. Transient
+   scanner/storage failures release with 30-second exponential backoff capped at
+   30 minutes. There is no 100-attempt hard ceiling; the worker's configured
+   retry budget and 24-hour abandonment window handle exhausted items.
+
+### Manual registration flow
+
+`POST /v1/control/security/evidence` accepts metadata for an object already
+placed in the private bucket under a validated `security/` key (with `..` and
+`//` rejected), with the same MIME allowlist and a mandatory reason. It follows
+the same quarantine/scan/digest-verification path and is intended for approved
+out-of-band collection tooling using a least-privilege server-side credential.
+Never expose bucket credentials or pre-signed URLs outside the control/session
+workflow; there is no public bucket or unauthenticated upload path.
+
+### Immutability, corrections and retention
+
+Originals are immutable: update/delete/truncate guards and immutable-field
+checks prevent altering the storage key, file metadata, digest or registered
+actor. A correction registers a new clean evidence record and calls
+`POST /v1/control/security/evidence/{id}/supersede` with the replacement id and
+reason. The original is retained as `superseded`; the replacement carries
+`supersedes_id`. The original may be `active` or `quarantined` (including
+terminal `FAILED`) so a bad/unsupported capture does not become an unresolvable
+dead end, but an already `superseded` record cannot be superseded again. The
+replacement must be `active` with `CLEAN` scan state and not already linked as a
+superseder.
+
+There is no delete path, no evidence download endpoint and no public or Attack
+Watch exposure in Phase 2. `security.evidence.status = 'released'` is reserved
+and no transition to it is implemented.
+
+## Access, auditing and capabilities
+
+- `admin.security.read`: read bounded event/evidence metadata; seeded to
+  `founder`, `governance_admin`, `auditor`.
+- `admin.security.manage`: register/upload evidence and supersede a record with
+  a clean replacement; seeded to `founder`, `governance_admin`.
 - Both are control-audience only. Forced RLS requires the platform-scoped
   permission; roles without it (and app/staff/partner sessions) see no rows.
-- `hivorr_readonly` has no usage or object privilege on `security`.
+  `hivorr_readonly` has no usage or object privilege on `security`.
+- Control endpoints are rate-limited per actor (read bucket 60/minute, write
+  bucket 30/15 minutes) and audited in `platform.audit_log` (`security.events_read`,
+  `security.evidence_listed`, `security.evidence_accessed`,
+  `security.evidence_registered`, `security.evidence_superseded`).
+- `GET /v1/control/security/evidence` appends a `metadata_read` row to
+  `security.evidence_access` for every returned evidence record;
+  `GET /v1/control/security/evidence/{id}` records one for that record. List
+  endpoints use bounded `limit` (1-100) with opaque `cursor` continuation and
+  return `nextCursor`.
+- Phase 2 exposes no endpoint that lets a client author an access result or
+  download/export outcome. Future download/export implementation must record
+  those attempts server-side through the restricted definer function. Denied
+  requests refused before evidence lookup, and access-audit read endpoints, are
+  deferred to the later Control Room phase; no evidence payload or object bytes
+  are returned by the Phase 2 API.
+- Definer functions bind `p_actor_user_id` to `platform.current_user_id()` and
+  re-check the platform permission, so a mismatched actor or missing identity
+  fails closed.
 - `hivorr_api` has select-only table grants and execute only on the approved
   API definer functions. `hivorr_worker` has no direct table grants and execute
   only on the worker scan functions plus `append_event`.
-- Verify definer ownership in each deployed environment, as with the other
-  modules: the migration role (`hivorr_migrator`/`postgres`) must own the
-  functions and satisfy the owner-only definer policies under forced RLS.
+
+## Deployment and operational prerequisites
+
+1. **Apply migrations before deploying the API/worker image.** Production uses
+   separate manual migration/deploy workflows; run the migration workflow (or
+   `pnpm migrations:apply --plan` then apply) first. The repository tolerates the
+   new `security` scan source being absent during a rollout window so existing
+   evidence sources keep scanning, but the new security endpoints and worker
+   scan require `20261229001000_security_create_telemetry_evidence.sql`.
+2. **Verify definer ownership after migration** (run read-only as the
+   migration/owner role or an authorised operator):
+   ```sql
+   select p.proname, pg_get_userbyid(p.proowner) as owner
+     from pg_proc p
+     join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'security' and p.prosecdef
+    order by p.proname;
+   ```
+   Owners must be `postgres` or `hivorr_migrator` (the roles named in the
+   owner-only definer RLS policies). Confirm `security` schema usage is granted
+   only to `hivorr_api` and `hivorr_worker`, and no `hivorr_readonly`/`public`
+   access exists.
+3. **Confirm private R2 storage is configured** in the target environment before
+   using the signed upload endpoint; otherwise it fails closed with `503`.
+4. **Confirm the ClamAV evidence-scan worker is running.** Staging workflows
+   scale the worker to zero after deployment; start it with
+   `scripts/staging-start.ps1`. Production worker/scanner start is a manual
+   platform step in the release procedure. Evidence stays `quarantined` /
+   `PENDING` until a worker claims it.
+5. **Verify the scan transition** after registration/upload: `security.evidence`
+   should move `PENDING` -> `CLEAN`/`active` (or terminal `FAILED`/`INFECTED`
+   with an explanatory `scan_detail`); a digest mismatch is reported as
+   `FAILED` with `sha256 digest mismatch` and must not be treated as clean.
+6. **Queue fairness limitation:** the shared scan repository claims existing
+   sources first and `security` last in each cycle; a sustained backlog in other
+   sources could delay security evidence scanning. Phase 2 volume is expected to
+   be low; revisit quotas/round-robin if HSI volume grows.
 
 ## Limitations and open items
 
 - Retention values, deletion policy, legal-hold release procedure and
   hash-chain/signed manifest tamper evidence remain `[OPEN]`/future approved
-  phases. `security.evidence.status = 'released'` is reserved and no transition
-  to it is implemented.
+  phases.
 - No external telemetry-provider or SIEM integration is active; API-19 / DAT-33
   integration record is documented in `ARCHITECTURE.md` §9.2.
 - Phase 2 adds no production activation, credentials, staging secret changes or
-  provider account changes. The migration and worker scan source are exercised
-  by disposable-database tests; production use requires the normal founder
-  approval and staged rollout.
+  provider account changes. Production use requires the normal founder approval
+  and staged rollout.

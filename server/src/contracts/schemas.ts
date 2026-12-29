@@ -2186,14 +2186,11 @@ const securityEvidenceStatusSchema = z.enum(["quarantined", "active", "supersede
 
 const securityScanStateSchema = z.enum(["PENDING", "CLEAN", "INFECTED", "FAILED"])
 
-const securityAccessTypeSchema = z.enum(["metadata_read", "download", "export"])
-
-const securityAccessResultSchema = z.enum(["allowed", "denied", "failed"])
-
 const securityListLimitSchema = z.string().regex(/^\d+$/)
 
 export const securityEventListQuerySchema = z.strictObject({
   limit: securityListLimitSchema.optional(),
+  cursor: z.string().min(3).max(200).optional(),
   source: securityEventSourceSchema.optional(),
   category: securityEventCategorySchema.optional(),
   severity: securitySeveritySchema.optional(),
@@ -2202,6 +2199,7 @@ export const securityEventListQuerySchema = z.strictObject({
 
 export const securityEvidenceListQuerySchema = z.strictObject({
   limit: securityListLimitSchema.optional(),
+  cursor: z.string().min(3).max(200).optional(),
   status: securityEvidenceStatusSchema.optional(),
 })
 
@@ -2235,6 +2233,7 @@ export const securityEventViewResponse = z.object({
 export const securityEventListResponse = z.object({
   generatedAt: z.string(),
   limit: z.number().int().min(1).max(100),
+  nextCursor: z.string().nullable(),
   events: z.array(securityEventViewResponse).max(100),
 })
 
@@ -2264,6 +2263,7 @@ export const securityEvidenceViewResponse = z.object({
 export const securityEvidenceListResponse = z.object({
   generatedAt: z.string(),
   limit: z.number().int().min(1).max(100),
+  nextCursor: z.string().nullable(),
   evidence: z.array(securityEvidenceViewResponse).max(100),
 })
 
@@ -2286,14 +2286,23 @@ export const supersedeSecurityEvidenceRequest = z.strictObject({
   reason: z.string().min(5).max(2000),
 })
 
-export const recordSecurityEvidenceAccessRequest = z.strictObject({
-  accessType: securityAccessTypeSchema,
-  result: securityAccessResultSchema,
-  purpose: z.string().min(3).max(500),
-  correlationId: z.string().min(1).max(120).optional(),
+export const securityEvidenceUploadRequest = z.strictObject({
+  fileName: z.string().min(1).max(255),
+  mimeType: z.string().min(1).max(120),
+  sizeBytes: z.number().int().positive().max(104857600),
+  sha256: z.string().regex(/^[0-9a-fA-F]{64}$/),
+  classification: securityClassificationSchema,
+  retentionClass: securityRetentionClassSchema.optional(),
+  legalHold: z.boolean().optional(),
+  sourceEventId: z.string().uuid().nullable().optional(),
+  sourceCaseId: z.string().uuid().nullable().optional(),
+  reason: z.string().min(5).max(2000),
 })
 
-export const securityEvidenceAccessResponse = z.object({
-  recorded: z.literal(true),
-  accessId: z.string(),
+export const securityEvidenceUploadResponse = z.object({
+  evidenceId: z.string(),
+  uploadUrl: z.string(),
+  headers: z.record(z.string(), z.string()),
+  expiresAt: z.string(),
+  scanState: securityScanStateSchema,
 })

@@ -1,16 +1,17 @@
+import { randomUUID } from "node:crypto"
+
 import { Inject, Injectable } from "@nestjs/common"
 import type { PoolClient } from "pg"
 
 import { ApiError } from "../../common/errors"
 import { DatabaseService } from "../../db/database.service"
+import { OBJECT_STORAGE, type ObjectStorage } from "../../integrations/storage"
 import type { RequestContext } from "../identity"
 import { appendAudit } from "../platform"
 import {
   SECURITY_EVIDENCE_STATUSES,
   createSecurityEventFingerprint,
   hashNetworkIdentifier,
-  isSecurityAccessResult,
-  isSecurityAccessType,
   isSecurityAuthResult,
   isSecurityClassification,
   isSecurityDefensiveAction,
@@ -26,9 +27,8 @@ import {
   isValidEventType,
   isValidRequestResource,
   isValidSecurityStorageKey,
+  normalizeSecurityEvidenceContentType,
   securityMetadataError,
-  type SecurityAccessResult,
-  type SecurityAccessType,
   type SecurityAuthResult,
   type SecurityClassification,
   type SecurityDefensiveAction,
@@ -52,6 +52,7 @@ interface IdentityInput {
 
 export interface SecurityEventListFilters {
   readonly limit?: number
+  readonly cursor?: string
   readonly source?: SecurityEventSource
   readonly category?: SecurityEventCategory
   readonly severity?: SecuritySeverity
@@ -60,6 +61,7 @@ export interface SecurityEventListFilters {
 
 export interface SecurityEvidenceListFilters {
   readonly limit?: number
+  readonly cursor?: string
   readonly status?: SecurityEvidenceStatus
 }
 
@@ -71,13 +73,36 @@ export interface SecurityEventAppendResult {
 export interface SecurityEventListResult {
   readonly generatedAt: string
   readonly limit: number
+  readonly nextCursor: string | null
   readonly events: readonly SecurityEventView[]
 }
 
 export interface SecurityEvidenceListResult {
   readonly generatedAt: string
   readonly limit: number
+  readonly nextCursor: string | null
   readonly evidence: readonly SecurityEvidenceView[]
+}
+
+export interface SecurityEvidenceUploadView {
+  readonly evidenceId: string
+  readonly uploadUrl: string
+  readonly headers: Readonly<Record<string, string>>
+  readonly expiresAt: string
+  readonly scanState: SecurityScanState
+}
+
+export interface SecurityEvidenceUploadInput {
+  readonly fileName: string
+  readonly mimeType: string
+  readonly sizeBytes: number
+  readonly sha256: string
+  readonly classification: SecurityClassification
+  readonly retentionClass?: SecurityRetentionClass
+  readonly legalHold?: boolean
+  readonly sourceEventId?: string | null
+  readonly sourceCaseId?: string | null
+  readonly reason: string
 }
 
 interface SecurityEventRow {
@@ -225,6 +250,13 @@ function mapSecurityError(error: unknown): never {
         "The security storage key or event fingerprint already exists.",
         409,
       )
+    case "23503":
+      throw new ApiError(
+        "VALIDATION_FAILED",
+        "The referenced source event or case does not exist.",
+        400,
+      )
+    case "22001":
     case "22023":
     case "22007":
     case "22P02":
@@ -258,6 +290,31 @@ function limitFrom(value: number | undefined): number {
     throw validation("The limit must be an integer between 1 and 100.")
   }
   return value
+}
+
+function parseListCursor(
+  value: string | undefined,
+): { readonly at: string; readonly id: string } | null {
+  if (value === undefined) return null
+  const trimmed = value.trim()
+  if (!trimmed) return null
+  const separator = trimmed.indexOf("|")
+  if (separator <= 0) throw validation("The cursor is not valid.")
+  const at = trimmed.slice(0, separator)
+  const id = trimmed.slice(separator + 1)
+  if (Number.isNaN(Date.parse(at)) || !isUuid(id)) {
+    throw validation("The cursor is not valid.")
+  }
+  return { at, id }
+}
+
+function cursorFor(
+  hasMore: boolean,
+  rows: readonly { readonly at: string | Date; readonly id: string }[],
+): string | null {
+  if (!hasMore || rows.length === 0) return null
+  const last = rows[rows.length - 1]
+  return last ? `${iso(last.at)}|${last.id}` : null
 }
 
 function prepareEvent(input: SecurityEventInput): Record<string, unknown> {
@@ -485,9 +542,9 @@ function validateRegistration(input: RegistrationInput): {
   if (fileName.length < 1 || fileName.length > 255) {
     throw validation("The file name must be between 1 and 255 characters.")
   }
-  const mimeType = input.mimeType.trim()
-  if (mimeType.length < 1 || mimeType.length > 120) {
-    throw validation("The MIME type must be between 1 and 120 characters.")
+  const mimeType = normalizeSecurityEvidenceContentType(input.mimeType)
+  if (mimeType === null) {
+    throw validation("The security evidence MIME type is not in the approved allowlist.")
   }
   if (!Number.isInteger(input.sizeBytes) || input.sizeBytes < 1 || input.sizeBytes > 104857600) {
     throw validation("The evidence size must be between 1 and 104857600 bytes.")
@@ -502,6 +559,9 @@ function validateRegistration(input: RegistrationInput): {
   const retentionClass = input.retentionClass ?? "unset"
   if (!isSecurityRetentionClass(retentionClass)) {
     throw validation("The retention class is not valid.")
+  }
+  if (input.legalHold !== undefined && typeof input.legalHold !== "boolean") {
+    throw validation("The legal hold flag must be a boolean.")
   }
   const sourceEventId = input.sourceEventId?.trim() || null
   if (sourceEventId !== null && !isUuid(sourceEventId)) {
@@ -530,9 +590,14 @@ function validateRegistration(input: RegistrationInput): {
   }
 }
 
+type ValidatedRegistration = ReturnType<typeof validateRegistration>
+
 @Injectable()
 export class SecurityService {
-  constructor(@Inject(DatabaseService) private readonly database: DatabaseService) {}
+  constructor(
+    @Inject(DatabaseService) private readonly database: DatabaseService,
+    @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
+  ) {}
 
   /**
    * Deterministic internal ingestion entry point. No public HTTP route exposes
@@ -571,6 +636,7 @@ export class SecurityService {
     context: RequestContext,
   ): Promise<SecurityEventListResult> {
     const limit = limitFrom(filters.limit)
+    const cursor = parseListCursor(filters.cursor)
     if (filters.source !== undefined && !isSecurityEventSource(filters.source)) {
       throw validation("The event source filter is not in the approved catalogue.")
     }
@@ -603,7 +669,14 @@ export class SecurityService {
           if (filters.correlationId !== undefined) {
             add("correlation_id", filters.correlationId.trim())
           }
-          parameters.push(limit)
+          if (cursor) {
+            parameters.push(cursor.at)
+            const atParam = parameters.length
+            parameters.push(cursor.id)
+            const idParam = parameters.length
+            clauses.push(`(occurred_at, id) < ($${atParam}::timestamptz, $${idParam}::uuid)`)
+          }
+          parameters.push(limit + 1)
           const where = clauses.length > 0 ? `where ${clauses.join(" and ")}` : ""
           const result = await transaction.query<SecurityEventRow>(
             `select ${EVENT_COLUMNS}
@@ -613,7 +686,13 @@ export class SecurityService {
               limit $${parameters.length}`,
             parameters,
           )
-          const events = result.rows.map(toEventView)
+          const hasMore = result.rows.length > limit
+          const page = result.rows.slice(0, limit)
+          const events = page.map(toEventView)
+          const nextCursor = cursorFor(
+            hasMore,
+            page.map((row) => ({ at: row.occurred_at, id: row.id })),
+          )
           await appendAudit(transaction.client, {
             actorType: "admin",
             actorId: identity.userId,
@@ -624,6 +703,8 @@ export class SecurityService {
             targetId: "recent",
             afterSummary: {
               limit,
+              cursor: filters.cursor ?? null,
+              nextCursor,
               source: filters.source ?? null,
               category: filters.category ?? null,
               severity: filters.severity ?? null,
@@ -635,7 +716,7 @@ export class SecurityService {
             userAgent: context.userAgent,
             correlationId: context.correlationId,
           })
-          return { generatedAt: new Date().toISOString(), limit, events }
+          return { generatedAt: new Date().toISOString(), limit, nextCursor, events }
         },
       )
     } catch (error) {
@@ -649,6 +730,7 @@ export class SecurityService {
     context: RequestContext,
   ): Promise<SecurityEvidenceListResult> {
     const limit = limitFrom(filters.limit)
+    const cursor = parseListCursor(filters.cursor)
     if (
       filters.status !== undefined &&
       !(SECURITY_EVIDENCE_STATUSES as readonly string[]).includes(filters.status)
@@ -661,12 +743,20 @@ export class SecurityService {
         { identity: { accountId: identity.accountId, userId: identity.userId } },
         async (transaction) => {
           const parameters: unknown[] = []
-          let where = ""
+          const clauses: string[] = []
           if (filters.status !== undefined) {
             parameters.push(filters.status)
-            where = `where status = $${parameters.length}`
+            clauses.push(`status = $${parameters.length}`)
           }
-          parameters.push(limit)
+          if (cursor) {
+            parameters.push(cursor.at)
+            const atParam = parameters.length
+            parameters.push(cursor.id)
+            const idParam = parameters.length
+            clauses.push(`(registered_at, id) < ($${atParam}::timestamptz, $${idParam}::uuid)`)
+          }
+          parameters.push(limit + 1)
+          const where = clauses.length > 0 ? `where ${clauses.join(" and ")}` : ""
           const result = await transaction.query<SecurityEvidenceRow>(
             `select ${EVIDENCE_COLUMNS}
                from security.evidence
@@ -675,7 +765,24 @@ export class SecurityService {
               limit $${parameters.length}`,
             parameters,
           )
-          const evidence = result.rows.map(toEvidenceView)
+          const hasMore = result.rows.length > limit
+          const page = result.rows.slice(0, limit)
+          for (const row of page) {
+            await transaction.query(
+              `select security.record_evidence_access($1, $2, 'metadata_read', $3, $4, 'allowed')`,
+              [
+                identity.userId,
+                row.id,
+                "control portal security evidence metadata list read",
+                context.correlationId ?? null,
+              ],
+            )
+          }
+          const evidence = page.map(toEvidenceView)
+          const nextCursor = cursorFor(
+            hasMore,
+            page.map((row) => ({ at: row.registered_at, id: row.id })),
+          )
           await appendAudit(transaction.client, {
             actorType: "admin",
             actorId: identity.userId,
@@ -686,6 +793,8 @@ export class SecurityService {
             targetId: "recent",
             afterSummary: {
               limit,
+              cursor: filters.cursor ?? null,
+              nextCursor,
               status: filters.status ?? null,
               count: evidence.length,
             },
@@ -694,7 +803,7 @@ export class SecurityService {
             userAgent: context.userAgent,
             correlationId: context.correlationId,
           })
-          return { generatedAt: new Date().toISOString(), limit, evidence }
+          return { generatedAt: new Date().toISOString(), limit, nextCursor, evidence }
         },
       )
     } catch (error) {
@@ -757,6 +866,81 @@ export class SecurityService {
     }
   }
 
+  private async registerEvidenceInTransaction(
+    client: PoolClient,
+    identity: IdentityInput,
+    validated: ValidatedRegistration,
+    context: RequestContext,
+  ): Promise<SecurityEvidenceRow> {
+    const result = await client.query<SecurityEvidenceRow>(
+      `select ${EVIDENCE_COLUMNS}
+         from security.register_evidence(
+           $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
+         )`,
+      [
+        identity.userId,
+        validated.storageKey,
+        validated.fileName,
+        validated.mimeType,
+        validated.sizeBytes,
+        validated.sha256,
+        validated.classification,
+        validated.retentionClass,
+        validated.legalHold,
+        validated.sourceEventId,
+        validated.sourceCaseId,
+        validated.reason,
+      ],
+    )
+    const row = result.rows[0]
+    if (!row) throw new Error("The security evidence was not returned by the database.")
+
+    await appendAudit(client, {
+      actorType: "admin",
+      actorId: identity.userId,
+      actorAudience: context.audience,
+      environment: context.environment,
+      action: "security.evidence_registered",
+      targetType: "security_evidence",
+      targetId: row.id,
+      afterSummary: {
+        evidenceId: row.id,
+        fileName: row.file_name,
+        sha256: row.sha256,
+        classification: row.classification,
+        retentionClass: row.retention_class,
+        legalHold: row.legal_hold,
+        status: row.status,
+        scanState: row.scan_state,
+      },
+      reason: validated.reason,
+      capability: "admin.security.manage",
+      ip: context.ip,
+      userAgent: context.userAgent,
+      correlationId: context.correlationId,
+    })
+    await this.appendEventInTransaction(client, {
+      eventSource: "security_service",
+      eventType: "security.evidence_registered",
+      category: "data_access",
+      severity: "informational",
+      classification: "internal",
+      authResult: "authenticated",
+      defensiveAction: "none",
+      defensiveResult: "not_applicable",
+      actorUserId: identity.userId,
+      correlationId: context.correlationId ?? null,
+      evidenceRef: row.id,
+      metadata: {
+        evidenceId: row.id,
+        classification: row.classification,
+        retentionClass: row.retention_class,
+        legalHold: row.legal_hold,
+      },
+    })
+    return row
+  }
+
   async registerEvidence(
     identity: IdentityInput,
     input: RegistrationInput,
@@ -767,73 +951,61 @@ export class SecurityService {
       return await this.database.withTransaction(
         { identity: { accountId: identity.accountId, userId: identity.userId } },
         async (transaction) => {
-          const result = await transaction.query<SecurityEvidenceRow>(
-            `select ${EVIDENCE_COLUMNS}
-               from security.register_evidence(
-                 $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
-               )`,
-            [
-              identity.userId,
-              validated.storageKey,
-              validated.fileName,
-              validated.mimeType,
-              validated.sizeBytes,
-              validated.sha256,
-              validated.classification,
-              validated.retentionClass,
-              validated.legalHold,
-              validated.sourceEventId,
-              validated.sourceCaseId,
-              validated.reason,
-            ],
+          const row = await this.registerEvidenceInTransaction(
+            transaction.client,
+            identity,
+            validated,
+            context,
           )
-          const row = result.rows[0]
-          if (!row) throw new Error("The security evidence was not returned by the database.")
-
-          await appendAudit(transaction.client, {
-            actorType: "admin",
-            actorId: identity.userId,
-            actorAudience: context.audience,
-            environment: context.environment,
-            action: "security.evidence_registered",
-            targetType: "security_evidence",
-            targetId: row.id,
-            afterSummary: {
-              evidenceId: row.id,
-              fileName: row.file_name,
-              sha256: row.sha256,
-              classification: row.classification,
-              retentionClass: row.retention_class,
-              legalHold: row.legal_hold,
-              status: row.status,
-              scanState: row.scan_state,
-            },
-            reason: validated.reason,
-            capability: "admin.security.manage",
-            ip: context.ip,
-            userAgent: context.userAgent,
-            correlationId: context.correlationId,
-          })
-          await this.appendEventInTransaction(transaction.client, {
-            eventSource: "security_service",
-            eventType: "security.evidence_registered",
-            category: "data_access",
-            severity: "informational",
-            classification: "internal",
-            authResult: "authenticated",
-            defensiveAction: "none",
-            defensiveResult: "not_applicable",
-            actorUserId: identity.userId,
-            correlationId: context.correlationId ?? null,
-            evidenceRef: row.id,
-            metadata: {
-              evidenceId: row.id,
-              classification: row.classification,
-              retentionClass: row.retention_class,
-              legalHold: row.legal_hold,
-            },
-          })
           return toEvidenceView(row)
+        },
+      )
+    } catch (error) {
+      mapSecurityError(error)
+    }
+  }
+
+  /**
+   * Creates the quarantined metadata record and returns a short-lived private
+   * R2 pre-signed PUT URL. The API never handles the evidence bytes.
+   */
+  async beginEvidenceUpload(
+    identity: IdentityInput,
+    input: SecurityEvidenceUploadInput,
+    context: RequestContext,
+  ): Promise<SecurityEvidenceUploadView> {
+    if (!this.storage.configured) {
+      throw new ApiError(
+        "SERVICE_UNAVAILABLE",
+        "Private security evidence storage is not configured.",
+        503,
+      )
+    }
+    const day = new Date().toISOString().slice(0, 10).replace(/-/g, "")
+    const storageKey = `security/${day}/${randomUUID()}`
+    const validated = validateRegistration({ ...input, storageKey })
+    try {
+      return await this.database.withTransaction(
+        { identity: { accountId: identity.accountId, userId: identity.userId } },
+        async (transaction) => {
+          const row = await this.registerEvidenceInTransaction(
+            transaction.client,
+            identity,
+            validated,
+            context,
+          )
+          const upload = this.storage.presignUpload({
+            key: validated.storageKey,
+            contentType: validated.mimeType,
+            expiresIn: 600,
+          })
+          return {
+            evidenceId: row.id,
+            uploadUrl: upload.url,
+            headers: upload.headers,
+            expiresAt: upload.expiresAt,
+            scanState: row.scan_state as SecurityScanState,
+          }
         },
       )
     } catch (error) {
@@ -879,7 +1051,7 @@ export class SecurityService {
             targetId: input.replacementId,
             beforeSummary: {
               originalEvidenceId: input.evidenceId,
-              originalStatus: "active",
+              originalStatus: "active_or_quarantined",
               replacementId: input.replacementId,
             },
             afterSummary: {
@@ -912,100 +1084,6 @@ export class SecurityService {
             },
           })
           return toEvidenceView(row)
-        },
-      )
-    } catch (error) {
-      mapSecurityError(error)
-    }
-  }
-
-  async recordEvidenceAccess(
-    identity: IdentityInput,
-    input: {
-      evidenceId: string
-      accessType: SecurityAccessType
-      result: SecurityAccessResult
-      purpose: string
-      correlationId?: string | null
-      context: RequestContext
-    },
-  ): Promise<{ readonly recorded: true; readonly accessId: string }> {
-    if (!isUuid(input.evidenceId)) {
-      throw validation("The evidence id is not valid.")
-    }
-    if (!isSecurityAccessType(input.accessType)) {
-      throw validation("The evidence access type is not valid.")
-    }
-    if (!isSecurityAccessResult(input.result)) {
-      throw validation("The evidence access result is not valid.")
-    }
-    const purpose = input.purpose.trim()
-    if (purpose.length < 3 || purpose.length > 500) {
-      throw validation("An access purpose of between 3 and 500 characters is required.")
-    }
-    const correlationId =
-      input.correlationId === undefined || input.correlationId === null
-        ? (input.context.correlationId ?? null)
-        : input.correlationId.trim()
-    if (correlationId !== null && (correlationId.length < 1 || correlationId.length > 120)) {
-      throw validation("The correlation id must be between 1 and 120 characters.")
-    }
-    try {
-      return await this.database.withTransaction(
-        { identity: { accountId: identity.accountId, userId: identity.userId } },
-        async (transaction) => {
-          const result = await transaction.query<{ access_id: string }>(
-            `select security.record_evidence_access($1, $2, $3, $4, $5, $6) as access_id`,
-            [
-              identity.userId,
-              input.evidenceId,
-              input.accessType,
-              purpose,
-              correlationId,
-              input.result,
-            ],
-          )
-          const accessId = result.rows[0]?.access_id
-          if (!accessId) throw new Error("The security evidence access record was not returned.")
-
-          await appendAudit(transaction.client, {
-            actorType: "admin",
-            actorId: identity.userId,
-            actorAudience: input.context.audience,
-            environment: input.context.environment,
-            action: "security.evidence_access_recorded",
-            targetType: "security_evidence",
-            targetId: input.evidenceId,
-            afterSummary: {
-              accessId,
-              evidenceId: input.evidenceId,
-              accessType: input.accessType,
-              result: input.result,
-            },
-            capability: "admin.security.read",
-            ip: input.context.ip,
-            userAgent: input.context.userAgent,
-            correlationId: correlationId ?? undefined,
-          })
-          await this.appendEventInTransaction(transaction.client, {
-            eventSource: "security_service",
-            eventType: "security.evidence_access_recorded",
-            category: "data_access",
-            severity: "informational",
-            classification: "internal",
-            authResult: "authenticated",
-            defensiveAction: "none",
-            defensiveResult: "not_applicable",
-            actorUserId: identity.userId,
-            correlationId,
-            evidenceRef: accessId,
-            metadata: {
-              evidenceId: input.evidenceId,
-              accessType: input.accessType,
-              result: input.result,
-            },
-          })
-          return { recorded: true as const, accessId }
         },
       )
     } catch (error) {

@@ -106,6 +106,20 @@ function uploadedIso(value: string | Date): string {
   return value instanceof Date ? value.toISOString() : value
 }
 
+const MISSING_SECURITY_SCAN_SOURCE_CODES = new Set(["42883", "42P01", "3F000"])
+
+/**
+ * During a rollout where the worker image is deployed before the security
+ * migration, the security scan functions do not exist yet. Treat that one
+ * source as empty so existing evidence sources keep scanning; once migrated,
+ * real errors still surface.
+ */
+export function isMissingSecurityScanSource(error: unknown): boolean {
+  if (typeof error !== "object" || error === null || !("code" in error)) return false
+  const code = (error as { code?: unknown }).code
+  return typeof code === "string" && MISSING_SECURITY_SCAN_SOURCE_CODES.has(code)
+}
+
 function toProfileClaimed(row: ProfileClaimRow): ClaimedEvidence {
   return {
     id: row.id,
@@ -233,11 +247,15 @@ export class EvidenceScanRepository {
       claimed.push(...disputeEvidence.rows.map(toAdminClaimed))
     }
     if (claimed.length < limit) {
-      const securityEvidence = await this.pool.query<SecurityClaimRow>(
-        "select * from security.claim_evidence_for_scan($1, $2, $3)",
-        [this.workerId, limit - claimed.length, this.leaseMs],
-      )
-      claimed.push(...securityEvidence.rows.map(toSecurityClaimed))
+      try {
+        const securityEvidence = await this.pool.query<SecurityClaimRow>(
+          "select * from security.claim_evidence_for_scan($1, $2, $3)",
+          [this.workerId, limit - claimed.length, this.leaseMs],
+        )
+        claimed.push(...securityEvidence.rows.map(toSecurityClaimed))
+      } catch (error) {
+        if (!isMissingSecurityScanSource(error)) throw error
+      }
     }
     return claimed.sort((left, right) => left.uploadedAt.localeCompare(right.uploadedAt))
   }

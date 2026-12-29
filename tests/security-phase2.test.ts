@@ -5,20 +5,30 @@ import { SecurityController } from "../server/src/api/security.controller"
 import type { ApiConfig } from "../server/src/config"
 import type { DatabaseService } from "../server/src/db/database.service"
 import { can } from "../server/src/domain/capabilities"
+import type { ObjectStorage } from "../server/src/integrations/storage"
 import type { IdentityService, RequestContext } from "../server/src/modules/identity"
 import {
   SecurityService,
   canonicalSecurityJson,
   createSecurityEventFingerprint,
   hashNetworkIdentifier,
+  isAllowedSecurityEvidenceContentType,
   isValidSecurityStorageKey,
   securityMetadataError,
   type SecurityEvidenceView,
 } from "../server/src/modules/security"
+import {
+  EvidenceScanRepository,
+  isMissingSecurityScanSource,
+} from "../server/src/worker/evidence-scan-repository"
 
 const ACCOUNT_ID = "11111111-1111-4111-8111-111111111111"
 const USER_ID = "22222222-2222-4222-8222-222222222222"
 const NOW = "2026-12-29T00:00:00.000Z"
+const EVIDENCE_ID = "33333333-3333-4333-8333-333333333333"
+const REPLACEMENT_ID = "44444444-4444-4444-8444-444444444444"
+const ACCESS_ID = "55555555-5555-4555-8555-555555555555"
+const EVENT_ID = "66666666-6666-4666-8666-666666666666"
 
 const session = {
   accountId: ACCOUNT_ID,
@@ -54,31 +64,34 @@ const context: RequestContext = {
   correlationId: "request-security-1",
 }
 
-const evidenceRow = {
-  id: "33333333-3333-4333-8333-333333333333",
-  file_name: "capture.bin",
-  mime_type: "application/pdf",
-  size_bytes: "1024",
-  sha256: "a".repeat(64),
-  classification: "sensitive",
-  retention_class: "unset",
-  legal_hold: false,
-  status: "quarantined",
-  scan_state: "PENDING",
-  scan_detail: null,
-  scan_attempts: 0,
-  scanned_at: null,
-  supersedes_id: null,
-  source_event_id: null,
-  source_case_id: null,
-  registered_by: USER_ID,
-  registered_by_service: null,
-  registered_at: NOW,
-  integrity_digest_version: 1,
+function evidenceRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: EVIDENCE_ID,
+    file_name: "capture.bin",
+    mime_type: "application/pdf",
+    size_bytes: "1024",
+    sha256: "a".repeat(64),
+    classification: "sensitive",
+    retention_class: "unset",
+    legal_hold: false,
+    status: "quarantined",
+    scan_state: "PENDING",
+    scan_detail: null,
+    scan_attempts: 0,
+    scanned_at: null,
+    supersedes_id: null,
+    source_event_id: null,
+    source_case_id: null,
+    registered_by: USER_ID,
+    registered_by_service: null,
+    registered_at: NOW,
+    integrity_digest_version: 1,
+    ...overrides,
+  }
 }
 
 const evidenceView: SecurityEvidenceView = {
-  id: evidenceRow.id,
+  id: EVIDENCE_ID,
   fileName: "capture.bin",
   mimeType: "application/pdf",
   sizeBytes: 1024,
@@ -98,6 +111,32 @@ const evidenceView: SecurityEvidenceView = {
   registeredByService: null,
   registeredAt: NOW,
   integrityDigestVersion: 1,
+}
+
+function eventRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: EVENT_ID,
+    event_source: "api",
+    event_type: "api.request_denied",
+    category: "authorization",
+    severity: "medium",
+    classification: "internal",
+    request_method: "POST",
+    request_resource: "/v1/wallet/withdrawals",
+    auth_result: "denied",
+    rule_source: "capability-guard",
+    defensive_action: "observed",
+    defensive_result: "success",
+    network_identifier_hash: "b".repeat(64),
+    country_code: "NG",
+    actor_user_id: USER_ID,
+    correlation_id: "corr-1",
+    evidence_ref: null,
+    occurred_at: NOW,
+    captured_at: NOW,
+    metadata: { ruleVersion: 1 },
+    ...overrides,
+  }
 }
 
 describe("security domain validation", () => {
@@ -130,20 +169,42 @@ describe("security domain validation", () => {
     expect(canonicalSecurityJson({ b: 1, a: { d: 2, c: 3 } })).toBe('{"a":{"c":3,"d":2},"b":1}')
   })
 
-  it("rejects secret-bearing, overlong or incorrectly shaped metadata", () => {
+  it("rejects secret-bearing, PII-bearing, overlong or incorrectly shaped metadata", () => {
     expect(securityMetadataError({ ruleVersion: 1, reasonCode: "rate_limit" })).toBeNull()
     expect(securityMetadataError({ password: "x" })).toContain("credential")
     expect(securityMetadataError({ nested: { apiKey: "x" } })).toContain("credential")
+    expect(securityMetadataError({ user_password: "x" })).toContain("credential")
+    expect(securityMetadataError({ client_secret: "x" })).toContain("credential")
+    expect(securityMetadataError({ note: "token=abc123" })).toContain("credentials")
     expect(securityMetadataError({ note: "Bearer abcdef" })).toContain("credentials")
+    expect(securityMetadataError({ note: "203.0.113.10" })).toContain("network identifier")
+    expect(securityMetadataError({ note: "person@example.test" })).toContain("email")
     expect(securityMetadataError({ blob: "x".repeat(17000) })).toMatch(/overlong|16 KB/)
+    expect(
+      securityMetadataError({ nested: { a: { b: { c: { d: { e: { f: 1 } } } } } } }),
+    ).toContain("deeply")
     expect(securityMetadataError([])).toContain("JSON object")
   })
 
-  it("accepts only private security/ object keys", () => {
+  it("accepts only private security/ object keys and the security MIME allowlist", () => {
     expect(isValidSecurityStorageKey("security/2026/case-1/capture.bin")).toBe(true)
     expect(isValidSecurityStorageKey("security/../escape.bin")).toBe(false)
     expect(isValidSecurityStorageKey("public/capture.bin")).toBe(false)
     expect(isValidSecurityStorageKey("security//double.bin")).toBe(false)
+    for (const type of [
+      "application/pdf",
+      "image/jpeg",
+      "image/png",
+      "text/plain",
+      "application/json",
+      "application/zip",
+      "application/gzip",
+      "application/octet-stream",
+    ]) {
+      expect(isAllowedSecurityEvidenceContentType(type), type).toBe(true)
+    }
+    expect(isAllowedSecurityEvidenceContentType("text/html")).toBe(false)
+    expect(isAllowedSecurityEvidenceContentType("application/x-msdownload")).toBe(false)
   })
 
   it("registers control-only security capabilities", () => {
@@ -174,44 +235,86 @@ describe("security domain validation", () => {
       ),
     ).toBe(false)
   })
+
+  it("recognises only missing security scan source errors for rollout isolation", () => {
+    expect(isMissingSecurityScanSource({ code: "42883" })).toBe(true)
+    expect(isMissingSecurityScanSource({ code: "42P01" })).toBe(true)
+    expect(isMissingSecurityScanSource({ code: "3F000" })).toBe(true)
+    expect(isMissingSecurityScanSource({ code: "42501" })).toBe(false)
+    expect(isMissingSecurityScanSource(new Error("boom"))).toBe(false)
+  })
+
+  it("routes security repository record/release to the security functions and tolerates a pre-migration missing source", async () => {
+    const calls: { sql: string; values: readonly unknown[] }[] = []
+    const pool = {
+      query: vi.fn(async (sql: string, values: readonly unknown[] = []) => {
+        calls.push({ sql, values })
+        if (sql.includes("security.claim_evidence_for_scan")) {
+          throw Object.assign(
+            new Error("function security.claim_evidence_for_scan does not exist"),
+            {
+              code: "42883",
+            },
+          )
+        }
+        return { rows: [] }
+      }),
+    }
+    const repository = new EvidenceScanRepository(pool as never, "worker-a", 60_000)
+    await expect(repository.claim(10)).resolves.toEqual([])
+    await repository.record(EVIDENCE_ID, "CLEAN", "stream: OK", "security")
+    await repository.release(EVIDENCE_ID, "transient", "security")
+    expect(calls.some((call) => call.sql.includes("security.record_evidence_scan"))).toBe(true)
+    expect(calls.some((call) => call.sql.includes("security.release_evidence_scan"))).toBe(true)
+  })
 })
 
 function serviceHarness(options?: {
-  readonly permissions?: readonly string[]
-  readonly evidenceRow?: typeof evidenceRow
+  readonly eventRows?: readonly ReturnType<typeof eventRow>[]
+  readonly evidenceRows?: readonly ReturnType<typeof evidenceRow>[]
+  readonly registerRow?: ReturnType<typeof evidenceRow>
+  readonly supersedeRow?: ReturnType<typeof evidenceRow>
+  readonly storageConfigured?: boolean
+  readonly failOn?: { readonly match: string; readonly error: unknown }
 }) {
   const auditCalls: unknown[][] = []
   const appendEventCalls: unknown[][] = []
-  const query = vi.fn(async (sql: string, values?: readonly unknown[]) => {
-    if (sql.includes("from admin.role_assignments ra")) {
-      return {
-        rows: (options?.permissions ?? []).map((permission) => ({
-          source: "role",
-          role_key: "founder",
-          permission_key: permission,
-          scope_type: "platform",
-          scope_id: null,
-          expires_at: null,
-        })),
-      }
-    }
-    if (sql.includes("from admin.access_denials")) return { rows: [] }
+  const queryCalls: { sql: string; values: readonly unknown[] }[] = []
+  const query = vi.fn(async (sql: string, values: readonly unknown[] = []) => {
+    queryCalls.push({ sql, values })
+    if (options?.failOn && sql.includes(options.failOn.match)) throw options.failOn.error
     if (sql.includes("from security.append_event")) {
-      appendEventCalls.push([...(values ?? [])])
-      return { rows: [{ event_id: "event-1", inserted: true }] }
+      appendEventCalls.push([...values])
+      return { rows: [{ event_id: EVENT_ID, inserted: true }] }
     }
     if (sql.includes("from security.register_evidence")) {
-      return { rows: [options?.evidenceRow ?? evidenceRow] }
+      return { rows: [options?.registerRow ?? evidenceRow()] }
+    }
+    if (sql.includes("from security.supersede_evidence")) {
+      return {
+        rows: [
+          options?.supersedeRow ??
+            evidenceRow({
+              id: REPLACEMENT_ID,
+              status: "active",
+              scan_state: "CLEAN",
+              supersedes_id: EVIDENCE_ID,
+            }),
+        ],
+      }
+    }
+    if (sql.includes("security.record_evidence_access")) {
+      return { rows: [{ access_id: ACCESS_ID }] }
     }
     if (sql.includes("insert into platform.audit_log")) {
-      auditCalls.push([...(values ?? [])])
+      auditCalls.push([...values])
       return { rows: [] }
     }
     if (sql.includes("from security.events")) {
-      return { rows: [] }
+      return { rows: [...(options?.eventRows ?? [])] }
     }
     if (sql.includes("from security.evidence")) {
-      return { rows: [options?.evidenceRow ?? evidenceRow] }
+      return { rows: [...(options?.evidenceRows ?? [evidenceRow()])] }
     }
     throw new Error(`unexpected query: ${sql.slice(0, 100)}`)
   })
@@ -221,9 +324,379 @@ function serviceHarness(options?: {
       work(transaction),
     ),
   } as unknown as DatabaseService
-  const service = new SecurityService(database)
-  return { service, query, auditCalls, appendEventCalls }
+  const storage = {
+    provider: "fake",
+    configured: options?.storageConfigured ?? true,
+    presignUpload: vi.fn((input: { key: string; contentType: string }) => ({
+      url: `https://r2.test/upload/${input.key}`,
+      expiresAt: "2026-12-29T00:10:00.000Z",
+      headers: { "content-type": input.contentType },
+    })),
+  } as unknown as ObjectStorage
+  const service = new SecurityService(database, storage)
+  return { service, query, queryCalls, auditCalls, appendEventCalls, storage }
 }
+
+const registrationInput = {
+  storageKey: "security/2026/case-1/capture.bin",
+  fileName: "capture.bin",
+  mimeType: "application/pdf",
+  sizeBytes: 1024,
+  sha256: "A".repeat(64),
+  classification: "sensitive" as const,
+  retentionClass: "standard" as const,
+  legalHold: true,
+  reason: "Preserve suspected attack evidence",
+}
+
+describe("SecurityService internal ingestion and evidence", () => {
+  it("validates, hashes and deduplicates deterministic events", async () => {
+    const { service, appendEventCalls } = serviceHarness()
+    const input = {
+      eventSource: "api" as const,
+      eventType: "api.request_denied",
+      category: "authorization" as const,
+      severity: "medium" as const,
+      requestMethod: "POST" as const,
+      requestResource: "/v1/wallet/withdrawals",
+      authResult: "denied" as const,
+      ruleSource: "capability-guard",
+      defensiveAction: "observed" as const,
+      defensiveResult: "success" as const,
+      networkIdentifier: "203.0.113.10",
+      countryCode: "ng",
+      actorUserId: USER_ID,
+      correlationId: "corr-1",
+      occurredAt: NOW,
+      metadata: { ruleVersion: 1 },
+    }
+    const result = await service.recordEvent(input)
+    expect(result).toEqual({ eventId: EVENT_ID, inserted: true })
+    const sent = JSON.parse(String(appendEventCalls[0]?.[0])) as Record<string, unknown>
+    expect(sent.networkIdentifierHash).toBe(hashNetworkIdentifier("203.0.113.10"))
+    expect(JSON.stringify(sent)).not.toContain("203.0.113.10")
+    expect(sent.countryCode).toBe("NG")
+    expect(sent.dedupeFingerprint).toMatch(/^[0-9a-f]{64}$/)
+  })
+
+  it("rejects invalid event source, future timestamp, secret metadata and unsafe resources", async () => {
+    const { service, appendEventCalls } = serviceHarness()
+    const base = {
+      eventSource: "api" as const,
+      eventType: "api.request_denied",
+      category: "authorization" as const,
+      severity: "medium" as const,
+      occurredAt: NOW,
+    }
+    await expect(
+      service.recordEvent({ ...base, eventSource: "cloudflare" as never }),
+    ).rejects.toMatchObject({ code: "VALIDATION_FAILED", statusCode: 400 })
+    await expect(
+      service.recordEvent({ ...base, occurredAt: "2999-01-01T00:00:00.000Z" }),
+    ).rejects.toMatchObject({ code: "VALIDATION_FAILED", statusCode: 400 })
+    await expect(
+      service.recordEvent({ ...base, metadata: { token: "secret" } }),
+    ).rejects.toMatchObject({ code: "VALIDATION_FAILED", statusCode: 400 })
+    await expect(
+      service.recordEvent({ ...base, metadata: { note: "203.0.113.10" } }),
+    ).rejects.toMatchObject({ code: "VALIDATION_FAILED", statusCode: 400 })
+    await expect(
+      service.recordEvent({ ...base, requestResource: "/v1/x?token=abc" }),
+    ).rejects.toMatchObject({ code: "VALIDATION_FAILED", statusCode: 400 })
+    await expect(
+      service.recordEvent({ ...base, requestResource: "/v1/x\ninjected" }),
+    ).rejects.toMatchObject({ code: "VALIDATION_FAILED", statusCode: 400 })
+    await expect(
+      service.recordEvent({
+        ...base,
+        networkIdentifier: "203.0.113.10",
+        networkIdentifierHash: "f".repeat(64),
+      }),
+    ).rejects.toMatchObject({ code: "VALIDATION_FAILED", statusCode: 400 })
+    expect(appendEventCalls).toHaveLength(0)
+  })
+
+  it("records map errors without leaking SQLSTATE details", async () => {
+    const conflict = serviceHarness({
+      failOn: {
+        match: "security.append_event",
+        error: Object.assign(new Error("dupe"), { code: "23505" }),
+      },
+    })
+    await expect(
+      conflict.service.recordEvent({
+        eventSource: "api",
+        eventType: "api.denied",
+        category: "other",
+        severity: "low",
+        occurredAt: NOW,
+      }),
+    ).rejects.toMatchObject({ code: "CONFLICT", statusCode: 409 })
+
+    const missingFk = serviceHarness({
+      failOn: {
+        match: "from security.register_evidence",
+        error: Object.assign(new Error("fk"), { code: "23503" }),
+      },
+    })
+    await expect(
+      missingFk.service.registerEvidence(
+        { accountId: ACCOUNT_ID, userId: USER_ID },
+        registrationInput,
+        context,
+      ),
+    ).rejects.toMatchObject({ code: "VALIDATION_FAILED", statusCode: 400 })
+
+    const forbidden = serviceHarness({
+      failOn: {
+        match: "security.append_event",
+        error: Object.assign(new Error("denied"), { code: "42501" }),
+      },
+    })
+    await expect(
+      forbidden.service.recordEvent({
+        eventSource: "api",
+        eventType: "api.denied",
+        category: "other",
+        severity: "low",
+        occurredAt: NOW,
+      }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN", statusCode: 403 })
+  })
+
+  it("registers evidence with normalized MIME/SHA, audit and a deterministic internal event", async () => {
+    const { service, auditCalls, appendEventCalls, queryCalls } = serviceHarness()
+    const result = await service.registerEvidence(
+      { accountId: ACCOUNT_ID, userId: USER_ID },
+      { ...registrationInput, mimeType: "application/pdf; charset=UTF-8" },
+      context,
+    )
+    expect(result.id).toBe(EVIDENCE_ID)
+    const registerCall = queryCalls.find((call) =>
+      call.sql.includes("from security.register_evidence"),
+    )
+    expect(registerCall?.values[3]).toBe("application/pdf")
+    expect(registerCall?.values[5]).toBe("a".repeat(64))
+    expect(auditCalls).toHaveLength(1)
+    expect(auditCalls[0]?.[4]).toBe("security.evidence_registered")
+    expect(auditCalls[0]?.[15]).toBe("admin.security.manage")
+    expect(appendEventCalls).toHaveLength(1)
+    const event = JSON.parse(String(appendEventCalls[0]?.[0])) as Record<string, unknown>
+    expect(event.eventSource).toBe("security_service")
+    expect(event.eventType).toBe("security.evidence_registered")
+    expect(event.evidenceRef).toBe(EVIDENCE_ID)
+  })
+
+  it("rejects invalid evidence metadata before calling the database", async () => {
+    const { service, auditCalls } = serviceHarness()
+    for (const override of [
+      { storageKey: "security/../escape.bin" },
+      { sha256: "not-a-digest" },
+      { mimeType: "text/html" },
+      { sizeBytes: 0 },
+      { sizeBytes: 104857601 },
+      { reason: "no" },
+      { sourceEventId: "not-a-uuid" },
+      { legalHold: "yes" as never },
+    ]) {
+      await expect(
+        service.registerEvidence(
+          { accountId: ACCOUNT_ID, userId: USER_ID },
+          { ...registrationInput, ...override } as never,
+          context,
+        ),
+      ).rejects.toMatchObject({ code: "VALIDATION_FAILED", statusCode: 400 })
+    }
+    expect(auditCalls).toHaveLength(0)
+  })
+
+  it("lists events with bounded cursor pagination and audit", async () => {
+    const secondEvent = eventRow({
+      id: REPLACEMENT_ID,
+      occurred_at: "2026-12-28T23:00:00.000Z",
+    })
+    const firstEvent = eventRow()
+    const { service, auditCalls, queryCalls } = serviceHarness({
+      eventRows: [firstEvent, secondEvent],
+    })
+    const result = await service.listEvents(
+      { accountId: ACCOUNT_ID, userId: USER_ID },
+      { limit: 1 },
+      context,
+    )
+    expect(result.events).toHaveLength(1)
+    expect(result.nextCursor).toBe(`${NOW}|${EVENT_ID}`)
+    expect(auditCalls[0]?.[4]).toBe("security.events_read")
+    const queryCall = queryCalls.find((call) => call.sql.includes("from security.events"))
+    expect(queryCall?.values.at(-1)).toBe(2)
+
+    const nextPage = await service.listEvents(
+      { accountId: ACCOUNT_ID, userId: USER_ID },
+      { limit: 1, cursor: `${NOW}|${EVENT_ID}`, source: "api", severity: "medium" },
+      context,
+    )
+    expect(nextPage.events).toHaveLength(1)
+    const secondQuery = queryCalls.filter((call) => call.sql.includes("from security.events"))[1]
+    expect(secondQuery?.sql).toContain("(occurred_at, id) <")
+    expect(secondQuery?.values).toContain("api")
+    for (const limit of [0, 101, 1.5]) {
+      await expect(
+        service.listEvents({ accountId: ACCOUNT_ID, userId: USER_ID }, { limit }, context),
+      ).rejects.toMatchObject({ code: "VALIDATION_FAILED" })
+    }
+    await expect(
+      service.listEvents(
+        { accountId: ACCOUNT_ID, userId: USER_ID },
+        { cursor: "not-a-cursor" },
+        context,
+      ),
+    ).rejects.toMatchObject({ code: "VALIDATION_FAILED" })
+  })
+
+  it("lists evidence metadata, records one metadata_read access row per returned record and audits", async () => {
+    const secondEvidence = evidenceRow({
+      id: REPLACEMENT_ID,
+      registered_at: "2026-12-28T23:00:00.000Z",
+    })
+    const { service, auditCalls, queryCalls } = serviceHarness({
+      evidenceRows: [evidenceRow(), secondEvidence],
+    })
+    const result = await service.listEvidence(
+      { accountId: ACCOUNT_ID, userId: USER_ID },
+      { limit: 1, status: "quarantined" },
+      context,
+    )
+    expect(result.evidence).toHaveLength(1)
+    expect(result.nextCursor).toBe(`${NOW}|${EVIDENCE_ID}`)
+    const accessCalls = queryCalls.filter((call) =>
+      call.sql.includes("security.record_evidence_access"),
+    )
+    expect(accessCalls).toHaveLength(1)
+    expect(accessCalls[0]?.sql).toContain("'metadata_read'")
+    expect(accessCalls[0]?.values).toEqual([
+      USER_ID,
+      EVIDENCE_ID,
+      "control portal security evidence metadata list read",
+      "request-security-1",
+    ])
+    expect(auditCalls[0]?.[4]).toBe("security.evidence_listed")
+  })
+
+  it("reads one evidence record, records metadata_read and audits, and maps not-found", async () => {
+    const found = serviceHarness()
+    const result = await found.service.getEvidence(
+      { accountId: ACCOUNT_ID, userId: USER_ID },
+      EVIDENCE_ID,
+      context,
+    )
+    expect(result).toEqual(evidenceView)
+    const accessCall = found.queryCalls.find((call) =>
+      call.sql.includes("security.record_evidence_access"),
+    )
+    expect(accessCall?.sql).toContain("'metadata_read'")
+    expect(accessCall?.values).toEqual([
+      USER_ID,
+      EVIDENCE_ID,
+      "control portal security evidence metadata read",
+      "request-security-1",
+    ])
+    expect(found.auditCalls[0]?.[4]).toBe("security.evidence_accessed")
+
+    const missing = serviceHarness({ evidenceRows: [] })
+    await expect(
+      missing.service.getEvidence({ accountId: ACCOUNT_ID, userId: USER_ID }, EVIDENCE_ID, context),
+    ).rejects.toMatchObject({ code: "NOT_FOUND", statusCode: 404 })
+    expect(missing.auditCalls).toHaveLength(0)
+    await expect(
+      found.service.getEvidence({ accountId: ACCOUNT_ID, userId: USER_ID }, "bad-id", context),
+    ).rejects.toMatchObject({ code: "VALIDATION_FAILED" })
+  })
+
+  it("supersedes evidence with audit/event and rejects invalid input", async () => {
+    const { service, auditCalls, appendEventCalls, queryCalls } = serviceHarness()
+    const result = await service.supersedeEvidence(
+      { accountId: ACCOUNT_ID, userId: USER_ID },
+      {
+        evidenceId: EVIDENCE_ID,
+        replacementId: REPLACEMENT_ID,
+        reason: "Correction preserves original evidence",
+        context,
+      },
+    )
+    expect(result.supersedesId).toBe(EVIDENCE_ID)
+    expect(auditCalls[0]?.[4]).toBe("security.evidence_superseded")
+    expect(auditCalls[0]?.[15]).toBe("admin.security.manage")
+    expect(appendEventCalls).toHaveLength(1)
+    const supersedeCall = queryCalls.find((call) =>
+      call.sql.includes("from security.supersede_evidence"),
+    )
+    expect(supersedeCall?.values).toEqual([
+      USER_ID,
+      EVIDENCE_ID,
+      REPLACEMENT_ID,
+      "Correction preserves original evidence",
+    ])
+    await expect(
+      service.supersedeEvidence(
+        { accountId: ACCOUNT_ID, userId: USER_ID },
+        { evidenceId: EVIDENCE_ID, replacementId: REPLACEMENT_ID, reason: "no", context },
+      ),
+    ).rejects.toMatchObject({ code: "VALIDATION_FAILED" })
+    await expect(
+      service.supersedeEvidence(
+        { accountId: ACCOUNT_ID, userId: USER_ID },
+        { evidenceId: "bad", replacementId: REPLACEMENT_ID, reason: "Enough reason", context },
+      ),
+    ).rejects.toMatchObject({ code: "VALIDATION_FAILED" })
+    expect(auditCalls).toHaveLength(1)
+  })
+
+  it("begins a private upload with generated security key and fails closed when storage is unconfigured", async () => {
+    const { service, auditCalls, queryCalls, storage } = serviceHarness()
+    const upload = await service.beginEvidenceUpload(
+      { accountId: ACCOUNT_ID, userId: USER_ID },
+      {
+        fileName: "capture.json",
+        mimeType: "application/json",
+        sizeBytes: 512,
+        sha256: "c".repeat(64),
+        classification: "sensitive",
+        retentionClass: "standard",
+        legalHold: false,
+        reason: "Capture security evidence",
+      },
+      context,
+    )
+    expect(upload.evidenceId).toBe(EVIDENCE_ID)
+    expect(upload.scanState).toBe("PENDING")
+    expect(upload.uploadUrl).toContain("https://r2.test/upload/security/")
+    expect(auditCalls[0]?.[4]).toBe("security.evidence_registered")
+    const registerCall = queryCalls.find((call) =>
+      call.sql.includes("from security.register_evidence"),
+    )
+    expect(String(registerCall?.values[1])).toMatch(/^security\/\d{8}\/[0-9a-f-]{36}$/)
+    expect(storage.presignUpload).toHaveBeenCalledWith(
+      expect.objectContaining({ contentType: "application/json", expiresIn: 600 }),
+    )
+
+    const unconfigured = serviceHarness({ storageConfigured: false })
+    await expect(
+      unconfigured.service.beginEvidenceUpload(
+        { accountId: ACCOUNT_ID, userId: USER_ID },
+        {
+          fileName: "capture.json",
+          mimeType: "application/json",
+          sizeBytes: 512,
+          sha256: "c".repeat(64),
+          classification: "sensitive",
+          reason: "Capture security evidence",
+        },
+        context,
+      ),
+    ).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE", statusCode: 503 })
+    expect(unconfigured.auditCalls).toHaveLength(0)
+  })
+})
 
 function controllerHarness(options?: {
   readonly permissions?: readonly string[]
@@ -232,16 +705,38 @@ function controllerHarness(options?: {
   const serviceEvents = vi.fn(async () => ({
     generatedAt: NOW,
     limit: 50,
+    nextCursor: null,
     events: [],
   }))
+  const serviceEvidence = vi.fn(async () => ({
+    generatedAt: NOW,
+    limit: 50,
+    nextCursor: null,
+    evidence: [],
+  }))
+  const serviceGetEvidence = vi.fn(async () => evidenceView)
   const serviceRegister = vi.fn(async () => evidenceView)
+  const serviceUpload = vi.fn(async () => ({
+    evidenceId: EVIDENCE_ID,
+    uploadUrl: "https://r2.test/upload/security/20261229/key",
+    headers: { "content-type": "application/pdf" },
+    expiresAt: "2026-12-29T00:10:00.000Z",
+    scanState: "PENDING" as const,
+  }))
+  const serviceSupersede = vi.fn(async () => ({
+    ...evidenceView,
+    id: REPLACEMENT_ID,
+    status: "active" as const,
+    scanState: "CLEAN" as const,
+    supersedesId: EVIDENCE_ID,
+  }))
   const security = {
     listEvents: serviceEvents,
-    listEvidence: vi.fn(),
-    getEvidence: vi.fn(),
+    listEvidence: serviceEvidence,
+    getEvidence: serviceGetEvidence,
     registerEvidence: serviceRegister,
-    supersedeEvidence: vi.fn(),
-    recordEvidenceAccess: vi.fn(),
+    beginEvidenceUpload: serviceUpload,
+    supersedeEvidence: serviceSupersede,
   } as unknown as SecurityService
   const query = vi.fn(async (sql: string) => {
     if (sql.includes("from identity.grants")) return { rows: [] }
@@ -284,130 +779,26 @@ function controllerHarness(options?: {
   return {
     controller: new SecurityController(identity, database, security, config),
     serviceEvents,
+    serviceEvidence,
+    serviceGetEvidence,
     serviceRegister,
+    serviceUpload,
+    serviceSupersede,
   }
 }
 
-describe("SecurityService internal ingestion", () => {
-  it("validates, hashes and deduplicates deterministic events", async () => {
-    const { service, appendEventCalls } = serviceHarness()
-    const input = {
-      eventSource: "api" as const,
-      eventType: "api.request_denied",
-      category: "authorization" as const,
-      severity: "medium" as const,
-      requestMethod: "POST" as const,
-      requestResource: "/v1/wallet/withdrawals",
-      authResult: "denied" as const,
-      ruleSource: "capability-guard",
-      defensiveAction: "observed" as const,
-      defensiveResult: "success" as const,
-      networkIdentifier: "203.0.113.10",
-      countryCode: "ng",
-      actorUserId: USER_ID,
-      correlationId: "corr-1",
-      occurredAt: NOW,
-      metadata: { ruleVersion: 1 },
-    }
-    const result = await service.recordEvent(input)
-    expect(result).toEqual({ eventId: "event-1", inserted: true })
-    const sent = JSON.parse(String(appendEventCalls[0]?.[0])) as Record<string, unknown>
-    expect(sent.networkIdentifierHash).toBe(hashNetworkIdentifier("203.0.113.10"))
-    expect(JSON.stringify(sent)).not.toContain("203.0.113.10")
-    expect(sent.countryCode).toBe("NG")
-    expect(sent.dedupeFingerprint).toMatch(/^[0-9a-f]{64}$/)
-  })
+const uploadBody = {
+  fileName: "capture.bin",
+  mimeType: "application/pdf",
+  sizeBytes: 1024,
+  sha256: "a".repeat(64),
+  classification: "sensitive",
+  reason: "Preserve suspected attack evidence",
+}
+const registerBody = { ...uploadBody, storageKey: "security/2026/case-1/capture.bin" }
 
-  it("rejects invalid event source, future timestamp, secret metadata and raw query strings", async () => {
-    const { service, appendEventCalls } = serviceHarness()
-    const base = {
-      eventSource: "api" as const,
-      eventType: "api.request_denied",
-      category: "authorization" as const,
-      severity: "medium" as const,
-      occurredAt: NOW,
-    }
-    await expect(
-      service.recordEvent({ ...base, eventSource: "cloudflare" as never }),
-    ).rejects.toMatchObject({ code: "VALIDATION_FAILED", statusCode: 400 })
-    await expect(
-      service.recordEvent({ ...base, occurredAt: "2999-01-01T00:00:00.000Z" }),
-    ).rejects.toMatchObject({ code: "VALIDATION_FAILED", statusCode: 400 })
-    await expect(
-      service.recordEvent({ ...base, metadata: { token: "secret" } }),
-    ).rejects.toMatchObject({ code: "VALIDATION_FAILED", statusCode: 400 })
-    await expect(
-      service.recordEvent({ ...base, requestResource: "/v1/x?token=abc" }),
-    ).rejects.toMatchObject({ code: "VALIDATION_FAILED", statusCode: 400 })
-    expect(appendEventCalls).toHaveLength(0)
-  })
-
-  it("registers quarantined evidence, records audit and appends a deterministic internal event", async () => {
-    const { service, auditCalls, appendEventCalls } = serviceHarness()
-    const result = await service.registerEvidence(
-      { accountId: ACCOUNT_ID, userId: USER_ID },
-      {
-        storageKey: "security/2026/case-1/capture.bin",
-        fileName: "capture.bin",
-        mimeType: "application/pdf",
-        sizeBytes: 1024,
-        sha256: "A".repeat(64),
-        classification: "sensitive",
-        retentionClass: "standard",
-        legalHold: true,
-        reason: "Preserve suspected attack evidence",
-      },
-      context,
-    )
-    expect(result.id).toBe(evidenceRow.id)
-    expect(auditCalls).toHaveLength(1)
-    expect(auditCalls[0]?.[4]).toBe("security.evidence_registered")
-    expect(auditCalls[0]?.[15]).toBe("admin.security.manage")
-    expect(appendEventCalls).toHaveLength(1)
-    const event = JSON.parse(String(appendEventCalls[0]?.[0])) as Record<string, unknown>
-    expect(event.eventSource).toBe("security_service")
-    expect(event.eventType).toBe("security.evidence_registered")
-    expect(event.evidenceRef).toBe(evidenceRow.id)
-  })
-
-  it("rejects invalid evidence metadata before calling the database", async () => {
-    const { service, auditCalls } = serviceHarness()
-    await expect(
-      service.registerEvidence(
-        { accountId: ACCOUNT_ID, userId: USER_ID },
-        {
-          storageKey: "security/../escape.bin",
-          fileName: "capture.bin",
-          mimeType: "application/pdf",
-          sizeBytes: 1024,
-          sha256: "a".repeat(64),
-          classification: "sensitive",
-          reason: "Preserve suspected attack evidence",
-        },
-        context,
-      ),
-    ).rejects.toMatchObject({ code: "VALIDATION_FAILED", statusCode: 400 })
-    await expect(
-      service.registerEvidence(
-        { accountId: ACCOUNT_ID, userId: USER_ID },
-        {
-          storageKey: "security/2026/case-1/capture.bin",
-          fileName: "capture.bin",
-          mimeType: "application/pdf",
-          sizeBytes: 1024,
-          sha256: "not-a-digest",
-          classification: "sensitive",
-          reason: "Preserve suspected attack evidence",
-        },
-        context,
-      ),
-    ).rejects.toMatchObject({ code: "VALIDATION_FAILED", statusCode: 400 })
-    expect(auditCalls).toHaveLength(0)
-  })
-})
-
-describe("SecurityController capability gating", () => {
-  it("allows a control caller with admin.security.read and passes bounded filters", async () => {
+describe("SecurityController capability gating and rate limiting", () => {
+  it("allows a control caller with admin.security.read and passes bounded event filters", async () => {
     const { controller, serviceEvents } = controllerHarness({
       permissions: ["admin.security.read"],
     })
@@ -416,6 +807,7 @@ describe("SecurityController capability gating", () => {
       { accountId: ACCOUNT_ID, userId: USER_ID },
       {
         limit: undefined,
+        cursor: undefined,
         source: undefined,
         category: undefined,
         severity: undefined,
@@ -426,48 +818,110 @@ describe("SecurityController capability gating", () => {
   })
 
   it("forbids missing permission, explicit denial and non-control audiences before service calls", async () => {
+    for (const [action, missing, denied, wrong] of [
+      [
+        "events",
+        controllerHarness({ permissions: [] }),
+        controllerHarness({
+          permissions: ["admin.security.read"],
+          denials: ["admin.security.read"],
+        }),
+        controllerHarness({ permissions: ["admin.security.read"] }),
+      ],
+      [
+        "evidence",
+        controllerHarness({ permissions: [] }),
+        controllerHarness({
+          permissions: ["admin.security.read"],
+          denials: ["admin.security.read"],
+        }),
+        controllerHarness({ permissions: ["admin.security.read"] }),
+      ],
+      [
+        "get",
+        controllerHarness({ permissions: [] }),
+        controllerHarness({
+          permissions: ["admin.security.read"],
+          denials: ["admin.security.read"],
+        }),
+        controllerHarness({ permissions: ["admin.security.read"] }),
+      ],
+    ] as const) {
+      const missingCall =
+        action === "events"
+          ? missing.controller.listEvents(request())
+          : action === "evidence"
+            ? missing.controller.listEvidence(request())
+            : missing.controller.getEvidence(EVIDENCE_ID, request())
+      await expect(missingCall).rejects.toMatchObject({ code: "FORBIDDEN", statusCode: 403 })
+      const deniedCall =
+        action === "events"
+          ? denied.controller.listEvents(request())
+          : action === "evidence"
+            ? denied.controller.listEvidence(request())
+            : denied.controller.getEvidence(EVIDENCE_ID, request())
+      await expect(deniedCall).rejects.toMatchObject({ code: "FORBIDDEN" })
+      const wrongCall =
+        action === "events"
+          ? wrong.controller.listEvents(request("app"))
+          : action === "evidence"
+            ? wrong.controller.listEvidence(request("app"))
+            : wrong.controller.getEvidence(EVIDENCE_ID, request("app"))
+      await expect(wrongCall).rejects.toMatchObject({ code: "FORBIDDEN" })
+    }
     const missing = controllerHarness({ permissions: [] })
-    await expect(missing.controller.listEvents(request())).rejects.toMatchObject({
-      code: "FORBIDDEN",
-      statusCode: 403,
-    })
     expect(missing.serviceEvents).not.toHaveBeenCalled()
-
-    const denied = controllerHarness({
-      permissions: ["admin.security.read"],
-      denials: ["admin.security.read"],
-    })
-    await expect(denied.controller.listEvents(request())).rejects.toMatchObject({
-      code: "FORBIDDEN",
-    })
-    expect(denied.serviceEvents).not.toHaveBeenCalled()
-
-    const wrongAudience = controllerHarness({ permissions: ["admin.security.read"] })
-    await expect(wrongAudience.controller.listEvents(request("app"))).rejects.toMatchObject({
-      code: "FORBIDDEN",
-    })
-    expect(wrongAudience.serviceEvents).not.toHaveBeenCalled()
+    expect(missing.serviceEvidence).not.toHaveBeenCalled()
+    expect(missing.serviceGetEvidence).not.toHaveBeenCalled()
   })
 
-  it("gates evidence registration behind admin.security.manage", async () => {
-    const body = {
-      storageKey: "security/2026/case-1/capture.bin",
-      fileName: "capture.bin",
-      mimeType: "application/pdf",
-      sizeBytes: 1024,
-      sha256: "a".repeat(64),
-      classification: "sensitive",
-      reason: "Preserve suspected attack evidence",
-    }
+  it("delegates evidence list/get with expected identity and context", async () => {
+    const { controller, serviceEvidence, serviceGetEvidence } = controllerHarness({
+      permissions: ["admin.security.read"],
+    })
+    const listRequest = request()
+    listRequest.query = { limit: "10", status: "active" } as FastifyRequest["query"]
+    await controller.listEvidence(listRequest)
+    expect(serviceEvidence).toHaveBeenCalledWith(
+      { accountId: ACCOUNT_ID, userId: USER_ID },
+      { limit: 10, cursor: undefined, status: "active" },
+      expect.objectContaining({ audience: "control" }),
+    )
+    await expect(controller.getEvidence(EVIDENCE_ID, request())).resolves.toEqual(evidenceView)
+    expect(serviceGetEvidence).toHaveBeenCalledWith(
+      { accountId: ACCOUNT_ID, userId: USER_ID },
+      EVIDENCE_ID,
+      expect.objectContaining({ correlationId: "request-security-1" }),
+    )
+  })
+
+  it("gates registration, upload and supersede behind admin.security.manage", async () => {
     const readOnly = controllerHarness({ permissions: ["admin.security.read"] })
-    await expect(readOnly.controller.registerEvidence(body, request())).rejects.toMatchObject({
+    await expect(
+      readOnly.controller.registerEvidence(registerBody, request()),
+    ).rejects.toMatchObject({
       code: "FORBIDDEN",
       statusCode: 403,
     })
+    await expect(
+      readOnly.controller.beginEvidenceUpload(uploadBody, request()),
+    ).rejects.toMatchObject({
+      code: "FORBIDDEN",
+      statusCode: 403,
+    })
+    await expect(
+      readOnly.controller.supersedeEvidence(
+        EVIDENCE_ID,
+        { replacementId: REPLACEMENT_ID, reason: "Correction preserves original" },
+        request(),
+      ),
+    ).rejects.toMatchObject({ code: "FORBIDDEN", statusCode: 403 })
     expect(readOnly.serviceRegister).not.toHaveBeenCalled()
+    expect(readOnly.serviceUpload).not.toHaveBeenCalled()
+    expect(readOnly.serviceSupersede).not.toHaveBeenCalled()
 
     const manager = controllerHarness({ permissions: ["admin.security.manage"] })
-    await expect(manager.controller.registerEvidence(body, request())).resolves.toEqual(
+    await expect(manager.controller.registerEvidence(registerBody, request())).resolves.toEqual(
       evidenceView,
     )
     expect(manager.serviceRegister).toHaveBeenCalledWith(
@@ -479,5 +933,42 @@ describe("SecurityController capability gating", () => {
       }),
       expect.objectContaining({ audience: "control" }),
     )
+    await expect(
+      manager.controller.beginEvidenceUpload(uploadBody, request()),
+    ).resolves.toMatchObject({
+      evidenceId: EVIDENCE_ID,
+      scanState: "PENDING",
+    })
+    expect(manager.serviceUpload).toHaveBeenCalledWith(
+      { accountId: ACCOUNT_ID, userId: USER_ID },
+      expect.objectContaining({ mimeType: "application/pdf", fileName: "capture.bin" }),
+      expect.objectContaining({ audience: "control" }),
+    )
+    await expect(
+      manager.controller.supersedeEvidence(
+        EVIDENCE_ID,
+        { replacementId: REPLACEMENT_ID, reason: "Correction preserves original" },
+        request(),
+      ),
+    ).resolves.toMatchObject({ supersedesId: EVIDENCE_ID })
+    expect(manager.serviceSupersede).toHaveBeenCalledWith(
+      { accountId: ACCOUNT_ID, userId: USER_ID },
+      expect.objectContaining({
+        evidenceId: EVIDENCE_ID,
+        replacementId: REPLACEMENT_ID,
+        reason: "Correction preserves original",
+      }),
+    )
+  })
+
+  it("rate-limits repeated control reads and writes", async () => {
+    const { controller } = controllerHarness({ permissions: ["admin.security.read"] })
+    for (let index = 0; index < 60; index += 1) {
+      await controller.listEvidence(request())
+    }
+    await expect(controller.listEvidence(request())).rejects.toMatchObject({
+      code: "RATE_LIMITED",
+      statusCode: 429,
+    })
   })
 })

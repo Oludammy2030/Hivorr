@@ -15,6 +15,7 @@ export {
   SECURITY_DEFENSIVE_RESULTS,
   SECURITY_EVENT_CATEGORIES,
   SECURITY_EVENT_SOURCES,
+  SECURITY_EVIDENCE_CONTENT_TYPES,
   SECURITY_EVIDENCE_STATUSES,
   SECURITY_REQUEST_METHODS,
   SECURITY_RETENTION_CLASSES,
@@ -23,6 +24,7 @@ export {
   canonicalSecurityJson,
   createSecurityEventFingerprint,
   hashNetworkIdentifier,
+  isAllowedSecurityEvidenceContentType,
   isSecurityAccessResult,
   isSecurityAccessType,
   isSecurityClassification,
@@ -32,6 +34,7 @@ export {
   isSecuritySeverity,
   isSha256Hex,
   isValidSecurityStorageKey,
+  normalizeSecurityEvidenceContentType,
   securityMetadataError,
 } from "./security"
 export type {
@@ -60,4 +63,6 @@ export type {
   SecurityEventListResult,
   SecurityEvidenceListFilters,
   SecurityEvidenceListResult,
+  SecurityEvidenceUploadInput,
+  SecurityEvidenceUploadView,
 } from "./security.service"

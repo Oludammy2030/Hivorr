@@ -248,7 +248,7 @@ const SERVER_MODULES_EXIST = existsSync(modulesRoot)
 
 if (existsSync(path.join(root, "server"))) {
   if (!SERVER_MODULES_EXIST) {
-    violations.push("server/src/modules: missing; the eleven module boundaries are required")
+    violations.push("server/src/modules: missing; the twelve module boundaries are required")
   } else {
     const present = readdirSync(modulesRoot).filter((entry) =>
       statSync(path.join(modulesRoot, entry)).isDirectory(),
