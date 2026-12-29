@@ -42,6 +42,7 @@
 - `pnpm test:db` (local PostgreSQL 17 container): **passed** on 138 migrations including new migration and new outbox/search_path probes.
 - `pnpm typecheck`, `pnpm lint`, `pnpm lint:boundaries`, `pnpm lint:migrations` (138 migrations: 127 strict + 11 legacy), `pnpm docs:check`, `pnpm security:secrets`, `pnpm format:check` passed.
 - Schema baseline regenerated via `pnpm db:snapshot` against freshly migrated `hivorr_g4_wave_a` database; only `platform.outbox_health` `search_path` line changed.
+- Visual regression: intentional FINANCIAL_HOLD copy change updated one prior-screen slice baseline PNG (`pro-earnings-tier0-1280.png`); `prior-sha256.json` hash and prior/baseline aggregates refreshed (`priorAggregateSha256` `71d8b4c2...`, `baselineAggregateSha256` `52878c8e...`); `pnpm visual:identity` passed 237/237 byte-identical after refresh; `tests/visual-baseline.test.ts` passed.
 
 ## 4. Specialist review and remediation
 
