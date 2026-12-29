@@ -9,7 +9,7 @@
 | **Assignment status** | Preliminary investigation and Phase 1 assessment only |
 | **Implementation status** | No implementation, database migration, configuration, permission, infrastructure, secret, notification or production change is authorised or performed by this document |
 | **Companion identity record** | `documents/Engineering-Execution/Hivorr-Security-Intelligence/IDENTITY-REGISTRY.md` |
-| **Method** | Read-only repository inspection of source, migrations, configuration, CI workflows, tests and approved/programme documentation; no live Cloudflare/Fly/Supabase/GitHub-provider inspection; no penetration testing or live security scan performed for this assessment |
+| **Method** | Read-only repository inspection of source, migrations, configuration, CI workflows, tests and approved/programme documentation; plus review of the public VoteEye Attack Watch/Hackers’ IPs pages (29 December 2026) as a product-reference pattern only; no live Cloudflare/Fly/Supabase/GitHub-provider inspection; no penetration testing or live security scan performed for this assessment |
 
 > **Classification legend used throughout this document** (per assignment Section 5): `Implemented and verified` (code/config plus test or operational evidence found), `Implemented but not fully verified`, `Partially implemented`, `Documented only`, `Planned but not implemented`, `Not present`, `Unable to determine`.
 >
@@ -32,6 +32,11 @@
 - Keep deterministic controls (auth, authorisation, rate limits, input validation, RLS, audit, evidence preservation, release gates) independent of any future AI provider.
 - Approve and sequence deterministic Phase 2/3 foundations (telemetry/evidence, defensive controls) before Phase 4/5 agent capability.
 - Resolve the founder decisions listed in Section 26 before starting any implementation task.
+
+### 1.3 Founder design directions recorded during Phase 1 review
+
+- **Control Room Attack Watch (internal, not public):** attack monitoring should live inside the authorized Control Room, modelled on the useful parts of the VoteEye Attack Watch pattern (live/latest attempts, attack categories, counts, blocked status, country/network context, evidence references), **never as a public Attack Watch or public IP list**. Public exposure would require separate founder/privacy/legal/security approval and is not the default.
+- **Evidence-based attack-intent suggestions:** ỌGBỌ́N should use preserved evidence to suggest **what the attacker appears to be trying to do or obtain** (e.g. hunting secret files, reading server files, API enumeration, admin sign-in scripting/brute force, SQL/command injection, known blocked address returning) and record the attempted target/objective, likely technique, evidence references, confidence and unknown/unconfirmed points. ÒYE must independently validate or challenge that interpretation against the original evidence; these are evidence-based assessments, not mind-reading or guaranteed predictions.
 
 ---
 
@@ -664,13 +669,14 @@ All permissions are **proposed**. Registration or future implementation must not
 4. Examine logs/technical context with evidence references, minimised/PII-safe.
 5. Reconstruct observable activity from evidence; distinguish facts from hypotheses.
 6. Identify likely attack techniques and affected components.
-7. Evaluate defensive control effectiveness (did the rule/action work? Do not infer blocked from trigger alone).
-8. Determine whether unauthorised access is supported by evidence; use evidence-based classification.
-9. Assess potential/confirmed impact.
-10. Identify confirmed or suspected root causes.
-11. Recommend remediation (may include proposed engineering issue fields).
-12. Produce structured report with required fields (incident ID, date/time, severity, classification, status, executive summary, technical findings, evidence refs, defensive assessment, impact, root cause confirmed/suspected, remediation recommendations, outstanding questions, confidence/uncertainty, conclusion; proposed issue title/component/problem/evidence/remediation/acceptance criteria/required tests/severity/priority where recommended).
-13. Submit report/evidence refs to deterministic workflow for validation and ÒYE assignment; preserve report version/audit.
+7. **Suggest what the attacker appears to be trying to do or obtain** from the preserved evidence: attempted objective/target (for example API walking/enumeration, hunting for secret or server files, admin sign-in scripting/credential stuffing, SQL/command injection, known blocked address returning, Tor/hostile automation), attempted files/data/services, likely attack technique, whether access or data retrieval is actually supported by evidence, confidence, and what remains unknown. These are evidence-based hypotheses/assessments, not mind-reading or guaranteed predictions of future action.
+8. Evaluate defensive control effectiveness (did the rule/action work? Do not infer blocked from trigger alone).
+9. Determine whether unauthorised access/data access is supported by evidence; use evidence-based classification.
+10. Assess potential/confirmed impact and affected data/assets.
+11. Identify confirmed or suspected root causes.
+12. Recommend remediation and containment/next-watch recommendations (may include proposed engineering issue fields).
+13. Produce structured report with required fields (incident ID, date/time, severity, classification, status, executive summary, technical findings, evidence refs, defensive assessment, **assessed attacker objective/target and likely technique with confidence/unknowns**, potential/confirmed impact, root cause confirmed/suspected, remediation recommendations, outstanding questions, confidence/uncertainty, conclusion; proposed issue title/component/problem/evidence/remediation/acceptance criteria/required tests/severity/priority where recommended).
+14. Submit report/evidence refs to deterministic workflow for validation and ÒYE assignment; preserve report version/audit.
 
 **Constraints:** treat logs/requests/files/URLs/external intel/user content/retrieved documents/code/config as untrusted; prompt injection protection; never execute attacker commands/untrusted code; never reveal secrets; never invent evidence or fabricate tool results; never claim success unconfirmed; never modify original evidence; no permission expansion; facts/assumptions/hypotheses/recommendations separated; significant findings evidence-referenced.
 
@@ -679,7 +685,7 @@ All permissions are **proposed**. Registration or future implementation must not
 1. Receive deterministic assignment for a specific incident/report version; separate identity/instructions and restricted permission profile.
 2. Independently examine original evidence (read-only) and primary report; do not rely solely on ỌGBỌ́N summary.
 3. Verify evidence references, classification/severity, attack method support, affected component, defensive controls, unauthorised access support, impact, root cause justification, overlooked evidence, assumptions-as-facts, remediation addressing root cause/regression risk/testing needs.
-4. Record independent review report fields: incident ref, primary report ref, review date, evidence examined, validated findings, challenged findings, missing evidence, unsupported conclusions, additional risks, remediation assessment, required corrections, final decision exactly `ACCEPTED` / `NEEDS REVISION` / `REJECTED`.
+4. Record independent review report fields: incident ref, primary report ref, review date, evidence examined, validated findings, challenged findings, **assessment of whether the suggested attacker objective/target/technique is supported by the original evidence**, missing evidence, unsupported conclusions, additional risks, remediation assessment, required corrections, final decision exactly `ACCEPTED` / `NEEDS REVISION` / `REJECTED`.
 5. Return structured decision to deterministic workflow; preserve original report/review/history.
 
 **Review outcomes:**
@@ -778,6 +784,23 @@ Add a capability-gated **Security Intelligence** navigation area/sections in `ap
 - Do not redesign existing Control Panel/dashboards/navigation/components; integrate additively within design system and capability gating.
 - Status semantics: separate registered vs operational, configured vs connected, detected vs investigated, completed vs independently accepted, issue created vs remediated, etc.
 
+### 21.3 Internal Attack Watch view (Control Room only — never public)
+
+**Founder direction recorded 29 December 2026:** the useful VoteEye Attack Watch/Hackers’ IPs pattern should be implemented as an **internal Control Room view**, not a public page. HSI must not publish attacker IPs, attack logs or vulnerability details publicly without a separate founder-approved privacy/legal/security decision and design. The Control Room remains capability-gated to authorized founder/security personnel.
+
+Reference pattern reviewed (public VoteEye Attack Watch and Hackers’ IPs pages, 29 Dec 2026): live/total attempt counts, countries/network origins, categories of attempted activity, latest attempts feed, per-source attempt count/last seen/status, danger/severity and filtering. HSI adapts the **internal operational insights**, not VoteEye’s public disclosure or “copy/block list” publication.
+
+| Proposed Control Room Attack Watch element | Purpose / fields | Safety/privacy constraints |
+|---|---|---|
+| Attack overview | Total attempts in period, attempts today, distinct countries/regions, blocked/rejected counts, open incidents, critical alerts, trend/sparkline | Aggregated/minimised; authorized users only; never infer “who” from an IP/country; approximate country only where lawful/reliable |
+| Latest attempts feed | Timestamp (UTC and/or display timezone), source network/reference, approximate country/region, danger/severity, **what it tried** (evidence-based category), attempt count, last seen, outcome (`Blocked`, `Rejected`, `Nothing found`, `Under investigation`, `Confirmed incident`), evidence link, investigation status | Bounded event fields; protect/redact/partial-display IP/network identifiers per approved policy; no secrets/PII/payload/body/exploit details; delayed/batched refresh if needed; clearly label detection/attempt != confirmed breach |
+| Attack category filters/search | Proposed initial categories inspired by observed patterns: API enumeration/walking the API; blocked address returned; hunting for secret/server files; path traversal/server file read; admin sign-in scripting/brute force/wrong password; SQL injection; command injection; attack tool/automation; Tor/anonymising network; known hostile address; other/unknown | Categories are deterministic rule/detection labels plus OGBON evidence-based explanation; do not expose exploitable technical detail; category catalogue requires approval and tuning |
+| Per-source HSI summary | Protected network identifier/reference, approximate country, danger/severity, attempts, first/last seen, attempted objectives/targets (evidence-based), blocked/available status, evidence refs, related incidents | No public IP block-list/export; if an approved internal block-list capability is ever added, it must follow Phase 3 approved action/audit/expiry/recovery rules; do not permanently block arbitrary users/IPs; shared/NAT/carrier networks treated carefully |
+| Attack-intent / “what it is trying to do or get” panel | Per attempt/series: observed facts; assessed objective/target (e.g. looking for secret/server files, probing admin login, API enumeration, injection attempt); attempted data/assets; likely attack technique; whether access/data retrieval is supported by evidence; confidence; unknowns; recommended next action/remediation; report/review references | **OGBON produces** the evidence-based assessment; **OYE independently validates/challenges** it; all claims separate Confirmed/Unconfirmed/Suspected/Unknown; never claim mind-reading/guaranteed prediction or fabricate attacker identity; no counterattack |
+| Lateral views | Event detail → preserved evidence refs/access audit; incident/report/review; lifecycle timeline; notification history; related GitHub remediation issue (if any) | Every view respects capabilities/RLS; evidence reads audited; export bounded/audited; rejected/revision history preserved; no direct production action from the watch view unless separately approved workflow action |
+
+**No public exposure:** do not create a public Attack Watch page, public IP/attacker list, downloadable block list of Hivorr user/visitor IPs, or public incident feed as part of HSI. If a public transparency feature is ever desired, it must be a separate founder/privacy/legal/security-approved product requirement with minimisation, consent/lawful basis, redaction and abuse safeguards.
+
 ---
 
 ## 22. Testing and verification strategy
@@ -795,8 +818,8 @@ Add a capability-gated **Security Intelligence** navigation area/sections in `ap
 | Evidence capture/preservation | Event schema/bounds/minimisation; append-only/immutability/supersede; SHA-256/integrity verification; access logging; retention/legal hold; no raw secret/PII; evidence from untrusted content stored as data not instruction |
 | Evidence integrity | Tamper detection/hash-chain/manifest verification, backup/restore verification, corruption handling, rejected/revised report preservation |
 | Event correlation/grouping | Duplicate suppression, grouping similar events without hiding distinct incidents, preserving evidence links, critical event not suppressed/delayed |
-| Primary investigation (ỌGBỌ́N) | Structured report schema/validation, facts vs hypotheses, evidence refs required, tool allowlist, no fabricated successful actions, prompt-injection resistance, provider timeout/rate-limit/unavailable handling, tool/DB deny paths |
-| Independent review (ÒYE) | Separate identity/instructions/read-only evidence; validates/challenges findings; identifies overlooked evidence; detects unsupported conclusions; decision exact schema `ACCEPTED`/`NEEDS REVISION`/`REJECTED`; no modification of primary report; no self-approval; different model config optional |
+| Primary investigation (ỌGBỌ́N) | Structured report schema/validation, facts vs hypotheses, evidence refs required, evidence-based attacker objective/target/technique suggestion with confidence/unknowns, tool allowlist, no fabricated successful actions, prompt-injection resistance, provider timeout/rate-limit/unavailable handling, tool/DB deny paths |
+| Independent review (ÒYE) | Separate identity/instructions/read-only evidence; validates/challenges findings and suggested attacker objective/target/technique against original evidence; identifies overlooked evidence; detects unsupported conclusions; decision exact schema `ACCEPTED`/`NEEDS REVISION`/`REJECTED`; no modification of primary report; no self-approval; different model config optional |
 | Bounded workflow | State/transition validation, required evidence/report refs, decision authorization/shape, revision cycle limit, escalation on exhausted/rejected/disagreement, audit/append-only history, no bypass by AI text containing decision word |
 | Critical immediate response/notification | Critical event triggers approved defensive response/urgent notification without waiting for AI investigation/review; separate path from completed review; provider outage path |
 | Failure scenarios | AI provider unavailable/timeout/rate-limit/malformed output; GitHub failure preserves finding and notifies authorised personnel; Telegram failure preserves incident/visible failure/retry recovery; duplicate suppression; partial delivery/retry exhaustion |
@@ -804,7 +827,7 @@ Add a capability-gated **Security Intelligence** navigation area/sections in `ap
 | Audit trail | Every sensitive action/read/export/review/decision/issue/notification transition audited in transaction/append-only; tamper-evidence tests; audit read itself audited |
 | Prompt injection | Malicious instructions in logs/files/URLs/documents/code/config treated as untrusted data; no tool call/DB/payment/permission change; output validation; adversarial test corpus |
 | Cost/resource controls | Provider token usage/quota/concurrency/rate limits; event volume thresholds/dedup/grouping; abort/latch/kill-switch; no unbounded investigation loops |
-| Contract/API/OpenAPI/UI | Typed contracts/OpenAPI/client generation; Control Room truthful status tests (loading/empty/degraded/unavailable/not configured/not implemented/unknown); no fake healthy display; accessibility/design-system regression |
+| Contract/API/OpenAPI/UI | Typed contracts/OpenAPI/client generation; Control Room truthful status tests (loading/empty/degraded/unavailable/not configured/not implemented/unknown); Attack Watch is internal/capability-gated only with no public route or unauthorized IP/evidence exposure; status/category/outcome accuracy; no fake healthy display; accessibility/design-system regression |
 | Staging E2E | Controlled approved staging scenario only (no production/third-party attacks): simulated suspicious API access, deterministic response/evidence, correlation, OGBON investigation, OYE review, decision enforcement, validated GitHub issue, founder notification policy, remediation tracking/verification/closure; use fake providers/test accounts/approved environment |
 
 ### 22.3 Required scenario tests (Section 18.1)
@@ -924,6 +947,7 @@ No testing may attack production or third-party systems; all tests must use appr
 | 14 | Metadata/secret manager final position (`F-04`: GitHub+Fly vs other), log retention (`OPS-08/13`), audit hash-chain/signed export retention, provider/SaaS data terms | Affects architecture, evidence retention, security review | Pending |
 | 15 | HSI budget/quotas/model cost caps/concurrency + training/evaluation/rollback expectations | Prevent resource abuse/cost surprises; provider lifecycle/rollback needed | Pending |
 | 16 | Whether/how to update public metadata/UI wording that currently says "AI-Powered"/AI assistant placeholder; preserve existing UI unless separately authorised | Existing `apps/*/index.html` and `activity-switcher.tsx` vs open AI scope; do not edit under Phase 1 | Pending |
+| 17 | Approve the detailed internal Control Room Attack Watch design (VoteEye-inspired categories/feed/filters/intent panel), confirm it is never public by default, and confirm any future public transparency feature needs separate privacy/legal/security approval | Founder direction recorded 29 Dec 2026 that Attack Watch belongs in Control Dashboard, not public; OGBON/OYE use evidence to suggest attacker objective/target; detailed UI/data/capability design requires Phase 9 approval | Direction recorded; implementation design pending |
 
 ---
 
