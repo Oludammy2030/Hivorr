@@ -4,7 +4,7 @@
 |---|---|
 | **Register item** | `G4-009` in `G4-PRE-PRODUCTION-REMEDIATION-REGISTER.md` |
 | **Task** | `G4-009` Wave A — small access-control/oracle, discovery and account-eligibility residual fixes |
-| **Status** | **EXECUTED under founder written instruction `execute G4-009 Wave A` (2026-12-29)** — implementation `79bb916`/`8eb3dda` (PR #465); reviews complete APPROVE WITH MINOR; Wave A `EVIDENCE PENDING` CI/staging; `G4-009` remains `OPEN` for remaining waves/decisions; see `G4-009-WAVE-A-EXECUTION.md` |
+| **Status** | **EXECUTED and Wave A `CLOSED — VERIFIED`** under founder instructions `execute G4-009 Wave A` and `Accept/close G4-009 Wave A` (2026-12-29); implementation `79bb916`/`8eb3dda` (PR #465 merged `2c7d415...`); reviews complete APPROVE WITH MINOR; `G4-009` remains `OPEN` for remaining waves/decisions; see `G4-009-WAVE-A-EXECUTION.md` |
 | **Date** | 2026-12-29 |
 | **Prepared by** | AI implementation agent from `G4-009-INHERITED-RESIDUAL-TRIAGE.md` read-only triage |
 | **Governing references** | `EP-03-062-REVIEW.md`; `EP-03-G5-CLOSURE.md` §1.1/§4; `G4-009-INHERITED-RESIDUAL-TRIAGE.md`; `documents/Context/AGENTS.md`; applicable security/quality standards |

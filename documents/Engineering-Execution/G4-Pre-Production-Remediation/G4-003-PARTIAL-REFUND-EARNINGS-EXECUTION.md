@@ -6,12 +6,12 @@
 | **Register item** | `G4-003` in `G4-PRE-PRODUCTION-REMEDIATION-REGISTER.md` |
 | **Execution date** | 2026-12-29 |
 | **Executed by** | AI implementation agent under founder decision **`G4-003 Option A`** (2026-12-29) following the `G4-003`/`G4-008` decision brief |
-| **Current status** | `EVIDENCE PENDING` - Option A implemented, tested, reviewed, merged to staging and deployed with health verified; explicit written founder completion approval pending; `G4-003` remains OPEN/EVIDENCE PENDING until that instruction |
+| **Current status** | `CLOSED — VERIFIED` (2026-12-29) - founder written instruction **`Approve G4-003 closure`** recorded 2026-12-29 closes `G4-003` as `CLOSED — VERIFIED`; Option A implemented, tested, reviewed, merged to staging and deployed with health verified; no open technical conditions; no production/G4 approval and no EP-05 opening |
 | **Implementation revision** | Branch `fix/g4-003-partial-refund-earnings` from staging `417f767`; PR #451; commits `cf5484d` (initial Option A implementation), `187fb32` (realized analytics basis, schema invariant and validation hardening), `d5c02a4` (NULL-safe analytics guards, refund-leg reconciliation, stale copy), `8c502db` (slice baseline and visual-evidence aggregate refresh for intentional reportable-earnings copy), `b44a786` (execution record/register/brief evidence); PR merged to staging as `7f78288b7e29c9a46acb6bde73a7098dd28f4ca3` |
 | **Merge and staging deploy** | PR #451 merged to `staging` as `7f78288b7e29c9a46acb6bde73a7098dd28f4ca3`; merged-staging CI run `52515596896` passed (all jobs); Staging deployment gate run `52515597005` passed; Staging Fly deployment run `52515596925` succeeded - migration plan `0 pending, 136 applied`, apply `0 applied, 136 already present`, `migrations:verify` `136 applied, 136 file(s)`, staging API `health/live` returned `status: ok` with `releaseSha=7f78288b7e29c9a46acb6bde73a7098dd28f4ca3` |
 | **CI (code revision)** | CI run `52513412846` on `8c502db`: **all jobs passed** (install, lint/format, seeded-failure gate proofs, OpenAPI diff, secret/dependency scan, typecheck, unit/contract/policy tests, database migrations incl. `test:db` + integration suites, visual regression and build; `ci-complete` pass). First attempt on this run failed at the visual `Drive the slice` step on an unrelated `filechooser` timeout; failed jobs were rerun and passed. Earlier run `52511948363` on `d5c02a4` failed only visual regression on 15 intentional copy PNGs, refreshed in `8c502db`. |
 | **Specialist reviews** | `code-reviewer`: APPROVE (third round `d5c02a4`); `financial-systems-reviewer`: APPROVE WITH MINOR (`187fb32`; hardening items addressed in `d5c02a4`); `architecture-reviewer`: APPROVE WITH MINOR (`187fb32`; stale copy addressed in `d5c02a4`); `test-reviewer`: APPROVE WITH MINOR (third round `d5c02a4`; previous blocking negative-test gap resolved) |
-| **Founder approval** | Pending explicit written founder completion instruction; this record does not close `G4-003` |
+| **Founder approval** | Explicit written founder instruction **`Approve G4-003 closure`** recorded 2026-12-29 in response to the completion request: closes `G4-003` as `CLOSED — VERIFIED`; no production/G4 approval; see §7. |
 
 ---
 
@@ -76,8 +76,11 @@ Founder decision (2026-12-29): **`G4-003 Option A`** - include `partially_refund
 - Schema still permits some `partially_refunded`/released shapes that reporting rejects fail-closed (as intended); no migration was authorised or required. Per-settlement ledger posting equality is enforced on earnings list/get and aggregate ledger reconciliation in analytics; analytics SQL guards now also enforce refund-leg equality and NULL-safe validity.
 - SQL validity predicate duplication between seller and rider analytics remains a maintenance note; any future partial-shape change must update TS parser and both SQL predicates together.
 - No production/G4 approval; EP-05 not opened; EP-04 remains Closed through G5 with tally 24 Met / 0 Partial / 0 N/A / 0 Unmet.
-- `G4-003` is not closed by this record. Register row and brief remain `EVIDENCE PENDING` until explicit written founder completion instruction.
 
-## 6. Founder completion request
+## 6. Founder completion request (approved 2026-12-29)
 
-All technical evidence is complete: implementation, specialist reviews, local tests, green CI on the final revision, and successful staging merge/deployment with verified health and no pending migrations. Request explicit written founder instruction to close `G4-003` (`CLOSED - VERIFIED`); no closure is claimed by this record and `G4-003` remains `EVIDENCE PENDING` until that written instruction, with no production/G4 approval and no EP-05 opening.
+Approved by founder written instruction **`Approve G4-003 closure`** on 2026-12-29: `G4-003` is closed/verified with merge/staging evidence recorded above; no production/G4 approval and no EP-05 opening.
+
+## 7. Founder approval and closure (2026-12-29)
+
+Explicit written founder instruction **`Approve G4-003 closure`** recorded 2026-12-29 in response to the completion request: `G4-003` closed as `CLOSED — VERIFIED`; specialist verdicts and CI/merge/deploy evidence above stand. PR #451 merged to `staging` as `7f78288b7e29c9a46acb6bde73a7098dd28f4ca3`; merged-staging CI run `52515596896` passed; Staging Fly deployment `52515596925` succeeded (health `releaseSha=7f78288...`, 0 pending migrations/136 applied); follow-up docs PR #453 merged as `820aa5f...`. No production/G4 approval; EP-05 not opened; EP-04 tally unchanged 24 Met / 0 Partial / 0 N/A / 0 Unmet.
