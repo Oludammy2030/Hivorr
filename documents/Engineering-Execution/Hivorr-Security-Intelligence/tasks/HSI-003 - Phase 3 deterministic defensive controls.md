@@ -5,7 +5,7 @@
 | **Task ID** | `HSI-003` |
 | **Task title** | Phase 3 - Deterministic defensive controls foundation |
 | **Programme** | Hivorr Security Intelligence (HSI) |
-| **Status** | **IMPLEMENTATION COMPLETE — full verification and final specialist reviews passed; awaiting explicit founder completion approval before `COMPLETED`/merge (no external provider or production changes)** |
+| **Status** | **COMPLETED — founder completion approval `FOUNDER-HSI-003-2026-12-29` recorded 29 December 2026; full verification and final specialist reviews passed; staging merge authorised (no external provider or production changes)** |
 | **Date** | 29 December 2026 |
 | **Priority** | High |
 | **GOV-09 class** | `[REVIEW]` — forward migration, deterministic rule/action catalogue, action audit, internal read API |
