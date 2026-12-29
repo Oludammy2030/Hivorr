@@ -6,7 +6,7 @@
 | **Register items** | `G4-004` / `M-06`; `G4-005` / `M-07`; `G4-006` / `M-08` in `G4-PRE-PRODUCTION-REMEDIATION-REGISTER.md` |
 | **Execution date** | 2026-12-29 |
 | **Executed by** | AI implementation agent under founder written instruction `go on` (2026-12-28, scoping) and `continue` (2026-12-29, execution authorisation recorded) |
-| **Current status** | `REQUIRES_REVIEW` — implementation, probes, local PostgreSQL/CI verification and independent specialist reviews complete; **explicit founder completion approval and founder disposition of MEDIUM-01 (order-party revealed-rating RLS breadth) pending**; `G4-004`–`G4-006` remain `EVIDENCE PENDING`; `G4-007` untouched and separate; no production/G4 approval; no EP-05 opening |
+| **Current status** | `COMPLETED` — implementation, probes, local PostgreSQL/CI verification and independent specialist reviews complete; **founder written instruction `let do it now` (2026-12-29) records `G4-004`, `G4-005`, `G4-006` closed and accepts MEDIUM-01 (order-party revealed-rating/response RLS visibility)**; PR #425 merged to staging; no production/G4 approval; no EP-05 opening; `G4-007` untouched and separate |
 | **Final implementation revision** | `375a1522499296333dbd331ea4dbd04c4648509b` (PR #425, base staging `a3b5b1e…`); code logic final at `9710ac02d7cc1439cea88a070f91ec1b1bfe603e`, `375a152` is a migration header comment correction only |
 | **CI (final)** | Run `52461076074` on `375a152…`: **all jobs passed** (database migrations, unit/contract/policy, typecheck, lint/format, OpenAPI diff, secret scan, build, visual regression, seeded-failure gate proofs, ci-complete). Earlier green runs: `52459916865` on `9710ac0`, `52456452287` on `ac456b3`, `52450841008` on `7ea545a` |
 | **Local PostgreSQL 17** | `pnpm test:db` passed on final migrations (134 migrations applied + probes); `pnpm test:integration:ep04` 18 files / 83 tests passed after participant-scoped refresh change; 76 targeted unit files / 517 tests passed earlier; typecheck/lint/boundaries/format/lint:migrations passed |
@@ -98,8 +98,8 @@ Callers updated: `server/src/modules/market/ratings.service.ts` and `server/src/
 
 ## 4. Limitations / open items
 
-- **Explicit founder completion approval pending** and **founder disposition of MEDIUM-01** (order-party revealed-rating RLS breadth) required before closing `G4-004`–`G4-006`.
-- `G4-004`–`G4-006` remain `EVIDENCE PENDING`; `G4-007` remains pending founder ruling and is untouched.
+- **Founder completion approval recorded 2026-12-29** (`let do it now`) and **MEDIUM-01 accepted** (order-party revealed-rating/response RLS visibility); `G4-004`–`G4-006` closed (see §7).
+- `G4-007` remains pending founder ruling and is untouched; other G4 items unchanged.
 - No staging/production deployment was performed; the normal staging deploy path will apply migrations when the PR is merged and the staging workflow runs (frontend/worker deployment ordering noted).
 - No production/G4 approval; no EP-05 opening; EP-04 tally remains 24 Met / 0 Partial / 0 N/A / 0 Unmet.
 
@@ -115,6 +115,19 @@ Callers updated: `server/src/modules/market/ratings.service.ts` and `server/src/
 
 **Unresolved blocking/high or critical:** none. **Open founder decision:** MEDIUM-01 order-party revealed-rating RLS visibility (accept or direct pair-level follow-up) and explicit completion approval for `G4-004`–`G4-006`.
 
-## 6. Founder completion request (pending)
+## 6. Founder completion request (approved 2026-12-29)
 
-Requested: explicit founder written approval to (a) mark `G4-004`, `G4-005` and `G4-006` closed/resolved in the register and EP-04 evidence, and (b) accept MEDIUM-01 (order-party revealed-rating RLS breadth) as the documented boundary, or direct a pair-level RLS follow-up before closure. No production/G4 approval or EP-05 opening is requested; `G4-007` remains a separate founder ruling.
+Requested: explicit founder written approval to (a) mark `G4-004`, `G4-005` and `G4-006` closed/resolved in the register and EP-04 evidence, and (b) accept MEDIUM-01 (order-party revealed-rating/response RLS breadth) as the documented boundary, or direct a pair-level RLS follow-up before closure. **Approved by founder written instruction `let do it now` on 2026-12-29 (see §7).** `G4-007` remains a separate founder ruling.
+
+
+## 7. Founder completion confirmation (recorded 2026-12-29)
+
+| Field | Value |
+|---|---|
+| **Authority** | `[FOUNDER]` — founder-only; agent recorded the instruction and did not self-approve |
+| **Founder written instruction** | **`let do it now`** (2026-12-29) in response to the G4-004–G4-006 approval request |
+| **Scope recorded** | (1) `G4-004`, `G4-005` and `G4-006` closed in the register (`CLOSED — VERIFIED`) and EP-04 evidence; (2) MEDIUM-01 accepted: order-party visibility of revealed order ratings/responses (buyer/seller/rider on the order) is the documented boundary; (3) PR #425 merged to staging through the normal PR path and staging deploy workflow |
+| **Not authorised / unchanged** | No production/G4 approval; no production change; no EP-05 opening; no `G4-007` ruling (remains OPEN/separate); other G4 items unchanged; no secure/compliant/certified claim |
+| **Recorded in** | `G4-004-006-DEFINER-BINDING-TASK.md` §14; `G4-PRE-PRODUCTION-REMEDIATION-REGISTER.md` rows/change log v0.15; `G4-REMEDIATION-EXECUTION-BRIEF.md` |
+
+**Effect:** `G4-004`, `G4-005` and `G4-006` are closed; MEDIUM-01 is an accepted residual boundary decision. EP-04 remains Closed through G5 with tally 24 Met / 0 Partial / 0 N/A / 0 Unmet; `G4-007` and other G4 items remain open.
