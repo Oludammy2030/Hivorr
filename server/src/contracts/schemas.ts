@@ -2218,7 +2218,14 @@ export const securityEventViewResponse = z.object({
     .enum(["authenticated", "unauthenticated", "denied", "failed", "not_applicable"])
     .nullable(),
   ruleSource: z.string().nullable(),
-  defensiveAction: z.enum(["none", "observed"]),
+  defensiveAction: z.enum([
+    "none",
+    "observed",
+    "rejected",
+    "rate_limited",
+    "blocked",
+    "quarantined",
+  ]),
   defensiveResult: z.enum(["not_applicable", "success", "failure", "unknown"]).nullable(),
   networkIdentifierHash: z.string().nullable(),
   countryCode: z.string().nullable(),
@@ -2305,4 +2312,63 @@ export const securityEvidenceUploadResponse = z.object({
   headers: z.record(z.string(), z.string()),
   expiresAt: z.string(),
   scanState: securityScanStateSchema,
+})
+
+const defensiveRuleActionSchema = z.enum([
+  "observed",
+  "rejected",
+  "rate_limited",
+  "blocked",
+  "quarantined",
+])
+
+const defensiveResultSchema = z.enum(["not_applicable", "success", "failure", "unknown"])
+
+export const securityDefensiveRuleViewResponse = z.object({
+  ruleKey: z.string(),
+  name: z.string(),
+  description: z.string(),
+  category: securityEventCategorySchema,
+  eventType: z.string().nullable(),
+  minSeverity: securitySeveritySchema,
+  action: defensiveRuleActionSchema,
+  requiresApproval: z.boolean(),
+  priority: z.number().int().min(1).max(1000),
+  conditions: z.record(z.string(), z.unknown()),
+})
+
+export const securityDefenseRuleListResponse = z.object({
+  generatedAt: z.string(),
+  rules: z.array(securityDefensiveRuleViewResponse).max(100),
+})
+
+export const securityDefenseActionListQuerySchema = z.strictObject({
+  limit: securityListLimitSchema.optional(),
+  cursor: z.string().min(3).max(200).optional(),
+  ruleKey: z
+    .string()
+    .regex(/^[a-z][a-z0-9_.-]{2,99}$/)
+    .optional(),
+})
+
+export const securityDefensiveActionViewResponse = z.object({
+  id: z.string(),
+  ruleKey: z.string(),
+  eventId: z.string(),
+  action: defensiveRuleActionSchema,
+  result: defensiveResultSchema,
+  targetKind: z.enum(["network_identifier", "actor_user", "resource", "system"]),
+  targetHash: z.string().nullable(),
+  reason: z.string(),
+  correlationId: z.string().nullable(),
+  recordedByService: z.string(),
+  metadata: z.record(z.string(), z.unknown()),
+  occurredAt: z.string(),
+})
+
+export const securityDefenseActionListResponse = z.object({
+  generatedAt: z.string(),
+  limit: z.number().int().min(1).max(100),
+  nextCursor: z.string().nullable(),
+  actions: z.array(securityDefensiveActionViewResponse).max(100),
 })

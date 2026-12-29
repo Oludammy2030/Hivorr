@@ -42,7 +42,14 @@ export type SecuritySeverity = (typeof SECURITY_SEVERITIES)[number]
 export const SECURITY_CLASSIFICATIONS = ["internal", "sensitive", "restricted"] as const
 export type SecurityClassification = (typeof SECURITY_CLASSIFICATIONS)[number]
 
-export const SECURITY_DEFENSIVE_ACTIONS = ["none", "observed"] as const
+export const SECURITY_DEFENSIVE_ACTIONS = [
+  "none",
+  "observed",
+  "rejected",
+  "rate_limited",
+  "blocked",
+  "quarantined",
+] as const
 export type SecurityDefensiveAction = (typeof SECURITY_DEFENSIVE_ACTIONS)[number]
 
 export const SECURITY_DEFENSIVE_RESULTS = [
@@ -325,8 +332,9 @@ export function createSecurityEventFingerprint(input: SecurityEventInput): strin
     requestResource: input.requestResource ?? null,
     authResult: input.authResult ?? null,
     ruleSource: input.ruleSource ?? null,
-    defensiveAction: input.defensiveAction ?? "none",
-    defensiveResult: input.defensiveResult ?? null,
+    // Defensive action/result are derived from the append-only rule catalogue and
+    // are intentionally excluded so a catalogue change cannot change the
+    // observation dedupe identity.
     networkIdentity: input.networkIdentifierHash ?? null,
     countryCode: input.countryCode ?? null,
     actorUserId: input.actorUserId ?? null,

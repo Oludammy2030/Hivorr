@@ -312,6 +312,8 @@ import {
   securityEventListResponse,
   securityEvidenceListResponse,
   securityEvidenceViewResponse,
+  securityDefenseRuleListResponse,
+  securityDefenseActionListResponse,
   registerSecurityEvidenceRequest,
   securityEvidenceUploadRequest,
   securityEvidenceUploadResponse,
@@ -6328,6 +6330,41 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
         description:
           "A bounded, newest-first page of minimised security events for a caller holding admin.security.read with an opaque cursor for continuation; support and public callers are refused; the read is audited in platform.audit_log",
         schema: securityEventListResponse,
+      },
+    ],
+    expected: [400, 403, 429],
+  },
+  {
+    id: "listSecurityDefenseRules",
+    method: "get",
+    path: "/v1/control/security/defense/rules",
+    summary: "Read the approved deterministic defensive rule catalogue",
+    tag: "security",
+    audience: ["control"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The append-only approved deterministic rule catalogue for a caller holding admin.security.read; rules are activation-priority ordered, read-only and carry no execution side effect",
+        schema: securityDefenseRuleListResponse,
+      },
+    ],
+    expected: [403, 429],
+  },
+  {
+    id: "listSecurityDefenseActions",
+    method: "get",
+    path: "/v1/control/security/defense/actions",
+    summary: "Read bounded recent deterministic defensive action decisions",
+    tag: "security",
+    audience: ["control"],
+    optionalQueryParams: ["limit", "cursor", "ruleKey"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Bounded newest-first deterministic defensive action audit with opaque cursor continuation for a caller holding admin.security.read; no raw network identifier or secret is exposed and non-observed results remain truthfully unknown pending an approved enforcement adapter",
+        schema: securityDefenseActionListResponse,
       },
     ],
     expected: [400, 403, 429],

@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto"
+
 import type { FastifyRequest } from "fastify"
 import { describe, expect, it, vi } from "vitest"
 
@@ -11,6 +13,8 @@ import {
   SecurityService,
   canonicalSecurityJson,
   createSecurityEventFingerprint,
+  defensiveResultForAction,
+  evaluateSecurityDefense,
   hashNetworkIdentifier,
   isAllowedSecurityEvidenceContentType,
   isValidSecurityStorageKey,
@@ -276,17 +280,42 @@ function serviceHarness(options?: {
   readonly supersedeRow?: ReturnType<typeof evidenceRow>
   readonly storageConfigured?: boolean
   readonly presignError?: Error
+  readonly defensiveRules?: readonly Record<string, unknown>[]
+  readonly defensiveActionRows?: readonly Record<string, unknown>[]
+  readonly appendInserted?: boolean
+  readonly defenseStateRow?: {
+    readonly defensive_action: string
+    readonly defensive_result: string | null
+    readonly rule_key: string | null
+  }
   readonly failOn?: { readonly match: string; readonly error: unknown }
 }) {
   const auditCalls: unknown[][] = []
   const appendEventCalls: unknown[][] = []
+  const defenseActionCalls: unknown[][] = []
   const queryCalls: { sql: string; values: readonly unknown[] }[] = []
   const query = vi.fn(async (sql: string, values: readonly unknown[] = []) => {
     queryCalls.push({ sql, values })
     if (options?.failOn && sql.includes(options.failOn.match)) throw options.failOn.error
+    if (sql.includes("security.get_defensive_rules")) {
+      return { rows: [...(options?.defensiveRules ?? [])] }
+    }
+    if (sql.includes("security.get_event_defense_state")) {
+      return { rows: options?.defenseStateRow ? [options.defenseStateRow] : [] }
+    }
+    if (sql.includes("from security.defensive_rules")) {
+      return { rows: [...(options?.defensiveRules ?? [])] }
+    }
+    if (sql.includes("from security.defensive_actions")) {
+      return { rows: [...(options?.defensiveActionRows ?? [])] }
+    }
+    if (sql.includes("security.record_defensive_action")) {
+      defenseActionCalls.push([...values])
+      return { rows: [{ record_defensive_action: "defense-action-1" }] }
+    }
     if (sql.includes("from security.append_event")) {
       appendEventCalls.push([...values])
-      return { rows: [{ event_id: EVENT_ID, inserted: true }] }
+      return { rows: [{ event_id: EVENT_ID, inserted: options?.appendInserted ?? true }] }
     }
     if (sql.includes("from security.register_evidence")) {
       return { rows: [options?.registerRow ?? evidenceRow()] }
@@ -338,7 +367,15 @@ function serviceHarness(options?: {
     }),
   } as unknown as ObjectStorage
   const service = new SecurityService(database, storage)
-  return { service, query, queryCalls, auditCalls, appendEventCalls, storage }
+  return {
+    service,
+    query,
+    queryCalls,
+    auditCalls,
+    appendEventCalls,
+    defenseActionCalls,
+    storage,
+  }
 }
 
 const registrationInput = {
@@ -352,6 +389,408 @@ const registrationInput = {
   legalHold: true,
   reason: "Preserve suspected attack evidence",
 }
+
+const defensiveRuleRow = {
+  rule_key: "api_abuse.high.rate_limited",
+  name: "Rate-limit high-severity API abuse",
+  description: "Deterministically directive rate limiting for high or critical API abuse events",
+  category: "api_abuse",
+  event_type: null,
+  min_severity: "high",
+  action: "rate_limited",
+  requires_approval: true,
+  priority: 20,
+  conditions: {},
+}
+
+describe("deterministic defensive controls (Phase 3)", () => {
+  it("evaluates rules deterministically by priority, category, event type and severity threshold", () => {
+    const rules = [
+      {
+        ruleKey: "malware.detected.quarantined",
+        name: "Quarantine malware",
+        description: "Quarantine malware events",
+        category: "malware" as const,
+        eventType: null,
+        minSeverity: "medium" as const,
+        action: "quarantined" as const,
+        requiresApproval: false,
+        priority: 10,
+        conditions: {},
+      },
+      {
+        ruleKey: "api_abuse.high.rate_limited",
+        name: "Rate limit API abuse",
+        description: "Rate limit high API abuse",
+        category: "api_abuse" as const,
+        eventType: null,
+        minSeverity: "high" as const,
+        action: "rate_limited" as const,
+        requiresApproval: false,
+        priority: 20,
+        conditions: {},
+      },
+      {
+        ruleKey: "api_abuse.specific.rejected",
+        name: "Reject specific API event",
+        description: "Reject exact event type",
+        category: "api_abuse" as const,
+        eventType: "api.exact_event",
+        minSeverity: "high" as const,
+        action: "rejected" as const,
+        requiresApproval: false,
+        priority: 5,
+        conditions: {},
+      },
+      {
+        ruleKey: "infrastructure.critical.observed",
+        name: "Observe critical infrastructure",
+        description: "Observe critical infrastructure events",
+        category: "infrastructure" as const,
+        eventType: null,
+        minSeverity: "critical" as const,
+        action: "observed" as const,
+        requiresApproval: true,
+        priority: 40,
+        conditions: {},
+      },
+    ]
+
+    expect(
+      evaluateSecurityDefense(
+        { category: "api_abuse", eventType: "api.other", severity: "high" },
+        rules,
+      ),
+    ).toMatchObject({ ruleKey: "api_abuse.high.rate_limited", action: "rate_limited" })
+    expect(
+      evaluateSecurityDefense(
+        { category: "api_abuse", eventType: "api.exact_event", severity: "critical" },
+        rules,
+      ),
+    ).toMatchObject({ ruleKey: "api_abuse.specific.rejected", action: "rejected" })
+    expect(
+      evaluateSecurityDefense(
+        { category: "api_abuse", eventType: "api.other", severity: "medium" },
+        rules,
+      ),
+    ).toBeNull()
+    expect(
+      evaluateSecurityDefense(
+        { category: "malware", eventType: "malware.detected", severity: "medium" },
+        rules,
+      ),
+    ).toMatchObject({ action: "quarantined" })
+    expect(
+      evaluateSecurityDefense(
+        { category: "infrastructure", eventType: "infra.down", severity: "critical" },
+        rules,
+      ),
+    ).toMatchObject({ action: "observed", requiresApproval: true })
+    expect(
+      evaluateSecurityDefense(
+        { category: "infrastructure", eventType: "infra.down", severity: "high" },
+        rules,
+      ),
+    ).toBeNull()
+    for (const action of ["none", "observed"] as const) {
+      expect(defensiveResultForAction(action)).toBe("not_applicable")
+    }
+    for (const action of ["rejected", "rate_limited", "blocked", "quarantined"] as const) {
+      expect(defensiveResultForAction(action)).toBe("unknown")
+    }
+    expect(
+      evaluateSecurityDefense(
+        { category: "malware", eventType: "malware.detected", severity: "critical" },
+        [{ ...rules[0]!, conditions: { untrusted: "condition" } }],
+      ),
+    ).toBeNull()
+    expect(
+      evaluateSecurityDefense(
+        { category: "not_a_category" as never, eventType: "x.event", severity: "high" },
+        rules,
+      ),
+    ).toBeNull()
+    expect(
+      evaluateSecurityDefense({ category: "api_abuse", eventType: "", severity: "high" }, rules),
+    ).toBeNull()
+    const tieBreak = evaluateSecurityDefense(
+      { category: "other", eventType: "other.event", severity: "high" },
+      [
+        {
+          ...rules[0]!,
+          ruleKey: "z.rule",
+          category: "other",
+          eventType: null,
+          minSeverity: "high",
+          action: "observed",
+          priority: 1,
+        },
+        {
+          ...rules[0]!,
+          ruleKey: "a.rule",
+          category: "other",
+          eventType: null,
+          minSeverity: "high",
+          action: "rejected",
+          priority: 1,
+        },
+      ],
+    )
+    expect(tieBreak?.ruleKey).toBe("a.rule")
+  })
+
+  it("applies a matched rule to event action/result and appends a deduplicated defensive action", async () => {
+    const { service, appendEventCalls, defenseActionCalls } = serviceHarness({
+      defensiveRules: [defensiveRuleRow],
+    })
+    const result = await service.recordEvent({
+      eventSource: "api",
+      eventType: "api.rate_limit_probe",
+      category: "api_abuse",
+      severity: "high",
+      requestMethod: "GET",
+      requestResource: "/v1/wallet/statement",
+      authResult: "authenticated",
+      defensiveAction: "observed",
+      defensiveResult: "success",
+      networkIdentifier: "203.0.113.20",
+      actorUserId: USER_ID,
+      correlationId: "corr-defense-1",
+      occurredAt: NOW,
+      metadata: { ruleVersion: 1 },
+    })
+    expect(result).toMatchObject({
+      eventId: EVENT_ID,
+      inserted: true,
+      defensiveAction: "rate_limited",
+      defensiveResult: "unknown",
+      ruleKey: "api_abuse.high.rate_limited",
+    })
+    const sent = JSON.parse(String(appendEventCalls[0]?.[0])) as Record<string, unknown>
+    expect(sent.defensiveAction).toBe("rate_limited")
+    expect(sent.defensiveResult).toBe("unknown")
+    expect(defenseActionCalls).toHaveLength(1)
+    expect(defenseActionCalls[0]?.slice(0, 5)).toEqual([
+      EVENT_ID,
+      "api_abuse.high.rate_limited",
+      "rate_limited",
+      "unknown",
+      "network_identifier",
+    ])
+    expect(defenseActionCalls[0]?.[5]).toBe(hashNetworkIdentifier("203.0.113.20"))
+    const actionMetadata = JSON.parse(String(defenseActionCalls[0]?.[8])) as Record<string, unknown>
+    expect(actionMetadata.requiresApproval).toBe(true)
+  })
+
+  it("ignores caller-supplied non-observed action/result when no rule matches", async () => {
+    const { service, appendEventCalls, defenseActionCalls } = serviceHarness()
+    const result = await service.recordEvent({
+      eventSource: "api",
+      eventType: "api.unmatched",
+      category: "other",
+      severity: "low",
+      defensiveAction: "blocked",
+      defensiveResult: "success",
+      actorUserId: USER_ID,
+      occurredAt: NOW,
+    })
+    expect(result).toMatchObject({
+      defensiveAction: "none",
+      defensiveResult: "not_applicable",
+      ruleKey: null,
+    })
+    const sent = JSON.parse(String(appendEventCalls[0]?.[0])) as Record<string, unknown>
+    expect(sent.defensiveAction).toBe("none")
+    expect(sent.defensiveResult).toBe("not_applicable")
+    expect(defenseActionCalls).toHaveLength(0)
+  })
+
+  it("records matched observed/approval-required rules in the action audit", async () => {
+    const observedRule = {
+      rule_key: "infrastructure.critical.observed",
+      name: "Escalate critical infrastructure events",
+      description:
+        "Record critical infrastructure events for human review before any containment change",
+      category: "infrastructure",
+      event_type: null,
+      min_severity: "critical",
+      action: "observed",
+      requires_approval: true,
+      priority: 40,
+      conditions: {},
+    }
+    const { service, defenseActionCalls } = serviceHarness({
+      defensiveRules: [observedRule],
+    })
+    const result = await service.recordEvent({
+      eventSource: "worker",
+      eventType: "infra.power_loss",
+      category: "infrastructure",
+      severity: "critical",
+      actorUserId: USER_ID,
+      occurredAt: NOW,
+    })
+    expect(result).toMatchObject({
+      defensiveAction: "observed",
+      defensiveResult: "not_applicable",
+      ruleKey: "infrastructure.critical.observed",
+    })
+    expect(defenseActionCalls).toHaveLength(1)
+    expect(defenseActionCalls[0]?.slice(0, 8)).toEqual([
+      EVENT_ID,
+      "infrastructure.critical.observed",
+      "observed",
+      "not_applicable",
+      "actor_user",
+      createHash("sha256").update(USER_ID, "utf8").digest("hex"),
+      observedRule.description.slice(0, 500),
+      null,
+    ])
+    const metadata = JSON.parse(String(defenseActionCalls[0]?.[8])) as Record<string, unknown>
+    expect(metadata.requiresApproval).toBe(true)
+  })
+
+  it("hashes actor targets and uses system target when no network/actor target exists", async () => {
+    const { service, defenseActionCalls } = serviceHarness({
+      defensiveRules: [defensiveRuleRow],
+    })
+    await service.recordEvent({
+      eventSource: "api",
+      eventType: "api.rate_limit_probe",
+      category: "api_abuse",
+      severity: "high",
+      actorUserId: USER_ID,
+      occurredAt: NOW,
+    })
+    expect(defenseActionCalls[0]?.[4]).toBe("actor_user")
+    expect(defenseActionCalls[0]?.[5]).toBe(
+      createHash("sha256").update(USER_ID, "utf8").digest("hex"),
+    )
+    expect(String(defenseActionCalls[0]?.[5])).not.toBe(USER_ID)
+
+    const systemHarness = serviceHarness({ defensiveRules: [defensiveRuleRow] })
+    await systemHarness.service.recordEvent({
+      eventSource: "api",
+      eventType: "api.rate_limit_probe",
+      category: "api_abuse",
+      severity: "high",
+      occurredAt: NOW,
+    })
+    expect(systemHarness.defenseActionCalls[0]?.[4]).toBe("system")
+    expect(systemHarness.defenseActionCalls[0]?.[5]).toBeNull()
+  })
+
+  it("returns stored event/action truth when a duplicate event is not inserted", async () => {
+    const { service, defenseActionCalls } = serviceHarness({
+      defensiveRules: [defensiveRuleRow],
+      appendInserted: false,
+      defenseStateRow: {
+        defensive_action: "observed",
+        defensive_result: "not_applicable",
+        rule_key: "infrastructure.critical.observed",
+      },
+    })
+    const result = await service.recordEvent({
+      eventSource: "api",
+      eventType: "api.rate_limit_probe",
+      category: "api_abuse",
+      severity: "high",
+      occurredAt: NOW,
+    })
+    expect(result).toEqual({
+      eventId: EVENT_ID,
+      inserted: false,
+      defensiveAction: "observed",
+      defensiveResult: "not_applicable",
+      ruleKey: "infrastructure.critical.observed",
+    })
+    expect(defenseActionCalls).toHaveLength(0)
+  })
+
+  it("lists approved rules and defensive actions with audit and cursor pagination", async () => {
+    const actionRow = {
+      id: ACCESS_ID,
+      rule_key: defensiveRuleRow.rule_key,
+      event_id: EVENT_ID,
+      action: "rate_limited",
+      result: "unknown",
+      target_kind: "network_identifier",
+      target_hash: "b".repeat(64),
+      reason: defensiveRuleRow.description,
+      correlation_id: "corr-defense-1",
+      recorded_by_service: "security_service",
+      metadata: { requiresApproval: true },
+      occurred_at: NOW,
+    }
+    const olderActionRow = {
+      ...actionRow,
+      id: REPLACEMENT_ID,
+      action: "observed",
+      result: "not_applicable",
+      occurred_at: "2026-12-28T23:00:00.000Z",
+    }
+    const { service, auditCalls, queryCalls } = serviceHarness({
+      defensiveRules: [defensiveRuleRow],
+      defensiveActionRows: [actionRow, olderActionRow],
+    })
+    const rules = await service.listDefenseRules(
+      { accountId: ACCOUNT_ID, userId: USER_ID },
+      context,
+    )
+    expect(rules.rules).toHaveLength(1)
+    expect(rules.rules[0]).toMatchObject({
+      ruleKey: defensiveRuleRow.rule_key,
+      action: "rate_limited",
+      requiresApproval: true,
+    })
+    expect(auditCalls[0]?.[4]).toBe("security.defense_rules_read")
+
+    const actions = await service.listDefenseActions(
+      { accountId: ACCOUNT_ID, userId: USER_ID },
+      { limit: 1, ruleKey: defensiveRuleRow.rule_key },
+      context,
+    )
+    expect(actions.actions).toHaveLength(1)
+    expect(actions.nextCursor).toBe(`${NOW}|${ACCESS_ID}`)
+    expect(actions.actions[0]).toMatchObject({
+      id: ACCESS_ID,
+      ruleKey: defensiveRuleRow.rule_key,
+      action: "rate_limited",
+      result: "unknown",
+    })
+    expect(auditCalls[1]?.[4]).toBe("security.defense_actions_read")
+    const actionQuery = queryCalls.find((call) =>
+      call.sql.includes("from security.defensive_actions"),
+    )
+    expect(actionQuery?.values).toContain(defensiveRuleRow.rule_key)
+    expect(actionQuery?.values).toContain(2)
+    expect(actionQuery?.sql).toContain("order by occurred_at desc, id desc")
+
+    const nextPage = await service.listDefenseActions(
+      { accountId: ACCOUNT_ID, userId: USER_ID },
+      { limit: 1, cursor: `${NOW}|${ACCESS_ID}`, ruleKey: defensiveRuleRow.rule_key },
+      context,
+    )
+    expect(nextPage.actions).toHaveLength(1)
+    const secondQuery = queryCalls.filter((call) =>
+      call.sql.includes("from security.defensive_actions"),
+    )[1]
+    expect(secondQuery?.sql).toContain("(occurred_at, id) <")
+    expect(secondQuery?.values).toContain("2026-12-29T00:00:00.000Z")
+    expect(secondQuery?.values).toContain(ACCESS_ID)
+
+    for (const filters of [
+      { limit: 0 },
+      { limit: 101 },
+      { cursor: "bad-cursor" },
+      { ruleKey: "Bad Rule" },
+    ]) {
+      await expect(
+        service.listDefenseActions({ accountId: ACCOUNT_ID, userId: USER_ID }, filters, context),
+      ).rejects.toMatchObject({ code: "VALIDATION_FAILED", statusCode: 400 })
+    }
+  })
+})
 
 describe("SecurityService internal ingestion and evidence", () => {
   it("validates, hashes and deduplicates deterministic events", async () => {
@@ -375,8 +814,16 @@ describe("SecurityService internal ingestion and evidence", () => {
       metadata: { ruleVersion: 1 },
     }
     const result = await service.recordEvent(input)
-    expect(result).toEqual({ eventId: EVENT_ID, inserted: true })
+    expect(result).toEqual({
+      eventId: EVENT_ID,
+      inserted: true,
+      defensiveAction: "none",
+      defensiveResult: "not_applicable",
+      ruleKey: null,
+    })
     const sent = JSON.parse(String(appendEventCalls[0]?.[0])) as Record<string, unknown>
+    expect(sent.defensiveAction).toBe("none")
+    expect(sent.defensiveResult).toBe("not_applicable")
     expect(sent.networkIdentifierHash).toBe(hashNetworkIdentifier("203.0.113.10"))
     expect(JSON.stringify(sent)).not.toContain("203.0.113.10")
     expect(sent.countryCode).toBe("NG")
@@ -753,6 +1200,16 @@ function controllerHarness(options?: {
     nextCursor: null,
     events: [],
   }))
+  const serviceDefenseRules = vi.fn(async () => ({
+    generatedAt: NOW,
+    rules: [],
+  }))
+  const serviceDefenseActions = vi.fn(async () => ({
+    generatedAt: NOW,
+    limit: 50,
+    nextCursor: null,
+    actions: [],
+  }))
   const serviceEvidence = vi.fn(async () => ({
     generatedAt: NOW,
     limit: 50,
@@ -777,6 +1234,8 @@ function controllerHarness(options?: {
   }))
   const security = {
     listEvents: serviceEvents,
+    listDefenseRules: serviceDefenseRules,
+    listDefenseActions: serviceDefenseActions,
     listEvidence: serviceEvidence,
     getEvidence: serviceGetEvidence,
     registerEvidence: serviceRegister,
@@ -824,6 +1283,8 @@ function controllerHarness(options?: {
   return {
     controller: new SecurityController(identity, database, security, config),
     serviceEvents,
+    serviceDefenseRules,
+    serviceDefenseActions,
     serviceEvidence,
     serviceGetEvidence,
     serviceRegister,
@@ -918,6 +1379,58 @@ describe("SecurityController capability gating and rate limiting", () => {
     expect(missing.serviceEvents).not.toHaveBeenCalled()
     expect(missing.serviceEvidence).not.toHaveBeenCalled()
     expect(missing.serviceGetEvidence).not.toHaveBeenCalled()
+  })
+
+  it("gates deterministic defense rule/action reads behind admin.security.read", async () => {
+    const missing = controllerHarness({ permissions: [] })
+    await expect(missing.controller.listDefenseRules(request())).rejects.toMatchObject({
+      code: "FORBIDDEN",
+      statusCode: 403,
+    })
+    await expect(missing.controller.listDefenseActions(request())).rejects.toMatchObject({
+      code: "FORBIDDEN",
+      statusCode: 403,
+    })
+    expect(missing.serviceDefenseRules).not.toHaveBeenCalled()
+    expect(missing.serviceDefenseActions).not.toHaveBeenCalled()
+
+    const denied = controllerHarness({
+      permissions: ["admin.security.read"],
+      denials: ["admin.security.read"],
+    })
+    await expect(denied.controller.listDefenseRules(request())).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    })
+    const wrongAudience = controllerHarness({ permissions: ["admin.security.read"] })
+    await expect(wrongAudience.controller.listDefenseActions(request("app"))).rejects.toMatchObject(
+      {
+        code: "FORBIDDEN",
+      },
+    )
+
+    const reader = controllerHarness({ permissions: ["admin.security.read"] })
+    await expect(reader.controller.listDefenseRules(request())).resolves.toMatchObject({
+      rules: [],
+    })
+    const actionRequest = request()
+    actionRequest.query = {
+      limit: "10",
+      ruleKey: "api_abuse.high.rate_limited",
+    } as FastifyRequest["query"]
+    await expect(reader.controller.listDefenseActions(actionRequest)).resolves.toMatchObject({
+      actions: [],
+    })
+    expect(reader.serviceDefenseActions).toHaveBeenCalledWith(
+      { accountId: ACCOUNT_ID, userId: USER_ID },
+      { limit: 10, cursor: undefined, ruleKey: "api_abuse.high.rate_limited" },
+      expect.objectContaining({ audience: "control" }),
+    )
+    const invalidQuery = request()
+    invalidQuery.query = { limit: "abc" } as FastifyRequest["query"]
+    await expect(reader.controller.listDefenseActions(invalidQuery)).rejects.toMatchObject({
+      code: "VALIDATION_FAILED",
+      statusCode: 400,
+    })
   })
 
   it("delegates evidence list/get with expected identity and context", async () => {

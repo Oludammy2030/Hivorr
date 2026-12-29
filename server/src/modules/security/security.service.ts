@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 
 import { Inject, Injectable } from "@nestjs/common"
 import type { PoolClient } from "pg"
@@ -8,6 +8,7 @@ import { DatabaseService } from "../../db/database.service"
 import { OBJECT_STORAGE, type ObjectStorage } from "../../integrations/storage"
 import type { RequestContext } from "../identity"
 import { appendAudit } from "../platform"
+import { defensiveResultForAction, evaluateSecurityDefense, type DefensiveRule } from "./defense"
 import {
   SECURITY_EVIDENCE_STATUSES,
   createSecurityEventFingerprint,
@@ -68,6 +69,55 @@ export interface SecurityEvidenceListFilters {
 export interface SecurityEventAppendResult {
   readonly eventId: string
   readonly inserted: boolean
+  readonly defensiveAction: SecurityDefensiveAction
+  readonly defensiveResult: SecurityDefensiveResult | null
+  readonly ruleKey: string | null
+}
+
+export interface DefensiveRuleView {
+  readonly ruleKey: string
+  readonly name: string
+  readonly description: string
+  readonly category: SecurityEventCategory
+  readonly eventType: string | null
+  readonly minSeverity: SecuritySeverity
+  readonly action: DefensiveRule["action"]
+  readonly requiresApproval: boolean
+  readonly priority: number
+  readonly conditions: Record<string, unknown>
+}
+
+export interface DefensiveActionView {
+  readonly id: string
+  readonly ruleKey: string
+  readonly eventId: string
+  readonly action: DefensiveRule["action"]
+  readonly result: SecurityDefensiveResult
+  readonly targetKind: "network_identifier" | "actor_user" | "resource" | "system"
+  readonly targetHash: string | null
+  readonly reason: string
+  readonly correlationId: string | null
+  readonly recordedByService: string
+  readonly metadata: Record<string, unknown>
+  readonly occurredAt: string
+}
+
+export interface SecurityDefenseRuleListResult {
+  readonly generatedAt: string
+  readonly rules: readonly DefensiveRuleView[]
+}
+
+export interface SecurityDefenseActionListFilters {
+  readonly limit?: number
+  readonly cursor?: string
+  readonly ruleKey?: string
+}
+
+export interface SecurityDefenseActionListResult {
+  readonly generatedAt: string
+  readonly limit: number
+  readonly nextCursor: string | null
+  readonly actions: readonly DefensiveActionView[]
 }
 
 export interface SecurityEventListResult {
@@ -128,6 +178,34 @@ interface SecurityEventRow {
   metadata: unknown
 }
 
+interface DefensiveRuleRow {
+  rule_key: string
+  name: string
+  description: string
+  category: string
+  event_type: string | null
+  min_severity: string
+  action: string
+  requires_approval: boolean
+  priority: number
+  conditions: unknown
+}
+
+interface DefensiveActionRow {
+  id: string
+  rule_key: string
+  event_id: string
+  action: string
+  result: string
+  target_kind: string
+  target_hash: string | null
+  reason: string
+  correlation_id: string | null
+  recorded_by_service: string
+  metadata: unknown
+  occurred_at: string | Date
+}
+
 interface SecurityEvidenceRow {
   id: string
   file_name: string
@@ -173,6 +251,62 @@ function metadataObject(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : {}
+}
+
+function defensiveConditions(value: unknown): Readonly<Record<string, unknown>> {
+  if (typeof value === "object" && value !== null && !Array.isArray(value)) {
+    return value as Record<string, unknown>
+  }
+  // Malformed or non-object conditions must fail closed rather than become {}.
+  return { __invalidConditions: true }
+}
+
+function toDefensiveRule(row: DefensiveRuleRow): DefensiveRule {
+  return {
+    ruleKey: row.rule_key,
+    name: row.name,
+    description: row.description,
+    category: row.category as SecurityEventCategory,
+    eventType: row.event_type,
+    minSeverity: row.min_severity as SecuritySeverity,
+    action: row.action as DefensiveRule["action"],
+    requiresApproval: row.requires_approval,
+    priority: row.priority,
+    conditions: defensiveConditions(row.conditions),
+  }
+}
+
+function toDefensiveRuleView(row: DefensiveRuleRow): DefensiveRuleView {
+  const rule = toDefensiveRule(row)
+  return {
+    ruleKey: rule.ruleKey,
+    name: rule.name,
+    description: rule.description,
+    category: rule.category,
+    eventType: rule.eventType,
+    minSeverity: rule.minSeverity,
+    action: rule.action,
+    requiresApproval: rule.requiresApproval,
+    priority: rule.priority,
+    conditions: { ...rule.conditions },
+  }
+}
+
+function toDefensiveActionView(row: DefensiveActionRow): DefensiveActionView {
+  return {
+    id: row.id,
+    ruleKey: row.rule_key,
+    eventId: row.event_id,
+    action: row.action as DefensiveRule["action"],
+    result: row.result as SecurityDefensiveResult,
+    targetKind: row.target_kind as DefensiveActionView["targetKind"],
+    targetHash: row.target_hash,
+    reason: row.reason,
+    correlationId: row.correlation_id,
+    recordedByService: row.recorded_by_service,
+    metadata: metadataObject(row.metadata),
+    occurredAt: iso(row.occurred_at),
+  }
 }
 
 function toEventView(row: SecurityEventRow): SecurityEventView {
@@ -317,7 +451,13 @@ function cursorFor(
   return last ? `${iso(last.at)}|${last.id}` : null
 }
 
-function prepareEvent(input: SecurityEventInput): Record<string, unknown> {
+function prepareEvent(
+  input: SecurityEventInput,
+  override?: {
+    readonly defensiveAction: SecurityDefensiveAction
+    readonly defensiveResult: SecurityDefensiveResult | null
+  },
+): Record<string, unknown> {
   if (!isSecurityEventSource(input.eventSource)) {
     throw validation("The security event source is not in the approved catalogue.")
   }
@@ -372,17 +512,24 @@ function prepareEvent(input: SecurityEventInput): Record<string, unknown> {
     ruleSource = normalized
   }
 
-  const defensiveAction = input.defensiveAction ?? "none"
-  if (!isSecurityDefensiveAction(defensiveAction)) {
-    throw validation("The defensive action is not valid in Phase 2.")
+  const requestedAction = input.defensiveAction ?? "none"
+  if (!isSecurityDefensiveAction(requestedAction)) {
+    throw validation("The defensive action is not valid.")
   }
-
-  let defensiveResult: SecurityDefensiveResult | null = null
+  let requestedResult: SecurityDefensiveResult | null = null
   if (input.defensiveResult !== undefined && input.defensiveResult !== null) {
     if (!isSecurityDefensiveResult(input.defensiveResult)) {
       throw validation("The defensive result is not valid.")
     }
-    defensiveResult = input.defensiveResult
+    requestedResult = input.defensiveResult
+  }
+  const defensiveAction = override?.defensiveAction ?? requestedAction
+  if (!isSecurityDefensiveAction(defensiveAction)) {
+    throw validation("The defensive action is not valid.")
+  }
+  const defensiveResult = override ? override.defensiveResult : requestedResult
+  if (defensiveResult !== null && !isSecurityDefensiveResult(defensiveResult)) {
+    throw validation("The defensive result is not valid.")
   }
 
   let networkIdentifierHash: string | null = null
@@ -604,30 +751,121 @@ export class SecurityService {
    * this method; server components and workers call it directly.
    */
   async recordEvent(input: SecurityEventInput): Promise<SecurityEventAppendResult> {
-    const prepared = prepareEvent(input)
     try {
       return await this.database.withTransaction({}, async (transaction) => {
-        const result = await transaction.query<{ event_id: string; inserted: boolean }>(
-          "select event_id, inserted from security.append_event($1::jsonb)",
-          [JSON.stringify(prepared)],
+        const { row, prepared, decision } = await this.evaluateAndAppendEvent(
+          transaction.client,
+          input,
         )
-        const row = result.rows[0]
-        if (!row) throw new Error("The security event was not returned by the database.")
-        return { eventId: row.event_id, inserted: row.inserted }
+        let defensiveAction = prepared.defensiveAction as SecurityDefensiveAction
+        let defensiveResult = prepared.defensiveResult as SecurityDefensiveResult | null
+        let ruleKey = row.inserted ? (decision?.ruleKey ?? null) : null
+        if (!row.inserted) {
+          const stored = await transaction.query<{
+            defensive_action: string
+            defensive_result: string | null
+            rule_key: string | null
+          }>(
+            "select defensive_action, defensive_result, rule_key from security.get_event_defense_state($1)",
+            [row.event_id],
+          )
+          if (stored.rows[0]) {
+            defensiveAction = stored.rows[0].defensive_action as SecurityDefensiveAction
+            defensiveResult = stored.rows[0].defensive_result as SecurityDefensiveResult | null
+            ruleKey = stored.rows[0].rule_key
+          }
+        }
+        return {
+          eventId: row.event_id,
+          inserted: row.inserted,
+          defensiveAction,
+          defensiveResult,
+          ruleKey,
+        }
       })
     } catch (error) {
       mapSecurityError(error)
     }
   }
 
+  private async evaluateAndAppendEvent(
+    client: PoolClient,
+    input: SecurityEventInput,
+  ): Promise<{
+    readonly row: { event_id: string; inserted: boolean }
+    readonly prepared: Record<string, unknown>
+    readonly decision: ReturnType<typeof evaluateSecurityDefense>
+  }> {
+    const candidate = prepareEvent(input)
+    const rulesResult = await client.query<DefensiveRuleRow>(
+      `select rule_key, name, description, category, event_type, min_severity,
+              action, requires_approval, priority, conditions
+         from security.get_defensive_rules()`,
+    )
+    const decision = evaluateSecurityDefense(
+      {
+        category: candidate.category as SecurityEventCategory,
+        eventType: candidate.eventType as string,
+        severity: candidate.severity as SecuritySeverity,
+      },
+      rulesResult.rows.map(toDefensiveRule),
+    )
+    const prepared = decision
+      ? prepareEvent(input, {
+          defensiveAction: decision.action,
+          defensiveResult: defensiveResultForAction(decision.action),
+        })
+      : prepareEvent(input, {
+          defensiveAction: "none",
+          defensiveResult: "not_applicable",
+        })
+    const result = await client.query<{ event_id: string; inserted: boolean }>(
+      "select event_id, inserted from security.append_event($1::jsonb)",
+      [JSON.stringify(prepared)],
+    )
+    const row = result.rows[0]
+    if (!row) throw new Error("The security event was not returned by the database.")
+
+    if (decision && row.inserted) {
+      const networkHash =
+        typeof prepared.networkIdentifierHash === "string" ? prepared.networkIdentifierHash : null
+      const actorId = typeof prepared.actorUserId === "string" ? prepared.actorUserId : null
+      const targetKind = networkHash ? "network_identifier" : actorId ? "actor_user" : "system"
+      const targetHash = networkHash
+        ? networkHash
+        : actorId
+          ? createHash("sha256").update(actorId, "utf8").digest("hex")
+          : null
+      await client.query(
+        `select security.record_defensive_action(
+           $1, $2, $3, $4, $5, $6, $7, $8, $9
+         )`,
+        [
+          row.event_id,
+          decision.ruleKey,
+          decision.action,
+          defensiveResultForAction(decision.action),
+          targetKind,
+          targetHash,
+          decision.description.slice(0, 500),
+          typeof prepared.correlationId === "string" ? prepared.correlationId : null,
+          JSON.stringify({
+            category: prepared.category,
+            severity: prepared.severity,
+            eventType: prepared.eventType,
+            requiresApproval: decision.requiresApproval,
+          }),
+        ],
+      )
+    }
+    return { row, prepared, decision }
+  }
+
   private async appendEventInTransaction(
     client: PoolClient,
     input: SecurityEventInput,
   ): Promise<void> {
-    const prepared = prepareEvent(input)
-    await client.query("select event_id, inserted from security.append_event($1::jsonb)", [
-      JSON.stringify(prepared),
-    ])
+    await this.evaluateAndAppendEvent(client, input)
   }
 
   async listEvents(
@@ -1083,6 +1321,118 @@ export class SecurityService {
             },
           })
           return toEvidenceView(row)
+        },
+      )
+    } catch (error) {
+      mapSecurityError(error)
+    }
+  }
+
+  async listDefenseRules(
+    identity: IdentityInput,
+    context: RequestContext,
+  ): Promise<SecurityDefenseRuleListResult> {
+    try {
+      return await this.database.withTransaction(
+        { identity: { accountId: identity.accountId, userId: identity.userId } },
+        async (transaction) => {
+          const result = await transaction.query<DefensiveRuleRow>(
+            `select rule_key, name, description, category, event_type, min_severity,
+                    action, requires_approval, priority, conditions
+               from security.defensive_rules
+              order by priority, rule_key
+              limit 100`,
+          )
+          const rules = result.rows.map(toDefensiveRuleView)
+          await appendAudit(transaction.client, {
+            actorType: "admin",
+            actorId: identity.userId,
+            actorAudience: context.audience,
+            environment: context.environment,
+            action: "security.defense_rules_read",
+            targetType: "security_defensive_rules",
+            targetId: "catalogue",
+            afterSummary: { count: rules.length },
+            capability: "admin.security.read",
+            ip: context.ip,
+            userAgent: context.userAgent,
+            correlationId: context.correlationId,
+          })
+          return { generatedAt: new Date().toISOString(), rules }
+        },
+      )
+    } catch (error) {
+      mapSecurityError(error)
+    }
+  }
+
+  async listDefenseActions(
+    identity: IdentityInput,
+    filters: SecurityDefenseActionListFilters,
+    context: RequestContext,
+  ): Promise<SecurityDefenseActionListResult> {
+    const limit = limitFrom(filters.limit)
+    const cursor = parseListCursor(filters.cursor)
+    const ruleKey = filters.ruleKey?.trim()
+    if (ruleKey !== undefined && !/^[a-z][a-z0-9_.-]{2,99}$/.test(ruleKey)) {
+      throw validation("The defensive rule key filter is not valid.")
+    }
+    try {
+      return await this.database.withTransaction(
+        { identity: { accountId: identity.accountId, userId: identity.userId } },
+        async (transaction) => {
+          const parameters: unknown[] = []
+          const clauses: string[] = []
+          if (ruleKey !== undefined) {
+            parameters.push(ruleKey)
+            clauses.push(`rule_key = $${parameters.length}`)
+          }
+          if (cursor) {
+            parameters.push(cursor.at)
+            const atParam = parameters.length
+            parameters.push(cursor.id)
+            const idParam = parameters.length
+            clauses.push(`(occurred_at, id) < ($${atParam}::timestamptz, $${idParam}::uuid)`)
+          }
+          parameters.push(limit + 1)
+          const where = clauses.length > 0 ? `where ${clauses.join(" and ")}` : ""
+          const result = await transaction.query<DefensiveActionRow>(
+            `select id, rule_key, event_id, action, result, target_kind, target_hash,
+                    reason, correlation_id, recorded_by_service, metadata, occurred_at
+               from security.defensive_actions
+               ${where}
+              order by occurred_at desc, id desc
+              limit $${parameters.length}`,
+            parameters,
+          )
+          const hasMore = result.rows.length > limit
+          const page = result.rows.slice(0, limit)
+          const actions = page.map(toDefensiveActionView)
+          const nextCursor = cursorFor(
+            hasMore,
+            page.map((row) => ({ at: row.occurred_at, id: row.id })),
+          )
+          await appendAudit(transaction.client, {
+            actorType: "admin",
+            actorId: identity.userId,
+            actorAudience: context.audience,
+            environment: context.environment,
+            action: "security.defense_actions_read",
+            targetType: "security_defensive_actions",
+            targetId: "recent",
+            afterSummary: {
+              limit,
+              cursor: filters.cursor ?? null,
+              nextCursor,
+              ruleKey: ruleKey ?? null,
+              count: actions.length,
+            },
+            capability: "admin.security.read",
+            ip: context.ip,
+            userAgent: context.userAgent,
+            correlationId: context.correlationId,
+          })
+          return { generatedAt: new Date().toISOString(), limit, nextCursor, actions }
         },
       )
     } catch (error) {

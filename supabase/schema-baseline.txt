@@ -18,7 +18,7 @@ public
 security
 services
 
-## tables (149)
+## tables (151)
 admin | access_denials
 admin | approval_decisions
 admin | approval_requests
@@ -148,6 +148,8 @@ profile | verification_decisions
 profile | verification_evidence
 profile | verification_lanes
 profile | verification_submissions
+security | defensive_actions
+security | defensive_rules
 security | events
 security | evidence
 security | evidence_access
@@ -169,7 +171,7 @@ services | review_responses
 services | reviews
 services | service_listings
 
-## columns (1589)
+## columns (1613)
 admin | access_denials | id | uuid | uuid | NO | platform.uuidv7()
 admin | access_denials | user_id | uuid | uuid | NO | -
 admin | access_denials | permission_key | text | text | NO | -
@@ -1524,6 +1526,30 @@ profile | verification_submissions | frozen_at | timestamp with time zone | time
 profile | verification_submissions | created_at | timestamp with time zone | timestamptz | NO | now()
 profile | verification_submissions | updated_at | timestamp with time zone | timestamptz | NO | now()
 profile | verification_submissions | requested_kyc_tier | text | text | YES | -
+security | defensive_actions | id | uuid | uuid | NO | platform.uuidv7()
+security | defensive_actions | rule_key | text | text | NO | -
+security | defensive_actions | event_id | uuid | uuid | NO | -
+security | defensive_actions | action | text | text | NO | -
+security | defensive_actions | result | text | text | NO | -
+security | defensive_actions | target_kind | text | text | NO | -
+security | defensive_actions | target_hash | text | text | YES | -
+security | defensive_actions | reason | text | text | NO | -
+security | defensive_actions | correlation_id | text | text | YES | -
+security | defensive_actions | recorded_by_service | text | text | NO | 'security_service'::text
+security | defensive_actions | metadata | jsonb | jsonb | NO | '{}'::jsonb
+security | defensive_actions | occurred_at | timestamp with time zone | timestamptz | NO | now()
+security | defensive_rules | id | uuid | uuid | NO | platform.uuidv7()
+security | defensive_rules | rule_key | text | text | NO | -
+security | defensive_rules | name | text | text | NO | -
+security | defensive_rules | description | text | text | NO | -
+security | defensive_rules | category | text | text | NO | -
+security | defensive_rules | event_type | text | text | YES | -
+security | defensive_rules | min_severity | text | text | NO | 'unknown'::text
+security | defensive_rules | action | text | text | NO | -
+security | defensive_rules | requires_approval | boolean | bool | NO | true
+security | defensive_rules | priority | integer | int4 | NO | 100
+security | defensive_rules | conditions | jsonb | jsonb | NO | '{}'::jsonb
+security | defensive_rules | created_at | timestamp with time zone | timestamptz | NO | now()
 security | events | id | uuid | uuid | NO | platform.uuidv7()
 security | events | event_source | text | text | NO | -
 security | events | event_type | text | text | NO | -
@@ -1760,7 +1786,7 @@ services | service_listings | published_at | timestamp with time zone | timestam
 services | service_listings | created_at | timestamp with time zone | timestamptz | NO | now()
 services | service_listings | updated_at | timestamp with time zone | timestamptz | NO | now()
 
-## constraints (1192)
+## constraints (1218)
 admin | access_denials | access_denials_created_by_fkey | f | FOREIGN KEY (created_by) REFERENCES identity.users(id) ON DELETE SET NULL
 admin | access_denials | access_denials_expiry_after_creation | c | CHECK (expires_at IS NULL OR expires_at > created_at)
 admin | access_denials | access_denials_permission_key_fkey | f | FOREIGN KEY (permission_key) REFERENCES admin.permissions(key) ON DELETE CASCADE
@@ -2753,6 +2779,31 @@ profile | verification_submissions | verification_submissions_pkey | p | PRIMARY
 profile | verification_submissions | verification_submissions_reason_code_check | c | CHECK (reason_code IS NULL OR length(btrim(reason_code)) >= 1 AND length(btrim(reason_code)) <= 64)
 profile | verification_submissions | verification_submissions_requested_kyc_tier_check | c | CHECK (requested_kyc_tier IS NULL OR (requested_kyc_tier = ANY (ARRAY['tier_1'::text, 'tier_2'::text, 'tier_3'::text])))
 profile | verification_submissions | verification_submissions_state_check | c | CHECK (state = ANY (ARRAY['DRAFT'::text, 'SUBMITTED'::text, 'UNDER_REVIEW'::text, 'APPROVED'::text, 'REJECTED'::text, 'EXPIRED'::text]))
+security | defensive_actions | defensive_actions_action_check | c | CHECK (action = ANY (ARRAY['observed'::text, 'rejected'::text, 'rate_limited'::text, 'blocked'::text, 'quarantined'::text]))
+security | defensive_actions | defensive_actions_correlation_id_check | c | CHECK (correlation_id IS NULL OR length(btrim(correlation_id)) >= 1 AND length(btrim(correlation_id)) <= 120)
+security | defensive_actions | defensive_actions_dedupe | u | UNIQUE (event_id, rule_key, action)
+security | defensive_actions | defensive_actions_event_id_fkey | f | FOREIGN KEY (event_id) REFERENCES security.events(id) ON DELETE RESTRICT
+security | defensive_actions | defensive_actions_metadata_check | c | CHECK (jsonb_typeof(metadata) = 'object'::text AND octet_length(metadata::text) <= 4096 AND lower(metadata::text) !~ '"[^"]*(password|passwd|secret|token|api_?key|apikey|authorization|cookie|private_?key|credential|card_?number|cvv)[^"]*"[[:space:]]*:'::text)
+security | defensive_actions | defensive_actions_pkey | p | PRIMARY KEY (id)
+security | defensive_actions | defensive_actions_reason_check | c | CHECK (length(btrim(reason)) >= 5 AND length(btrim(reason)) <= 500)
+security | defensive_actions | defensive_actions_recorded_by_service_check | c | CHECK (length(btrim(recorded_by_service)) >= 1 AND length(btrim(recorded_by_service)) <= 120)
+security | defensive_actions | defensive_actions_result_check | c | CHECK (result = ANY (ARRAY['not_applicable'::text, 'success'::text, 'failure'::text, 'unknown'::text]))
+security | defensive_actions | defensive_actions_rule_key_fkey | f | FOREIGN KEY (rule_key) REFERENCES security.defensive_rules(rule_key) ON DELETE RESTRICT
+security | defensive_actions | defensive_actions_target_hash_check | c | CHECK (target_hash IS NULL OR target_hash ~ '^[0-9a-f]{64}$'::text)
+security | defensive_actions | defensive_actions_target_kind_check | c | CHECK (target_kind = ANY (ARRAY['network_identifier'::text, 'actor_user'::text, 'resource'::text, 'system'::text]))
+security | defensive_actions | defensive_actions_target_shape | c | CHECK ((target_kind = ANY (ARRAY['network_identifier'::text, 'actor_user'::text])) AND target_hash IS NOT NULL OR (target_kind = ANY (ARRAY['resource'::text, 'system'::text])) AND target_hash IS NULL)
+security | defensive_actions | defensive_actions_truthful_result | c | CHECK (action = 'observed'::text AND result = 'not_applicable'::text OR (action = ANY (ARRAY['rejected'::text, 'rate_limited'::text, 'blocked'::text, 'quarantined'::text])) AND result = 'unknown'::text)
+security | defensive_rules | defensive_rules_action_check | c | CHECK (action = ANY (ARRAY['observed'::text, 'rejected'::text, 'rate_limited'::text, 'blocked'::text, 'quarantined'::text]))
+security | defensive_rules | defensive_rules_category_check | c | CHECK (category = ANY (ARRAY['authentication'::text, 'authorization'::text, 'api_abuse'::text, 'malware'::text, 'data_access'::text, 'configuration'::text, 'infrastructure'::text, 'other'::text]))
+security | defensive_rules | defensive_rules_conditions_check | c | CHECK (jsonb_typeof(conditions) = 'object'::text AND octet_length(conditions::text) <= 4096)
+security | defensive_rules | defensive_rules_description_check | c | CHECK (length(btrim(description)) >= 5 AND length(btrim(description)) <= 1000)
+security | defensive_rules | defensive_rules_event_type_check | c | CHECK (event_type IS NULL OR length(event_type) >= 3 AND length(event_type) <= 120 AND event_type ~ '^[a-z][a-z0-9_]{0,39}\.[a-z][a-z0-9_]{0,79}$'::text)
+security | defensive_rules | defensive_rules_min_severity_check | c | CHECK (min_severity = ANY (ARRAY['critical'::text, 'high'::text, 'medium'::text, 'low'::text, 'informational'::text, 'unknown'::text]))
+security | defensive_rules | defensive_rules_name_check | c | CHECK (length(btrim(name)) >= 1 AND length(btrim(name)) <= 200)
+security | defensive_rules | defensive_rules_pkey | p | PRIMARY KEY (id)
+security | defensive_rules | defensive_rules_priority_check | c | CHECK (priority >= 1 AND priority <= 1000)
+security | defensive_rules | defensive_rules_rule_key_check | c | CHECK (rule_key ~ '^[a-z][a-z0-9_.-]{2,99}$'::text)
+security | defensive_rules | defensive_rules_rule_key_key | u | UNIQUE (rule_key)
 security | events | events_auth_result_check | c | CHECK (auth_result IS NULL OR (auth_result = ANY (ARRAY['authenticated'::text, 'unauthenticated'::text, 'denied'::text, 'failed'::text, 'not_applicable'::text])))
 security | events | events_category_check | c | CHECK (category = ANY (ARRAY['authentication'::text, 'authorization'::text, 'api_abuse'::text, 'malware'::text, 'data_access'::text, 'configuration'::text, 'infrastructure'::text, 'other'::text]))
 security | events | events_classification_check | c | CHECK (classification = ANY (ARRAY['internal'::text, 'sensitive'::text, 'restricted'::text]))
@@ -2760,7 +2811,8 @@ security | events | events_correlation_id_check | c | CHECK (correlation_id IS N
 security | events | events_country_code_check | c | CHECK (country_code IS NULL OR country_code ~ '^[A-Z]{2}$'::text)
 security | events | events_dedupe_fingerprint_check | c | CHECK (dedupe_fingerprint ~ '^[0-9a-f]{64}$'::text)
 security | events | events_dedupe_fingerprint_key | u | UNIQUE (dedupe_fingerprint)
-security | events | events_defensive_action_check | c | CHECK (defensive_action = ANY (ARRAY['none'::text, 'observed'::text]))
+security | events | events_defensive_action_check | c | CHECK (defensive_action = ANY (ARRAY['none'::text, 'observed'::text, 'rejected'::text, 'rate_limited'::text, 'blocked'::text, 'quarantined'::text]))
+security | events | events_defensive_action_result_check | c | CHECK ((defensive_action = ANY (ARRAY['none'::text, 'observed'::text])) AND (defensive_result IS NULL OR defensive_result = 'not_applicable'::text) OR (defensive_action = ANY (ARRAY['rejected'::text, 'rate_limited'::text, 'blocked'::text, 'quarantined'::text])) AND defensive_result = 'unknown'::text) NOT VALID
 security | events | events_defensive_result_check | c | CHECK (defensive_result IS NULL OR (defensive_result = ANY (ARRAY['not_applicable'::text, 'success'::text, 'failure'::text, 'unknown'::text])))
 security | events | events_event_source_check | c | CHECK (event_source = ANY (ARRAY['api'::text, 'worker'::text, 'security_service'::text, 'admin_audit'::text, 'identity_auth'::text]))
 security | events | events_event_type_check | c | CHECK (length(event_type) >= 3 AND length(event_type) <= 120 AND event_type ~ '^[a-z][a-z0-9_]{0,39}\.[a-z][a-z0-9_]{0,79}$'::text)
@@ -2954,7 +3006,7 @@ services | service_listings | service_listings_skills_check | c | CHECK (cardina
 services | service_listings | service_listings_status_check | c | CHECK (status = ANY (ARRAY['DRAFT'::text, 'PUBLISHED'::text, 'PAUSED'::text, 'ARCHIVED'::text]))
 services | service_listings | service_listings_title_check | c | CHECK (length(btrim(title)) >= 3 AND length(btrim(title)) <= 160)
 
-## indexes (499)
+## indexes (507)
 admin | access_denials | access_denials_active_unique | CREATE UNIQUE INDEX access_denials_active_unique ON admin.access_denials USING btree (user_id, permission_key, COALESCE(scope_type, ''::text), COALESCE(scope_id, '00000000-0000-0000-0000-000000000000'::uuid)) WHERE (revoked_at IS NULL)
 admin | access_denials | access_denials_pkey | CREATE UNIQUE INDEX access_denials_pkey ON admin.access_denials USING btree (id)
 admin | access_denials | access_denials_user_active_idx | CREATE INDEX access_denials_user_active_idx ON admin.access_denials USING btree (user_id, permission_key) WHERE (revoked_at IS NULL)
@@ -3378,6 +3430,14 @@ profile | verification_lanes | verification_lanes_sort_order_key | CREATE UNIQUE
 profile | verification_submissions | verification_submissions_active_lane_idx | CREATE UNIQUE INDEX verification_submissions_active_lane_idx ON profile.verification_submissions USING btree (account_id, lane) WHERE (state = ANY (ARRAY['DRAFT'::text, 'SUBMITTED'::text, 'UNDER_REVIEW'::text]))
 profile | verification_submissions | verification_submissions_case_idx | CREATE INDEX verification_submissions_case_idx ON profile.verification_submissions USING btree (case_id, created_at DESC)
 profile | verification_submissions | verification_submissions_pkey | CREATE UNIQUE INDEX verification_submissions_pkey ON profile.verification_submissions USING btree (id)
+security | defensive_actions | defensive_actions_dedupe | CREATE UNIQUE INDEX defensive_actions_dedupe ON security.defensive_actions USING btree (event_id, rule_key, action)
+security | defensive_actions | defensive_actions_pkey | CREATE UNIQUE INDEX defensive_actions_pkey ON security.defensive_actions USING btree (id)
+security | defensive_actions | security_defensive_actions_event_idx | CREATE INDEX security_defensive_actions_event_idx ON security.defensive_actions USING btree (event_id, occurred_at DESC)
+security | defensive_actions | security_defensive_actions_recent_idx | CREATE INDEX security_defensive_actions_recent_idx ON security.defensive_actions USING btree (occurred_at DESC, id DESC)
+security | defensive_actions | security_defensive_actions_rule_recent_idx | CREATE INDEX security_defensive_actions_rule_recent_idx ON security.defensive_actions USING btree (rule_key, occurred_at DESC, id DESC)
+security | defensive_rules | defensive_rules_pkey | CREATE UNIQUE INDEX defensive_rules_pkey ON security.defensive_rules USING btree (id)
+security | defensive_rules | defensive_rules_rule_key_key | CREATE UNIQUE INDEX defensive_rules_rule_key_key ON security.defensive_rules USING btree (rule_key)
+security | defensive_rules | security_defensive_rules_priority_idx | CREATE INDEX security_defensive_rules_priority_idx ON security.defensive_rules USING btree (priority, rule_key)
 security | events | events_dedupe_fingerprint_key | CREATE UNIQUE INDEX events_dedupe_fingerprint_key ON security.events USING btree (dedupe_fingerprint)
 security | events | events_pkey | CREATE UNIQUE INDEX events_pkey ON security.events USING btree (id)
 security | events | security_events_category_severity_idx | CREATE INDEX security_events_category_severity_idx ON security.events USING btree (category, severity, occurred_at DESC)
@@ -3455,7 +3515,7 @@ services | service_listings | service_listings_profession_idx | CREATE INDEX ser
 services | service_listings | service_listings_professional_idx | CREATE INDEX service_listings_professional_idx ON services.service_listings USING btree (professional_account_id, status)
 services | service_listings | service_listings_public_idx | CREATE INDEX service_listings_public_idx ON services.service_listings USING btree (status, published_at DESC)
 
-## row-level-security (149)
+## row-level-security (151)
 admin | access_denials | true | true
 admin | approval_decisions | true | true
 admin | approval_requests | true | true
@@ -3585,6 +3645,8 @@ profile | verification_decisions | true | true
 profile | verification_evidence | true | true
 profile | verification_lanes | true | true
 profile | verification_submissions | true | true
+security | defensive_actions | true | true
+security | defensive_rules | true | true
 security | events | true | true
 security | evidence | true | true
 security | evidence_access | true | true
@@ -3606,7 +3668,7 @@ services | review_responses | true | true
 services | reviews | true | true
 services | service_listings | true | true
 
-## policies (396)
+## policies (400)
 admin | access_denials | access_denials_select_own | PERMISSIVE | {hivorr_api} | SELECT | (user_id = platform.current_user_id()) | -
 admin | approval_decisions | approval_decisions_definer_insert | PERMISSIVE | {hivorr_migrator,postgres} | INSERT | - | true
 admin | approval_decisions | approval_decisions_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
@@ -3944,6 +4006,10 @@ profile | verification_lanes | verification_lanes_select | PERMISSIVE | {public}
 profile | verification_submissions | verification_submissions_insert | PERMISSIVE | {public} | INSERT | - | ((account_id = platform.current_account_id()) AND (EXISTS ( SELECT 1 FROM profile.verification_cases c WHERE ((c.id = verification_submissions.case_id) AND (c.account_id = platform.current_account_id()) AND (c.lane = c.lane)))))
 profile | verification_submissions | verification_submissions_select | PERMISSIVE | {public} | SELECT | (account_id = platform.current_account_id()) | -
 profile | verification_submissions | verification_submissions_update | PERMISSIVE | {public} | UPDATE | (account_id = platform.current_account_id()) | (account_id = platform.current_account_id())
+security | defensive_actions | defensive_actions_definer_all | PERMISSIVE | {hivorr_migrator,postgres} | ALL | true | true
+security | defensive_actions | defensive_actions_select_api | PERMISSIVE | {hivorr_api} | SELECT | admin.actor_holds_platform_permission(platform.current_user_id(), 'admin.security.read'::text) | -
+security | defensive_rules | defensive_rules_definer_all | PERMISSIVE | {hivorr_migrator,postgres} | ALL | true | true
+security | defensive_rules | defensive_rules_select_api | PERMISSIVE | {hivorr_api} | SELECT | admin.actor_holds_platform_permission(platform.current_user_id(), 'admin.security.read'::text) | -
 security | events | events_definer_all | PERMISSIVE | {hivorr_migrator,postgres} | ALL | true | true
 security | events | events_select_api | PERMISSIVE | {hivorr_api} | SELECT | admin.actor_holds_platform_permission(platform.current_user_id(), 'admin.security.read'::text) | -
 security | evidence | evidence_definer_all | PERMISSIVE | {hivorr_migrator,postgres} | ALL | true | true
@@ -4004,7 +4070,7 @@ services | service_listings | service_listings_insert | PERMISSIVE | {public} | 
 services | service_listings | service_listings_select | PERMISSIVE | {public} | SELECT | ((platform.current_account_id() IS NOT NULL) AND ((status = 'PUBLISHED'::text) OR (professional_account_id = platform.current_account_id()))) | -
 services | service_listings | service_listings_update | PERMISSIVE | {public} | UPDATE | (professional_account_id = platform.current_account_id()) | (professional_account_id = platform.current_account_id())
 
-## table-grants (1371)
+## table-grants (1387)
 admin | access_denials | hivorr_api | SELECT | NO
 admin | access_denials | postgres | DELETE | YES
 admin | access_denials | postgres | INSERT | YES
@@ -5163,6 +5229,22 @@ profile | verification_submissions | postgres | SELECT | YES
 profile | verification_submissions | postgres | TRIGGER | YES
 profile | verification_submissions | postgres | TRUNCATE | YES
 profile | verification_submissions | postgres | UPDATE | YES
+security | defensive_actions | hivorr_api | SELECT | NO
+security | defensive_actions | postgres | DELETE | YES
+security | defensive_actions | postgres | INSERT | YES
+security | defensive_actions | postgres | REFERENCES | YES
+security | defensive_actions | postgres | SELECT | YES
+security | defensive_actions | postgres | TRIGGER | YES
+security | defensive_actions | postgres | TRUNCATE | YES
+security | defensive_actions | postgres | UPDATE | YES
+security | defensive_rules | hivorr_api | SELECT | NO
+security | defensive_rules | postgres | DELETE | YES
+security | defensive_rules | postgres | INSERT | YES
+security | defensive_rules | postgres | REFERENCES | YES
+security | defensive_rules | postgres | SELECT | YES
+security | defensive_rules | postgres | TRIGGER | YES
+security | defensive_rules | postgres | TRUNCATE | YES
+security | defensive_rules | postgres | UPDATE | YES
 security | events | hivorr_api | SELECT | NO
 security | events | postgres | DELETE | YES
 security | events | postgres | INSERT | YES
@@ -5377,7 +5459,7 @@ services | service_listings | postgres | TRIGGER | YES
 services | service_listings | postgres | TRUNCATE | YES
 services | service_listings | postgres | UPDATE | YES
 
-## functions (345)
+## functions (352)
 admin | accept_staff_invite | p_token_hash text, p_password_hash text, p_display_name text | true | v | search_path=""
 admin | activity_has_open_dispute | p_activity_id text, p_activity_ref uuid | true | s | search_path=""
 admin | actor_has_platform_permission | p_permission text | true | s | search_path=""
@@ -5697,12 +5779,19 @@ profile | release_evidence_scan | p_id uuid, p_worker text, p_detail text | true
 profile | verification_transition_allowed | p_from text, p_to text | false | i | search_path=""
 security | append_event | p_event jsonb | true | v | search_path=""
 security | claim_evidence_for_scan | p_worker text, p_limit integer, p_lease_ms bigint | true | v | search_path=""
+security | get_defensive_rules |  | true | s | search_path=""
+security | get_event_defense_state | p_event_id uuid | true | s | search_path=""
+security | guard_defensive_actions_append_only |  | false | v | search_path=""
+security | guard_defensive_rules_append_only |  | false | v | search_path=""
 security | guard_events_append_only |  | false | v | search_path=""
 security | guard_evidence_access_append_only |  | false | v | search_path=""
 security | guard_evidence_update |  | false | v | search_path=""
+security | record_defensive_action | p_event_id uuid, p_rule_key text, p_action text, p_result text, p_target_kind text, p_target_hash text, p_reason text, p_correlation_id text, p_metadata jsonb | true | v | search_path=""
 security | record_evidence_access | p_actor_user_id uuid, p_evidence_id uuid, p_access_type text, p_purpose text, p_correlation_id text, p_result text | true | v | search_path=""
 security | record_evidence_scan | p_id uuid, p_worker text, p_state text, p_detail text | true | v | search_path=""
 security | register_evidence | p_actor_user_id uuid, p_storage_key text, p_file_name text, p_mime_type text, p_size_bytes bigint, p_sha256 text, p_classification text, p_retention_class text, p_legal_hold boolean, p_source_event_id uuid, p_source_case_id uuid, p_reason text | true | v | search_path=""
+security | reject_defensive_actions_truncate |  | false | v | search_path=""
+security | reject_defensive_rules_truncate |  | false | v | search_path=""
 security | reject_events_truncate |  | false | v | search_path=""
 security | reject_evidence_access_truncate |  | false | v | search_path=""
 security | reject_evidence_truncate |  | false | v | search_path=""
