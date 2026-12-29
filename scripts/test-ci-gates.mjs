@@ -5,12 +5,14 @@
 // A gate that has never failed is not evidence. This script runs each covered
 // gate against a deliberately bad fixture and asserts a non-zero exit, then
 // against a good fixture and asserts zero. Covered proofs are exactly the
-// `check(...)` cases enumerated below (typecheck, contract, migration,
-// OpenAPI, visual, secret scanning, bundle/policy/document/agent-governance
-// guards). It does NOT claim to cover every blocking gate: database
-// migrations/probes (`test:db`), PostgreSQL integration suites, worker suites,
-// docs/format/lint/boundaries, dependency audit and API smoke are exercised by
-// their own CI steps rather than seeded-failure fixtures here.
+// `check(...)` cases enumerated below: secret scan, configuration contract,
+// migration lint, OpenAPI contract, visual/slice identity, bundle,
+// typecheck, shared contract vocabulary, module/frontend/shared boundaries
+// and agent-governance validation. It does NOT claim to cover every blocking
+// gate: database migrations/probes (`test:db`), PostgreSQL integration
+// suites, worker suites, docs:check, format:check, lint, dependency audit and
+// API smoke are exercised by their own CI steps rather than seeded-failure
+// fixtures here.
 //
 // The fixtures are created under the OS temp directory and removed afterwards.
 // The contract fixture needs Vitest's root resolution, so it is created inside

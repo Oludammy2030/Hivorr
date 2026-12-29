@@ -316,9 +316,11 @@ function splitActorFor(input: ErrandActor, capability?: string): SplitActor {
 export class ErrandsService {
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
-    @Optional()
+    // Required by Nest DI for API routes (provider always registered); typed
+    // as possibly undefined only so the worker can construct a release-only
+    // instance without a geo dependency.
     @Inject(GeoService)
-    private readonly geo?: GeoService,
+    private readonly geo: GeoService | undefined,
     @Optional()
     @Inject(SplitSettlementService)
     private readonly splitSettlement?: SplitSettlementService,

@@ -1021,9 +1021,10 @@ describeIntegration("delivery legs, stops, tracking and proof-of-delivery integr
     expect(stillLocked.rows[0]?.failed_attempts).toBe(5)
     expect(stillLocked.rows[0]?.locked_until).not.toBeNull()
 
-    // Simulate the 15-minute lock window elapsing (time-only test harness
-    // step); the production validation trigger remains enabled and direct
-    // reset/use probes are covered in scripts/test-db-migrations.mjs.
+    // Simulate the 15-minute lock window elapsing. This superuser test client
+    // temporarily disables user triggers for the time-shift UPDATE only, then
+    // restores them before the service call; direct reset/use denial and the
+    // validation trigger guards are verified in scripts/test-db-migrations.mjs.
     await db.query("set session_replication_role = replica")
     try {
       await db.query(
@@ -1033,6 +1034,13 @@ describeIntegration("delivery legs, stops, tracking and proof-of-delivery integr
     } finally {
       await db.query("set session_replication_role = origin")
     }
+    expect(
+      (
+        await db.query<{ role: string }>(
+          "select current_setting('session_replication_role') as role",
+        )
+      ).rows[0]?.role,
+    ).toBe("origin")
     const completed = await reports.complete({
       ...actorFor(rider),
       deliveryId: id,

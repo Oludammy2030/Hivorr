@@ -303,9 +303,11 @@ function splitActorFor(input: MarketActor, capability: string): SplitActor {
 export class MarketOrdersService {
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
-    @Optional()
+    // Required by Nest DI for API routes (provider always registered); typed
+    // as possibly undefined only so the worker can construct a release-only
+    // instance without a checkout dependency.
     @Inject(MarketCheckoutService)
-    private readonly checkout?: MarketCheckoutService,
+    private readonly checkout: MarketCheckoutService | undefined,
     @Optional()
     @Inject(SplitSettlementService)
     private readonly splitSettlement?: SplitSettlementService,

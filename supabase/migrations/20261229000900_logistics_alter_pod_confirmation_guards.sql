@@ -175,7 +175,10 @@ begin
     raise exception 'delivery_confirmation_not_found' using errcode = 'P0002';
   end if;
   if v_row.used_at is not null or v_row.invalidated_at is not null then
-    raise exception 'delivery_confirmation_terminal' using errcode = '23514';
+    -- Terminal rows are never mutated; return their current state so a
+    -- concurrent terminal transition never turns a refusal into a 500.
+    return query select v_row.failed_attempts, v_row.locked_until;
+    return;
   end if;
 
   -- A currently locked row records no new failure attempt (the service also
@@ -230,7 +233,7 @@ begin
   if platform.current_account_id() is distinct from v_provider then
     raise exception 'delivery_rider_required' using errcode = '42501';
   end if;
-  if v_status in ('DELIVERED', 'FAILED', 'CANCELLED') then
+  if v_status <> 'ARRIVED' then
     return false;
   end if;
 
@@ -261,7 +264,7 @@ end;
 $$;
 
 comment on function logistics.consume_delivery_confirmation(uuid) is
-  'Assigned rider-only single-use confirmation consumption: succeeds once for an active unlocked unused/uninvalidated code, stamps used_at server-side and clears attempts/lock; false when locked or already terminal.';
+  'Assigned rider-only single-use confirmation consumption: succeeds once for an ARRIVED delivery with an unlocked unused/uninvalidated code, stamps used_at server-side and clears attempts/lock; false when not ARRIVED, locked or already terminal.';
 
 revoke all on function logistics.consume_delivery_confirmation(uuid) from public;
 grant execute on function logistics.consume_delivery_confirmation(uuid) to hivorr_api;
