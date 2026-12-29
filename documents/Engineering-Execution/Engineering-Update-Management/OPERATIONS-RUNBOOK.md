@@ -256,7 +256,10 @@ Production worker deployment/activation is manual and separately authorised.
   ascending server order with bounded last-page pagination (up to three requests
   per issue) to read the newest up to 100 comments; older comments are not
   considered. Captured approval rows are point-in-time snapshots and never replace
-  the GitHub release gate.
+  the GitHub release gate. The production gate script independently evaluates
+  approvals; for issues with more than 100 comments the worker's bounded
+  pagination may observe a newer founder comment than the gate's current
+  first-100 fetch, so evidence must never substitute for the gate.
 - **Production SHA caveat:** for `deploy-production.yml` (`workflow_dispatch`),
   GitHub REST does not expose the dispatched `inputs.release_sha`; the workflow run
   `head_sha` is the dispatched ref commit. Production rows are therefore keyed to

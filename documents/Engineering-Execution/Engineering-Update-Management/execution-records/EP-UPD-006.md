@@ -6,8 +6,8 @@
 | **Programme** | Engineering Update Management - Phase 4 |
 | **Execution date** | 29 December 2026 |
 | **Executed by** | Main agent (Engineering Lead / Primary Developer) |
-| **Final revision** | Branch `feat/ep-upd-006-release-evidence`, initial implementation in progress |
-| **Current / final status** | `IN_PROGRESS` |
+| **Final revision** | Branch `feat/ep-upd-006-release-evidence`, verified code commit `9b55054` (within-place migration revisions on unmerged branch; never applied to shared staging/production) |
+| **Current / final status** | `IN_PROGRESS` - awaiting explicit founder completion approval |
 | **Founder approval status** | Phase 4 direction authorised 29 December 2026 ("proceed"); completion approval pending |
 
 ## 1. Implementation summary
@@ -104,7 +104,7 @@ authority were modified.
 
 ## 6. Tests and checks
 
-Initial pre-review checks (before commit):
+Initial pre-review checks on `34ee728`:
 
 | Check | Result |
 |---|---|
@@ -118,14 +118,32 @@ Initial pre-review checks (before commit):
 | `pnpm format:check`, `pnpm security:secrets` | Pass after replacing synthetic token fixtures (625 files formatted; 1951 files scanned) |
 | `supabase/schema-baseline.txt` regenerated | Done |
 
-Remaining post-commit gates (`openapi:check`, `openapi:diff`, `visual:check`, `bundles:check`,
-`test:api`, `test:worker-smoke`, remaining gate scripts) and specialist reviews are still pending.
+Final verification on `9b55054`:
+
+| Check | Result |
+|---|---|
+| `pnpm typecheck`, `pnpm lint`, `lint:boundaries`, `lint:migrations`, `docs:check`, `config:check` | Pass |
+| Targeted adapter/worker/UI/service/API/config/contract tests | Pass - 7 files / 92 tests (reproduced by final reviewers) |
+| Full Vitest suite `pnpm exec vitest run --testTimeout=30000` | Pass final - 241 files / 2105 tests passed, 43 files / 265 skipped. Note: a default-timeout parallel `pnpm verify` run hit the known pre-existing subprocess timeout in `tests/api-role-check.test.ts`; a subsequent extended-timeout run hit a timing-sensitive heartbeat flake in `tests/logistics-tracking-stream-service.test.ts`, which passed standalone and in the final full rerun. |
+| `pnpm test:db` (disposable fresh database) | Pass - 131 migrations; 12 engineering tables forced RLS; API/definer policies, insert-only worker grant plus append-function execute, append function null/non-array/>200 probes, bounded constraints, immutability/truncate triggers, RLS role probes |
+| `pnpm test:worker` (fresh 131-migration database) | Pass final - 5 files / 33 tests including release-evidence lease/expiry, mixed duplicate+new batch dedupe, changed snapshot append and append-function conflict handling |
+| `pnpm format:check`, `pnpm security:secrets` | Pass |
+| Gates: `check:toolchain`, `agents:check`, `test:contracts`, `test:push-protection`, `test:release`, `test:main-approval`, `test:topology`, `test:gates` | Pass - gates 41/41; contracts 29 tests |
+| `pnpm openapi:check`, `pnpm openapi:diff` | Pass - generated document/client in sync; diff gate dormant |
+| `pnpm visual:check` | Pass - dormant (no baseline images published) |
+| `pnpm build:all`, `pnpm bundles:check`, `pnpm build:server` | Pass - 4 bundles within 200 KB gzip budget |
+| `pnpm test:api`, `pnpm test:worker-smoke` | Pass |
+| `supabase/schema-baseline.txt` regenerated after final migration function guard | Regenerated; no drift |
 
 ## 7. Git status
 
-Branch `feat/ep-upd-006-release-evidence`, based on `staging` at `a3b5b1e`. Initial implementation
-commit subject: `feat(engineering): add read-only GitHub release evidence`. Reviews and remediation
-to follow on this branch; not yet pushed or merged.
+Branch `feat/ep-upd-006-release-evidence`, based on `staging` at `a3b5b1e`:
+`34ee728` initial implementation, `1d782ff` first-review remediation, `b3a7631`
+pagination/dedupe hardening, `9b55054` final pagination/append-bound fix. Not yet
+pushed or merged; branch remains local pending explicit founder completion approval.
+The migration was edited in place on this unmerged branch (all DB verification used
+fresh disposable local databases); no shared staging/production database applied an
+earlier revision.
 
 ## 8. Initial independent specialist reports on `34ee728`
 
@@ -188,19 +206,101 @@ Remediation implemented after first review:
 
 ## 10. Second independent review and final confirmation
 
-Pending.
+Second reviews on `1d782ff`:
+
+| Specialist | Verdict | Remaining findings |
+|---|---|---|
+| `code-reviewer` | CHANGES REQUIRED | MEDIUM: issue-comment `sort`/`direction` parameters unsupported on issue-scoped endpoint, so newest-100 claim inaccurate. |
+| `architecture-reviewer` | CHANGES REQUIRED | HIGH: same comment retrieval defect; MEDIUM: per-row duplicate fallback costly on every steady-state poll. |
+| `security-auditor` | PASS | LOW/INFO residuals only; prior findings resolved. |
+| `database-reviewer` | PASS | LOW/INFO residuals only; prior findings resolved. |
+| `test-reviewer` | CHANGES REQUIRED | MEDIUM: mixed duplicate+new batch dedupe path untested. |
+| `devops-platform-engineer` | PASS | LOW residuals only; prior findings resolved/documented. |
+
+Third remediation (`b3a7631`): replaced unsupported comment sort params with bounded `Link`
+`rel="last"` last-page pagination using only supported `per_page`/`page` parameters (newest up to
+100 comments, max three requests per issue, lease sizing updated); replaced per-record duplicate
+fallback with bounded `SECURITY DEFINER` `engineering.append_release_evidence(jsonb)` function
+(worker-only execute, max 200 records, `ON CONFLICT DO NOTHING`); added mixed batch and append
+function tests.
+
+Final confirmation on `b3a7631`:
+
+| Specialist | Verdict | Remaining finding |
+|---|---|---|
+| `code-reviewer` | CHANGES REQUIRED | MEDIUM: `lastPage === 2` partial-page branch returned only page 2 for issues with 101-199 comments. |
+| `architecture-reviewer` | CHANGES REQUIRED | Same pagination boundary defect (HIGH in architecture classification); all other findings resolved. |
+| `security-auditor` | PASS | Pagination boundary defect noted as data-completeness LOW only. |
+| `database-reviewer` | PASS | LOW: append function NULL guard/probes missing. |
+| `test-reviewer` | CHANGES REQUIRED | MEDIUM: same 101-199 comment boundary bug and missing test. |
+| `devops-platform-engineer` | CHANGES REQUIRED | MEDIUM: same 101-199 comment pagination boundary defect. |
+
+Final remediation (`9b55054`): fixed `lastPage === 2` partial-page merge using already-fetched page
+1 (no extra request), added single-page and 101-199 comment pagination tests, added append function
+NULL/non-array/>200-record DB probes and NULL guard, added UI null-URL test, asserted lease-expiry
+test setup row count and removed the vacuous worker token assertion.
+
+Final independent confirmation on final code commit `9b55054`:
+
+| Specialist | Final verdict | Residuals |
+|---|---|---|
+| `code-reviewer` | **PASS** | LOW/INFO: gate script still reads first 100 comments (out of scope); in-place migration on unmerged branch; direct worker insert grant retained; verified via targeted/static checks. |
+| `architecture-reviewer` | **PASS** | LOW/INFO: helper naming; production ref-SHA boundary; 20-SHA cap; snapshot visibility; long worst-case lease; direct insert retained. |
+| `security-auditor` | **PASS** | LOW/INFO: direct insert hardening future; in-place migration confirmation; documented boundaries. |
+| `database-reviewer` | **PASS** | LOW: cleanup global/owner-dependent in isolated test DB; all prior findings resolved. |
+| `test-reviewer` | **PASS** | LOW: worker start/stop and completion-rejection timer branches untested; in-place migration process note. |
+| `devops-platform-engineer` | **PASS** | LOW: unbounded in-flight shutdown/no kill_timeout; malformed tuning generic disable reason; completion-clock skew; malformed Link fallback; in-place migration confirmation. |
+
+All six required specialists gave final **PASS** with no unresolved BLOCKING, CRITICAL, HIGH or
+MEDIUM findings on final code commit `9b55054`.
 
 ## 11. Final verification gate
 
-Pending.
+All final checks on `9b55054` are recorded in Section 6 and passed:
+
+- `pnpm typecheck`, `pnpm lint`, `lint:boundaries`, `lint:migrations`, `docs:check`, `config:check`, `format:check`, `security:secrets`.
+- Targeted Vitest 7 files / 92 tests.
+- Full Vitest `pnpm exec vitest run --testTimeout=30000`: 241 files / 2105 passed, 43 files / 265 skipped. (Known pre-existing parallel subprocess timing flake documented; passed standalone/final rerun.)
+- `pnpm test:db`: 131 migrations, 12 engineering tables, all release-evidence RLS/grant/immutability/constraint/append-function probes passed on a disposable local DB.
+- `pnpm test:worker`: 5 files / 33 tests passed against a freshly migrated local DB.
+- `check:toolchain`, `agents:check`, `topology:verify`, `test:contracts` (29 tests), `test:push-protection`, `test:release`, `test:main-approval`, `test:topology`, `test:gates` (41/41).
+- `openapi:check` passed; `openapi:diff` and `visual:check` dormant.
+- `build:all`, `bundles:check` (4 bundles within 200 KB gzip), `build:server`, `test:api`, `test:worker-smoke` passed.
 
 ## 12. DoD verification
 
-Pending.
+| # | Condition | Status |
+|---|---|---|
+| DoD-01 | R-01-R-07 implemented within scope | Met - execution evidence in Sections 1-4 and 9 |
+| DoD-02 | Targeted/full checks and DB migrations pass | Met - Section 6 and 11; one known pre-existing timing flake passed standalone and final rerun |
+| DoD-03 | Independent specialist reviews recorded and findings resolved | Met - all six final PASS on `9b55054`, Section 10 |
+| DoD-04 | Explicit founder completion approval recorded | **Pending** - completion decision report to be presented; no push/merge until approved |
 
 ## 13. Outstanding issues and accepted non-blocking conditions
 
-Pending.
+Residual LOW/INFO items accepted/recorded from final reviews and not required to block completion:
+
+- Production workflow-run evidence is keyed to the observed workflow ref `head_sha` with explicit
+  `shaBasis: "workflow_ref_head"` / `releaseShaVerified: false` and UI/runbook/architecture
+  disclosures; exact dispatched `release_sha` correlation needs a separately authorised workflow
+  change because GitHub REST does not expose `workflow_dispatch` inputs.
+- Evidence worker reads newest up to 100 comments via bounded last-page pagination while the
+  existing production release gate script independently fetches the first 100; on issues with more
+  than 100 comments evidence may observe a newer founder comment than the gate and must never
+  replace the gate. Recorded in runbook.
+- Worker retains direct insert-only table grant alongside the bounded append function for
+  trusted-worker simplicity and DB probe coverage; both paths are bounded by the same table
+  constraints and immutability triggers.
+- Operational LOWs: `stop()` awaits in-flight polling without a deadline and Fly configs have no
+  `kill_timeout`; malformed optional GitHub tuning variables fail closed with a generic disabled
+  reason; completion-clock `next_run_at` has minor DB/worker skew sensitivity; malformed `Link`
+  header falls back to oldest page; long worst-case lease recovery documented; worker timer
+  lifecycle/`completeJob` rejection branches untested; repository integration cleanup requires an
+  isolated test DB and owner role; helper naming/in-place migration process notes.
+- Staging/production GitHub configuration is not wired into existing deployment workflows; enabling
+  capture requires separately authorised workflow change or manual Fly secret staging/worker start.
+  Production Telegram activation, production GitHub activation and retention periods remain
+  separately authorised.
 
 ## 14. Founder approval and completion
 
@@ -208,5 +308,5 @@ Pending.
 |---|---|
 | Founder approval status | `PENDING` completion approval (Phase 4 direction authorised 29 December 2026) |
 | Approval scope | Phase 4 read-only GitHub release-evidence integration |
-| Task status | `IN_PROGRESS` |
-| Next authorised action | Commit initial implementation, independent specialist reviews, remediation, final verification and founder completion decision |
+| Task status | `IN_PROGRESS` - verified, awaiting explicit founder completion decision |
+| Next authorised action | Present final completion decision report; await explicit founder approval before marking `COMPLETED`, committing approval record, pushing branch and opening/merging PR to `staging` |
