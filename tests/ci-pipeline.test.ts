@@ -203,6 +203,75 @@ describe("CI pipeline contract", () => {
     expect(stageBlock.slice(apiStart, apiEnd)).not.toContain("ENGINEERING_TELEGRAM")
   })
 
+  it("stages optional read-only GitHub release-evidence configuration only on the staging worker after fail-closed preflight", () => {
+    const stagingDeploy = read(".github/workflows/deploy-fly-staging.yml")
+    const productionDeploy = read(".github/workflows/deploy-production.yml")
+    expect(stagingDeploy).toContain(
+      "ENGINEERING_GITHUB_REPOSITORY, ENGINEERING_GITHUB_TOKEN and ENGINEERING_GITHUB_FOUNDER_LOGIN must be supplied together.",
+    )
+    expect(stagingDeploy).toContain("ENGINEERING_GITHUB_REPOSITORY has invalid syntax.")
+    expect(stagingDeploy).toContain("ENGINEERING_GITHUB_TOKEN has invalid syntax.")
+    expect(stagingDeploy).toContain("ENGINEERING_GITHUB_FOUNDER_LOGIN has invalid syntax.")
+    for (const key of [
+      "ENGINEERING_GITHUB_POLL_INTERVAL_MS",
+      "ENGINEERING_GITHUB_REQUEST_TIMEOUT_MS",
+      "ENGINEERING_GITHUB_RUNS_LIMIT",
+    ]) {
+      expect(stagingDeploy).toContain(`check_github_range ${key}`)
+    }
+    expect(stagingDeploy).toContain(
+      "Engineering GitHub evidence secrets are not set; staging release-evidence capture stays disabled.",
+    )
+    expect(productionDeploy).not.toContain("ENGINEERING_GITHUB")
+
+    const preflightStart = stagingDeploy.indexOf(
+      "- name: Preflight the staging runtime configuration",
+    )
+    const preflightEnd = stagingDeploy.indexOf("- name: Frozen install")
+    const preflight = stagingDeploy.slice(preflightStart, preflightEnd)
+    expect(preflight).toContain(
+      "ENGINEERING_GITHUB_REPOSITORY: ${{ vars.ENGINEERING_GITHUB_REPOSITORY }}",
+    )
+    expect(preflight).toContain("ENGINEERING_GITHUB_TOKEN: ${{ secrets.ENGINEERING_GITHUB_TOKEN }}")
+    expect(preflight).toContain(
+      "ENGINEERING_GITHUB_FOUNDER_LOGIN: ${{ vars.ENGINEERING_GITHUB_FOUNDER_LOGIN }}",
+    )
+    expect(preflight).toContain(
+      "ENGINEERING_GITHUB_POLL_INTERVAL_MS: ${{ vars.ENGINEERING_GITHUB_POLL_INTERVAL_MS || '900000' }}",
+    )
+    expect(preflight).toContain(
+      "ENGINEERING_GITHUB_REQUEST_TIMEOUT_MS: ${{ vars.ENGINEERING_GITHUB_REQUEST_TIMEOUT_MS || '10000' }}",
+    )
+    expect(preflight).toContain(
+      "ENGINEERING_GITHUB_RUNS_LIMIT: ${{ vars.ENGINEERING_GITHUB_RUNS_LIMIT || '20' }}",
+    )
+
+    const stageStart = stagingDeploy.indexOf("- name: Stage runtime secrets on Fly")
+    const stageEnd = stagingDeploy.indexOf("- name: Build the image once")
+    const stageBlock = stagingDeploy.slice(stageStart, stageEnd)
+    const githubBlockStart = stageBlock.indexOf('if [ -n "${ENGINEERING_GITHUB_REPOSITORY:-}" ]')
+    expect(githubBlockStart).toBeGreaterThan(-1)
+    const githubBlock = stageBlock.slice(githubBlockStart)
+    expect(githubBlock).toContain("--app hivorr-staging-worker --stage")
+    expect(githubBlock).not.toContain("hivorr-staging-api")
+    expect(githubBlock).toContain('ENGINEERING_GITHUB_REPOSITORY="$ENGINEERING_GITHUB_REPOSITORY"')
+    expect(githubBlock).toContain('ENGINEERING_GITHUB_TOKEN="$ENGINEERING_GITHUB_TOKEN"')
+    expect(githubBlock).toContain(
+      'ENGINEERING_GITHUB_FOUNDER_LOGIN="$ENGINEERING_GITHUB_FOUNDER_LOGIN"',
+    )
+    expect(githubBlock).toContain(
+      'ENGINEERING_GITHUB_POLL_INTERVAL_MS="$ENGINEERING_GITHUB_POLL_INTERVAL_MS"',
+    )
+    expect(githubBlock).not.toMatch(
+      /echo[^\n]*\$(ENGINEERING_GITHUB_(TOKEN|REPOSITORY|FOUNDER_LOGIN))/,
+    )
+
+    const apiStart = stageBlock.indexOf("--app hivorr-staging-api --stage")
+    const apiEnd = stageBlock.indexOf('if [ -n "${ZEPTOMAIL_TOKEN')
+    expect(apiStart).toBeGreaterThan(-1)
+    expect(stageBlock.slice(apiStart, apiEnd)).not.toContain("ENGINEERING_GITHUB")
+  })
+
   it("guards the staging API runtime credential as the constrained API role before deploy", () => {
     const stagingDeploy = read(".github/workflows/deploy-fly-staging.yml")
     const deployStart = stagingDeploy.indexOf("\n  deploy:\n")

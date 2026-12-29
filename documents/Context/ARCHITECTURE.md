@@ -1203,10 +1203,11 @@ worker-only (`ENGINEERING_GITHUB_REPOSITORY`, read-only `ENGINEERING_GITHUB_TOKE
 logged, persisted, included in evidence or exposed to API/client code; failures use stable
 sanitised error codes, request timeouts, a bounded 2 MB response read and bounded rate-limit
 backoff; the exit path is unsetting the configuration and restarting/scaling the worker, with
-production activation separately authorised. Staging/production secret staging for these keys is
-not wired by the existing deployment workflows and requires separate founder authorisation.
-Captured evidence is informational correlation only and never authorises or performs an update,
-installation, deployment or release promotion.
+production activation separately authorised. Staging secret preflight and worker-only staging for these
+keys is wired in `deploy-fly-staging.yml` (only when repository/token/founder login are all present);
+production secret staging/activation is not wired by production workflows and remains separately
+authorised. Captured evidence is informational correlation only and never authorises or performs an
+update, installation, deployment or release promotion.
 
 ### 9.3 How modules communicate
 
