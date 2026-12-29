@@ -223,7 +223,7 @@ same as `security.append_event`); `hivorr_readonly` has no access. These interna
 intentionally callable by the trusted server/worker roles without actor capability because
 `recordEvent` runs inside ingestion transactions; the user-facing API still enforces
 `admin.security.read` and table RLS. No new configuration or secret is required. Apply migration
-`20261229001100_security_add_defensive_controls.sql` before deploying API/worker code that calls the
+`20261229001200_security_add_defensive_controls.sql` before deploying API/worker code that calls the
 new functions; the new read endpoints return errors if the tables/functions are absent.
 
 **Pre-migration legacy-row preflight (Phase 2 environments):** Phase 2 permitted `observed`/`none`
