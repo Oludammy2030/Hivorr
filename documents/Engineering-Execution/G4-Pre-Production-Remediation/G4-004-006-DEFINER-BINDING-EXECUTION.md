@@ -7,8 +7,8 @@
 | **Execution date** | 2026-12-29 |
 | **Executed by** | AI implementation agent under founder written instruction `go on` (2026-12-28, scoping) and `continue` (2026-12-29, execution authorisation recorded) |
 | **Current status** | `COMPLETED` — implementation, probes, local PostgreSQL/CI verification and independent specialist reviews complete; **founder written instruction `let do it now` (2026-12-29) records `G4-004`, `G4-005`, `G4-006` closed and accepts MEDIUM-01 (order-party revealed-rating/response RLS visibility)**; PR #425 merged to staging; no production/G4 approval; no EP-05 opening; `G4-007` untouched and separate |
-| **Final implementation revision** | `375a1522499296333dbd331ea4dbd04c4648509b` (PR #425, base staging `a3b5b1e…`); code logic final at `9710ac02d7cc1439cea88a070f91ec1b1bfe603e`, `375a152` is a migration header comment correction only |
-| **CI (final)** | Run `52461076074` on `375a152…`: **all jobs passed** (database migrations, unit/contract/policy, typecheck, lint/format, OpenAPI diff, secret scan, build, visual regression, seeded-failure gate proofs, ci-complete). Earlier green runs: `52459916865` on `9710ac0`, `52456452287` on `ac456b3`, `52450841008` on `7ea545a` |
+| **Final implementation revision** | `bad54240921d8a79ddcb8c916ec36be7ccc9a2a6` (PR #425; merge of staging into the branch at staging `500284e…`); G4-004–G4-006 logic final at `9710ac02d7cc1439cea88a070f91ec1b1bfe603e` / comment `375a152`, and migrations were renamed from `20261229000100`–`000400` to `20261229000500`–`000800` to avoid colliding with the concurrently merged unrelated EP-UPD-006 migration `20261229000100_engineering_add_release_evidence.sql`. Staging `500284e` also contains unrelated EP-UPD-006 application/CI changes; G4-004–G4-006's own diff remains the four migrations, baseline refresh, probes, services/rating mocks and docs. |
+| **CI (final implementation)** | Run `52464094570` on `bad5424…`: **all jobs passed** (database migrations, unit/contract/policy, typecheck, lint/format, OpenAPI diff, secret scan, build, visual regression, seeded-failure gate proofs, ci-complete). Earlier green runs: `52461076074` on `375a152`, `52459916865` on `9710ac0`, `52456452287` on `ac456b3`, `52450841008` on `7ea545a` |
 | **Local PostgreSQL 17** | `pnpm test:db` passed on final migrations (134 migrations applied + probes); `pnpm test:integration:ep04` 18 files / 83 tests passed after participant-scoped refresh change; 76 targeted unit files / 517 tests passed earlier; typecheck/lint/boundaries/format/lint:migrations passed |
 | **Production impact** | **None** — no production/staging secret, role, deployment or production resource change; `G4-007` convention untouched |
 
@@ -51,10 +51,10 @@ Callers updated: `server/src/modules/market/ratings.service.ts` and `server/src/
 ## 2. Changes
 
 - New forward-only migrations (applied migrations untouched):
-  - `supabase/migrations/20261229000100_market_alter_dispatch_context.sql`
-  - `supabase/migrations/20261229000200_errands_alter_dispatch_context.sql`
-  - `supabase/migrations/20261229000300_logistics_alter_dispatch_helpers.sql`
-  - `supabase/migrations/20261229000400_market_alter_rating_reveal.sql`
+  - `supabase/migrations/20261229000500_market_alter_dispatch_context.sql`
+  - `supabase/migrations/20261229000600_errands_alter_dispatch_context.sql`
+  - `supabase/migrations/20261229000700_logistics_alter_dispatch_helpers.sql`
+  - `supabase/migrations/20261229000800_market_alter_rating_reveal.sql`
 - `supabase/schema-baseline.txt` regenerated through `migrations:apply` + `db:snapshot` at `ac456b3`: function entries updated (functions 325→327; two renamed helper signatures; two new reveal functions) and the four changed RLS policy expressions included (4 policy rows changed, policy count 387).
 - `server/src/modules/logistics/dispatch-store.ts`, `dispatch-evaluation.ts`; `server/src/modules/market/ratings.service.ts`, `errands/ratings.service.ts`.
 - `scripts/test-db-migrations.mjs`: updated helper/rating signatures and grants; added direct SQL allow/deny probes under constrained runtime logins; added reveal/response/RLS outsider probes.
@@ -67,7 +67,7 @@ Callers updated: `server/src/modules/market/ratings.service.ts` and `server/src/
   - Intermediate first run: 3 failures (errands-lifecycle + logistics-dispatch ×2) where a losing provider's cancelled offer returned `INVALID_STATE_TRANSITION` instead of `ASSIGNMENT_ALREADY_ACCEPTED` because `public_context_active_assignment` denied cancelled/expired providers; corrected by allowing any assignment history for that boolean context check; rerun **83/83 passed**. Recorded fail-before/pass-after evidence for the conflict semantic.
 - **Targeted unit suites (local):** 76 non-integration test files matching market/errands/logistics/finance/audit/messaging/notifications/commerce — **517 tests passed**.
 - **Static checks (local):** `pnpm typecheck`, `pnpm lint`, `pnpm lint:boundaries`, `pnpm lint:migrations` (134 migrations checked; 123 strict + 11 legacy) and `FORMAT_BASE=origin/staging pnpm format:check` passed.
-- **CI:** `52450841008` on `7ea545a`, `52456452287` on `ac456b3`, `52459916865` on `9710ac0`, and final `52461076074` on `375a152` — **all jobs passed** (database migrations incl. test:db + integration suites, unit/contract/policy, typecheck, lint/format, secret scan, build, visual regression, seeded-failure gate proofs).
+- **CI:** `52450841008` on `7ea545a`, `52456452287` on `ac456b3`, `52459916865` on `9710ac0`, `52461076074` on `375a152`, and final implementation run `52464094570` on `bad5424` (merge of staging with renamed migrations) — **all jobs passed** (database migrations incl. test:db + integration suites, unit/contract/policy, typecheck, lint/format, secret scan, build, visual regression, seeded-failure gate proofs). Local `pnpm test:db` on the merged 135-migration set also passed.
 - **Deny/allow probes:** `scripts/test-db-migrations.mjs` directly asserts:
   - outsider/arbitrary account gets no order/errand dispatch context row under API login; unset context gets zero rows/false for context/helper calls;
   - request owner, order seller, OFFERED/ACCEPTED provider (incl. provider holding OFFERED errand assignment) get allowed context/helper reads;
@@ -103,7 +103,7 @@ Callers updated: `server/src/modules/market/ratings.service.ts` and `server/src/
 - No staging/production deployment was performed; the normal staging deploy path will apply migrations when the PR is merged and the staging workflow runs (frontend/worker deployment ordering noted).
 - No production/G4 approval; no EP-05 opening; EP-04 tally remains 24 Met / 0 Partial / 0 N/A / 0 Unmet.
 
-## 5. Specialist review verdicts (final revision `375a152…`)
+## 5. Specialist review verdicts (logic revision `9710ac0` / comment `375a152`; merged final `bad5424`)
 
 | Specialist | Verdict | Findings / conditions and disposition |
 |---|---|---|
