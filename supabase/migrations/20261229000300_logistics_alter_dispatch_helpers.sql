@@ -266,11 +266,16 @@ set search_path = ''
 as $$
 declare
   v_limit integer := greatest(1, least(coalesce(p_limit, 100), 500));
+  v_is_worker boolean := pg_has_role(session_user, 'hivorr_worker', 'USAGE');
+  v_due_at timestamptz := case
+    when pg_has_role(session_user, 'hivorr_worker', 'USAGE') then coalesce(p_due_at, now())
+    else now()
+  end;
   r record;
   v_hint boolean;
 begin
   if not (
-    pg_has_role(session_user, 'hivorr_worker', 'USAGE')
+    v_is_worker
     or (
       platform.current_account_id() is not null
       and exists (
@@ -299,7 +304,7 @@ begin
        and a.context_id = p_context_id
        and a.status = 'OFFERED'
        and a.expires_at is not null
-       and a.expires_at <= coalesce(p_due_at, now())
+       and a.expires_at <= v_due_at
      order by a.expires_at asc, a.id asc
      limit v_limit
      for update skip locked
@@ -331,7 +336,7 @@ end;
 $$;
 
 comment on function logistics.expire_due_dispatch_offers(text, uuid, timestamptz, integer) is
-  'Idempotent scheduled expiry of OFFERED dispatch offers for one request due at/before p_due_at; callable by the worker role or an API caller holding an OFFERED/ACCEPTED/IN_PROGRESS assignment for that context (42501 otherwise); returns each newly expired row and whether a reassignment hint should be emitted.';
+  'Idempotent scheduled expiry of OFFERED dispatch offers for one request due at/before p_due_at (worker role) or now() (API caller holding an OFFERED/ACCEPTED/IN_PROGRESS assignment for that context; API caller cannot pass a future due time); 42501 otherwise; returns each newly expired row and whether a reassignment hint should be emitted.';
 
 revoke all on function logistics.expire_due_dispatch_offers(text, uuid, timestamptz, integer)
   from public;

@@ -9390,6 +9390,19 @@ try {
     sellerCannotReadOtherPair.rows[0].count === 0,
     "a non-counterparty cannot read an unrevealed pair rating",
   )
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktOutsiderId,
+    mktOutsiderUserId,
+  ])
+  assert(
+    (
+      await testClient.query(
+        "select count(*)::int as count from market.order_ratings where order_id = $1",
+        [ratingOrderId],
+      )
+    ).rows[0].count === 0,
+    "an outsider cannot read another account's revealed order ratings",
+  )
 
   await testClient.query("select platform.set_identity_context($1, $2)", [
     mktRiderId,
@@ -10563,6 +10576,23 @@ try {
     riderReadsRevealedRequesterRating.rows[0]?.status === "REVEALED",
     "the assigned rider reads the revealed requester rating",
   )
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    errOutsiderId,
+    errOutsiderUserId,
+  ])
+  assert(
+    (
+      await testClient.query(
+        "select count(*)::int as count from errands.errand_ratings where errand_id = $1",
+        [lcErrandId],
+      )
+    ).rows[0].count === 0,
+    "an outsider cannot read another account's revealed errand ratings",
+  )
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    errProviderId,
+    errProviderUserId,
+  ])
   const errandAggregates = await testClient.query(
     `select target_account_id, target_role, rating_count, rating_average::text as rating_average
        from errands.public_errand_rating_summary(array[$1::uuid, $2::uuid])
@@ -11594,6 +11624,10 @@ try {
     "insert into identity.accounts (legal_name, kyc_tier) values ('Assignment Outsider', 'tier_1') returning id",
   )
   const asgOutsiderId = asgOutsider.rows[0].id
+  const asgProviderC = await testClient.query(
+    "insert into identity.accounts (legal_name, kyc_tier) values ('Assignment Provider C', 'tier_1') returning id",
+  )
+  const asgProviderCId = asgProviderC.rows[0].id
   const asgUser = async (accountId, email) => {
     const user = await testClient.query(
       "insert into identity.users (account_id, email) values ($1, $2) returning id",
@@ -11604,7 +11638,9 @@ try {
   const asgRequesterUserId = await asgUser(asgRequesterId, "assignment-requester@example.test")
   const asgProviderAUserId = await asgUser(asgProviderAId, "assignment-provider-a@example.test")
   const asgProviderBUserId = await asgUser(asgProviderBId, "assignment-provider-b@example.test")
+  const asgProviderCUserId = await asgUser(asgProviderCId, "assignment-provider-c@example.test")
   const asgOutsiderUserId = await asgUser(asgOutsiderId, "assignment-outsider@example.test")
+  const asgSellerUserId = await asgUser(asgSellerId, "assignment-seller@example.test")
 
   const asgContext1 = "01900000-0000-7000-8000-00000000a101"
   const asgContext2 = "01900000-0000-7000-8000-00000000a102"
@@ -11887,6 +11923,154 @@ try {
     "competing offer is CANCELLED with a server timestamp",
   )
 
+  // Constrained-login probes for G4-004/G4-005 (actual hivorr_api_login).
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    asgRequesterId,
+    asgRequesterUserId,
+  ])
+  await testClient.query(
+    `insert into logistics.assignments
+       (context_type, context_id, provider_account_id, requester_account_id,
+        seller_account_id, status, expires_at)
+     values ('errand', $1, $2, $3, null, 'OFFERED', now() + interval '2 minutes')`,
+    [asgErrandContext, asgProviderCId, asgRequesterId],
+  )
+  await testClient.query("reset role")
+  await testClient.query("set session authorization hivorr_api_login")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    asgSellerId,
+    asgSellerUserId,
+  ])
+  assert(
+    (
+      await testClient.query(
+        "select count(*)::int as count from market.order_dispatch_context($1::uuid)",
+        [asgContext1],
+      )
+    ).rows[0].count === 1,
+    "the order seller reads its dispatch context under the API login",
+  )
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    asgProviderCId,
+    asgProviderCUserId,
+  ])
+  assert(
+    (
+      await testClient.query(
+        "select count(*)::int as count from errands.errand_dispatch_context($1::uuid)",
+        [asgErrandContext],
+      )
+    ).rows[0].count === 1,
+    "a provider holding an OFFERED errand assignment reads that errand's dispatch context",
+  )
+  assert(
+    (
+      await testClient.query(
+        "select logistics.public_context_active_assignment('errand', $1::uuid) as active",
+        [asgErrandContext],
+      )
+    ).rows[0].active === false,
+    "an OFFERED-only errand context has no accepted active assignment yet",
+  )
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    asgProviderBId,
+    asgProviderBUserId,
+  ])
+  assert(
+    (
+      await testClient.query(
+        "select logistics.public_context_active_assignment('order', $1::uuid) as active",
+        [asgContext1],
+      )
+    ).rows[0].active === true,
+    "a provider with cancelled assignment history still sees the context accepted conflict",
+  )
+  assert(
+    (
+      await testClient.query(
+        "select count(*)::int as count from logistics.public_active_assignment_provider_ids('order', $1::uuid, $2::uuid[])",
+        [asgContext1, [asgProviderAId, asgProviderBId]],
+      )
+    ).rows[0].count === 0,
+    "a cancelled provider cannot read active-assignment ids for another provider",
+  )
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    asgProviderAId,
+    asgProviderAUserId,
+  ])
+  const asgActiveIdsUnderLogin = await testClient.query(
+    "select account_id from logistics.public_active_assignment_provider_ids('order', $1::uuid, $2::uuid[]) order by account_id",
+    [asgContext1, [asgProviderAId, asgProviderBId]],
+  )
+  assert(
+    asgActiveIdsUnderLogin.rowCount === 1 &&
+      asgActiveIdsUnderLogin.rows[0].account_id === asgProviderAId,
+    `active-assignment provider ids exclude cancelled providers under the API login (rows=${JSON.stringify(asgActiveIdsUnderLogin.rows)})`,
+  )
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    asgOutsiderId,
+    asgOutsiderUserId,
+  ])
+  assert(
+    (
+      await testClient.query(
+        "select count(*)::int as count from market.order_dispatch_context($1::uuid)",
+        [asgContext1],
+      )
+    ).rows[0].count === 0,
+    "an API login outsider receives no order dispatch context row",
+  )
+  assert(
+    (
+      await testClient.query(
+        "select count(*)::int as count from errands.errand_dispatch_context($1::uuid)",
+        [asgErrandContext],
+      )
+    ).rows[0].count === 0,
+    "an API login outsider receives no errand dispatch context row",
+  )
+  await testClient.query("select platform.set_identity_context(null::uuid, null::uuid)")
+  assert(
+    (
+      await testClient.query(
+        "select count(*)::int as count from market.order_dispatch_context($1::uuid)",
+        [asgContext1],
+      )
+    ).rows[0].count === 0 &&
+      (
+        await testClient.query(
+          "select count(*)::int as count from errands.errand_dispatch_context($1::uuid)",
+          [asgErrandContext],
+        )
+      ).rows[0].count === 0 &&
+      (
+        await testClient.query(
+          "select count(*)::int as count from logistics.public_dispatch_provider_profiles('order', $1::uuid)",
+          [asgContext1],
+        )
+      ).rows[0].count === 0 &&
+      (
+        await testClient.query(
+          "select count(*)::int as count from logistics.public_active_assignment_provider_ids('order', $1::uuid, $2::uuid[])",
+          [asgContext1, [asgProviderAId, asgProviderBId]],
+        )
+      ).rows[0].count === 0 &&
+      (
+        await testClient.query(
+          "select logistics.public_context_active_assignment('order', $1::uuid) as active",
+          [asgContext1],
+        )
+      ).rows[0].active === false,
+    "unset identity context receives no dispatch context rows or active-assignment data",
+  )
+  await expectDbSqlState(
+    "select * from logistics.cancel_competing_dispatch_offers($1::uuid)",
+    [asgOfferAId],
+    "42501",
+    "unset identity context cannot cancel competing dispatch offers",
+  )
+  await testClient.query("reset session authorization")
+  await testClient.query("set local role hivorr_api")
   await testClient.query("select platform.set_identity_context($1, $2)", [
     asgRequesterId,
     asgRequesterUserId,
@@ -12006,6 +12190,9 @@ try {
     [asgContext3, asgProviderBId, asgRequesterId, asgSellerId],
   )
   assert(asgExpiredOffer.rowCount === 1, "due offer fixture is recorded")
+
+  // G4-005 expiry probes under the actual constrained runtime logins
+  // (`session_user` not superuser `postgres`), not `set local role`.
   await testClient.query("reset role")
   await testClient.query("set session authorization hivorr_api_login")
   await testClient.query("select platform.set_identity_context($1, $2)", [
@@ -12016,7 +12203,65 @@ try {
     "select * from logistics.expire_due_dispatch_offers('order', $1, now(), 100)",
     [asgContext3],
     "42501",
-    "an API login without a worker role or active context assignment cannot expire dispatch offers",
+    "an API login outsider without a worker role or context assignment cannot expire dispatch offers",
+  )
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    asgRequesterId,
+    asgRequesterUserId,
+  ])
+  await expectDbSqlState(
+    "select * from logistics.expire_due_dispatch_offers('order', $1, now(), 100)",
+    [asgContext3],
+    "42501",
+    "the request owner without an assignment cannot expire dispatch offers through the API login",
+  )
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    asgProviderAId,
+    asgProviderAUserId,
+  ])
+  const asgFutureNotExpiredApi = await testClient.query(
+    "select * from logistics.expire_due_dispatch_offers('order', $1, $2::timestamptz, 100)",
+    [asgContext2, "2099-01-01T00:00:00.000Z"],
+  )
+  assert(
+    asgFutureNotExpiredApi.rowCount === 0,
+    "an API assignment holder cannot pass a future due time to expire not-yet-due offers",
+  )
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    asgProviderBId,
+    asgProviderBUserId,
+  ])
+  const asgExpiredRows = await testClient.query(
+    `select id, provider_account_id, reassignment_hint_needed
+       from logistics.expire_due_dispatch_offers('order', $1, $2::timestamptz, 100)`,
+    [asgContext3, "2099-01-01T00:00:00.000Z"],
+  )
+  assert(
+    asgExpiredRows.rowCount === 1 &&
+      asgExpiredRows.rows[0].provider_account_id === asgProviderBId &&
+      asgExpiredRows.rows[0].reassignment_hint_needed === true,
+    "the assigned provider accepting an expired offer expires due offers and reports hint eligibility through the API login",
+  )
+  await expectDbSqlState(
+    "select * from logistics.expire_due_dispatch_offers('order', $1, now(), 100)",
+    [asgContext1],
+    "42501",
+    "an API login provider with no assignment on another context cannot expire its offers",
+  )
+  await testClient.query("reset session authorization")
+  await testClient.query("set session authorization hivorr_worker_login")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    asgOutsiderId,
+    asgOutsiderUserId,
+  ])
+  const asgExpiredByWorker = await testClient.query(
+    "select * from logistics.expire_due_dispatch_offers('order', $1, $2::timestamptz, 100)",
+    [asgContext2, "2099-01-01T00:00:00.000Z"],
+  )
+  assert(
+    asgExpiredByWorker.rowCount === 1 &&
+      asgExpiredByWorker.rows[0].provider_account_id === asgProviderAId,
+    "the constrained worker login can expire due offers using the scheduled due time",
   )
   await testClient.query("reset session authorization")
   await testClient.query("set local role hivorr_api")
@@ -12024,17 +12269,6 @@ try {
     asgRequesterId,
     asgRequesterUserId,
   ])
-  const asgExpiredRows = await testClient.query(
-    `select id, provider_account_id, reassignment_hint_needed
-       from logistics.expire_due_dispatch_offers('order', $1, now(), 100)`,
-    [asgContext3],
-  )
-  assert(
-    asgExpiredRows.rowCount === 1 &&
-      asgExpiredRows.rows[0].provider_account_id === asgProviderBId &&
-      asgExpiredRows.rows[0].reassignment_hint_needed === true,
-    "expiry function transitions due offers and reports hint eligibility",
-  )
   const asgExpiredReplay = await testClient.query(
     "select * from logistics.expire_due_dispatch_offers('order', $1, now(), 100)",
     [asgContext3],

@@ -398,3 +398,84 @@ comment on function errands.reveal_all_due_errand_ratings() is
 
 revoke all on function errands.reveal_all_due_errand_ratings() from public;
 grant execute on function errands.reveal_all_due_errand_ratings() to hivorr_api;
+
+-- Also bind the revealed-rating RLS read surface to participants so the API
+-- role cannot read another account's revealed rating rows directly; raters
+-- keep reading their own submitted rows.
+drop policy order_ratings_select on market.order_ratings;
+create policy order_ratings_select on market.order_ratings
+  for select to hivorr_api using (
+    platform.current_account_id() is not null
+    and (
+      rater_account_id = platform.current_account_id()
+      or (
+        status = 'REVEALED'
+        and exists (
+          select 1
+            from market.orders o
+           where o.id = order_id
+             and (
+               o.buyer_account_id = platform.current_account_id()
+               or o.seller_account_id = platform.current_account_id()
+               or o.rider_account_id = platform.current_account_id()
+             )
+        )
+      )
+    )
+  );
+
+drop policy order_rating_responses_select on market.order_rating_responses;
+create policy order_rating_responses_select on market.order_rating_responses
+  for select to hivorr_api using (
+    platform.current_account_id() is not null
+    and exists (
+      select 1
+        from market.order_ratings r
+        join market.orders o on o.id = r.order_id
+       where r.id = rating_id
+         and (
+           r.rater_account_id = platform.current_account_id()
+           or (
+             r.status = 'REVEALED'
+             and (
+               o.buyer_account_id = platform.current_account_id()
+               or o.seller_account_id = platform.current_account_id()
+               or o.rider_account_id = platform.current_account_id()
+             )
+           )
+         )
+    )
+  );
+
+drop policy errand_ratings_select on errands.errand_ratings;
+create policy errand_ratings_select on errands.errand_ratings
+  for select to hivorr_api using (
+    platform.current_account_id() is not null
+    and (
+      rater_account_id = platform.current_account_id()
+      or (
+        status = 'REVEALED'
+        and exists (
+          select 1 from errands.errand_rating_context(errand_id)
+        )
+      )
+    )
+  );
+
+drop policy errand_rating_responses_select on errands.errand_rating_responses;
+create policy errand_rating_responses_select on errands.errand_rating_responses
+  for select to hivorr_api using (
+    platform.current_account_id() is not null
+    and exists (
+      select 1
+        from errands.errand_ratings r
+       where r.id = rating_id
+         and (
+           r.rater_account_id = platform.current_account_id()
+           or (
+             r.status = 'REVEALED'
+             and exists (select 1 from errands.errand_rating_context(r.errand_id))
+           )
+         )
+    )
+  );
