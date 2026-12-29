@@ -1017,7 +1017,7 @@ describeIntegration("services escrow funding and release integration", () => {
       eligible: false,
       tier: "tier_1",
       payoutAccountRequired: false,
-      reasonCode: "KYC_REQUIRED",
+      reasonCode: "FINANCIAL_HOLD",
     })
     await db.query("update identity.accounts set financial_hold_reason = null where id = $1", [
       professional.accountId,

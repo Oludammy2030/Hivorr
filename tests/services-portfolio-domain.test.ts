@@ -55,6 +55,12 @@ describe("services portfolio domain — publication and privacy rules", () => {
       expect(() => normalisePortfolioDescription(bad), bad).toThrow(PortfolioValidationError)
     }
     expect(containsPrivatePortfolioReference("private-documents/x")).toBe(true)
+    expect(
+      containsPrivatePortfolioReference(
+        "messaging/01900000-0000-7000-8000-000000000001/attachment.jpg",
+      ),
+    ).toBe(true)
+    expect(containsPrivatePortfolioReference("services/disputes/evidence/secret.jpg")).toBe(true)
     expect(containsPrivatePortfolioReference("Bathroom refit")).toBe(false)
     expect(() => normalisePortfolioProfessionId("not-a-uuid")).toThrow(PortfolioValidationError)
   })

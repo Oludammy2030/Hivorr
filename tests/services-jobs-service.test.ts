@@ -551,6 +551,8 @@ describe("services jobs service — private reads, public detail and discovery",
     const sql = queries[0]?.text ?? ""
     expect(sql).toContain("from services.jobs j")
     expect(sql).toContain("services.public_completed_client_engagement_count")
+    expect(sql).toContain("where j.status = 'OPEN'")
+    expect(sql.indexOf("where j.status = 'OPEN'")).toBeLessThan(sql.indexOf("limit 500"))
     expect(sql).toContain("order by j.published_at desc nulls last, j.id asc")
     expect(sql).toContain("limit 500")
     expect(queries[0]?.values).toEqual(["sink"])

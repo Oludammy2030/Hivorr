@@ -56,7 +56,8 @@ const SAFE_PUBLIC_MEDIA_KEY_PATTERN = /^public-media\/[A-Za-z0-9][A-Za-z0-9._/-]
 const PRIVATE_REFERENCE_PATTERNS: readonly RegExp[] = [
   /private-documents/i,
   /X-Amz-(?:Signature|Credential|Security-Token|Algorithm)/i,
-  /(?:^|[^a-z0-9])(?:verification|services)\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\//i,
+  /(?:^|[^a-z0-9])(?:verification|services|messaging)\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\//i,
+  /(?:^|[^a-z0-9])services\/disputes\//i,
 ]
 
 const CONTENT_TYPE_EXTENSIONS: Readonly<Record<PortfolioMediaContentType, string>> = {

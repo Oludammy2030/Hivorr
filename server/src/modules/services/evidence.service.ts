@@ -128,8 +128,9 @@ export class ServicesEvidenceService {
           const engagement = await transaction.query<EngagementRow>(
             `select id, professional_account_id
                from services.engagements
-              where id = $1`,
-            [input.engagementId],
+              where id = $1
+                and (client_account_id = $2 or professional_account_id = $2)`,
+            [input.engagementId, input.accountId],
           )
           const row = engagement.rows[0]
           if (!row) throw new ApiError("NOT_FOUND", "The engagement was not found.", 404)

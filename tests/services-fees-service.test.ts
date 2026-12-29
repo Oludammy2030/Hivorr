@@ -507,7 +507,7 @@ describe("services fees service — withdrawal eligibility projection", () => {
       eligible: false,
       tier: "tier_1",
       payoutAccountRequired: false,
-      reasonCode: "KYC_REQUIRED",
+      reasonCode: "FINANCIAL_HOLD",
     })
   })
 })

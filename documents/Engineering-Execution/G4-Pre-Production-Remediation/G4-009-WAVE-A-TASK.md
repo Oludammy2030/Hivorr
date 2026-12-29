@@ -4,12 +4,12 @@
 |---|---|
 | **Register item** | `G4-009` in `G4-PRE-PRODUCTION-REMEDIATION-REGISTER.md` |
 | **Task** | `G4-009` Wave A — small access-control/oracle, discovery and account-eligibility residual fixes |
-| **Status** | **SCOPING ONLY — implementation NOT authorised**; `G4-009` remains `OPEN`/carried |
+| **Status** | **EXECUTED under founder written instruction `execute G4-009 Wave A` (2026-12-29)** — implementation `79bb916`/`8eb3dda` (PR #465); reviews complete APPROVE WITH MINOR; Wave A `EVIDENCE PENDING` CI/staging; `G4-009` remains `OPEN` for remaining waves/decisions; see `G4-009-WAVE-A-EXECUTION.md` |
 | **Date** | 2026-12-29 |
 | **Prepared by** | AI implementation agent from `G4-009-INHERITED-RESIDUAL-TRIAGE.md` read-only triage |
 | **Governing references** | `EP-03-062-REVIEW.md`; `EP-03-G5-CLOSURE.md` §1.1/§4; `G4-009-INHERITED-RESIDUAL-TRIAGE.md`; `documents/Context/AGENTS.md`; applicable security/quality standards |
 
-> This document scopes a proposed first fix wave only. No code, migration, test, contract or environment change is authorised until the founder gives an explicit written execution instruction (e.g. `execute G4-009 Wave A`). It does not close or accept any item.
+> This document scoped the first fix wave. Founder written instruction **`execute G4-009 Wave A`** (2026-12-29) authorised implementation; see `G4-009-WAVE-A-EXECUTION.md` for implementation, review and verification evidence. It does not close or accept any remaining G4-009 item.
 
 ## 1. Proposed scope (Wave A)
 
@@ -39,6 +39,6 @@
 - Update `G4-PRE-PRODUCTION-REMEDIATION-REGISTER.md` G4-009 status only to `EVIDENCE PENDING` on completion of implemented items; explicit founder closure/acceptance remains required.
 - No production/G4 approval; EP-05 not opened; EP-04 tally unchanged 24 Met / 0 Partial / 0 N/A / 0 Unmet.
 
-## 4. Authorisation requested
+## 4. Authorisation and execution
 
-Founder written instruction to authorise scoped implementation (e.g. `execute G4-009 Wave A`), or alternative instruction to accept/split/defer specific Wave A items. Until then `G4-009` remains `OPEN`/carried and no implementation occurs.
+Founder written instruction **`execute G4-009 Wave A`** was recorded 2026-12-29; implementation is recorded in `G4-009-WAVE-A-EXECUTION.md`. `G4-009` remains `OPEN`/carried for the remaining Wave B/C items and founder policy decisions.

@@ -876,13 +876,17 @@ describe("services reviews service — responses", () => {
     const hidden = harness({
       reviewById: new Map(),
     })
-    await expect(
-      hidden.service.postReviewResponse({
+    const missingError = await hidden.service
+      .postReviewResponse({
         ...proActor(),
         reviewId: REVIEW_ID,
         body: "Thank you",
-      }),
-    ).rejects.toMatchObject({ code: "NOT_FOUND", statusCode: 404 })
+      })
+      .then(
+        () => null,
+        (error: unknown) => error as { code: string; statusCode: number; message: string },
+      )
+    expect(missingError).toMatchObject({ code: "NOT_FOUND", statusCode: 404 })
 
     const revealed = reviewRow({
       status: "REVEALED",
@@ -898,15 +902,27 @@ describe("services reviews service — responses", () => {
     ).rejects.toMatchObject({ code: "FORBIDDEN", statusCode: 403 })
 
     const outsider = harness({ reviewById: new Map([[REVIEW_ID, revealed]]) })
-    await expect(
-      outsider.service.postReviewResponse({
+    const outsiderError = await outsider.service
+      .postReviewResponse({
         accountId: OTHER_ACCOUNT_ID,
         userId: OTHER_USER_ID,
         context: appContext,
         reviewId: REVIEW_ID,
         body: "Thank you",
-      }),
-    ).rejects.toMatchObject({ code: "NOT_FOUND", statusCode: 404 })
+      })
+      .then(
+        () => null,
+        (error: unknown) => error as { code: string; statusCode: number; message: string },
+      )
+    expect(outsiderError).toMatchObject({ code: "NOT_FOUND", statusCode: 404 })
+    expect(outsiderError?.message).toBe(missingError?.message)
+    expect(
+      outsider.queries.some(
+        (query) =>
+          query.text.includes("from services.engagements") &&
+          query.text.includes("client_account_id = $2 or professional_account_id = $2"),
+      ),
+    ).toBe(true)
 
     const duplicate = harness({
       reviewById: new Map([[REVIEW_ID, revealed]]),

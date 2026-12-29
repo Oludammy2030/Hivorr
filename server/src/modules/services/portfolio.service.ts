@@ -291,6 +291,7 @@ export class ServicesPortfolioService {
           const current = await this.loadOwned(transaction, portfolioItemId, input.accountId, true)
           const access = await this.loadAccess(transaction, input)
           assertOfferActivity(access)
+          if (current.status === "PUBLISHED") requirePublishCapability(access)
           assertIfMatch(
             input.ifMatch,
             toIso(current.updated_at),

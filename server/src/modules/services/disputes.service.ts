@@ -227,6 +227,17 @@ export class ServicesDisputesService {
       return await this.database.withTransaction(
         { identity: { accountId: input.accountId, userId: input.userId } },
         async (transaction) => {
+          const participant = await transaction.query<{ id: string }>(
+            `select id
+               from services.engagements
+              where id = $1
+                and (client_account_id = $2 or professional_account_id = $2)`,
+            [engagementId, input.accountId],
+          )
+          if (!participant.rows[0]) {
+            throw new ApiError("NOT_FOUND", "The engagement was not found.", 404)
+          }
+
           let milestoneId = requestedMilestoneId
           if (milestoneId === undefined) {
             const milestones = await transaction.query<{ id: string }>(

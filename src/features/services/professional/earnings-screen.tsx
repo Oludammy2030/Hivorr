@@ -45,6 +45,12 @@ export interface ProEarningsViewProps {
   readonly denial?: DenialCopy
 }
 
+const FINANCIAL_HOLD_DENIAL = {
+  title: "Account financial hold",
+  explanation:
+    "Withdrawals are paused while your account has an active financial hold. Contact support to resolve the hold before withdrawing.",
+}
+
 function eligibilityTarget(reasonCode: string | null | undefined): string | undefined {
   if (
     reasonCode === "KYC_REQUIRED" ||
@@ -72,7 +78,9 @@ export function ProEarningsView({
   const blockedByTier = tier === "tier_0"
   const eligibilityDenial =
     eligibility && !eligibility.eligible
-      ? denialFor(eligibility.reasonCode ?? undefined)
+      ? eligibility.reasonCode === "FINANCIAL_HOLD"
+        ? FINANCIAL_HOLD_DENIAL
+        : denialFor(eligibility.reasonCode ?? undefined)
       : undefined
   const actionTarget = eligibilityTarget(eligibility?.reasonCode)
 
@@ -409,7 +417,10 @@ export function ProEarningsView({
                 </div>
                 {eligibility.reasonCode ? (
                   <p style={{ fontSize: 11, color: colorTokens.attention, fontWeight: 700 }}>
-                    Reason: {eligibility.reasonCode}
+                    Reason:{" "}
+                    {eligibility.reasonCode === "FINANCIAL_HOLD"
+                      ? "Financial hold"
+                      : eligibility.reasonCode}
                   </p>
                 ) : null}
               </div>

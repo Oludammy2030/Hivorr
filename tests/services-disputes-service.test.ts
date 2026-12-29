@@ -244,9 +244,15 @@ function harness(options: Options = {}) {
         text.includes("where id = $1") &&
         text.includes("client_account_id = $2 or professional_account_id = $2")
       ) {
-        return options.engagementFound === false
-          ? { rows: [], rowCount: 0 }
-          : { rows: [{ id: ENGAGEMENT_ID }], rowCount: 1 }
+        if (options.engagementFound === false) return { rows: [], rowCount: 0 }
+        const caller = String(values?.[1] ?? "")
+        if (
+          caller !== engagement.client_account_id &&
+          caller !== engagement.professional_account_id
+        ) {
+          return { rows: [], rowCount: 0 }
+        }
+        return { rows: [{ id: ENGAGEMENT_ID }], rowCount: 1 }
       }
       if (text.includes("update services.engagements")) {
         engagement.status = String(values?.[1])
@@ -559,6 +565,14 @@ describe("services disputes service — party open and reads", () => {
       }),
     ).resolves.toMatchObject({ id: DISPUTE_ID })
     expect(single.adminCalls[0]?.input).toMatchObject({ milestoneId: MILESTONE_ID })
+    const lockIndex = single.queryCalls.findIndex((call) =>
+      call.text.includes("pg_advisory_xact_lock"),
+    )
+    const engagementLockIndex = single.queryCalls.findIndex(
+      (call) => call.text.includes("from services.engagements") && call.text.includes("for update"),
+    )
+    expect(lockIndex).toBeGreaterThanOrEqual(0)
+    expect(engagementLockIndex).toBeGreaterThan(lockIndex)
 
     const multi = harness({
       milestones: [
@@ -591,6 +605,40 @@ describe("services disputes service — party open and reads", () => {
         reason: "The work does not match the agreed brief",
       }),
     ).rejects.toMatchObject({ code: "VALIDATION_FAILED", statusCode: 400 })
+
+    // Non-participants learn nothing about milestone count: foreign existing
+    // and nonexistent engagements both return the same 404.
+    const queriesBeforeForeign = multi.queryCalls.length
+    const foreign = await multi.service
+      .openDispute({
+        ...clientActor(),
+        accountId: "99999999-9999-4999-8999-999999999999",
+        engagementId: ENGAGEMENT_ID,
+        reason: "The work does not match the agreed brief",
+      })
+      .then(
+        () => null,
+        (error: unknown) => error as { code: string; statusCode: number; message: string },
+      )
+    expect(foreign).toMatchObject({
+      code: "NOT_FOUND",
+      statusCode: 404,
+      message: "The engagement was not found.",
+    })
+    expect(
+      multi.queryCalls
+        .slice(queriesBeforeForeign)
+        .some((call) => call.text.includes("order by sequence asc")),
+    ).toBe(false)
+    expect(
+      multi.queryCalls
+        .slice(queriesBeforeForeign)
+        .some(
+          (call) =>
+            call.text.includes("from services.engagements") &&
+            call.text.includes("client_account_id = $2 or professional_account_id = $2"),
+        ),
+    ).toBe(true)
   })
 
   it("refuses non-disputable states, non-held or mismatched escrow, and invalid identifiers", async () => {
