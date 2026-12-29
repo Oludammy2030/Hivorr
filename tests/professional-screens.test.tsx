@@ -560,6 +560,24 @@ describe("Professional Earnings", () => {
     expect(html).toContain("Your account is at tier 0")
     expect(html).toContain("/verification")
     expect(html).toContain("Temporarily unavailable")
+
+    const held = render(
+      "/earn/services/earnings",
+      <ProEarningsView
+        {...earningsProps({
+          eligibility: eligibility({
+            eligible: false,
+            tier: "tier_1",
+            payoutAccountRequired: false,
+            reasonCode: "FINANCIAL_HOLD",
+          }),
+        })}
+      />,
+    )
+    expect(held).toContain("Account financial hold")
+    expect(held).toContain("Reason: Financial hold")
+    expect(held).not.toContain("Reason: FINANCIAL_HOLD")
+    expect(held).not.toContain("/verification")
   })
 })
 

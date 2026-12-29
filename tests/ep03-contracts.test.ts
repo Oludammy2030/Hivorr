@@ -1192,6 +1192,14 @@ describe("EP-03 services contracts", () => {
     expect(
       servicesWithdrawalEligibilitySchema.safeParse({
         eligible: false,
+        tier: "tier_1",
+        payoutAccountRequired: false,
+        reasonCode: "FINANCIAL_HOLD",
+      }).success,
+    ).toBe(true)
+    expect(
+      servicesWithdrawalEligibilitySchema.safeParse({
+        eligible: false,
         tier: "tier_9",
         payoutAccountRequired: true,
         reasonCode: null,

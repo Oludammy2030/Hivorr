@@ -652,9 +652,10 @@ export class ServicesListingService {
         { identity: { accountId: input.accountId, userId: input.userId } },
         async (transaction) => {
           // Server-loaded candidates for the pure `ep03-v1` engine. The query
-          // narrows by the free-text query only; eligibility, match filters,
-          // self/unpublished exclusions and ordering are decided by the engine.
-          // The candidate window is bounded by the ranking contract (500).
+          // narrows by public status and free-text before the bounded window;
+          // eligibility, match filters, self/unpublished exclusions and
+          // ordering are decided by the engine. The candidate window is bounded
+          // by the ranking contract (500).
           const rows = await transaction.query<SearchRow>(
             `select ${LISTING_COLUMNS},
                     to_char(

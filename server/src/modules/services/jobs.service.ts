@@ -432,10 +432,11 @@ export class ServicesJobsService {
       return await this.database.withTransaction(
         { identity: { accountId: input.accountId, userId: input.userId } },
         async (transaction) => {
-          // Server-loaded candidates for the pure `ep03-v1` engine. Free-text
-          // search narrows in SQL; eligibility, location matching, self and
-          // unpublished exclusions and ordering are decided by the engine. The
-          // candidate window is bounded by the ranking contract (500).
+          // Server-loaded candidates for the pure `ep03-v1` engine. Public
+          // status and free-text search narrow in SQL before the bounded window;
+          // eligibility, location matching, self and unpublished exclusions and
+          // ordering are decided by the engine. The candidate window is bounded
+          // by the ranking contract (500).
           const rows = await transaction.query<SearchJobRow>(
             `select j.id, j.client_account_id, j.title, j.description,
                     j.profession_id, j.budget_amount, j.currency, j.location_text,

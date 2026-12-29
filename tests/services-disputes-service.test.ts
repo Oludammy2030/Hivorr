@@ -237,15 +237,6 @@ function harness(options: Options = {}) {
         return { rows, rowCount: rows.length }
       }
       if (text.includes("from services.engagements") && text.includes("for update")) {
-        if (text.includes("client_account_id = $2 or professional_account_id = $2")) {
-          const caller = String(values?.[1] ?? "")
-          if (
-            caller !== engagement.client_account_id &&
-            caller !== engagement.professional_account_id
-          ) {
-            return { rows: [], rowCount: 0 }
-          }
-        }
         return { rows: [engagement], rowCount: 1 }
       }
       if (
@@ -253,9 +244,15 @@ function harness(options: Options = {}) {
         text.includes("where id = $1") &&
         text.includes("client_account_id = $2 or professional_account_id = $2")
       ) {
-        return options.engagementFound === false
-          ? { rows: [], rowCount: 0 }
-          : { rows: [{ id: ENGAGEMENT_ID }], rowCount: 1 }
+        if (options.engagementFound === false) return { rows: [], rowCount: 0 }
+        const caller = String(values?.[1] ?? "")
+        if (
+          caller !== engagement.client_account_id &&
+          caller !== engagement.professional_account_id
+        ) {
+          return { rows: [], rowCount: 0 }
+        }
+        return { rows: [{ id: ENGAGEMENT_ID }], rowCount: 1 }
       }
       if (text.includes("update services.engagements")) {
         engagement.status = String(values?.[1])
@@ -568,6 +565,14 @@ describe("services disputes service — party open and reads", () => {
       }),
     ).resolves.toMatchObject({ id: DISPUTE_ID })
     expect(single.adminCalls[0]?.input).toMatchObject({ milestoneId: MILESTONE_ID })
+    const lockIndex = single.queryCalls.findIndex((call) =>
+      call.text.includes("pg_advisory_xact_lock"),
+    )
+    const engagementLockIndex = single.queryCalls.findIndex(
+      (call) => call.text.includes("from services.engagements") && call.text.includes("for update"),
+    )
+    expect(lockIndex).toBeGreaterThanOrEqual(0)
+    expect(engagementLockIndex).toBeGreaterThan(lockIndex)
 
     const multi = harness({
       milestones: [
@@ -625,6 +630,15 @@ describe("services disputes service — party open and reads", () => {
         .slice(queriesBeforeForeign)
         .some((call) => call.text.includes("order by sequence asc")),
     ).toBe(false)
+    expect(
+      multi.queryCalls
+        .slice(queriesBeforeForeign)
+        .some(
+          (call) =>
+            call.text.includes("from services.engagements") &&
+            call.text.includes("client_account_id = $2 or professional_account_id = $2"),
+        ),
+    ).toBe(true)
   })
 
   it("refuses non-disputable states, non-held or mismatched escrow, and invalid identifiers", async () => {

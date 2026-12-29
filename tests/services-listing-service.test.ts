@@ -481,6 +481,17 @@ describe("services listing service — edit, pause and archive", () => {
     ).rejects.toMatchObject({ code: "VERIFICATION_REQUIRED", statusCode: 403 })
     expect(publishedUnverified.updates).toHaveLength(0)
     expect(publishedUnverified.audits).toHaveLength(0)
+
+    const publishedApproved = harness({
+      currentRow: listingRow({ status: "PUBLISHED", published_at: new Date(NOW) }),
+    })
+    const publishedUpdated = await publishedApproved.service.update(
+      actor({ id: LISTING_ID, title: "Updated published listing" }),
+    )
+    expect(publishedUpdated.status).toBe("PUBLISHED")
+    expect(publishedApproved.updates).toHaveLength(1)
+    expect(publishedApproved.updates[0]?.values).toContain("Updated published listing")
+    expect(publishedApproved.audits).toHaveLength(1)
   })
 
   it("rejects a USD edit before touching the database", async () => {

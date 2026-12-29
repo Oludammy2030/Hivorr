@@ -562,6 +562,15 @@ try {
     unpinnedServicesDefiners.rows[0]?.count === 0,
     "every services security-definer function pins search_path",
   )
+  const outboxHealthGrants = await testClient.query(
+    `select has_function_privilege('public', 'platform.outbox_health()', 'execute') as public_allowed,
+            has_function_privilege('hivorr_readonly', 'platform.outbox_health()', 'execute') as readonly_allowed`,
+  )
+  assert(
+    outboxHealthGrants.rows[0]?.public_allowed === false &&
+      outboxHealthGrants.rows[0]?.readonly_allowed === true,
+    "outbox_health keeps PUBLIC execute revoked and readonly execute granted",
+  )
   const workerInsert = await testClient.query(
     "select has_table_privilege('hivorr_worker', 'platform.outbox', 'insert') as allowed",
   )

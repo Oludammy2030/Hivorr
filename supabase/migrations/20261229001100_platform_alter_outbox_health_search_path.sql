@@ -1,10 +1,10 @@
 -- G4-009 (EP-03 L-08): pin platform.outbox_health() to an empty search_path.
 --
 -- Forward-only replacement of the existing SECURITY DEFINER helper. The body
--- already schema-qualifies platform.outbox and uses only pg_catalog built-ins,
--- so empty search_path preserves behaviour while removing the platform, pg_temp
--- search-path exposure. PUBLIC execute stays revoked with the same worker and
--- readonly execute grants.
+-- schema-qualifies platform.outbox and uses only pg_catalog built-ins, so an
+-- explicit empty search_path preserves behaviour without placing any
+-- application schema in scope. PUBLIC execute stays revoked with the same
+-- worker and readonly execute grants.
 
 create or replace function platform.outbox_health()
 returns table (
