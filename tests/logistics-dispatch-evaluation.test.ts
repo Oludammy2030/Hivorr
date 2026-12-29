@@ -203,7 +203,7 @@ function createFakeDatabase(state: FakeDispatchState): DatabaseService {
     if (q.includes("from errands.errand_dispatch_context")) {
       return { rows: state.errand ? [state.errand] : [], rowCount: state.errand ? 1 : 0 }
     }
-    if (q.includes("from logistics.public_dispatch_provider_profiles()")) {
+    if (q.includes("from logistics.public_dispatch_provider_profiles(")) {
       return { rows: [...state.profiles], rowCount: state.profiles.length }
     }
     if (q.includes("from identity.public_active_account_ids")) {
@@ -239,7 +239,7 @@ function createFakeDatabase(state: FakeDispatchState): DatabaseService {
       return { rows, rowCount: rows.length }
     }
     if (q.includes("from logistics.public_active_assignment_provider_ids")) {
-      const ids = values[0] as string[]
+      const ids = values[2] as string[]
       const rows = ids
         .filter((id) => state.activeAssignmentProviders.has(id))
         .map((account_id) => ({ account_id }))

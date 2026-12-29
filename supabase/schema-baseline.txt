@@ -3571,11 +3571,11 @@ errands | errand_events | errand_events_definer_select | PERMISSIVE | {hivorr_mi
 errands | errand_events | errand_events_insert | PERMISSIVE | {public} | INSERT | - | (EXISTS ( SELECT 1 FROM errands.errand_requests r WHERE ((r.id = errand_events.errand_id) AND (r.requester_account_id = platform.current_account_id()))))
 errands | errand_events | errand_events_select | PERMISSIVE | {public} | SELECT | (EXISTS ( SELECT 1 FROM errands.errand_requests r WHERE ((r.id = errand_events.errand_id) AND (r.requester_account_id = platform.current_account_id())))) | -
 errands | errand_rating_responses | errand_rating_responses_insert | PERMISSIVE | {hivorr_api} | INSERT | - | ((responder_account_id = platform.current_account_id()) AND (EXISTS ( SELECT 1 FROM errands.errand_ratings r WHERE ((r.id = errand_rating_responses.rating_id) AND (r.target_account_id = platform.current_account_id()) AND (r.status = 'REVEALED'::text)))))
-errands | errand_rating_responses | errand_rating_responses_select | PERMISSIVE | {hivorr_api} | SELECT | ((platform.current_account_id() IS NOT NULL) AND (EXISTS ( SELECT 1 FROM errands.errand_ratings r WHERE ((r.id = errand_rating_responses.rating_id) AND ((r.status = 'REVEALED'::text) OR (r.rater_account_id = platform.current_account_id())))))) | -
+errands | errand_rating_responses | errand_rating_responses_select | PERMISSIVE | {hivorr_api} | SELECT | ((platform.current_account_id() IS NOT NULL) AND (EXISTS ( SELECT 1 FROM errands.errand_ratings r WHERE ((r.id = errand_rating_responses.rating_id) AND ((r.rater_account_id = platform.current_account_id()) OR ((r.status = 'REVEALED'::text) AND (EXISTS ( SELECT 1 FROM errands.errand_rating_context(r.errand_id) errand_rating_context(id, requester_account_id, assigned_provider_account_id, status, completed_at))))))))) | -
 errands | errand_ratings | errand_ratings_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
 errands | errand_ratings | errand_ratings_definer_update | PERMISSIVE | {hivorr_migrator,postgres} | UPDATE | true | true
 errands | errand_ratings | errand_ratings_insert | PERMISSIVE | {hivorr_api} | INSERT | - | ((platform.current_account_id() IS NOT NULL) AND (rater_account_id = platform.current_account_id()) AND (status = 'SUBMITTED'::text))
-errands | errand_ratings | errand_ratings_select | PERMISSIVE | {hivorr_api} | SELECT | ((platform.current_account_id() IS NOT NULL) AND ((status = 'REVEALED'::text) OR (rater_account_id = platform.current_account_id()))) | -
+errands | errand_ratings | errand_ratings_select | PERMISSIVE | {hivorr_api} | SELECT | ((platform.current_account_id() IS NOT NULL) AND ((rater_account_id = platform.current_account_id()) OR ((status = 'REVEALED'::text) AND (EXISTS ( SELECT 1 FROM errands.errand_rating_context(errand_ratings.errand_id) errand_rating_context(id, requester_account_id, assigned_provider_account_id, status, completed_at)))))) | -
 errands | errand_request_details | errand_request_details_insert | PERMISSIVE | {public} | INSERT | - | ((requester_account_id = platform.current_account_id()) AND (EXISTS ( SELECT 1 FROM errands.errand_requests r WHERE ((r.id = errand_request_details.errand_id) AND (r.requester_account_id = platform.current_account_id())))))
 errands | errand_request_details | errand_request_details_select | PERMISSIVE | {public} | SELECT | (requester_account_id = platform.current_account_id()) | -
 errands | errand_request_details | errand_request_details_update | PERMISSIVE | {public} | UPDATE | (requester_account_id = platform.current_account_id()) | (requester_account_id = platform.current_account_id())
@@ -3738,11 +3738,11 @@ market | order_items | order_items_definer_select | PERMISSIVE | {hivorr_migrato
 market | order_items | order_items_insert | PERMISSIVE | {public} | INSERT | - | (EXISTS ( SELECT 1 FROM market.orders o WHERE ((o.id = order_items.order_id) AND (o.buyer_account_id = platform.current_account_id()) AND (o.status = 'PENDING_PAYMENT'::text))))
 market | order_items | order_items_select | PERMISSIVE | {public} | SELECT | (EXISTS ( SELECT 1 FROM market.orders o WHERE ((o.id = order_items.order_id) AND ((o.buyer_account_id = platform.current_account_id()) OR (o.seller_account_id = platform.current_account_id()) OR (o.rider_account_id = platform.current_account_id()))))) | -
 market | order_rating_responses | order_rating_responses_insert | PERMISSIVE | {hivorr_api} | INSERT | - | ((responder_account_id = platform.current_account_id()) AND (EXISTS ( SELECT 1 FROM market.order_ratings r WHERE ((r.id = order_rating_responses.rating_id) AND (r.target_account_id = platform.current_account_id()) AND (r.status = 'REVEALED'::text)))))
-market | order_rating_responses | order_rating_responses_select | PERMISSIVE | {hivorr_api} | SELECT | ((platform.current_account_id() IS NOT NULL) AND (EXISTS ( SELECT 1 FROM market.order_ratings r WHERE ((r.id = order_rating_responses.rating_id) AND ((r.status = 'REVEALED'::text) OR (r.rater_account_id = platform.current_account_id())))))) | -
+market | order_rating_responses | order_rating_responses_select | PERMISSIVE | {hivorr_api} | SELECT | ((platform.current_account_id() IS NOT NULL) AND (EXISTS ( SELECT 1 FROM (market.order_ratings r JOIN market.orders o ON ((o.id = r.order_id))) WHERE ((r.id = order_rating_responses.rating_id) AND ((r.rater_account_id = platform.current_account_id()) OR ((r.status = 'REVEALED'::text) AND ((o.buyer_account_id = platform.current_account_id()) OR (o.seller_account_id = platform.current_account_id()) OR (o.rider_account_id = platform.current_account_id())))))))) | -
 market | order_ratings | order_ratings_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
 market | order_ratings | order_ratings_definer_update | PERMISSIVE | {hivorr_migrator,postgres} | UPDATE | true | true
 market | order_ratings | order_ratings_insert | PERMISSIVE | {hivorr_api} | INSERT | - | ((platform.current_account_id() IS NOT NULL) AND (rater_account_id = platform.current_account_id()) AND (status = 'SUBMITTED'::text))
-market | order_ratings | order_ratings_select | PERMISSIVE | {hivorr_api} | SELECT | ((platform.current_account_id() IS NOT NULL) AND ((status = 'REVEALED'::text) OR (rater_account_id = platform.current_account_id()))) | -
+market | order_ratings | order_ratings_select | PERMISSIVE | {hivorr_api} | SELECT | ((platform.current_account_id() IS NOT NULL) AND ((rater_account_id = platform.current_account_id()) OR ((status = 'REVEALED'::text) AND (EXISTS ( SELECT 1 FROM market.orders o WHERE ((o.id = order_ratings.order_id) AND ((o.buyer_account_id = platform.current_account_id()) OR (o.seller_account_id = platform.current_account_id()) OR (o.rider_account_id = platform.current_account_id())))))))) | -
 market | orders | orders_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
 market | orders | orders_definer_update | PERMISSIVE | {hivorr_migrator,postgres} | UPDATE | true | true
 market | orders | orders_insert | PERMISSIVE | {public} | INSERT | - | ((buyer_account_id = platform.current_account_id()) AND (buyer_account_id <> seller_account_id) AND (EXISTS ( SELECT 1 FROM market.stores s WHERE ((s.id = orders.store_id) AND (s.owner_account_id = orders.seller_account_id)))))
@@ -5222,7 +5222,7 @@ services | service_listings | postgres | TRIGGER | YES
 services | service_listings | postgres | TRUNCATE | YES
 services | service_listings | postgres | UPDATE | YES
 
-## functions (328)
+## functions (330)
 admin | accept_staff_invite | p_token_hash text, p_password_hash text, p_display_name text | true | v | search_path=""
 admin | activity_has_open_dispute | p_activity_id text, p_activity_ref uuid | true | s | search_path=""
 admin | actor_has_platform_permission | p_permission text | true | s | search_path=""
@@ -5334,6 +5334,7 @@ errands | moderate_errand_rating | p_actor_user_id uuid, p_rating_id uuid, p_rea
 errands | public_errand_rating_summary | p_target_account_ids uuid[] | true | s | search_path=""
 errands | record_delivery_completion | p_errand_id uuid, p_provider_account_id uuid | true | v | search_path=""
 errands | record_delivery_progress | p_errand_id uuid, p_provider_account_id uuid | true | v | search_path=""
+errands | reveal_all_due_errand_ratings |  | true | v | search_path=""
 errands | reveal_due_errand_ratings | p_errand_id uuid | true | v | search_path=""
 finance | activity_escrow_summary | p_activity_id text, p_activity_refs uuid[] | true | s | search_path=""
 finance | apply_dispute_escrow_transition | p_escrow_id uuid, p_activity_id text, p_activity_ref uuid, p_to_state text, p_reason text | true | v | search_path=""
@@ -5379,9 +5380,9 @@ logistics | cancel_competing_dispatch_offers | p_winning_assignment_id uuid | tr
 logistics | claim_evidence_for_scan | p_worker text, p_limit integer, p_lease_ms bigint | true | v | search_path=""
 logistics | delivery_messaging_context | p_delivery_id uuid | true | s | search_path=""
 logistics | expire_due_dispatch_offers | p_context_type text, p_context_id uuid, p_due_at timestamp with time zone, p_limit integer | true | v | search_path=""
-logistics | public_active_assignment_provider_ids | p_account_ids uuid[] | true | s | search_path=""
+logistics | public_active_assignment_provider_ids | p_context_type text, p_context_id uuid, p_account_ids uuid[] | true | s | search_path=""
 logistics | public_context_active_assignment | p_context_type text, p_context_id uuid | true | s | search_path=""
-logistics | public_dispatch_provider_profiles |  | true | s | search_path=""
+logistics | public_dispatch_provider_profiles | p_context_type text, p_context_id uuid | true | s | search_path=""
 logistics | record_evidence_scan | p_id uuid, p_worker text, p_state text, p_detail text | true | v | search_path=""
 logistics | release_evidence_scan | p_id uuid, p_worker text, p_detail text | true | v | search_path=""
 market | assign_order_rider | p_order_id uuid, p_provider_account_id uuid | true | v | search_path=""
@@ -5394,6 +5395,7 @@ market | order_release_context | p_order_id uuid, p_buyer_account_id uuid | true
 market | public_order_rating_summary | p_target_account_ids uuid[] | true | s | search_path=""
 market | record_order_delivery_completed | p_order_id uuid, p_rider_account_id uuid | true | v | search_path=""
 market | release_order_inventory | p_order_id uuid | true | v | search_path=""
+market | reveal_all_due_order_ratings |  | true | v | search_path=""
 market | reveal_due_order_ratings | p_order_id uuid | true | v | search_path=""
 market | store_pickup_address | p_store_id uuid | true | s | search_path=""
 market | validate_delivery_fee_configuration_window |  | true | v | search_path=""

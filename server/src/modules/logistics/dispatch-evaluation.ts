@@ -170,7 +170,11 @@ export async function evaluateDispatchCandidates(
   request: DispatchRequestContext,
   options: DispatchEvaluationOptions = {},
 ): Promise<DispatchEvaluation> {
-  const allProfiles = await listDispatchProviderProfiles(transaction)
+  const allProfiles = await listDispatchProviderProfiles(
+    transaction,
+    request.contextType,
+    request.contextId,
+  )
   let snapshots: ProviderSnapshot[]
   if (options.onlyProviderAccountId !== undefined) {
     const profile = allProfiles.find((entry) => entry.accountId === options.onlyProviderAccountId)
@@ -188,7 +192,12 @@ export async function evaluateDispatchCandidates(
   const kycTiers = await listAccountKycTiers(transaction.client, accountIds)
   const logisticsEligibility = await listAccountLogisticsEligibility(transaction.client, accountIds)
   const payoutAccounts = await listVerifiedPayoutAccountIds(transaction.client, accountIds)
-  const activeAssignmentProviders = await listActiveAssignmentProviderIds(transaction, accountIds)
+  const activeAssignmentProviders = await listActiveAssignmentProviderIds(
+    transaction,
+    request.contextType,
+    request.contextId,
+    accountIds,
+  )
   const requestCoordinate = await geocodeRequired(geo, request.locationArea, "request")
   const requestEligible = isRequestDispatchEligible(
     request.contextType,
