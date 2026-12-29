@@ -5222,7 +5222,7 @@ services | service_listings | postgres | TRIGGER | YES
 services | service_listings | postgres | TRUNCATE | YES
 services | service_listings | postgres | UPDATE | YES
 
-## functions (327)
+## functions (328)
 admin | accept_staff_invite | p_token_hash text, p_password_hash text, p_display_name text | true | v | search_path=""
 admin | activity_has_open_dispute | p_activity_id text, p_activity_ref uuid | true | s | search_path=""
 admin | actor_has_platform_permission | p_permission text | true | s | search_path=""
@@ -5313,6 +5313,7 @@ admin | verification_decision_context | p_actor_user_id uuid, p_case_id uuid | t
 admin | verification_review_detail | p_actor_user_id uuid, p_case_id uuid | true | s | search_path=""
 admin | verification_review_evidence | p_actor_user_id uuid, p_case_id uuid | true | s | search_path=""
 admin | verification_review_evidence_read | p_actor_user_id uuid, p_case_id uuid, p_evidence_id uuid | true | s | search_path=""
+engineering | append_release_evidence | p_records jsonb | true | v | search_path=""
 engineering | decide_decision | p_actor_user_id uuid, p_approval_request_id uuid, p_decision text, p_reason text | true | v | search_path=""
 engineering | get_decision | p_actor_user_id uuid, p_approval_request_id uuid | true | s | search_path=""
 engineering | guard_decisions |  | false | v | search_path=""

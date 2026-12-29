@@ -1185,16 +1185,18 @@ DAT-33 integration record: data read is bounded repository metadata only (workfl
 status/SHA/timestamps, release-candidate issue state/number/title/SHA reference, founder
 `/approve-release <sha>` comment metadata, production deployment run status) and data persisted is
 bounded sanitised evidence rows (`engineering.release_evidence`, append-only with forced RLS,
-owner/API read and worker insert-only grants, immutable update/delete/truncate triggers, a 16 KB
-JSON payload bound and evidence-type/environment consistency checks); classification is Internal
-operational/governance metadata, excluding tokens, raw API response bodies and any requester
-credentials. Environments are `staging` (staging verification), `production` (production workflow
-runs) and `release` (release-candidate issues and founder approval snapshots). Approval correlation
-mirrors the canonical founder gate (trimmed first-line exact `/approve-release <sha>`, issue body
-reference, latest founder command per issue) over the newest 100 comments per issue; rows are
-point-in-time snapshots and never replace the gate. Production workflow runs are keyed to the
-observed workflow ref `head_sha` with an explicit unverified marker because GitHub REST does not
-expose `workflow_dispatch` inputs to this read-only client. Configuration is optional and
+owner/API read and worker insert-only access plus the worker-only bounded append function
+`engineering.append_release_evidence(jsonb)` for deduplication, immutable update/delete/truncate
+triggers, a 16 KB JSON payload bound and evidence-type/environment consistency checks);
+classification is Internal operational/governance metadata, excluding tokens, raw API response
+bodies and any requester credentials. Environments are `staging` (staging verification),
+`production` (production workflow runs) and `release` (release-candidate issues and founder
+approval snapshots). Approval correlation mirrors the canonical founder gate (trimmed first-line
+exact `/approve-release <sha>`, issue body reference, latest founder command per issue) over the
+newest up to 100 comments per issue retrieved with bounded last-page pagination (up to three
+requests per issue); rows are point-in-time snapshots and never replace the gate. Production
+workflow runs are keyed to the observed workflow ref `head_sha` with an explicit unverified marker
+because GitHub REST does not expose `workflow_dispatch` inputs to this read-only client. Configuration is optional and
 worker-only (`ENGINEERING_GITHUB_REPOSITORY`, read-only `ENGINEERING_GITHUB_TOKEN`,
 `ENGINEERING_GITHUB_FOUNDER_LOGIN`); unset or malformed values disable only the evidence worker
 (logged as `worker.engineering_github_disabled`) with no GitHub network call. The token is never

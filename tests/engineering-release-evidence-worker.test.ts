@@ -532,7 +532,7 @@ describe("releaseEvidenceLeaseMs", () => {
         requestTimeoutMs: 30_000,
         runsLimit: 50,
       }),
-    ).toBe(53 * 31_000 + 60_000)
+    ).toBe(153 * 31_000 + 60_000)
     expect(
       releaseEvidenceLeaseMs({
         workerLeaseMs: 30 * 60_000,

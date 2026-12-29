@@ -14495,7 +14495,11 @@ try {
        has_function_privilege('hivorr_worker', 'engineering.guard_release_evidence()', 'execute') as worker_guard_exec,
        has_function_privilege('public', 'engineering.reject_release_evidence_truncate()', 'execute') as public_truncate_exec,
        has_function_privilege('hivorr_api', 'engineering.reject_release_evidence_truncate()', 'execute') as api_truncate_exec,
-       has_function_privilege('hivorr_worker', 'engineering.reject_release_evidence_truncate()', 'execute') as worker_truncate_exec`,
+       has_function_privilege('hivorr_worker', 'engineering.reject_release_evidence_truncate()', 'execute') as worker_truncate_exec,
+       has_function_privilege('public', 'engineering.append_release_evidence(jsonb)', 'execute') as public_append_exec,
+       has_function_privilege('hivorr_api', 'engineering.append_release_evidence(jsonb)', 'execute') as api_append_exec,
+       has_function_privilege('hivorr_worker', 'engineering.append_release_evidence(jsonb)', 'execute') as worker_append_exec,
+       has_function_privilege('hivorr_readonly', 'engineering.append_release_evidence(jsonb)', 'execute') as readonly_append_exec`,
   )
   assert(
     engineeringGrants.rows[0].public_exec === false &&
@@ -14550,6 +14554,10 @@ try {
       engineeringGrants.rows[0].public_truncate_exec === false &&
       engineeringGrants.rows[0].api_truncate_exec === false &&
       engineeringGrants.rows[0].worker_truncate_exec === false &&
+      engineeringGrants.rows[0].public_append_exec === false &&
+      engineeringGrants.rows[0].api_append_exec === false &&
+      engineeringGrants.rows[0].worker_append_exec === true &&
+      engineeringGrants.rows[0].readonly_append_exec === false &&
       engineeringGrants.rows[0].public_request_exec === false &&
       engineeringGrants.rows[0].api_request_exec === true &&
       engineeringGrants.rows[0].worker_request_exec === false &&
@@ -14895,8 +14903,36 @@ try {
     )
 
     await testClient.query("set local role hivorr_worker")
+    const appendBatch = JSON.stringify([
+      {
+        repository: releaseEvidenceValid.repository,
+        release_sha: releaseOne,
+        environment: "release",
+        evidence_type: "release_candidate",
+        source_id: "issue:99",
+        fingerprint: "8".repeat(64),
+        status: "open",
+        title: "Release issue #99",
+        summary: "",
+        url: null,
+        occurred_at: "2026-12-28T00:00:00.000Z",
+        payload: {},
+      },
+    ])
+    const appendOne = await testClient.query(
+      "select engineering.append_release_evidence($1::jsonb) as inserted",
+      [appendBatch],
+    )
+    const appendDuplicate = await testClient.query(
+      "select engineering.append_release_evidence($1::jsonb) as inserted",
+      [appendBatch],
+    )
     const insertedEvidence = await testClient.query(insertReleaseEvidenceSql, releaseEvidenceParams)
     await testClient.query("reset role")
+    assert(
+      appendOne.rows[0]?.inserted === 1 && appendDuplicate.rows[0]?.inserted === 0,
+      "bounded append function inserts new evidence and ignores duplicate dedupe tuples",
+    )
     assert(insertedEvidence.rowCount === 1, "worker role can append release evidence")
     const evidenceIdRow = await testClient.query(
       "select id from engineering.release_evidence where source_id = 'run:123'",
@@ -15802,7 +15838,7 @@ try {
       "API role with platform engineering-read permission sees bounded decision rows",
     )
     assert(
-      engineeringApiReleaseAllowed.rows[0]?.count === 1,
+      engineeringApiReleaseAllowed.rows[0]?.count === 2,
       "API role with platform engineering-read permission sees release evidence rows",
     )
 

@@ -252,10 +252,11 @@ Production worker deployment/activation is manual and separately authorised.
 - **Approval correlation:** matches the canonical founder release gate: the founder
   command must be the trimmed first line of the comment with exact
   `/approve-release <sha>` and no trailing text, the issue body must reference that
-  SHA, and the latest founder command per issue wins. Only the newest 100 comments
-  per release-candidate issue are read (GitHub newest-first, bounded request
-  budget); older comments beyond that are not considered. Captured approval rows
-  are point-in-time snapshots and never replace the GitHub release gate.
+  SHA, and the latest founder command per issue wins. Comments are retrieved in
+  ascending server order with bounded last-page pagination (up to three requests
+  per issue) to read the newest up to 100 comments; older comments are not
+  considered. Captured approval rows are point-in-time snapshots and never replace
+  the GitHub release gate.
 - **Production SHA caveat:** for `deploy-production.yml` (`workflow_dispatch`),
   GitHub REST does not expose the dispatched `inputs.release_sha`; the workflow run
   `head_sha` is the dispatched ref commit. Production rows are therefore keyed to
@@ -269,9 +270,12 @@ Production worker deployment/activation is manual and separately authorised.
   consistent (staging verification→staging, production deployment→production,
   release candidate/founder approval→release) and founder approval status must be
   `approved`. Rows are deduplicated by repository, SHA, evidence type, source id
-  and SHA-256 fingerprint so an identical snapshot is captured once; changed
-  GitHub state produces a new immutable snapshot. The worker holds insert only;
-  readers require `admin.engineering.read`.
+  and SHA-256 fingerprint through the bounded worker-only append function
+  `engineering.append_release_evidence(jsonb)` (max 200 records per call,
+  `ON CONFLICT DO NOTHING`) so an identical snapshot is captured once; changed
+  GitHub state produces a new immutable snapshot. The worker holds insert-only
+  table access plus execute on the append function; readers require
+  `admin.engineering.read`.
 - **Bounded content:** titles, summaries and payload objects are sanitised and
   size-bounded; only bounded GitHub URLs are kept as source links (over-long URLs
   become null). Malformed records (invalid timestamp, over-long source id) are

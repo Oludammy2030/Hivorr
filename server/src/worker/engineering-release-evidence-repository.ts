@@ -23,21 +23,18 @@ export interface EngineeringReleaseEvidenceDraft {
   readonly payload: Record<string, unknown>
 }
 
-function isUniqueViolation(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    (error as { readonly code?: unknown }).code === "23505"
-  )
-}
-
 function chunks<T>(items: readonly T[], size: number): T[][] {
   const result: T[][] = []
   for (let index = 0; index < items.length; index += size) {
     result.push(items.slice(index, index + size))
   }
   return result
+}
+
+function numericCount(value: unknown): number {
+  if (typeof value === "number" && Number.isFinite(value)) return value
+  if (typeof value === "string" && /^[0-9]+$/.test(value)) return Number(value)
+  return 0
 }
 
 /**
@@ -111,54 +108,11 @@ export class EngineeringReleaseEvidenceRepository {
         occurred_at: draft.occurredAt,
         payload: draft.payload,
       }))
-      try {
-        const result = await this.pool.query(
-          `insert into engineering.release_evidence
-             (repository, release_sha, environment, evidence_type, source_id,
-              fingerprint, status, title, summary, url, occurred_at, payload)
-           select x.repository, x.release_sha, x.environment, x.evidence_type,
-                  x.source_id, x.fingerprint, x.status, x.title, x.summary,
-                  x.url, x.occurred_at, x.payload
-             from jsonb_to_recordset($1::jsonb) as x(
-               repository text, release_sha text, environment text,
-               evidence_type text, source_id text, fingerprint text,
-               status text, title text, summary text, url text,
-               occurred_at timestamptz, payload jsonb
-             )`,
-          [JSON.stringify(records)],
-        )
-        inserted += result.rowCount ?? 0
-        continue
-      } catch (error) {
-        if (!isUniqueViolation(error)) throw error
-      }
-      for (const record of records) {
-        try {
-          const result = await this.pool.query(
-            `insert into engineering.release_evidence
-               (repository, release_sha, environment, evidence_type, source_id,
-                fingerprint, status, title, summary, url, occurred_at, payload)
-             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb)`,
-            [
-              record.repository,
-              record.release_sha,
-              record.environment,
-              record.evidence_type,
-              record.source_id,
-              record.fingerprint,
-              record.status,
-              record.title,
-              record.summary,
-              record.url,
-              record.occurred_at,
-              JSON.stringify(record.payload),
-            ],
-          )
-          inserted += result.rowCount ?? 0
-        } catch (error) {
-          if (!isUniqueViolation(error)) throw error
-        }
-      }
+      const result = await this.pool.query<{ readonly inserted: unknown }>(
+        "select engineering.append_release_evidence($1::jsonb) as inserted",
+        [JSON.stringify(records)],
+      )
+      inserted += numericCount(result.rows[0]?.inserted)
     }
     return inserted
   }

@@ -23,7 +23,8 @@ Implemented the read-only Phase 4 release-evidence slice:
   bearer auth, redirect refusal, timeout, 2 MB response bound, validated repositories/workflows and
   stable sanitised errors. No GitHub write method exists.
 - Added the release-evidence repository and polling worker. It claims the evidence job lease, reads
-  recent staging/production workflow runs, release-candidate issues (newest 100 comments) and
+  recent staging/production workflow runs, release-candidate issues (newest up to 100 comments via
+  bounded last-page pagination) and
   latest canonical founder `/approve-release <sha>` comments (mirroring the founder gate), creates
   fingerprinted evidence drafts for the four evidence categories and appends them with dedupe
   handling. It never writes to GitHub and never logs the token. Evidence environments are `staging`
@@ -39,8 +40,8 @@ Implemented the read-only Phase 4 release-evidence slice:
   role never receives the token. Wired the worker into `server/src/worker.ts` start/stop/logging.
 - Extended the engineering overview contract, service query, OpenAPI document and generated client
   with bounded (`limit 200`) `releaseEvidence` rows.
-- Added a read-only Control Portal **Release evidence** tab with source links, empty/disabled notice
-  and truthful non-authority wording.
+- Added a read-only Control Portal **Release evidence** tab with source links, a truthful
+  empty-state notice and non-authority wording.
 - Added GitHub adapter, release-evidence worker, repository integration, config, service, API and UI
   test coverage; updated DB migration assertions and regenerated `supabase/schema-baseline.txt`.
 - Updated Founder decisions, operations runbook, programme README and architecture integration
@@ -75,7 +76,7 @@ service/UI/API/config, `documents/Context/ARCHITECTURE.md`, and the programme
   the evidence worker. Existing engineering monitoring, decisions, Telegram alerting, API and worker
   paths are unchanged apart from additive overview fields.
 - `engineering.release_evidence` forces RLS; API read requires `admin.engineering.read`; worker has
-  select/insert only; update/delete/truncate are rejected by triggers; duplicate dedupe tuples are
+  insert-only table access plus execute on the bounded append function; update/delete/truncate are rejected by triggers; duplicate dedupe tuples are
   ignored by repository insertion; payloads are bounded to 16 KB objects; URLs must be GitHub URLs.
 - GitHub remains deployment/release authority. Captured evidence is informational correlation only
   and never approves, authorises, promotes, dispatches or deploys anything.
@@ -153,16 +154,23 @@ Remediation implemented after first review:
   only the latest founder command per issue, marked edited comment snapshots, and documented rows
   as point-in-time snapshots. Added tests for later-line/extra-word/quoted/uppercase/title-only
   commands and superseding approvals.
-- **Comment pagination (HIGH/MEDIUM):** adapter requests newest 100 comments (`sort=created&direction=desc`)
-  and documents the bounded newest-100 limitation; added >100 response + URL tests.
+- **Comment pagination (HIGH/MEDIUM):** remediation v1 used unsupported issue-endpoint sort
+  parameters; remediation v2 retrieves the newest up to 100 comments via bounded `Link` last-page
+  pagination (first, last, and preceding page if needed; up to three requests per issue), matching
+  GitHub's ascending issue-comment order; docs and adapter tests corrected.
 - **Rate-limit backoff (MEDIUM):** worker now honours bounded `retryAfterSeconds` in the failed-job
   `next_run_at`; docs updated; regression test added.
 - **Environment model (MEDIUM):** added `release` environment for release-candidate/founder-approval
   evidence, DB consistency constraint coupling evidence type to environment, founder approval
   status check, and API/OpenAPI/client/UI updates.
-- **Least privilege (MEDIUM):** removed worker SELECT policy/grant on `release_evidence`; repository
-  uses insert-only with duplicate-conflict fallback; DB assertions updated. Added lease-expiry
-  takeover and changed-snapshot append tests; cleanup runs in one transaction.
+- **Least privilege (MEDIUM):** removed worker SELECT policy/grant on `release_evidence`; worker
+  append uses the bounded `engineering.append_release_evidence(jsonb)` definer function with
+  `ON CONFLICT DO NOTHING` (single statement per batch, max 200 records, worker-only execute); DB
+  assertions updated. Added lease-expiry takeover and changed-snapshot append tests; cleanup runs
+  in one transaction.
+- **Dedupe efficiency (MEDIUM):** replaced per-record duplicate fallback with the bounded append
+  function; added mixed duplicate+new batch and function dedupe tests; lease sizing accounts for
+  up to three comment requests per issue.
 - **Repository validation (HIGH/MEDIUM):** stricter owner/repo pattern shared by config and adapter
   rejecting dot traversal/trailing dots; DB check aligned; negative tests added.
 - **DB assertions (MEDIUM):** added oversized 16 KB object payload, summary/source/status/fingerprint/URL

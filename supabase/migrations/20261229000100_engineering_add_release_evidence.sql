@@ -126,5 +126,44 @@ create trigger engineering_release_evidence_no_truncate
   before truncate on engineering.release_evidence
   for each statement execute function engineering.reject_release_evidence_truncate();
 
+create function engineering.append_release_evidence(p_records jsonb)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_inserted integer;
+begin
+  if jsonb_typeof(p_records) <> 'array' then
+    raise exception 'engineering_release_evidence_batch_invalid' using errcode = '22023';
+  end if;
+  if jsonb_array_length(p_records) > 200 then
+    raise exception 'engineering_release_evidence_batch_too_large' using errcode = '22023';
+  end if;
+
+  insert into engineering.release_evidence
+    (repository, release_sha, environment, evidence_type, source_id,
+     fingerprint, status, title, summary, url, occurred_at, payload)
+  select x.repository, x.release_sha, x.environment, x.evidence_type,
+         x.source_id, x.fingerprint, x.status, x.title, x.summary,
+         x.url, x.occurred_at, x.payload
+    from jsonb_to_recordset(p_records) as x(
+      repository text, release_sha text, environment text,
+      evidence_type text, source_id text, fingerprint text,
+      status text, title text, summary text, url text,
+      occurred_at timestamptz, payload jsonb
+    )
+  on conflict (repository, release_sha, evidence_type, source_id, fingerprint)
+  do nothing;
+
+  get diagnostics v_inserted = row_count;
+  return v_inserted;
+end;
+$$;
+
+revoke all on function engineering.append_release_evidence(jsonb) from public;
+grant execute on function engineering.append_release_evidence(jsonb) to hivorr_worker;
+
 grant select on engineering.release_evidence to hivorr_api;
 grant insert on engineering.release_evidence to hivorr_worker;

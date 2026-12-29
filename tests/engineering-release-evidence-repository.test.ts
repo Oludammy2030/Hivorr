@@ -135,6 +135,28 @@ suite("EngineeringReleaseEvidenceRepository database integration", () => {
     ])
   })
 
+  it("inserts new rows while ignoring duplicates in the same batch", async () => {
+    if (!repoA || !adminPool) throw new Error("database not configured")
+    expect(await repoA.insertEvidence([draft()])).toBe(1)
+    expect(
+      await repoA.insertEvidence([
+        draft(),
+        draft({
+          evidenceType: "production_deployment",
+          environment: "production",
+          sourceId: "run:999",
+          fingerprint: "a".repeat(64),
+        }),
+      ]),
+    ).toBe(1)
+    const rows = await adminPool.query(
+      `select source_id
+         from engineering.release_evidence
+        order by source_id`,
+    )
+    expect(rows.rows.map((row) => row.source_id)).toEqual(["run:123", "run:999"])
+  })
+
   it("appends a new immutable snapshot when the observed state changes", async () => {
     if (!repoA || !adminPool) throw new Error("database not configured")
     expect(await repoA.insertEvidence([draft()])).toBe(1)

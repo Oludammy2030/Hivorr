@@ -421,13 +421,18 @@ export class EngineeringReleaseEvidenceWorker {
 }
 
 export function releaseEvidenceLeaseMs(input: ReleaseEvidenceLeaseInput): number {
-  const requests = Math.max(1, Math.min(50, Math.trunc(input.runsLimit))) + 3
+  const issues = Math.max(1, Math.min(50, Math.trunc(input.runsLimit)))
+  const requests = 3 + issues * 3
   const workBudgetMs = requests * (Math.max(1, input.requestTimeoutMs) + 1000) + 60_000
   return Math.max(input.workerLeaseMs, input.pollIntervalMs * 2, workBudgetMs)
 }
 
 function retryDelayMs(error: unknown, pollIntervalMs: number): number {
-  if (error instanceof GitHubError && typeof error.retryAfterSeconds === "number") {
+  if (
+    error instanceof GitHubError &&
+    typeof error.retryAfterSeconds === "number" &&
+    Number.isFinite(error.retryAfterSeconds)
+  ) {
     const hintMs = Math.max(1, Math.min(3_600, Math.trunc(error.retryAfterSeconds))) * 1000
     return Math.max(pollIntervalMs, hintMs)
   }

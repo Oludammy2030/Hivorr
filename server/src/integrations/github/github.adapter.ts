@@ -179,6 +179,26 @@ function mapComment(value: unknown): GitHubComment | null {
   }
 }
 
+function lastPageFromLink(linkHeader: string | null): number | null {
+  if (!linkHeader) return null
+  for (const part of linkHeader.split(",")) {
+    const match = /<([^>]+)>;\s*rel="last"/.exec(part)
+    if (!match) continue
+    try {
+      const page = Number(new URL(match[1]).searchParams.get("page"))
+      if (Number.isInteger(page) && page > 1 && page <= 1_000_000) return page
+    } catch {
+      return null
+    }
+  }
+  return null
+}
+
+function mapComments(raw: unknown): readonly GitHubComment[] {
+  if (!Array.isArray(raw)) throw new GitHubError("github_response_invalid")
+  return raw.map(mapComment).filter((comment): comment is GitHubComment => comment !== null)
+}
+
 export class HttpGitHubClient implements GitHubReleaseClient {
   readonly configured = true
   private readonly token: string
@@ -197,7 +217,9 @@ export class HttpGitHubClient implements GitHubReleaseClient {
     this.fetchImpl = options.fetchImpl ?? fetch
   }
 
-  private async getJson(path: string): Promise<unknown> {
+  private async getJson(
+    path: string,
+  ): Promise<{ readonly data: unknown; readonly link: string | null }> {
     let response: Response
     const fetchImpl = this.fetchImpl
     try {
@@ -241,8 +263,9 @@ export class HttpGitHubClient implements GitHubReleaseClient {
       )
     }
 
+    const link = response.headers.get("link")
     try {
-      return await readBoundedJson(response)
+      return { data: await readBoundedJson(response), link }
     } catch (error) {
       if (error instanceof GitHubError) throw error
       const name = error instanceof Error ? error.name : ""
@@ -262,7 +285,7 @@ export class HttpGitHubClient implements GitHubReleaseClient {
       throw new GitHubError("github_workflow_invalid")
     }
     const bounded = Math.max(1, Math.min(50, Math.trunc(limit)))
-    const raw = await this.getJson(
+    const { data: raw } = await this.getJson(
       `/repos/${this.repository}/actions/workflows/${workflowFile}/runs?per_page=${bounded}`,
     )
     if (!isRecord(raw) || !Array.isArray(raw.workflow_runs)) {
@@ -276,7 +299,7 @@ export class HttpGitHubClient implements GitHubReleaseClient {
 
   async listReleaseCandidateIssues(limit: number): Promise<readonly GitHubIssue[]> {
     const bounded = Math.max(1, Math.min(50, Math.trunc(limit)))
-    const raw = await this.getJson(
+    const { data: raw } = await this.getJson(
       `/repos/${this.repository}/issues?labels=release-candidate&state=all&sort=updated&direction=desc&per_page=${bounded}`,
     )
     if (!Array.isArray(raw)) throw new GitHubError("github_response_invalid")
@@ -290,14 +313,19 @@ export class HttpGitHubClient implements GitHubReleaseClient {
     if (!Number.isInteger(issueNumber) || issueNumber < 1) {
       throw new GitHubError("github_issue_invalid")
     }
-    const raw = await this.getJson(
-      `/repos/${this.repository}/issues/${issueNumber}/comments?sort=created&direction=desc&per_page=100`,
-    )
-    if (!Array.isArray(raw)) throw new GitHubError("github_response_invalid")
-    return raw
-      .map(mapComment)
-      .filter((comment): comment is GitHubComment => comment !== null)
-      .slice(0, 100)
+    const basePath = `/repos/${this.repository}/issues/${issueNumber}/comments?per_page=100`
+    const first = await this.getJson(basePath)
+    const firstComments = mapComments(first.data)
+    const lastPage = lastPageFromLink(first.link)
+    if (lastPage === null) return firstComments.slice(-100)
+
+    const last = await this.getJson(`${basePath}&page=${lastPage}`)
+    const lastComments = mapComments(last.data)
+    if (lastComments.length >= 100 || lastPage === 2) return lastComments.slice(-100)
+
+    const previous = await this.getJson(`${basePath}&page=${lastPage - 1}`)
+    const previousComments = mapComments(previous.data)
+    return [...previousComments, ...lastComments].slice(-100)
   }
 }
 

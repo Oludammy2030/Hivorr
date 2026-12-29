@@ -115,20 +115,52 @@ describe("HttpGitHubClient", () => {
     expect(issues[0]).toMatchObject({ number: 12, state: "open", pullRequest: false })
   })
 
-  it("lists bounded newest-first issue comments and rejects invalid issue numbers", async () => {
+  it("reads the newest bounded issue comments via Link last-page pagination", async () => {
+    const calls: string[] = []
     const fetchImpl = vi.fn(async (input: string | URL | Request) => {
-      expect(String(input)).toBe(
-        "https://api.github.com/repos/Oludammy2030/Hivorr/issues/12/comments?sort=created&direction=desc&per_page=100",
-      )
-      const comments = Array.from({ length: 120 }, (_, index) => ({
-        id: 456 + index,
-        body: index === 0 ? "/approve-release " + "a".repeat(40) : "comment",
-        html_url: `https://github.com/Oludammy2030/Hivorr/issues/12#issuecomment-${456 + index}`,
-        user: { login: "Oludammy2030" },
-        created_at: `2026-12-26T01:${String(index % 60).padStart(2, "0")}:00.000Z`,
-        updated_at: `2026-12-26T01:${String(index % 60).padStart(2, "0")}:00.000Z`,
-      }))
-      return jsonResponse(comments)
+      const url = String(input)
+      calls.push(url)
+      const page = new URL(url).searchParams.get("page")
+      if (url.includes("/issues/12/comments?per_page=100") && page === null) {
+        const first = Array.from({ length: 100 }, (_, index) => ({
+          id: 1 + index,
+          body: "old comment",
+          html_url: `https://github.com/Oludammy2030/Hivorr/issues/12#issuecomment-${1 + index}`,
+          user: { login: "someone" },
+          created_at: "2026-12-26T00:00:00.000Z",
+          updated_at: "2026-12-26T00:00:00.000Z",
+        }))
+        return new Response(JSON.stringify(first), {
+          status: 200,
+          headers: {
+            "content-type": "application/json",
+            link: '<https://api.github.com/repos/Oludammy2030/Hivorr/issues/12/comments?per_page=100&page=3>; rel="last", <https://api.github.com/repos/Oludammy2030/Hivorr/issues/12/comments?per_page=100&page=2>; rel="next"',
+          },
+        })
+      }
+      if (page === "3") {
+        const last = Array.from({ length: 50 }, (_, index) => ({
+          id: 250 + index,
+          body: index === 49 ? "/approve-release " + "a".repeat(40) : "comment",
+          html_url: `https://github.com/Oludammy2030/Hivorr/issues/12#issuecomment-${250 + index}`,
+          user: { login: "Oludammy2030" },
+          created_at: `2026-12-26T03:${String(index % 60).padStart(2, "0")}:00.000Z`,
+          updated_at: `2026-12-26T03:${String(index % 60).padStart(2, "0")}:00.000Z`,
+        }))
+        return jsonResponse(last)
+      }
+      if (page === "2") {
+        const previous = Array.from({ length: 100 }, (_, index) => ({
+          id: 150 + index,
+          body: "comment",
+          html_url: `https://github.com/Oludammy2030/Hivorr/issues/12#issuecomment-${150 + index}`,
+          user: { login: "someone" },
+          created_at: "2026-12-26T02:00:00.000Z",
+          updated_at: "2026-12-26T02:00:00.000Z",
+        }))
+        return jsonResponse(previous)
+      }
+      throw new Error(`unexpected URL ${url}`)
     })
     const client = new HttpGitHubClient({
       token: TOKEN,
@@ -138,15 +170,15 @@ describe("HttpGitHubClient", () => {
     })
 
     const comments = await client.listIssueComments(12)
+    expect(calls).toEqual([
+      "https://api.github.com/repos/Oludammy2030/Hivorr/issues/12/comments?per_page=100",
+      "https://api.github.com/repos/Oludammy2030/Hivorr/issues/12/comments?per_page=100&page=3",
+      "https://api.github.com/repos/Oludammy2030/Hivorr/issues/12/comments?per_page=100&page=2",
+    ])
     expect(comments).toHaveLength(100)
-    expect(comments[0]).toEqual({
-      id: "456",
-      body: "/approve-release " + "a".repeat(40),
-      htmlUrl: "https://github.com/Oludammy2030/Hivorr/issues/12#issuecomment-456",
-      authorLogin: "Oludammy2030",
-      createdAt: "2026-12-26T01:00:00.000Z",
-      updatedAt: "2026-12-26T01:00:00.000Z",
-    })
+    expect(comments[0].id).toBe("200")
+    expect(comments.at(-1)?.id).toBe("299")
+    expect(comments.at(-1)?.body).toBe("/approve-release " + "a".repeat(40))
     await expect(client.listIssueComments(0)).rejects.toMatchObject({
       code: "github_issue_invalid",
     })
