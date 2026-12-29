@@ -6,7 +6,7 @@
 | **Programme** | Engineering Update Management - Phase 4 operational activation |
 | **Execution date** | 29 December 2026 |
 | **Executed by** | Main agent (Engineering Lead / Primary Developer) |
-| **Final revision** | Branch `feat/ep-upd-007-staging-github-activation`, verified/reviewed commit `3be4a4e` (based on `staging` at `500284e`) |
+| **Final revision** | Branch `feat/ep-upd-007-staging-github-activation`, verified/reviewed commit `3be4a4e`, merged to `staging` via PR #434 at merge commit `30b5660` on 29 December 2026 |
 | **Current / final status** | `COMPLETED` - founder completion approval recorded 29 December 2026 |
 | **Founder approval status** | **APPROVED - 29 December 2026** (`FOUNDER-EP-UPD-007-2026-12-29`) |
 
@@ -91,8 +91,12 @@ No database/schema/API/runtime code changed in this task; `test:db`/`test:worker
 Branch `feat/ep-upd-007-staging-github-activation`, based on `staging` at `500284e`:
 `1e9217e` initial staging workflow/test/docs implementation; `3be4a4e` first-review
 remediation (specialist selection, full task template, stricter workflow regression
-assertions, docs wording). Not yet pushed or merged; awaiting explicit founder
-completion approval. No production workflow or secret was changed.
+assertions, docs wording); `082925a` review/verification evidence; `9fe286a` founder
+completion approval record. Pushed and merged to `staging` via PR #434 at merge
+commit `30b5660` on 29 December 2026 after all required CI checks passed;
+post-merge `CI`, `Staging deployment gate`, `Staging Fly deployment` and `Protected
+branch guard` workflows completed successfully. No production workflow or secret
+was changed.
 
 ## 8. Initial independent specialist reports
 
@@ -136,6 +140,12 @@ Final checks on `3be4a4e` passed as recorded in Section 6: targeted workflow tes
 full Vitest suite (241 files / 2106 tests), typecheck, lint, boundaries, migrations lint,
 docs, config, secret scan, format check, gates 41/41 and contracts 29 tests. No runtime/DB/
 API/UI code changed, so database/worker integration suites are not affected.
+
+Post-merge evidence (29 December 2026): PR #434 all required CI checks passed; merged to
+`staging` at `30b5660`. Post-merge `CI`, `Staging deployment gate`, `Staging Fly deployment`
+and `Protected branch guard` workflows all completed successfully with staging GitHub
+configuration absent (worker remains disabled until operator supplies token/repository/
+founder login together).
 
 ## 12. DoD verification
 
