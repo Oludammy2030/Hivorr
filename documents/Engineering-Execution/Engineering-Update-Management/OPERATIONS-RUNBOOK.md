@@ -193,7 +193,7 @@ approved, production must use its own `ENGINEERING_TELEGRAM_BOT_TOKEN` and
   Machines:
   `bash scripts/flyctl-ci.sh secrets unset --app hivorr-staging-worker ENGINEERING_TELEGRAM_BOT_TOKEN ENGINEERING_TELEGRAM_CHAT_ID ENGINEERING_TELEGRAM_POLL_INTERVAL_MS ENGINEERING_TELEGRAM_REQUEST_TIMEOUT_MS ENGINEERING_TELEGRAM_MAX_ATTEMPTS ENGINEERING_TELEGRAM_QUIET_START_HOUR ENGINEERING_TELEGRAM_QUIET_END_HOUR ENGINEERING_TELEGRAM_DIGEST_HOUR`
   (`flyctl-ci.sh` passes arguments directly; do not add `--stage`, which would
-  defer the removal until a later deploy). Removing GitHub secrets alone does not
+  defer the removal until a later deploy). Removing GitHub environment secrets alone does not
   clear stale Fly secrets because staging secret staging is snapshot-based.
   Verify the next worker start logs `worker.engineering_telegram_disabled`; if
   the bot was compromised, rotate/revoke it in Telegram BotFather as well.
@@ -222,7 +222,7 @@ network call.
 |---|---|---|
 | `ENGINEERING_GITHUB_REPOSITORY` | public | `owner/repository` to read; for example `Oludammy2030/Hivorr`. |
 | `ENGINEERING_GITHUB_TOKEN` | secret | Worker-only read-only GitHub token; fine-grained read access to Actions and Issues (Metadata read is mandatory), never write scopes. Never logged, stored in evidence or exposed to clients/API. |
-| `ENGINEERING_GITHUB_FOUNDER_LOGIN` | public | Founder GitHub login used to correlate `/approve-release <sha>` comments. |
+| `ENGINEERING_GITHUB_FOUNDER_LOGIN` | public | Founder GitHub login used to correlate `/approve-release <sha>` comments; must match the repository's `FOUNDER_GITHUB_LOGIN` used by release workflows. |
 | `ENGINEERING_GITHUB_POLL_INTERVAL_MS` | public | Capture interval; default `900000` (15 minutes). |
 | `ENGINEERING_GITHUB_REQUEST_TIMEOUT_MS` | public | Per-request timeout; default `10000`. |
 | `ENGINEERING_GITHUB_RUNS_LIMIT` | public | Maximum recent workflow runs/issues read per poll; default `20`, maximum `50`. |
@@ -231,15 +231,50 @@ The token is only parsed on the worker role; the API role always sees the featur
 disabled. The adapter contacts only `https://api.github.com`, refuses redirects,
 bounds response reads to 2 MB and uses stable sanitised error codes.
 
-**Current activation boundary:** these code changes do **not** modify any workflow.
-The existing `deploy-fly-staging.yml` stages only `ENGINEERING_TELEGRAM_*` on
-`hivorr-staging-worker`; it does not propagate `ENGINEERING_GITHUB_*`. Enabling
-staging capture therefore requires either (a) a separately founder-authorised
-deployment workflow change to preflight and stage the GitHub values, or (b) with
-founder authorisation, manually staging the required Fly secrets on the staging
-worker, restarting it and running `scripts/staging-start.ps1` (the staging deploy
-scales the worker to zero). Do not commit the token or set it in client code.
-Production worker deployment/activation is manual and separately authorised.
+### Activating staging capture
+
+Staging uses **GitHub `staging` environment secrets/variables as the authoritative
+source**. The staging deployment workflow preflight fails closed when only part of
+the required trio is supplied or any value has invalid syntax/ranges, and stages
+the values only on `hivorr-staging-worker` when all three required values exist.
+Production GitHub configuration/activation is not wired by the current production
+workflow and remains separately authorised.
+
+1. Create a dedicated **fine-grained read-only GitHub token** scoped to the
+   `Oludammy2030/Hivorr` repository with **Actions: read**, **Issues: read** and
+   **Metadata: read** (Metadata is mandatory); grant no write scopes.
+2. Add the staging GitHub environment values (do not commit or paste the token
+   into chat/code). `gh secret set` prompts for the value interactively:
+
+```text
+gh secret set ENGINEERING_GITHUB_TOKEN --env staging
+gh variable set ENGINEERING_GITHUB_REPOSITORY --env staging --body "Oludammy2030/Hivorr"
+gh variable set ENGINEERING_GITHUB_FOUNDER_LOGIN --env staging --body "Oludammy2030"
+```
+
+Optional tuning variables default to `900000`, `10000` and `20` and may be set as
+staging environment variables if different values are needed.
+3. Merge the normal staging deployment change so preflight passes, the values are
+   staged on `hivorr-staging-worker`, and the worker image deploys. The staging
+   workflow then scales the worker to zero; start it with
+   `scripts/staging-start.ps1` when capture is desired.
+4. Confirm `worker.started` logs `engineeringGithub: true` (and not
+   `worker.engineering_github_disabled`) — for example with
+   `fly logs -a hivorr-staging-worker` — then wait for the first poll (or restart
+   after one poll interval) and inspect evidence without printing credentials:
+
+```sql
+select repository, release_sha, environment, evidence_type, status,
+       source_id, occurred_at, captured_at
+  from engineering.release_evidence
+ order by captured_at desc, id desc
+ limit 20;
+```
+
+Also confirm the Control Portal **Release evidence** tab shows recent bounded rows
+with GitHub links and no promote/dispatch/deploy action. Scale the staging worker
+back to zero with `scripts/staging-stop.ps1` when finished if idle capture is not
+wanted.
 
 ### Evidence behaviour
 
@@ -299,13 +334,21 @@ select repository, release_sha, environment, evidence_type, status,
 
 ### Disabling and rotating
 
-- **Disable:** unset `ENGINEERING_GITHUB_TOKEN` (or any of the three required
-  values) in the environment, remove the staged Fly secrets for the worker and
-  restart it; the next start logs `worker.engineering_github_disabled`. Scale the
-  worker to zero to stop polling immediately while preserving captured evidence.
-- **Rotate:** issue a new read-only GitHub token, update the environment secret,
-  redeploy/restart the worker and revoke the old token. Do not grant the worker
-  write scopes.
+- **Disable:** remove the staging GitHub environment token/secret and repository/
+  founder variables (or at least one required value), merge/redeploy so workflow
+  preflight accepts disabled capture, then immediately remove the previously staged
+  Fly secrets on the worker **without `--stage`** so the change applies to the
+  stopped/running Machine:
+  `bash scripts/flyctl-ci.sh secrets unset --app hivorr-staging-worker ENGINEERING_GITHUB_REPOSITORY ENGINEERING_GITHUB_TOKEN ENGINEERING_GITHUB_FOUNDER_LOGIN ENGINEERING_GITHUB_POLL_INTERVAL_MS ENGINEERING_GITHUB_REQUEST_TIMEOUT_MS ENGINEERING_GITHUB_RUNS_LIMIT`
+  Removing the GitHub environment values alone does not clear stale Fly secrets
+  because staging secret staging is snapshot-based. Perform the manual unset
+  before starting the worker. Restart the worker and verify the next start
+  logs `worker.engineering_github_disabled`. Scale the worker to zero
+  (`scripts/staging-stop.ps1`) to stop polling immediately while preserving
+  captured evidence.
+- **Rotate:** issue a new read-only GitHub token, update the staging environment
+  secret, redeploy, start the worker and verify a successful poll, then revoke the
+  old token. Do not grant the worker write scopes.
 - **No deletion path:** there is deliberately no retention deletion for release
   evidence until the founder approves category retention periods.
 

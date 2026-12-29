@@ -203,6 +203,106 @@ describe("CI pipeline contract", () => {
     expect(stageBlock.slice(apiStart, apiEnd)).not.toContain("ENGINEERING_TELEGRAM")
   })
 
+  it("stages optional read-only GitHub release-evidence configuration only on the staging worker after fail-closed preflight", () => {
+    const stagingDeploy = read(".github/workflows/deploy-fly-staging.yml")
+    const productionDeploy = read(".github/workflows/deploy-production.yml")
+    expect(stagingDeploy).toContain(
+      "ENGINEERING_GITHUB_REPOSITORY, ENGINEERING_GITHUB_TOKEN and ENGINEERING_GITHUB_FOUNDER_LOGIN must be supplied together.",
+    )
+    expect(stagingDeploy).toContain("ENGINEERING_GITHUB_REPOSITORY has invalid syntax.")
+    expect(stagingDeploy).toContain("ENGINEERING_GITHUB_TOKEN has invalid syntax.")
+    expect(stagingDeploy).toContain("ENGINEERING_GITHUB_FOUNDER_LOGIN has invalid syntax.")
+    expect(stagingDeploy).toContain(
+      "Engineering GitHub evidence secrets are not set; staging release-evidence capture stays disabled.",
+    )
+    expect(productionDeploy).not.toContain("ENGINEERING_GITHUB")
+
+    const preflightStart = stagingDeploy.indexOf(
+      "- name: Preflight the staging runtime configuration",
+    )
+    const preflightEnd = stagingDeploy.indexOf("- name: Frozen install")
+    expect(preflightStart).toBeGreaterThan(-1)
+    const preflight = stagingDeploy.slice(preflightStart, preflightEnd)
+    for (const mapping of [
+      "ENGINEERING_GITHUB_REPOSITORY: ${{ vars.ENGINEERING_GITHUB_REPOSITORY }}",
+      "ENGINEERING_GITHUB_TOKEN: ${{ secrets.ENGINEERING_GITHUB_TOKEN }}",
+      "ENGINEERING_GITHUB_FOUNDER_LOGIN: ${{ vars.ENGINEERING_GITHUB_FOUNDER_LOGIN }}",
+      "ENGINEERING_GITHUB_POLL_INTERVAL_MS: ${{ vars.ENGINEERING_GITHUB_POLL_INTERVAL_MS || '900000' }}",
+      "ENGINEERING_GITHUB_REQUEST_TIMEOUT_MS: ${{ vars.ENGINEERING_GITHUB_REQUEST_TIMEOUT_MS || '10000' }}",
+      "ENGINEERING_GITHUB_RUNS_LIMIT: ${{ vars.ENGINEERING_GITHUB_RUNS_LIMIT || '20' }}",
+    ]) {
+      expect(preflight).toContain(mapping)
+    }
+    expect(preflight).toContain(
+      'if [ -n "$gh_repo" ] || [ -n "$gh_token" ] || [ -n "$gh_founder" ]; then',
+    )
+    expect(preflight).toContain(
+      'if [ -z "$gh_repo" ] || [ -z "$gh_token" ] || [ -z "$gh_founder" ]; then',
+    )
+    expect(preflight).toContain(
+      'if ! [[ "$gh_repo" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,39}/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$ ]] || [[ "$gh_repo" == *..* ]] || [[ "$gh_repo" == *. || "$gh_repo" == *./* ]]; then',
+    )
+    expect(preflight).toContain('if ! [[ "$gh_token" =~ ^[^[:space:]]{1,500}$ ]]; then')
+    expect(preflight).toContain('if ! [[ "$gh_founder" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}$ ]]; then')
+    for (const line of [
+      'check_github_range ENGINEERING_GITHUB_POLL_INTERVAL_MS "${ENGINEERING_GITHUB_POLL_INTERVAL_MS:-900000}" 60000 3600000',
+      'check_github_range ENGINEERING_GITHUB_REQUEST_TIMEOUT_MS "${ENGINEERING_GITHUB_REQUEST_TIMEOUT_MS:-10000}" 500 30000',
+      'check_github_range ENGINEERING_GITHUB_RUNS_LIMIT "${ENGINEERING_GITHUB_RUNS_LIMIT:-20}" 1 50',
+    ]) {
+      expect(preflight).toContain(line)
+    }
+    const runsLimitCheck = preflight.indexOf("check_github_range ENGINEERING_GITHUB_RUNS_LIMIT")
+    const backendTargetCheck = preflight.indexOf("node scripts/verify-backend-target.mjs")
+    expect(runsLimitCheck).toBeGreaterThan(-1)
+    expect(backendTargetCheck).toBeGreaterThan(runsLimitCheck)
+    expect(preflight).not.toContain("set -x")
+    expect(preflight).not.toMatch(
+      /\b(echo|printf)[^\n]*\$\{?(?:ENGINEERING_GITHUB_(?:TOKEN|REPOSITORY|FOUNDER_LOGIN)|gh_token|gh_repo|gh_founder)\b/,
+    )
+
+    const stageStart = stagingDeploy.indexOf("- name: Stage runtime secrets on Fly")
+    const stageEnd = stagingDeploy.indexOf("- name: Build the image once")
+    expect(stageStart).toBeGreaterThan(preflightStart)
+    const stageBlock = stagingDeploy.slice(stageStart, stageEnd)
+    const stageEnv = stageBlock.slice(0, stageBlock.indexOf("run: |"))
+    const stageScript = stageBlock.slice(stageBlock.indexOf("run: |"))
+    for (const mapping of [
+      "ENGINEERING_GITHUB_REPOSITORY: ${{ vars.ENGINEERING_GITHUB_REPOSITORY }}",
+      "ENGINEERING_GITHUB_TOKEN: ${{ secrets.ENGINEERING_GITHUB_TOKEN }}",
+      "ENGINEERING_GITHUB_FOUNDER_LOGIN: ${{ vars.ENGINEERING_GITHUB_FOUNDER_LOGIN }}",
+      "ENGINEERING_GITHUB_POLL_INTERVAL_MS: ${{ vars.ENGINEERING_GITHUB_POLL_INTERVAL_MS || '900000' }}",
+      "ENGINEERING_GITHUB_REQUEST_TIMEOUT_MS: ${{ vars.ENGINEERING_GITHUB_REQUEST_TIMEOUT_MS || '10000' }}",
+      "ENGINEERING_GITHUB_RUNS_LIMIT: ${{ vars.ENGINEERING_GITHUB_RUNS_LIMIT || '20' }}",
+    ]) {
+      expect(stageEnv).toContain(mapping)
+    }
+
+    const githubCondition =
+      'if [ -n "${ENGINEERING_GITHUB_REPOSITORY:-}" ] && [ -n "${ENGINEERING_GITHUB_TOKEN:-}" ] && [ -n "${ENGINEERING_GITHUB_FOUNDER_LOGIN:-}" ]; then'
+    const githubBlockStart = stageScript.indexOf(githubCondition)
+    expect(githubBlockStart).toBeGreaterThan(-1)
+    expect(stageScript.slice(0, githubBlockStart)).not.toContain("ENGINEERING_GITHUB")
+    const githubBlock = stageScript.slice(githubBlockStart)
+    expect(githubBlock).toMatch(
+      /if \[ -n "\$\{ENGINEERING_GITHUB_REPOSITORY:-\}" \] && \[ -n "\$\{ENGINEERING_GITHUB_TOKEN:-\}" \] && \[ -n "\$\{ENGINEERING_GITHUB_FOUNDER_LOGIN:-\}" \]; then\n\s+bash scripts\/flyctl-ci\.sh secrets set --app hivorr-staging-worker --stage \\/,
+    )
+    expect(githubBlock).not.toContain("hivorr-staging-api")
+    for (const assignment of [
+      'ENGINEERING_GITHUB_REPOSITORY="$ENGINEERING_GITHUB_REPOSITORY"',
+      'ENGINEERING_GITHUB_TOKEN="$ENGINEERING_GITHUB_TOKEN"',
+      'ENGINEERING_GITHUB_FOUNDER_LOGIN="$ENGINEERING_GITHUB_FOUNDER_LOGIN"',
+      'ENGINEERING_GITHUB_POLL_INTERVAL_MS="$ENGINEERING_GITHUB_POLL_INTERVAL_MS"',
+      'ENGINEERING_GITHUB_REQUEST_TIMEOUT_MS="$ENGINEERING_GITHUB_REQUEST_TIMEOUT_MS"',
+      'ENGINEERING_GITHUB_RUNS_LIMIT="$ENGINEERING_GITHUB_RUNS_LIMIT"',
+    ]) {
+      expect(githubBlock).toContain(assignment)
+    }
+    expect(githubBlock).not.toContain("set -x")
+    expect(githubBlock).not.toMatch(
+      /\b(echo|printf)[^\n]*\$\{?(?:ENGINEERING_GITHUB_(?:TOKEN|REPOSITORY|FOUNDER_LOGIN)|gh_token|gh_repo|gh_founder)\b/,
+    )
+  })
+
   it("guards the staging API runtime credential as the constrained API role before deploy", () => {
     const stagingDeploy = read(".github/workflows/deploy-fly-staging.yml")
     const deployStart = stagingDeploy.indexOf("\n  deploy:\n")
