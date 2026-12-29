@@ -5,7 +5,7 @@
 | **Task ID** | `HSI-002` |
 | **Task title** | Phase 2 - Telemetry and evidence infrastructure |
 | **Programme** | Hivorr Security Intelligence (HSI) |
-| **Status** | **IMPLEMENTATION COMPLETE — all specialist reviews final-passed; awaiting explicit founder completion approval before `COMPLETED`/merge** |
+| **Status** | **COMPLETED — founder completion approval `FOUNDER-HSI-002-2026-12-29` recorded 29 December 2026; all specialist final reviews passed; staging merge authorised (no production activation)** |
 | **Date** | 29 December 2026 |
 | **Priority** | High |
 | **GOV-09 class** | `[REVIEW]` — new security telemetry/evidence schema, forced RLS/grants, append-only evidence storage, ingestion service/worker, internal read API |
