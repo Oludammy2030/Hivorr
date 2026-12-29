@@ -169,6 +169,8 @@ owner and review date.
 
 ## 5. Other EP-04 residuals (`G4-003`, `G4-008`)
 
+**Status (2026-12-29):** decision/scoping brief prepared at `documents/Engineering-Execution/G4-Pre-Production-Remediation/G4-003-G4-008-DECISIONS-TASK.md` — **no implementation authorised; founder decisions pending** for `G4-003` (Option A reporting representation vs Option B residual acceptance) and `G4-008` (fix vs residual acceptance per item). `G4-003`/`G4-008` remain OPEN/carried; no code/test/migration change.
+
 - **`G4-003` / `M-02`:** define whether dual-control `PARTIAL_REFUND` payouts credited to seller/
   rider wallets should appear in earnings/analytics released queries; implement representation/
   tests or obtain explicit founder residual acceptance with owner/condition.
