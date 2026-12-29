@@ -7,8 +7,8 @@
 | **Execution date** | 29 December 2026 |
 | **Executed by** | Main agent (Engineering Lead / Primary Developer) |
 | **Final revision** | Branch `feat/ep-upd-006-release-evidence`, verified code commit `9b55054` (within-place migration revisions on unmerged branch; never applied to shared staging/production) |
-| **Current / final status** | `IN_PROGRESS` - awaiting explicit founder completion approval |
-| **Founder approval status** | Phase 4 direction authorised 29 December 2026 ("proceed"); completion approval pending |
+| **Current / final status** | `COMPLETED` - founder completion approval recorded 29 December 2026 |
+| **Founder approval status** | **APPROVED - 29 December 2026** (`FOUNDER-EP-UPD-006-2026-12-29`) |
 
 ## 1. Implementation summary
 
@@ -274,11 +274,11 @@ All final checks on `9b55054` are recorded in Section 6 and passed:
 | DoD-01 | R-01-R-07 implemented within scope | Met - execution evidence in Sections 1-4 and 9 |
 | DoD-02 | Targeted/full checks and DB migrations pass | Met - Section 6 and 11; one known pre-existing timing flake passed standalone and final rerun |
 | DoD-03 | Independent specialist reviews recorded and findings resolved | Met - all six final PASS on `9b55054`, Section 10 |
-| DoD-04 | Explicit founder completion approval recorded | **Pending** - completion decision report to be presented; no push/merge until approved |
+| DoD-04 | Explicit founder completion approval recorded | Met - **APPROVED** 29 December 2026 (`FOUNDER-EP-UPD-006-2026-12-29`) |
 
 ## 13. Outstanding issues and accepted non-blocking conditions
 
-Residual LOW/INFO items accepted/recorded from final reviews and not required to block completion:
+The following non-blocking LOW/INFO residuals were accepted with founder completion approval (`FOUNDER-EP-UPD-006-2026-12-29`):
 
 - Production workflow-run evidence is keyed to the observed workflow ref `head_sha` with explicit
   `shaBasis: "workflow_ref_head"` / `releaseShaVerified: false` and UI/runbook/architecture
@@ -306,7 +306,7 @@ Residual LOW/INFO items accepted/recorded from final reviews and not required to
 
 | Field | Value |
 |---|---|
-| Founder approval status | `PENDING` completion approval (Phase 4 direction authorised 29 December 2026) |
-| Approval scope | Phase 4 read-only GitHub release-evidence integration |
-| Task status | `IN_PROGRESS` - verified, awaiting explicit founder completion decision |
-| Next authorised action | Present final completion decision report; await explicit founder approval before marking `COMPLETED`, committing approval record, pushing branch and opening/merging PR to `staging` |
+| Founder approval status | **APPROVED - 29 December 2026** (`FOUNDER-EP-UPD-006-2026-12-29`) - completion approved ("approved") |
+| Approval scope | Phase 4 read-only GitHub release-evidence integration, including acceptance of non-blocking LOW/INFO residuals in Section 13 |
+| Task status | `COMPLETED` |
+| Next authorised action | Push branch and merge verified implementation to `staging` through the required PR/CI process; staging/production GitHub activation, production Telegram activation and retention periods remain separately authorised |
