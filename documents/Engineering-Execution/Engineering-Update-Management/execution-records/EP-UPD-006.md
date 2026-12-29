@@ -6,7 +6,7 @@
 | **Programme** | Engineering Update Management - Phase 4 |
 | **Execution date** | 29 December 2026 |
 | **Executed by** | Main agent (Engineering Lead / Primary Developer) |
-| **Final revision** | Branch `feat/ep-upd-006-release-evidence`, verified code commit `9b55054` (within-place migration revisions on unmerged branch; never applied to shared staging/production) |
+| **Final revision** | Branch `feat/ep-upd-006-release-evidence`, verified code commit `9b55054`, merged to `staging` via PR #426 at merge commit `b2e71ee` on 29 December 2026 (within-place migration revisions on unmerged branch; never applied to shared staging/production before merge) |
 | **Current / final status** | `COMPLETED` - founder completion approval recorded 29 December 2026 |
 | **Founder approval status** | **APPROVED - 29 December 2026** (`FOUNDER-EP-UPD-006-2026-12-29`) |
 
@@ -139,11 +139,12 @@ Final verification on `9b55054`:
 
 Branch `feat/ep-upd-006-release-evidence`, based on `staging` at `a3b5b1e`:
 `34ee728` initial implementation, `1d782ff` first-review remediation, `b3a7631`
-pagination/dedupe hardening, `9b55054` final pagination/append-bound fix. Not yet
-pushed or merged; branch remains local pending explicit founder completion approval.
-The migration was edited in place on this unmerged branch (all DB verification used
-fresh disposable local databases); no shared staging/production database applied an
-earlier revision.
+pagination/dedupe hardening, `9b55054` final pagination/append-bound fix, `b3dd90e`
+review/verification evidence, `17a9979` founder completion approval record. Pushed
+and merged to `staging` via PR #426 at merge commit `b2e71ee` on 29 December 2026
+after all required CI checks passed. The migration was edited in place on the
+unmerged branch (all DB verification used fresh disposable local databases); no
+shared staging/production database applied an earlier revision before merge.
 
 ## 8. Initial independent specialist reports on `34ee728`
 
@@ -266,6 +267,11 @@ All final checks on `9b55054` are recorded in Section 6 and passed:
 - `check:toolchain`, `agents:check`, `topology:verify`, `test:contracts` (29 tests), `test:push-protection`, `test:release`, `test:main-approval`, `test:topology`, `test:gates` (41/41).
 - `openapi:check` passed; `openapi:diff` and `visual:check` dormant.
 - `build:all`, `bundles:check` (4 bundles within 200 KB gzip), `build:server`, `test:api`, `test:worker-smoke` passed.
+
+Post-merge evidence (29 December 2026): PR #426 all required CI checks passed;
+merged to `staging` at `b2e71ee`. Post-merge `CI`, `Staging deployment gate`,
+`Staging Fly deployment` and `Protected branch guard` workflows all completed
+successfully.
 
 ## 12. DoD verification
 
