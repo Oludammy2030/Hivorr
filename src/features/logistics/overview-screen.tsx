@@ -533,7 +533,7 @@ export function LogisticsOverviewView({
       {earnings ? (
         <Card style={{ marginTop: 18 }}>
           <SectionHeader
-            title="Latest released rider earnings"
+            title="Latest ledger-reconciled rider earnings"
             description={`Server summary from ${formatDate(earnings.entries[0]?.releasedAt ?? new Date().toISOString())} period bounds`}
           />
           <div

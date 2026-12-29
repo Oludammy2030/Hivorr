@@ -107,6 +107,9 @@ interface EarningsRow {
   refund_outcome: string | null
   buyer_refund: string | null
   refund_release_entry_id: string | null
+  refund_seller_payout: string | null
+  refund_rider_payout: string | null
+  refund_platform_fee: string | null
 }
 
 interface PartialSettlementAmounts {
@@ -290,6 +293,16 @@ function parsePartialSettlement(row: EarningsRow, role: EarningsRole): PartialSe
   )
   const platformFee = requireMoney(row.recorded_platform_fee, "platform_fee allocation")
   const buyerRefund = requireMoney(row.buyer_refund, "buyer refund")
+  const refundSellerPayout = requireMoney(row.refund_seller_payout, "refund seller payout")
+  const refundRiderPayout = requireMoney(row.refund_rider_payout, "refund rider payout")
+  const refundPlatformFee = requireMoney(row.refund_platform_fee, "refund platform fee")
+  if (
+    refundSellerPayout !== sellerPayout ||
+    refundRiderPayout !== riderPayout ||
+    refundPlatformFee !== platformFee
+  ) {
+    earningsLedgerError("the partial refund record does not match the settlement allocation.")
+  }
   if (sellerCommission !== 0n) {
     earningsLedgerError("a partially refunded settlement cannot carry seller commission.")
   }
@@ -941,6 +954,9 @@ export class FinanceEarningsService {
                 sr.outcome as refund_outcome,
                 sr.buyer_refund,
                 sr.release_entry_id as refund_release_entry_id,
+                sr.seller_payout as refund_seller_payout,
+                sr.rider_payout as refund_rider_payout,
+                sr.platform_fee as refund_platform_fee,
                 case when ss.status = 'partially_refunded'
                      then ss.seller_payout + ss.seller_commission
                      else ss.item_subtotal end as gross_item,
@@ -970,11 +986,14 @@ export class FinanceEarningsService {
               coalesce(sum(ledger_payout), 0)::numeric(20, 4)::text as ledger_net_payout,
               count(*) filter (
                 where status = 'partially_refunded'
-                  and not (
+                  and (
                     release_trigger = 'DUAL_CONTROL_OUTCOME'
                     and release_entry_id is not null
                     and refund_outcome is not distinct from 'PARTIAL_REFUND'
                     and refund_release_entry_id is not distinct from release_entry_id
+                    and refund_seller_payout = seller_payout
+                    and refund_rider_payout = rider_payout
+                    and refund_platform_fee = platform_fee
                     and seller_commission_bps is null
                     and rider_share_bps is null
                     and seller_commission = 0
@@ -983,20 +1002,20 @@ export class FinanceEarningsService {
                     and platform_delivery_margin >= 0
                     and platform_fee >= 0
                     and seller_payout + rider_payout + platform_fee > 0
-                    and coalesce(buyer_refund, 0) > 0
+                    and buyer_refund > 0
                     and seller_commission + platform_delivery_margin = platform_fee
                     and item_subtotal + delivery_fee = buyer_payment
-                    and coalesce(buyer_refund, 0) + seller_payout + rider_payout + platform_fee
+                    and buyer_refund + seller_payout + rider_payout + platform_fee
                       = buyer_payment
                     and (
                       activity_id = 'market.buy'
                       or (activity_id = 'errands.request' and seller_payout = 0)
                     )
-                  )
+                  ) is not true
               )::int as invalid_partial_count,
               count(*) filter (
                 where status = 'released'
-                  and not (
+                  and (
                     release_trigger in ('CONFIRMED', 'AUTO_RELEASE_DUE', 'DUAL_CONTROL_OUTCOME')
                     and release_entry_id is not null
                     and refund_outcome is null
@@ -1014,7 +1033,7 @@ export class FinanceEarningsService {
                     and seller_commission + platform_delivery_margin = platform_fee
                     and seller_payout + rider_payout + platform_fee = buyer_payment
                     and item_subtotal + delivery_fee = buyer_payment
-                  )
+                  ) is not true
               )::int as invalid_released_count,
               coalesce(
                 jsonb_agg(activity_ref order by released_at asc, id asc),
@@ -1080,6 +1099,9 @@ export class FinanceEarningsService {
                 sr.outcome as refund_outcome,
                 sr.buyer_refund,
                 sr.release_entry_id as refund_release_entry_id,
+                sr.seller_payout as refund_seller_payout,
+                sr.rider_payout as refund_rider_payout,
+                sr.platform_fee as refund_platform_fee,
                 coalesce((
                   select sum(p.amount)
                     from finance.postings p
@@ -1102,11 +1124,14 @@ export class FinanceEarningsService {
               coalesce(sum(ledger_payout), 0)::numeric(20, 4)::text as ledger_payout,
               count(*) filter (
                 where status = 'partially_refunded'
-                  and not (
+                  and (
                     release_trigger = 'DUAL_CONTROL_OUTCOME'
                     and release_entry_id is not null
                     and refund_outcome is not distinct from 'PARTIAL_REFUND'
                     and refund_release_entry_id is not distinct from release_entry_id
+                    and refund_seller_payout = seller_payout
+                    and refund_rider_payout = rider_payout
+                    and refund_platform_fee = platform_fee
                     and seller_commission_bps is null
                     and rider_share_bps is null
                     and seller_commission = 0
@@ -1115,20 +1140,20 @@ export class FinanceEarningsService {
                     and platform_delivery_margin >= 0
                     and platform_fee >= 0
                     and seller_payout + rider_payout + platform_fee > 0
-                    and coalesce(buyer_refund, 0) > 0
+                    and buyer_refund > 0
                     and seller_commission + platform_delivery_margin = platform_fee
                     and item_subtotal + delivery_fee = buyer_payment
-                    and coalesce(buyer_refund, 0) + seller_payout + rider_payout + platform_fee
+                    and buyer_refund + seller_payout + rider_payout + platform_fee
                       = buyer_payment
                     and (
                       activity_id = 'market.buy'
                       or (activity_id = 'errands.request' and seller_payout = 0)
                     )
-                  )
+                  ) is not true
               )::int as invalid_partial_count,
               count(*) filter (
                 where status = 'released'
-                  and not (
+                  and (
                     release_trigger in ('CONFIRMED', 'AUTO_RELEASE_DUE', 'DUAL_CONTROL_OUTCOME')
                     and release_entry_id is not null
                     and refund_outcome is null
@@ -1157,7 +1182,7 @@ export class FinanceEarningsService {
                     and seller_commission + platform_delivery_margin = platform_fee
                     and seller_payout + rider_payout + platform_fee = buyer_payment
                     and item_subtotal + delivery_fee = buyer_payment
-                  )
+                  ) is not true
               )::int as invalid_released_count
          from reportable`,
       [input.accountId, input.from, input.to],
@@ -1220,7 +1245,10 @@ export class FinanceEarningsService {
               ss.released_at,
               sr.outcome as refund_outcome,
               sr.buyer_refund::text as buyer_refund,
-              sr.release_entry_id as refund_release_entry_id
+              sr.release_entry_id as refund_release_entry_id,
+              sr.seller_payout::text as refund_seller_payout,
+              sr.rider_payout::text as refund_rider_payout,
+              sr.platform_fee::text as refund_platform_fee
          from finance.split_settlements ss
          left join finance.split_refunds sr on sr.settlement_id = ss.id
         where ss.status in ('released', 'partially_refunded')

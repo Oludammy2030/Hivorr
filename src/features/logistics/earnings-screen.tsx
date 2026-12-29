@@ -131,7 +131,7 @@ export function LogisticsEarningsView({
       <LogisticsPageHeader
         eyebrow="Rider earnings"
         title="Earnings & payouts"
-        description="Gross assignment earnings, fees, released payout and withdrawable balance are server-returned values. No client arithmetic is performed."
+        description="Gross assignment earnings, fees, ledger-reconciled payout and withdrawable balance are server-returned values. No client arithmetic is performed."
         action={
           <LogisticsLinkButton to="/earn/logistics/analysis" variant="secondary" size="sm">
             View analysis
@@ -187,7 +187,7 @@ export function LogisticsEarningsView({
           tone="brand"
         />
         <LogisticsStatTile
-          label="Net released payout (latest page)"
+          label="Net ledger-reconciled payout (latest page)"
           value={
             loading
               ? "Loading…"
@@ -257,7 +257,7 @@ export function LogisticsEarningsView({
                     </p>
                     <p style={{ fontSize: 10, color: colorTokens.mutedText, marginTop: 3 }}>
                       Fee {moneyLabel(entry.deliveryFee, entry.currency)} · margin{" "}
-                      {moneyLabel(entry.platformDeliveryMargin, entry.currency)} · released{" "}
+                      {moneyLabel(entry.platformDeliveryMargin, entry.currency)} · outcome{" "}
                       {formatDateTime(entry.releasedAt)}
                     </p>
                     <p style={{ fontSize: 10, color: colorTokens.mutedText, marginTop: 2 }}>

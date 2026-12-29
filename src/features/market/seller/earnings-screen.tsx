@@ -369,8 +369,7 @@ export function SellerEarningsView({
                         Order {entry.orderId}
                       </p>
                       <p style={{ fontSize: 10, color: colorTokens.mutedText, marginTop: 3 }}>
-                        Released {formatDateTime(entry.releasedAt)} · Settlement{" "}
-                        {entry.settlementId}
+                        Outcome {formatDateTime(entry.releasedAt)} · Settlement {entry.settlementId}
                       </p>
                       <p style={{ fontSize: 10, color: colorTokens.mutedText, marginTop: 2 }}>
                         Ledger entry {entry.ledgerEntryId}
@@ -446,7 +445,7 @@ export function SellerEarningsView({
           ) : null}
           <div style={{ marginTop: 10 }}>
             <SellerFieldNote>
-              Each entry is a server projection of a released split settlement and wallet posting.
+              Each entry is a server projection of a reportable split settlement and wallet posting.
               The browser does not calculate fees, payouts, balances or eligibility.
             </SellerFieldNote>
           </div>

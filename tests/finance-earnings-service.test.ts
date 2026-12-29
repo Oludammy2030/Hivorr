@@ -50,6 +50,9 @@ interface EarningsRow {
   refund_outcome: "FULL_REFUND" | "PARTIAL_REFUND" | "FULL_REVERSAL" | null
   buyer_refund: string | null
   refund_release_entry_id: string | null
+  refund_seller_payout: string | null
+  refund_rider_payout: string | null
+  refund_platform_fee: string | null
 }
 
 function sellerRow(overrides: Partial<EarningsRow> = {}): EarningsRow {
@@ -76,6 +79,9 @@ function sellerRow(overrides: Partial<EarningsRow> = {}): EarningsRow {
     refund_outcome: null,
     buyer_refund: null,
     refund_release_entry_id: null,
+    refund_seller_payout: null,
+    refund_rider_payout: null,
+    refund_platform_fee: null,
     ...overrides,
   }
 }
@@ -104,6 +110,9 @@ function errandRiderRow(overrides: Partial<EarningsRow> = {}): EarningsRow {
     refund_outcome: null,
     buyer_refund: null,
     refund_release_entry_id: null,
+    refund_seller_payout: null,
+    refund_rider_payout: null,
+    refund_platform_fee: null,
     ...overrides,
   }
 }
@@ -126,6 +135,9 @@ function partialSellerRow(overrides: Partial<EarningsRow> = {}): EarningsRow {
     refund_outcome: "PARTIAL_REFUND",
     buyer_refund: "5700.0000",
     refund_release_entry_id: LEDGER_ENTRY_ID,
+    refund_seller_payout: "15000.0000",
+    refund_rider_payout: "4000.0000",
+    refund_platform_fee: "1000.0000",
     ...overrides,
   })
 }
@@ -155,6 +167,9 @@ function partialErrandRiderRow(overrides: Partial<EarningsRow> = {}): EarningsRo
     refund_outcome: "PARTIAL_REFUND",
     buyer_refund: "700.0000",
     refund_release_entry_id: "01900000-0000-7000-8000-000000000912",
+    refund_seller_payout: "0.0000",
+    refund_rider_payout: "4000.0000",
+    refund_platform_fee: "1000.0000",
     ...overrides,
   })
 }
@@ -695,6 +710,21 @@ describe("EP-04-032 seller and rider earnings service", () => {
           recorded_rider_payout: "0.0000",
           recorded_platform_delivery_margin: "0.0000",
           recorded_platform_fee: "0.0000",
+          refund_seller_payout: "0.0000",
+          refund_rider_payout: "0.0000",
+          refund_platform_fee: "0.0000",
+        }),
+        role: "seller",
+      },
+      {
+        label: "partial row whose refund record payout legs disagree",
+        row: partialSellerRow({ refund_rider_payout: "3999.0000" }),
+        role: "seller",
+      },
+      {
+        label: "partial row with a null release trigger",
+        row: partialSellerRow({
+          release_trigger: null as unknown as EarningsRow["release_trigger"],
         }),
         role: "seller",
       },
@@ -718,6 +748,7 @@ describe("EP-04-032 seller and rider earnings service", () => {
         row: partialErrandRiderRow({
           recorded_seller_payout: "1.0000",
           buyer_refund: "699.0000",
+          refund_seller_payout: "1.0000",
         }),
         role: "rider",
       },
@@ -1030,5 +1061,99 @@ describe("EP-04-032 seller and rider earnings service", () => {
     ).rejects.toMatchObject({ code: "KYC_REQUIRED", statusCode: 403 })
     expect(tierZero.requestInputs).toHaveLength(0)
     expect(tierZero.executionInputs).toHaveLength(0)
+  })
+})
+
+describe("G4-003 analytics ledger reconciliation guards", () => {
+  const period = {
+    accountId: ACCOUNT_ID,
+    from: "2026-01-01T00:00:00.000Z",
+    to: "2027-01-01T00:00:00.000Z",
+  }
+  const sellerRowBase = {
+    reportable_count: 0,
+    gross_sales: "0.0000",
+    order_item_gross: "0.0000",
+    seller_fees: "0.0000",
+    net_payout: "0.0000",
+    ledger_net_payout: "0.0000",
+    invalid_partial_count: 0,
+    invalid_released_count: 0,
+    order_ids: [],
+  }
+  const riderRowBase = {
+    reportable_count: 0,
+    recorded_payout: "0.0000",
+    ledger_payout: "0.0000",
+    invalid_partial_count: 0,
+    invalid_released_count: 0,
+  }
+
+  function analyticsService() {
+    return new FinanceEarningsService(
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    )
+  }
+
+  function transactionReturning(rows: readonly Record<string, unknown>[]): TransactionContext {
+    return {
+      query: async () => ({ rows, rowCount: rows.length }),
+    } as unknown as TransactionContext
+  }
+
+  it("accepts a clean zero summary from both analytics read methods", async () => {
+    const service = analyticsService()
+    await expect(
+      service.readSellerAnalyticsSummaryInTransaction(
+        transactionReturning([sellerRowBase]),
+        period,
+      ),
+    ).resolves.toEqual({
+      orderIds: [],
+      grossSales: "0.0000",
+      orderItemGross: "0.0000",
+      sellerFees: "0.0000",
+      netPayout: "0.0000",
+    })
+    await expect(
+      service.readRiderPerformanceEarningsInTransaction(
+        transactionReturning([riderRowBase]),
+        period,
+      ),
+    ).resolves.toEqual({ totalEarnings: "0.0000" })
+  })
+
+  it("fails closed on any invalid or malformed settlement validity count", async () => {
+    const service = analyticsService()
+    const sellerInvalid: readonly Record<string, unknown>[] = [
+      { ...sellerRowBase, invalid_partial_count: 1 },
+      { ...sellerRowBase, invalid_released_count: 1 },
+      { ...sellerRowBase, invalid_partial_count: -1 },
+      { ...sellerRowBase, invalid_released_count: -1 },
+      { ...sellerRowBase, invalid_partial_count: "x" },
+      { ...sellerRowBase, invalid_released_count: "x" },
+    ]
+    for (const row of sellerInvalid) {
+      await expect(
+        service.readSellerAnalyticsSummaryInTransaction(transactionReturning([row]), period),
+      ).rejects.toMatchObject({ code: "INTERNAL_ERROR", statusCode: 500 })
+    }
+    const riderInvalid: readonly Record<string, unknown>[] = [
+      { ...riderRowBase, invalid_partial_count: 1 },
+      { ...riderRowBase, invalid_released_count: 1 },
+      { ...riderRowBase, invalid_partial_count: -1 },
+      { ...riderRowBase, invalid_released_count: -1 },
+      { ...riderRowBase, invalid_partial_count: "x" },
+      { ...riderRowBase, invalid_released_count: "x" },
+    ]
+    for (const row of riderInvalid) {
+      await expect(
+        service.readRiderPerformanceEarningsInTransaction(transactionReturning([row]), period),
+      ).rejects.toMatchObject({ code: "INTERNAL_ERROR", statusCode: 500 })
+    }
   })
 })

@@ -1316,7 +1316,7 @@ describe("Seller Earnings", () => {
     expect(html).toContain("NGN 19000.0000")
     expect(html).toContain("Gross earnings (latest page)")
     expect(html).toContain("Summary tiles show the server summary for the newest earnings page")
-    expect(html).toContain("Released")
+    expect(html).toContain("Outcome")
     expect(html).toContain("500 bps")
     expect(html).toContain("Eligible to withdraw")
     expect(html).toContain("Withdraw earnings")

@@ -1239,7 +1239,7 @@ describe("Logistics Earnings and Analysis", () => {
     expect(html).toContain("Earnings &amp; payouts")
     expect(html).toContain("Gross earnings (latest page)")
     expect(html).toContain("Platform fee (latest page)")
-    expect(html).toContain("Net released payout (latest page)")
+    expect(html).toContain("Net ledger-reconciled payout (latest page)")
     expect(html.match(/Server summary for newest earnings page/g) ?? []).toHaveLength(3)
     expect(html).not.toContain("Server-released split gross")
     expect(html).not.toContain("Server-returned delivery margin")

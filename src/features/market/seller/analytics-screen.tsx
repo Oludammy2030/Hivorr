@@ -65,7 +65,7 @@ export function SellerAnalyticsView({
       <SellerPageHeader
         eyebrow="Seller business performance"
         title="Sales Analysis"
-        description="Sales revenue and product performance, separate from wallet funds. Figures are server-derived from orders and released ledger postings."
+        description="Sales revenue and product performance, separate from wallet funds. Figures are server-derived from orders and ledger-reconciled reportable settlements."
         action={
           <div
             role="group"
@@ -419,8 +419,9 @@ export function SellerAnalyticsView({
         )}
         <div style={{ marginTop: 10 }}>
           <SellerFieldNote>
-            Only released ledger-reconciled orders contribute to gross sales, seller fees and net
-            payout. The browser performs no revenue, fee, profit, payout or ranking calculation.
+            Only ledger-reconciled reportable settlements (released and partially refunded)
+            contribute to gross sales, seller fees and net payout. The browser performs no revenue,
+            fee, profit, payout or ranking calculation.
           </SellerFieldNote>
         </div>
       </Card>
