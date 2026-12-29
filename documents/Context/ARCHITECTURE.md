@@ -1138,7 +1138,7 @@ public interface. A module never reads another module's tables directly.
 | 9 | **Administration & Governance** | `admin` | admin roles, review queues, moderation, configuration, audit access, disputes, staff scopes, partner programme, typed approval requests/decisions (including engineering decision action branches) | all (read models only); Engineering Update Management approval-decision synchronisation |
 | 10 | **Shared Platform Services** | `platform` | taxonomy registry, feature flags, media, search, audit log, reference numbers, geo | — |
 | 11 | **Engineering Update Management** | `engineering` | software inventory, SBOM imports, advisory observations, registry release observations, source health, monitor and alert job leases, engineering update-decision and risk-acceptance records, founder Telegram alert and daily-digest delivery state (`engineering.telegram_alerts`), read-only GitHub release/deployment evidence snapshots (`engineering.release_evidence`) | Admin approval engine (`admin.approval_requests`/`admin.decide_approval`, typed engineering actions), Identity (actor display snapshots), Telegram Bot API (fixed-origin outbound founder operational alerts only), GitHub REST API (fixed-origin read-only GET release/deployment evidence only), and read-only/decision Control Portal surfaces |
-| 12 | **Hivorr Security Intelligence (HSI)** | `security` | bounded append-only security events (`security.events`), private R2 security evidence metadata with SHA-256 and scan state (`security.evidence`), append-only evidence access audit (`security.evidence_access`); Phase 2 telemetry/evidence foundation only | Identity and governance authority (`admin.security.read`/`admin.security.manage`), platform audit log, existing private R2 storage and ClamAV scanner worker patterns, and read-only Control Portal API/client surface |
+| 12 | **Hivorr Security Intelligence (HSI)** | `security` | bounded append-only security events (`security.events`), private R2 security evidence metadata with SHA-256 and scan state (`security.evidence`), append-only evidence access audit (`security.evidence_access`), approved deterministic defensive rule catalogue (`security.defensive_rules`) and append-only defensive action decisions (`security.defensive_actions`); Phases 2–3 foundation only | Identity and governance authority (`admin.security.read`/`admin.security.manage`), platform audit log, existing private R2 storage and ClamAV scanner worker patterns, and read-only Control Portal API/client surface |
 
 **Two additions to the previous list**, both consequences of §4: staff scopes and partner programme
 records live in module 9 (governance), and **geo** is named explicitly in module 10 rather than
@@ -1239,6 +1239,24 @@ provider credentials or SIEM export; data remains internal to PostgreSQL, privat
 through the existing storage adapter, and the existing ClamAV scanner path, classified
 Internal/sensitive/restricted as recorded on each record. Retention periods and any external
 telemetry-provider data-processing record remain `[OPEN]` and require separate founder approval.
+
+**HSI Phase 3 deterministic defensive controls foundation (HSI-003, 29 December 2026).** Founder-authorised
+internal deterministic controls extend the `security` schema with an append-only approved
+`security.defensive_rules` catalogue (category, optional exact event type, minimum severity,
+priority, bounded action directive and approval flag) and append-only `security.defensive_actions`
+decision/audit records. A pure deterministic evaluator matches rules by exact category, optional
+event type, severity threshold and priority (failing closed on unimplemented non-empty conditions);
+`SecurityService.recordEvent` applies the matched directive to the event and deduplicates the action
+record. Non-observed actions record `result = unknown` truthfully because no external enforcement
+adapter exists in Phase 3; the table never claims a block/rate-limit/rejection was externally
+executed. Internal reads (`GET /v1/control/security/defense/rules` and
+`/defense/actions`) are control-only, capability-gated by `admin.security.read`, rate-limited,
+audited and cursor-bounded; no public ingestion, action-execution endpoint, external
+Cloudflare/WAF/provider call or credential, production change, automated external containment,
+AI/agent, ORACLE/Telegram, GitHub write, Control Room UI or retention deletion exists in Phase 3.
+API-19 / DAT-33 integration record: Phase 3 adds no external service or data transfer; all rules,
+decisions and audit remain internal to PostgreSQL and the existing API/module audit path. Retention
+periods and external enforcement/provider approvals remain `[OPEN]`.
 
 ### 9.3 How modules communicate
 

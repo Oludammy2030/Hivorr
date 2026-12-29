@@ -219245,7 +219245,11 @@
                             "type": "string",
                             "enum": [
                               "none",
-                              "observed"
+                              "observed",
+                              "rejected",
+                              "rate_limited",
+                              "blocked",
+                              "quarantined"
                             ]
                           },
                           "defensiveResult": {
@@ -219339,6 +219343,1363 @@
                     "limit",
                     "nextCursor",
                     "events"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is not allowed to perform this action",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource was not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with the current state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error occurred",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service is temporarily unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/control/security/defense/rules": {
+      "get": {
+        "operationId": "listSecurityDefenseRules",
+        "summary": "Read the approved deterministic defensive rule catalogue",
+        "tags": [
+          "security"
+        ],
+        "x-hivorr-audience": [
+          "control"
+        ],
+        "x-hivorr-expected": [
+          403,
+          429
+        ],
+        "security": [
+          {
+            "controlSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The append-only approved deterministic rule catalogue for a caller holding admin.security.read; rules are activation-priority ordered, read-only and carry no execution side effect",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "generatedAt": {
+                      "type": "string"
+                    },
+                    "rules": {
+                      "maxItems": 100,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "ruleKey": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "category": {
+                            "type": "string",
+                            "enum": [
+                              "authentication",
+                              "authorization",
+                              "api_abuse",
+                              "malware",
+                              "data_access",
+                              "configuration",
+                              "infrastructure",
+                              "other"
+                            ]
+                          },
+                          "eventType": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "minSeverity": {
+                            "type": "string",
+                            "enum": [
+                              "critical",
+                              "high",
+                              "medium",
+                              "low",
+                              "informational",
+                              "unknown"
+                            ]
+                          },
+                          "action": {
+                            "type": "string",
+                            "enum": [
+                              "observed",
+                              "rejected",
+                              "rate_limited",
+                              "blocked",
+                              "quarantined"
+                            ]
+                          },
+                          "requiresApproval": {
+                            "type": "boolean"
+                          },
+                          "priority": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 1000
+                          },
+                          "conditions": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "additionalProperties": {}
+                          }
+                        },
+                        "required": [
+                          "ruleKey",
+                          "name",
+                          "description",
+                          "category",
+                          "eventType",
+                          "minSeverity",
+                          "action",
+                          "requiresApproval",
+                          "priority",
+                          "conditions"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "generatedAt",
+                    "rules"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is not allowed to perform this action",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource was not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with the current state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error occurred",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service is temporarily unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/control/security/defense/actions": {
+      "get": {
+        "operationId": "listSecurityDefenseActions",
+        "summary": "Read bounded recent deterministic defensive action decisions",
+        "tags": [
+          "security"
+        ],
+        "x-hivorr-audience": [
+          "control"
+        ],
+        "x-hivorr-expected": [
+          400,
+          403,
+          429
+        ],
+        "security": [
+          {
+            "controlSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ruleKey",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bounded newest-first deterministic defensive action audit with opaque cursor continuation for a caller holding admin.security.read; no raw network identifier or secret is exposed and non-observed results remain truthfully unknown pending an approved enforcement adapter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "generatedAt": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 100
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "actions": {
+                      "maxItems": 100,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "ruleKey": {
+                            "type": "string"
+                          },
+                          "eventId": {
+                            "type": "string"
+                          },
+                          "action": {
+                            "type": "string",
+                            "enum": [
+                              "observed",
+                              "rejected",
+                              "rate_limited",
+                              "blocked",
+                              "quarantined"
+                            ]
+                          },
+                          "result": {
+                            "type": "string",
+                            "enum": [
+                              "not_applicable",
+                              "success",
+                              "failure",
+                              "unknown"
+                            ]
+                          },
+                          "targetKind": {
+                            "type": "string",
+                            "enum": [
+                              "network_identifier",
+                              "actor_user",
+                              "resource",
+                              "system"
+                            ]
+                          },
+                          "targetHash": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "correlationId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "recordedByService": {
+                            "type": "string"
+                          },
+                          "metadata": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "additionalProperties": {}
+                          },
+                          "occurredAt": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "ruleKey",
+                          "eventId",
+                          "action",
+                          "result",
+                          "targetKind",
+                          "targetHash",
+                          "reason",
+                          "correlationId",
+                          "recordedByService",
+                          "metadata",
+                          "occurredAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "generatedAt",
+                    "limit",
+                    "nextCursor",
+                    "actions"
                   ],
                   "additionalProperties": false
                 }

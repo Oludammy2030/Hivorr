@@ -42,7 +42,14 @@ export type SecuritySeverity = (typeof SECURITY_SEVERITIES)[number]
 export const SECURITY_CLASSIFICATIONS = ["internal", "sensitive", "restricted"] as const
 export type SecurityClassification = (typeof SECURITY_CLASSIFICATIONS)[number]
 
-export const SECURITY_DEFENSIVE_ACTIONS = ["none", "observed"] as const
+export const SECURITY_DEFENSIVE_ACTIONS = [
+  "none",
+  "observed",
+  "rejected",
+  "rate_limited",
+  "blocked",
+  "quarantined",
+] as const
 export type SecurityDefensiveAction = (typeof SECURITY_DEFENSIVE_ACTIONS)[number]
 
 export const SECURITY_DEFENSIVE_RESULTS = [

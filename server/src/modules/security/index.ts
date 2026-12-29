@@ -7,6 +7,18 @@
  * behaviour lives here.
  */
 export {
+  DEFENSIVE_RULE_ACTIONS,
+  defensiveResultForAction,
+  evaluateSecurityDefense,
+  isDefensiveRuleAction,
+} from "./defense"
+export type {
+  DefensiveDecision,
+  DefensiveEventFacts,
+  DefensiveRule,
+  DefensiveRuleAction,
+} from "./defense"
+export {
   SECURITY_ACCESS_RESULTS,
   SECURITY_ACCESS_TYPES,
   SECURITY_AUTH_RESULTS,
@@ -58,6 +70,11 @@ export type {
 } from "./security"
 export { SecurityService } from "./security.service"
 export type {
+  DefensiveActionView,
+  DefensiveRuleView,
+  SecurityDefenseActionListFilters,
+  SecurityDefenseActionListResult,
+  SecurityDefenseRuleListResult,
   SecurityEventAppendResult,
   SecurityEventListFilters,
   SecurityEventListResult,

@@ -17058,22 +17058,23 @@ try {
       order by c.relname`,
   )
   assert(
-    securityTables.rowCount === 3 &&
+    securityTables.rowCount === 5 &&
       securityTables.rows.every((row) => row.relrowsecurity && row.relforcerowsecurity),
-    "three security tables exist and all force RLS",
+    "five security tables exist and all force RLS",
   )
   const securityApiPolicies = await testClient.query(
     `select count(*)::int as count
        from pg_policies
       where schemaname = 'security'
         and policyname in (
-          'events_select_api', 'evidence_select_api', 'evidence_access_select_api'
+          'events_select_api', 'evidence_select_api', 'evidence_access_select_api',
+          'defensive_rules_select_api', 'defensive_actions_select_api'
         )
         and qual like '%admin.security.read%'`,
   )
   assert(
-    securityApiPolicies.rows[0].count === 3,
-    "all three security tables have capability-gated API select policies",
+    securityApiPolicies.rows[0].count === 5,
+    "all five security tables have capability-gated API select policies",
   )
   const securityDefinerPolicies = await testClient.query(
     `select policyname, cmd, roles
@@ -17083,7 +17084,7 @@ try {
       order by policyname`,
   )
   assert(
-    securityDefinerPolicies.rowCount === 3 &&
+    securityDefinerPolicies.rowCount === 5 &&
       securityDefinerPolicies.rows.every(
         (row) =>
           row.cmd === "ALL" &&
@@ -17093,7 +17094,7 @@ try {
           !row.roles.includes("hivorr_worker") &&
           !row.roles.includes("hivorr_readonly"),
       ),
-    "all three security tables have migration-owner-only definer policies under forced RLS",
+    "all five security tables have migration-owner-only definer policies under forced RLS",
   )
   const securityTriggerRows = await testClient.query(
     `select c.relname, t.tgname
@@ -17111,6 +17112,10 @@ try {
     "security_evidence_no_truncate",
     "security_evidence_access_immutable",
     "security_evidence_access_no_truncate",
+    "security_defensive_rules_immutable",
+    "security_defensive_rules_no_truncate",
+    "security_defensive_actions_immutable",
+    "security_defensive_actions_no_truncate",
   ]) {
     assert(securityTriggerNames.has(triggerName), `security trigger ${triggerName} exists`)
   }
@@ -17149,6 +17154,13 @@ try {
        has_function_privilege('hivorr_worker', 'security.record_evidence_scan(uuid,text,text,text)', 'execute') as worker_record_scan,
        has_function_privilege('hivorr_api', 'security.release_evidence_scan(uuid,text,text)', 'execute') as api_release_scan,
        has_function_privilege('hivorr_worker', 'security.release_evidence_scan(uuid,text,text)', 'execute') as worker_release_scan,
+       has_function_privilege('public', 'security.get_defensive_rules()', 'execute') as public_rules,
+       has_function_privilege('hivorr_api', 'security.get_defensive_rules()', 'execute') as api_rules,
+       has_function_privilege('hivorr_worker', 'security.get_defensive_rules()', 'execute') as worker_rules,
+       has_function_privilege('public', 'security.record_defensive_action(uuid,text,text,text,text,text,text,text,jsonb)', 'execute') as public_defense_action,
+       has_function_privilege('hivorr_api', 'security.record_defensive_action(uuid,text,text,text,text,text,text,text,jsonb)', 'execute') as api_defense_action,
+       has_function_privilege('hivorr_worker', 'security.record_defensive_action(uuid,text,text,text,text,text,text,text,jsonb)', 'execute') as worker_defense_action,
+       has_function_privilege('hivorr_readonly', 'security.get_defensive_rules()', 'execute') as readonly_rules,
        has_schema_privilege('hivorr_readonly', 'security', 'usage') as readonly_schema,
        has_table_privilege('hivorr_api', 'security.events', 'select') as api_events_select,
        has_table_privilege('hivorr_api', 'security.events', 'insert') as api_events_insert,
@@ -17163,7 +17175,13 @@ try {
        has_table_privilege('hivorr_worker', 'security.evidence', 'insert') as worker_evidence_insert,
        has_table_privilege('hivorr_worker', 'security.evidence', 'update') as worker_evidence_update,
        has_table_privilege('hivorr_worker', 'security.evidence_access', 'select') as worker_access_select,
-       has_table_privilege('hivorr_worker', 'security.evidence_access', 'insert') as worker_access_insert`,
+       has_table_privilege('hivorr_worker', 'security.evidence_access', 'insert') as worker_access_insert,
+       has_table_privilege('hivorr_api', 'security.defensive_rules', 'select') as api_def_rules_select,
+       has_table_privilege('hivorr_api', 'security.defensive_rules', 'insert') as api_def_rules_insert,
+       has_table_privilege('hivorr_api', 'security.defensive_actions', 'select') as api_def_actions_select,
+       has_table_privilege('hivorr_api', 'security.defensive_actions', 'insert') as api_def_actions_insert,
+       has_table_privilege('hivorr_worker', 'security.defensive_rules', 'select') as worker_def_rules_select,
+       has_table_privilege('hivorr_worker', 'security.defensive_actions', 'select') as worker_def_actions_select`,
   )
   const securityGrantRow = securityGrants.rows[0]
   assert(
@@ -17185,7 +17203,20 @@ try {
       securityGrantRow.worker_record_scan === true &&
       securityGrantRow.api_release_scan === false &&
       securityGrantRow.worker_release_scan === true &&
+      securityGrantRow.public_rules === false &&
+      securityGrantRow.api_rules === true &&
+      securityGrantRow.worker_rules === true &&
+      securityGrantRow.public_defense_action === false &&
+      securityGrantRow.api_defense_action === true &&
+      securityGrantRow.worker_defense_action === true &&
+      securityGrantRow.readonly_rules === false &&
       securityGrantRow.readonly_schema === false &&
+      securityGrantRow.api_def_rules_select === true &&
+      securityGrantRow.api_def_rules_insert === false &&
+      securityGrantRow.api_def_actions_select === true &&
+      securityGrantRow.api_def_actions_insert === false &&
+      securityGrantRow.worker_def_rules_select === false &&
+      securityGrantRow.worker_def_actions_select === false &&
       securityGrantRow.api_events_select === true &&
       securityGrantRow.api_events_insert === false &&
       securityGrantRow.api_events_update === false &&
@@ -17210,6 +17241,8 @@ try {
     "security.claim_evidence_for_scan(text,integer,bigint)",
     "security.record_evidence_scan(uuid,text,text,text)",
     "security.release_evidence_scan(uuid,text,text)",
+    "security.get_defensive_rules()",
+    "security.record_defensive_action(uuid,text,text,text,text,text,text,text,jsonb)",
   ]) {
     const metadata = await testClient.query(
       `select p.prosecdef as secdef,
@@ -17946,6 +17979,227 @@ try {
       [],
       "P0001",
       "security evidence access rows reject truncate",
+    )
+
+    // ---- HSI Phase 3 deterministic defensive controls ----
+    const seededRules = await testClient.query(
+      "select rule_key, action, priority from security.defensive_rules order by priority, rule_key",
+    )
+    assert(
+      seededRules.rowCount >= 5 &&
+        seededRules.rows[0]?.rule_key === "malware.detected.quarantined" &&
+        seededRules.rows.some((row) => row.rule_key === "api_abuse.high.rate_limited"),
+      "approved deterministic defensive rules are seeded in priority order",
+    )
+    const rulesFunction = await testClient.query("select * from security.get_defensive_rules()")
+    assert(
+      rulesFunction.rowCount >= 5 &&
+        rulesFunction.rows[0]?.action === "quarantined" &&
+        rulesFunction.rows.some(
+          (row) => row.rule_key === "infrastructure.critical.observed" && row.requires_approval,
+        ),
+      "get_defensive_rules returns the approved catalogue with approval flags",
+    )
+    await expectDbSqlState(
+      "update security.defensive_rules set name = 'changed' where rule_key = 'malware.detected.quarantined'",
+      [],
+      "42501",
+      "defensive rules reject update",
+    )
+    await expectDbSqlState(
+      "delete from security.defensive_rules where rule_key = 'malware.detected.quarantined'",
+      [],
+      "42501",
+      "defensive rules reject delete",
+    )
+    await testClient.query("savepoint defense_rules_truncate_guard")
+    await testClient.query(
+      "alter table security.defensive_actions drop constraint defensive_actions_rule_key_fkey",
+    )
+    let rulesTruncateFailure
+    try {
+      await testClient.query("truncate security.defensive_rules")
+    } catch (error) {
+      rulesTruncateFailure = error
+    }
+    await testClient.query("rollback to savepoint defense_rules_truncate_guard")
+    assert(
+      rulesTruncateFailure?.code === "P0001" &&
+        String(rulesTruncateFailure?.message).includes(
+          "security.defensive_rules is append-only and cannot be truncated",
+        ),
+      "defensive rules reject truncate via their guard trigger",
+    )
+
+    await testClient.query("set local role hivorr_api")
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityReaderAccountId,
+      securityReaderId,
+    ])
+    await expectDbSqlState(
+      "insert into security.defensive_rules (rule_key, name, description, category, min_severity, action) values ('probe.rule', 'Probe rule', 'Probe description', 'other', 'low', 'observed')",
+      [],
+      "42501",
+      "API cannot insert defensive rules directly",
+    )
+    const readerRules = await testClient.query(
+      "select count(*)::int as count from security.defensive_rules",
+    )
+    assert(
+      readerRules.rows[0].count >= 5,
+      "API reader with admin.security.read sees the defensive rule catalogue",
+    )
+    const actionParams = [
+      securityEventId,
+      "api_abuse.high.rate_limited",
+      "rate_limited",
+      "unknown",
+      "network_identifier",
+      "a".repeat(64),
+      "Deterministic defensive decision for database test",
+      "security-db-correlation-1",
+      JSON.stringify({ requiresApproval: false }),
+    ]
+    const defenseAction = await testClient.query(
+      "select security.record_defensive_action($1, $2, $3, $4, $5, $6, $7, $8, $9) as id",
+      actionParams,
+    )
+    const defenseActionId = defenseAction.rows[0]?.id
+    assert(typeof defenseActionId === "string", "defensive action audit row is created")
+    const duplicateDefenseAction = await testClient.query(
+      "select security.record_defensive_action($1, $2, $3, $4, $5, $6, $7, $8, $9) as id",
+      actionParams,
+    )
+    assert(
+      duplicateDefenseAction.rows[0]?.id === defenseActionId,
+      "defensive action dedupe returns the existing action id",
+    )
+    const readerActions = await testClient.query(
+      "select count(*)::int as count from security.defensive_actions",
+    )
+    assert(
+      readerActions.rows[0].count === 1,
+      "API reader with admin.security.read sees defensive action rows",
+    )
+    await expectDbSqlState(
+      "insert into security.defensive_actions (rule_key, event_id, action, result, target_kind, reason) values ('malware.detected.quarantined', $1, 'quarantined', 'unknown', 'system', 'Direct insert defensive action probe')",
+      [securityEventId],
+      "42501",
+      "API cannot insert defensive action rows directly",
+    )
+    await expectDbSqlState(
+      "select security.record_defensive_action($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+      [
+        securityEventId,
+        "api_abuse.high.rate_limited",
+        "rejected",
+        "unknown",
+        "system",
+        null,
+        "Rule action mismatch probe",
+        null,
+        "{}",
+      ],
+      "22023",
+      "defensive action must match the catalogue rule action",
+    )
+    await expectDbSqlState(
+      "select security.record_defensive_action($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+      [
+        securityEventId,
+        "no.such_rule",
+        "observed",
+        "not_applicable",
+        "system",
+        null,
+        "Unknown rule defensive action probe",
+        null,
+        "{}",
+      ],
+      "P0002",
+      "defensive action requires an existing catalogue rule",
+    )
+    await expectDbSqlState(
+      "select security.record_defensive_action($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+      [
+        securityEventId,
+        "api_abuse.high.rate_limited",
+        "rate_limited",
+        "unknown",
+        "network_identifier",
+        "bad-hash",
+        "Invalid target hash defensive action probe",
+        null,
+        "{}",
+      ],
+      "22023",
+      "defensive action target hash must be a SHA-256 digest",
+    )
+    await expectDbSqlState(
+      "select security.record_defensive_action($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+      [
+        securityEventId,
+        "api_abuse.high.rate_limited",
+        "rate_limited",
+        "unknown",
+        "system",
+        null,
+        "no",
+        null,
+        "{}",
+      ],
+      "22023",
+      "defensive action reason is bounded",
+    )
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityOutsiderAccountId,
+      securityOutsiderId,
+    ])
+    const outsiderRules = await testClient.query(
+      "select count(*)::int as count from security.defensive_rules",
+    )
+    const outsiderActions = await testClient.query(
+      "select count(*)::int as count from security.defensive_actions",
+    )
+    assert(
+      outsiderRules.rows[0].count === 0 && outsiderActions.rows[0].count === 0,
+      "API caller without admin.security.read sees no defensive rules or actions",
+    )
+    await testClient.query("reset role")
+    await expectDbSqlState(
+      "update security.defensive_actions set reason = 'changed' where id = $1",
+      [defenseActionId],
+      "42501",
+      "defensive actions reject update",
+    )
+    await expectDbSqlState(
+      "delete from security.defensive_actions where id = $1",
+      [defenseActionId],
+      "42501",
+      "defensive actions reject delete",
+    )
+    await expectSecurityGuardError(
+      "truncate security.defensive_actions",
+      "security.defensive_actions is append-only and cannot be truncated",
+      "defensive actions reject truncate",
+    )
+    const defenseEvent = await testClient.query(
+      "select event_id, inserted from security.append_event($1::jsonb)",
+      [
+        JSON.stringify({
+          ...securityEventPayload,
+          eventType: "api.rate_limited",
+          category: "api_abuse",
+          severity: "high",
+          defensiveAction: "rate_limited",
+          defensiveResult: "unknown",
+          dedupeFingerprint: "9".repeat(64),
+        }),
+      ],
+    )
+    assert(
+      defenseEvent.rows[0]?.inserted === true,
+      "security event accepts Phase 3 deterministic defensive action values",
     )
     await testClient.query("rollback")
   } catch (error) {

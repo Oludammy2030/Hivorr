@@ -9,6 +9,7 @@ import { parseBody, parseQuery } from "../common/validation"
 import { API_CONFIG, type ApiConfig } from "../config"
 import {
   registerSecurityEvidenceRequest,
+  securityDefenseActionListQuerySchema,
   securityEventListQuerySchema,
   securityEvidenceListQuerySchema,
   securityEvidenceUploadRequest,
@@ -107,6 +108,29 @@ export class SecurityController {
         limit: query.limit === undefined ? undefined : Number(query.limit),
         cursor: query.cursor,
         status: query.status as SecurityEvidenceStatus | undefined,
+      },
+      context,
+    )
+  }
+
+  @Get("defense/rules")
+  async listDefenseRules(@Req() request: FastifyRequest) {
+    const { context, identity } = await this.authorize(request, "admin.security.read")
+    this.limit(identity.userId, "read")
+    return this.security.listDefenseRules(identity, context)
+  }
+
+  @Get("defense/actions")
+  async listDefenseActions(@Req() request: FastifyRequest) {
+    const { context, identity } = await this.authorize(request, "admin.security.read")
+    this.limit(identity.userId, "read")
+    const query = parseQuery(securityDefenseActionListQuerySchema, request.query)
+    return this.security.listDefenseActions(
+      identity,
+      {
+        limit: query.limit === undefined ? undefined : Number(query.limit),
+        cursor: query.cursor,
+        ruleKey: query.ruleKey,
       },
       context,
     )

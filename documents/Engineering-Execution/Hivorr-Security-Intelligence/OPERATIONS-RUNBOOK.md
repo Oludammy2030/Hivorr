@@ -178,6 +178,37 @@ and no transition to it is implemented.
    sources could delay security evidence scanning. Phase 2 volume is expected to
    be low; revisit quotas/round-robin if HSI volume grows.
 
+## Phase 3 deterministic defensive controls (HSI-003)
+
+Phase 3 adds the approved internal deterministic rule catalogue and action-decision audit; it does
+not add external Cloudflare/WAF/provider calls, credentials, production changes or automated
+external blocking. The approved catalogue lives in append-only `security.defensive_rules` (seeded
+by migration; managed only by approved forward migrations) and is readable at
+`GET /v1/control/security/defense/rules` with `admin.security.read`.
+
+`SecurityService.recordEvent` evaluates the rules deterministically by exact category, optional
+exact event type, minimum severity and activation priority; rules with unimplemented non-empty
+conditions fail closed. A matched directive updates the event's `defensive_action` and appends one
+deduplicated row to `security.defensive_actions` (unique per event/rule/action). The action target is
+the hashed network identifier when present, otherwise a SHA-256 hash of the actor id, otherwise
+`system`; raw network identifiers and secrets are never stored.
+
+**Truthfulness:** non-observed actions (`rejected`, `rate_limited`, `blocked`, `quarantined`) are
+recorded with `result = unknown` because Phase 3 has no approved external/edge enforcement adapter;
+`observed` actions record `not_applicable`. Reading actions at
+`GET /v1/control/security/defense/actions` (bounded `limit`/`cursor`/`ruleKey`, audited, capability-
+gated) reports these truthful states and never implies that an external block occurred. Existing
+capability checks and evidence quarantine remain their own independently enforced controls.
+
+Operational notes: `security.defensive_rules` and `security.defensive_actions` are append-only
+(update/delete/truncate guards); `hivorr_api` has select-only table access plus approved definer
+functions `security.get_defensive_rules()` and `security.record_defensive_action(...)`; the worker
+has execute-only on those functions and no table access; `hivorr_readonly` has no access. No new
+configuration or secret is required. Future external enforcement (for example Cloudflare/WAF or a
+shared rate-limit store) requires a separate founder/vendor/credential decision, approved adapter,
+staging verification and update to this runbook; do not represent the current `unknown` results as
+enforced blocks.
+
 ## Limitations and open items
 
 - Retention values, deletion policy, legal-hold release procedure and
