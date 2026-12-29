@@ -537,40 +537,51 @@ export function createDeliveryHarness(options: DeliveryHarnessOptions = {}) {
       }
     }
     if (
-      q.startsWith("update logistics.delivery_confirmation_codes") &&
-      q.includes("set failed_attempts = $2")
+      q.includes("from logistics.record_delivery_confirmation_failure(") &&
+      q.includes("failed_attempts, locked_until")
     ) {
       const deliveryId = String(values[0])
-      const nextAttempts = Number(values[1])
       const row = state.confirmations.get(deliveryId)
       if (!row || row.used_at !== null || row.invalidated_at !== null) {
         return { rows: [], rowCount: 0 }
       }
-      const now = nextNow()
+      const now = currentNow()
+      if (row.locked_until !== null && row.locked_until > now) {
+        return {
+          rows: [{ failed_attempts: row.failed_attempts, locked_until: row.locked_until }],
+          rowCount: 1,
+        }
+      }
+      const nextAttempts = row.failed_attempts >= 5 ? 1 : row.failed_attempts + 1
+      const updatedAt = nextNow()
       row.failed_attempts = nextAttempts
-      row.locked_until = nextAttempts >= 5 ? new Date(now.getTime() + 15 * 60 * 1_000) : null
-      row.updated_at = now
-      return { rows: [], rowCount: 1 }
+      row.locked_until = nextAttempts >= 5 ? new Date(updatedAt.getTime() + 15 * 60 * 1_000) : null
+      row.updated_at = updatedAt
+      return {
+        rows: [{ failed_attempts: row.failed_attempts, locked_until: row.locked_until }],
+        rowCount: 1,
+      }
     }
     if (
-      q.startsWith("update logistics.delivery_confirmation_codes") &&
-      q.includes("set used_at = now()")
+      q.includes("logistics.consume_delivery_confirmation(") &&
+      q.trimStart().startsWith("select")
     ) {
       const deliveryId = String(values[0])
       const row = state.confirmations.get(deliveryId)
-      const now = nextNow()
+      const now = currentNow()
       const consumed =
         row !== undefined &&
         row.used_at === null &&
         row.invalidated_at === null &&
         (row.locked_until === null || row.locked_until <= now)
       if (row && consumed) {
-        row.used_at = now
+        const consumedAt = nextNow()
+        row.used_at = consumedAt
         row.failed_attempts = 0
         row.locked_until = null
-        row.updated_at = now
+        row.updated_at = consumedAt
       }
-      return { rows: [], rowCount: consumed ? 1 : 0 }
+      return { rows: [{ consumed }], rowCount: 1 }
     }
     if (q.includes("from identity.grants")) return { rows: [], rowCount: 0 }
     if (q.includes("from profile.activity_activations")) {

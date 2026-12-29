@@ -23,7 +23,6 @@ import {
   MarketInvoicesService,
   MarketOrdersService,
   MarketSellerOrdersService,
-  type MarketCheckoutService,
 } from "../server/src/modules/market"
 
 /**
@@ -142,7 +141,7 @@ function invoicesService() {
 }
 
 function buyerOrdersService() {
-  return new MarketOrdersService(adapterFor("hivorr_api"), {} as unknown as MarketCheckoutService)
+  return new MarketOrdersService(adapterFor("hivorr_api"), undefined)
 }
 
 function dispatchService() {

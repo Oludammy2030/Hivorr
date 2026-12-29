@@ -14,13 +14,8 @@ import {
   SplitSettlementService,
   WalletService,
 } from "../server/src/modules/finance"
-import type { GeoService } from "../server/src/modules/platform"
 import { ErrandsService } from "../server/src/modules/errands"
-import {
-  MarketOrdersService,
-  MarketSellerOrdersService,
-  type MarketCheckoutService,
-} from "../server/src/modules/market"
+import { MarketOrdersService, MarketSellerOrdersService } from "../server/src/modules/market"
 import { AutoReleaseRepository } from "../server/src/worker/auto-release-repository"
 import { AutoReleaseWorker } from "../server/src/worker/auto-release-worker"
 
@@ -128,12 +123,7 @@ function financeHarness(role: "hivorr_api" | "hivorr_worker" = "hivorr_api") {
 
 function ordersService(role: "hivorr_api" | "hivorr_worker" = "hivorr_api") {
   const f = financeHarness(role)
-  return new MarketOrdersService(
-    f.database,
-    {} as unknown as MarketCheckoutService,
-    f.split,
-    f.refunds,
-  )
+  return new MarketOrdersService(f.database, undefined, f.split, f.refunds)
 }
 
 function sellerOrdersService() {
@@ -143,7 +133,7 @@ function sellerOrdersService() {
 
 function errandsService(role: "hivorr_api" | "hivorr_worker" = "hivorr_api") {
   const f = financeHarness(role)
-  return new ErrandsService(f.database, {} as unknown as GeoService, f.split, f.refunds)
+  return new ErrandsService(f.database, undefined, f.split, f.refunds)
 }
 
 function actorFor(account: Account, audience: "app" | "control" = "app") {

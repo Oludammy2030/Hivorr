@@ -10941,7 +10941,13 @@ try {
     "logistics has narrow definer read/write policies for dispatch, expiry, delivery helpers and confirmation state",
   )
   const confirmationDefinerFunctions = await testClient.query(
-    `select count(*)::int as count
+    `select p.proname,
+            p.prosecdef,
+            coalesce(array_to_string(p.proconfig, ','), '') as config,
+            has_function_privilege('hivorr_api', p.oid, 'execute') as api_execute,
+            has_function_privilege('hivorr_worker', p.oid, 'execute') as worker_execute,
+            has_function_privilege('hivorr_readonly', p.oid, 'execute') as readonly_execute,
+            has_function_privilege('public', p.oid, 'execute') as public_execute
        from pg_proc p
        join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'logistics'
@@ -10950,12 +10956,27 @@ try {
           'ensure_delivery_confirmation',
           'record_delivery_confirmation_failure',
           'consume_delivery_confirmation'
-        )`,
+        )
+      order by p.proname`,
   )
   assert(
-    confirmationDefinerFunctions.rows[0].count === 0,
-    "no confirmation security-definer helper exists in the logistics schema",
+    JSON.stringify(confirmationDefinerFunctions.rows.map((row) => row.proname)) ===
+      JSON.stringify(["consume_delivery_confirmation", "record_delivery_confirmation_failure"]),
+    "only the two G4-008 POD confirmation definer helpers exist in the logistics schema",
   )
+  for (const row of confirmationDefinerFunctions.rows) {
+    assert(
+      row.prosecdef === true && row.config.includes("search_path="),
+      `POD confirmation definer helper ${row.proname} pins search_path`,
+    )
+    assert(
+      row.api_execute === true &&
+        row.worker_execute === false &&
+        row.readonly_execute === false &&
+        row.public_execute === false,
+      `POD confirmation definer helper ${row.proname} has API-only execute grants`,
+    )
+  }
   const confirmationTriggerSecurity = await testClient.query(
     `select p.prosecdef
        from pg_proc p
@@ -11154,10 +11175,10 @@ try {
     ["delivery_confirmation_codes", "code_hash", "insert", true],
     ["delivery_confirmation_codes", "key_id", "insert", true],
     ["delivery_confirmation_codes", "failed_attempts", "insert", false],
-    ["delivery_confirmation_codes", "failed_attempts", "update", true],
-    ["delivery_confirmation_codes", "locked_until", "update", true],
-    ["delivery_confirmation_codes", "used_at", "update", true],
-    ["delivery_confirmation_codes", "invalidated_at", "update", true],
+    ["delivery_confirmation_codes", "failed_attempts", "update", false],
+    ["delivery_confirmation_codes", "locked_until", "update", false],
+    ["delivery_confirmation_codes", "used_at", "update", false],
+    ["delivery_confirmation_codes", "invalidated_at", "update", false],
     ["delivery_confirmation_codes", "code_hash", "update", false],
     ["delivery_confirmation_codes", "key_id", "update", false],
     ["delivery_confirmation_codes", "delivery_id", "update", false],
@@ -12551,14 +12572,20 @@ try {
     ).rows[0].count === 1,
     "requester participant reads confirmation key-id metadata under forced RLS",
   )
+  let dlvRequesterConfirmationUpdateRejected = false
+  await testClient.query("savepoint delivery_confirmation_requester_update_guard")
+  try {
+    await testClient.query(
+      "update logistics.delivery_confirmation_codes set failed_attempts = 1 where delivery_id = $1",
+      [dlvDeliveryId],
+    )
+  } catch (error) {
+    dlvRequesterConfirmationUpdateRejected = error?.code === "42501"
+    await testClient.query("rollback to savepoint delivery_confirmation_requester_update_guard")
+  }
   assert(
-    (
-      await testClient.query(
-        "update logistics.delivery_confirmation_codes set failed_attempts = 1 where delivery_id = $1",
-        [dlvDeliveryId],
-      )
-    ).rowCount === 0,
-    "rls refuses requester confirmation-state update",
+    dlvRequesterConfirmationUpdateRejected,
+    "api has no direct confirmation-state update grant for requester or rider",
   )
   let dlvRequesterConfirmationInsertRejected = false
   await testClient.query("savepoint delivery_confirmation_requester_insert_guard")
@@ -12600,14 +12627,20 @@ try {
     ).rowCount === 0,
     "rls refuses another account's delivery update",
   )
+  let dlvOutsiderConfirmationUpdateRejected = false
+  await testClient.query("savepoint delivery_confirmation_outsider_update_guard")
+  try {
+    await testClient.query(
+      "update logistics.delivery_confirmation_codes set failed_attempts = 1 where delivery_id = $1",
+      [dlvDeliveryId],
+    )
+  } catch (error) {
+    dlvOutsiderConfirmationUpdateRejected = error?.code === "42501"
+    await testClient.query("rollback to savepoint delivery_confirmation_outsider_update_guard")
+  }
   assert(
-    (
-      await testClient.query(
-        "update logistics.delivery_confirmation_codes set failed_attempts = 1 where delivery_id = $1",
-        [dlvDeliveryId],
-      )
-    ).rowCount === 0,
-    "rls refuses non-rider confirmation-state update",
+    dlvOutsiderConfirmationUpdateRejected,
+    "api has no direct confirmation-state update grant for non-riders",
   )
   let dlvOutsiderConfirmationInsertRejected = false
   await testClient.query("savepoint delivery_confirmation_outsider_insert_guard")
@@ -13070,32 +13103,53 @@ try {
     await testClient.query("rollback to savepoint delivery_confirmation_required_guard")
   }
   assert(dlvConfirmationRequiredRejected, "completion requires a consumed confirmation code")
+
+  // Direct SQL reset/direct-use probes: the API has no update grant on any
+  // confirmation state column.
+  for (const [column, value] of [
+    ["failed_attempts", "1"],
+    ["locked_until", "now() + interval '15 minutes'"],
+    ["used_at", "now()"],
+    ["invalidated_at", "now()"],
+  ]) {
+    let dlvDirectUpdateRejected = false
+    await testClient.query("savepoint delivery_confirmation_direct_update_guard")
+    try {
+      await testClient.query(
+        `update logistics.delivery_confirmation_codes
+            set ${column} = ${value}
+          where delivery_id = $1`,
+        [dlvDeliveryId],
+      )
+    } catch (error) {
+      dlvDirectUpdateRejected = error?.code === "42501"
+      await testClient.query("rollback to savepoint delivery_confirmation_direct_update_guard")
+    }
+    assert(
+      dlvDirectUpdateRejected,
+      `api cannot directly update confirmation ${column} (direct SQL reset/direct-use denied)`,
+    )
+  }
+
   let dlvConfirmationLockProbe = false
   await testClient.query("savepoint delivery_confirmation_lock_guard")
   try {
     for (let attempt = 1; attempt <= 5; attempt += 1) {
-      await testClient.query(
-        `update logistics.delivery_confirmation_codes
-            set failed_attempts = $2,
-                locked_until = case
-                  when $2 >= 5 then now() + interval '15 minutes'
-                  else null
-                end
-          where delivery_id = $1
-            and used_at is null
-            and invalidated_at is null`,
-        [dlvDeliveryId, attempt],
+      const failure = await testClient.query(
+        "select failed_attempts, locked_until from logistics.record_delivery_confirmation_failure($1)",
+        [dlvDeliveryId],
+      )
+      assert(
+        failure.rows[0]?.failed_attempts === attempt,
+        `confirmation failure attempt ${attempt} records monotonically through caller-bound function`,
       )
     }
+    const dlvLockedFailureAgain = await testClient.query(
+      "select failed_attempts, locked_until from logistics.record_delivery_confirmation_failure($1)",
+      [dlvDeliveryId],
+    )
     const dlvLockedConsume = await testClient.query(
-      `update logistics.delivery_confirmation_codes
-          set used_at = now(),
-              failed_attempts = 0,
-              locked_until = null
-        where delivery_id = $1
-          and used_at is null
-          and invalidated_at is null
-          and (locked_until is null or locked_until <= now())`,
+      "select logistics.consume_delivery_confirmation($1) as consumed",
       [dlvDeliveryId],
     )
     const dlvLockedState = await testClient.query(
@@ -13108,7 +13162,8 @@ try {
       [dlvDeliveryId],
     )
     dlvConfirmationLockProbe =
-      dlvLockedConsume.rowCount === 0 &&
+      dlvLockedConsume.rows[0]?.consumed === false &&
+      dlvLockedFailureAgain.rows[0]?.failed_attempts === 5 &&
       dlvLockedState.rows[0].failed_attempts === 5 &&
       dlvLockedState.rows[0].locked_until !== null &&
       dlvLockedState.rows[0].is_locked === true &&
@@ -13121,37 +13176,119 @@ try {
     dlvConfirmationLockProbe,
     "five failed confirmation attempts lock verification for fifteen minutes on the database clock",
   )
-  await testClient.query(
-    `update logistics.delivery_confirmation_codes
-        set failed_attempts = 5,
-            locked_until = now() - interval '1 second'
-      where delivery_id = $1`,
-    [dlvDeliveryId],
+
+  // Trigger monotonic guard: even a privileged direct SQL reset is refused
+  // once attempts have advanced, independently of the revoked API grant.
+  let dlvConfirmationResetGuard = false
+  await testClient.query("savepoint delivery_confirmation_reset_guard")
+  try {
+    await testClient.query(
+      "select failed_attempts, locked_until from logistics.record_delivery_confirmation_failure($1)",
+      [dlvDeliveryId],
+    )
+    await testClient.query(
+      "select failed_attempts, locked_until from logistics.record_delivery_confirmation_failure($1)",
+      [dlvDeliveryId],
+    )
+    await testClient.query("reset role")
+    try {
+      await testClient.query(
+        `update logistics.delivery_confirmation_codes
+            set failed_attempts = 0,
+                locked_until = null
+          where delivery_id = $1`,
+        [dlvDeliveryId],
+      )
+    } catch (error) {
+      dlvConfirmationResetGuard =
+        error?.code === "23514" &&
+        String(error?.message).includes("delivery_confirmation_attempt_transition_invalid")
+    }
+  } finally {
+    await testClient.query("rollback to savepoint delivery_confirmation_reset_guard")
+    await testClient.query("set local role hivorr_api")
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      dlvProviderId,
+      dlvProviderUserId,
+    ])
+  }
+  assert(
+    dlvConfirmationResetGuard,
+    "trigger refuses direct confirmation attempt reset (monotonic guard)",
   )
+
+  // Lock to five attempts, simulate time passing beyond the lock window, then
+  // consume once through the caller-bound function.
+  for (let attempt = 1; attempt <= 5; attempt += 1) {
+    await testClient.query(
+      "select failed_attempts, locked_until from logistics.record_delivery_confirmation_failure($1)",
+      [dlvDeliveryId],
+    )
+  }
+  await testClient.query("reset role")
+  await testClient.query("set session_replication_role = replica")
+  try {
+    await testClient.query(
+      "update logistics.delivery_confirmation_codes set locked_until = now() - interval '1 second' where delivery_id = $1",
+      [dlvDeliveryId],
+    )
+  } finally {
+    await testClient.query("set session_replication_role = origin")
+    await testClient.query("set local role hivorr_api")
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      dlvProviderId,
+      dlvProviderUserId,
+    ])
+  }
   const dlvConsumed = await testClient.query(
-    `update logistics.delivery_confirmation_codes
-        set used_at = now(),
-            failed_attempts = 0,
-            locked_until = null
-      where delivery_id = $1
-        and used_at is null
-        and invalidated_at is null
-        and (locked_until is null or locked_until <= now())`,
+    "select logistics.consume_delivery_confirmation($1) as consumed",
     [dlvDeliveryId],
   )
-  assert(dlvConsumed.rowCount === 1, "confirmation code is consumed once after lock expiry")
+  assert(
+    dlvConsumed.rows[0]?.consumed === true,
+    "confirmation code is consumed once after lock expiry",
+  )
   const dlvConsumedAgain = await testClient.query(
-    `update logistics.delivery_confirmation_codes
-        set used_at = now(),
-            failed_attempts = 0,
-            locked_until = null
-      where delivery_id = $1
-        and used_at is null
-        and invalidated_at is null
-        and (locked_until is null or locked_until <= now())`,
+    "select logistics.consume_delivery_confirmation($1) as consumed",
     [dlvDeliveryId],
   )
-  assert(dlvConsumedAgain.rowCount === 0, "consumed confirmation code cannot be reused")
+  assert(
+    dlvConsumedAgain.rows[0]?.consumed === false,
+    "consumed confirmation code cannot be reused",
+  )
+  const dlvConsumedState = await testClient.query(
+    "select failed_attempts, locked_until, used_at from logistics.delivery_confirmation_codes where delivery_id = $1",
+    [dlvDeliveryId],
+  )
+  assert(
+    dlvConsumedState.rows[0].failed_attempts === 0 &&
+      dlvConsumedState.rows[0].locked_until === null &&
+      dlvConsumedState.rows[0].used_at !== null,
+    "consume clears attempts and lock and stamps used_at server-side",
+  )
+  let dlvTerminalMutationRejected = false
+  await testClient.query("savepoint delivery_confirmation_terminal_guard")
+  try {
+    await testClient.query("reset role")
+    try {
+      await testClient.query(
+        "update logistics.delivery_confirmation_codes set failed_attempts = 1 where delivery_id = $1",
+        [dlvDeliveryId],
+      )
+    } catch (error) {
+      dlvTerminalMutationRejected =
+        error?.code === "23514" &&
+        String(error?.message).includes("delivery_confirmation_terminal_state_immutable")
+    }
+  } finally {
+    await testClient.query("rollback to savepoint delivery_confirmation_terminal_guard")
+    await testClient.query("set local role hivorr_api")
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      dlvProviderId,
+      dlvProviderUserId,
+    ])
+  }
+  assert(dlvTerminalMutationRejected, "trigger refuses terminal confirmation-state mutation")
   await testClient.query(
     `update logistics.deliveries
         set status = 'DELIVERED', proof_note = '  Probe completed  '
@@ -13246,16 +13383,8 @@ try {
   )
   for (let attempt = 1; attempt <= 5; attempt += 1) {
     await testClient.query(
-      `update logistics.delivery_confirmation_codes
-          set failed_attempts = $2,
-              locked_until = case
-                when $2 >= 5 then now() + interval '15 minutes'
-                else null
-              end
-        where delivery_id = $1
-          and used_at is null
-          and invalidated_at is null`,
-      [dlvCancelDeliveryId, attempt],
+      "select failed_attempts, locked_until from logistics.record_delivery_confirmation_failure($1)",
+      [dlvCancelDeliveryId],
     )
   }
   await testClient.query("update logistics.deliveries set status = 'CANCELLED' where id = $1", [
@@ -13275,17 +13404,13 @@ try {
     "terminal FAILED/CANCELLED transition invalidates an unused confirmation code and clears attempts/lock",
   )
   const dlvInvalidatedConsume = await testClient.query(
-    `update logistics.delivery_confirmation_codes
-        set used_at = now(),
-            failed_attempts = 0,
-            locked_until = null
-      where delivery_id = $1
-        and used_at is null
-        and invalidated_at is null
-        and (locked_until is null or locked_until <= now())`,
+    "select logistics.consume_delivery_confirmation($1) as consumed",
     [dlvCancelDeliveryId],
   )
-  assert(dlvInvalidatedConsume.rowCount === 0, "invalidated confirmation code cannot be consumed")
+  assert(
+    dlvInvalidatedConsume.rows[0]?.consumed === false,
+    "invalidated confirmation code cannot be consumed",
+  )
   let dlvInvalidatedReuseRejected = false
   await testClient.query("savepoint delivery_confirmation_invalidated_guard")
   try {
@@ -13294,12 +13419,13 @@ try {
       [dlvCancelDeliveryId],
     )
   } catch (error) {
-    dlvInvalidatedReuseRejected =
-      error?.code === "23514" &&
-      String(error?.message).includes("delivery_confirmation_terminal_conflict")
+    dlvInvalidatedReuseRejected = error?.code === "42501"
     await testClient.query("rollback to savepoint delivery_confirmation_invalidated_guard")
   }
-  assert(dlvInvalidatedReuseRejected, "invalidated confirmation code cannot be marked used")
+  assert(
+    dlvInvalidatedReuseRejected,
+    "api cannot mark an invalidated confirmation code used (direct update denied)",
+  )
   await testClient.query("rollback")
 
   // ---- Multi-party escrow funding and split settlement (EP-04-030) ----

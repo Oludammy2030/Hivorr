@@ -1237,6 +1237,11 @@ describe("Logistics Earnings and Analysis", () => {
   it("renders rider earnings verbatim and a server-reasoned tier_0 denial state", () => {
     const html = render("/earn/logistics/earnings", <LogisticsEarningsView {...earningsProps()} />)
     expect(html).toContain("Earnings &amp; payouts")
+    expect(html).toContain("Gross earnings (latest page)")
+    expect(html).toContain("Platform fee (latest page)")
+    expect(html).toContain("Net released payout (latest page)")
+    expect(html).toContain("Server summary for newest earnings page")
+    expect(html).not.toContain("Server-released split gross")
     expect(html).toContain("NGN 3600.0000")
     expect(html).toContain("NGN 720.0000")
     expect(html).toContain("NGN 2880.0000")

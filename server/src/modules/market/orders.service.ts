@@ -303,7 +303,9 @@ function splitActorFor(input: MarketActor, capability: string): SplitActor {
 export class MarketOrdersService {
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
-    @Inject(MarketCheckoutService) private readonly checkout: MarketCheckoutService,
+    @Optional()
+    @Inject(MarketCheckoutService)
+    private readonly checkout?: MarketCheckoutService,
     @Optional()
     @Inject(SplitSettlementService)
     private readonly splitSettlement?: SplitSettlementService,
@@ -311,6 +313,17 @@ export class MarketOrdersService {
     @Inject(CancellationRefundService)
     private readonly cancellationRefund?: CancellationRefundService,
   ) {}
+
+  private requireCheckout(): MarketCheckoutService {
+    if (!this.checkout) {
+      throw new ApiError(
+        "INTERNAL_ERROR",
+        "Checkout is not configured for this market order service instance.",
+        500,
+      )
+    }
+    return this.checkout
+  }
 
   async placeOrder(input: PlaceOrderInput): Promise<OrderDetail> {
     let deliveryAddress: PostalAddress
@@ -349,10 +362,13 @@ export class MarketOrdersService {
           const access = await this.loadAccess(transaction, input)
           assertOrderPlaceCapability(access)
 
-          const prepared: PreparedCheckout = await this.checkout.prepareInTransaction(transaction, {
-            accountId: input.accountId,
-            deliveryAddress,
-          })
+          const prepared: PreparedCheckout = await this.requireCheckout().prepareInTransaction(
+            transaction,
+            {
+              accountId: input.accountId,
+              deliveryAddress,
+            },
+          )
           const breakdown = prepared.quote.breakdown
 
           const store = await transaction.query<{ name: string }>(

@@ -583,7 +583,7 @@ export class ErrandsRatingsService {
     input: ErrandActor & { readonly riderAccountId: string },
   ): Promise<ErrandRiderRatingStats> {
     const riderAccountId = input.riderAccountId.trim()
-    if (!UUID_PATTERN.test(riderAccountId)) {
+    if (riderAccountId !== input.accountId || !UUID_PATTERN.test(riderAccountId)) {
       throw new ApiError("NOT_FOUND", "The rider rating aggregate was not found.", 404)
     }
     try {

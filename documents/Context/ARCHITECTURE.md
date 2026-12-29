@@ -1246,6 +1246,37 @@ update, installation, deployment or release promotion.
 | Soft delete | The exception, used only where retention requires it. Financial and audit records are never deleted. |
 | Roles | Dedicated least-privilege roles; the API role owns nothing (`database rules` §6.9) |
 
+#### Cross-schema finance↔admin dependency contract (G4-008 / L-06)
+
+The existing dual-control approval spine is **reused, not redesigned**, and creates a deliberate
+two-way dependency between the `finance` and `admin` schemas inside `SECURITY DEFINER` helpers.
+The contract below records ownership and migration ordering so the cycle stays controlled:
+
+| Direction | Owner / dependency | Contract |
+| --- | --- | --- |
+| `finance` → `admin` | `admin.actor_holds_platform_permission(uuid, text)` is the admin-owned permission predicate; `admin.activity_has_open_dispute(text, uuid)` is an admin-named narrow boolean read of open commerce disputes | `finance` reporting/reconciliation/refund/limit functions may call these read-only predicates to enforce `admin.report.read`/`admin.dispute.resolve` and the open-dispute auto-release block. `admin` owns their behaviour and grants; `finance` must not duplicate or inline the approval/permission tables. |
+| `admin` → `finance` | `admin.request_split_refund`, `admin.decide_split_refund`, `admin.commerce_dispute_view` and `admin.list_commerce_disputes` read or call `finance.split_settlements`, `finance.escrow_accounts` and `finance.escrow_held_amount` | These admin-schema helpers implement the procedural dual-control workflow over finance-owned ledger/escrow/split records (and are named for the admin capability that invokes them). `finance` owns the referenced tables, helper signatures and money invariants; the admin helpers must only read/transition them through the finance contract, never write finance tables directly. |
+
+**Ordering and change rules:**
+
+1. **Create dependencies before callers.** A migration that adds or changes a cross-schema
+   referenced table/helper must create or replace the referenced object before any SQL-language
+   function body that resolves it at creation time, and before any probe/seed that invokes the
+   caller. PL/pgSQL bodies resolve some names at execution time, but the dependency is treated as a
+   hard ordering requirement regardless of language.
+2. **Coordinate signature changes.** Any signature/grant change to `admin.actor_holds_platform_permission`,
+   `admin.activity_has_open_dispute`, `finance.escrow_held_amount` or the finance tables read by the
+   admin refund/dispute helpers requires a forward-only migration updating both sides and the
+   real-PostgreSQL probes (`pnpm test:db` and `pnpm test:integration:ep04`) in the same change;
+   no destructive drop/recreate across the boundary.
+3. **No new cross-boundary writes or exposure.** The cycle remains limited to these named helper
+   calls/reads. Both schemas stay unexposed module schemas (Data API disabled), forced RLS remains
+   enabled, and API access stays through allowlisted caller-bound functions; no table grant is
+   widened to bridge the schemas.
+4. **Review.** Changes touching either side of the contract are reviewed by the database and
+   finance/architect owners, and the dependency list is revisited at the production/G4 release
+   decision.
+
 ### 9.5 Migrations
 
 **[DECIDED]** Forward-only SQL migrations, versioned in the repository, reviewed like code, applied

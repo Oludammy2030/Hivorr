@@ -16,13 +16,8 @@ import {
   SplitSettlementService,
   WalletService,
 } from "../server/src/modules/finance"
-import type { GeoService } from "../server/src/modules/platform"
 import { ErrandsService } from "../server/src/modules/errands"
-import {
-  MarketOrdersService,
-  MarketSellerOrdersService,
-  type MarketCheckoutService,
-} from "../server/src/modules/market"
+import { MarketOrdersService, MarketSellerOrdersService } from "../server/src/modules/market"
 import { CommerceDisputeAdminService, CommerceDisputeService } from "../server/src/modules/admin"
 
 /**
@@ -148,14 +143,9 @@ function makeServices(role: "hivorr_api" | "hivorr_worker" = "hivorr_api") {
   const wallet = new WalletService(database)
   const split = new SplitSettlementService(database, ledger, escrow, wallet)
   const refunds = new CancellationRefundService(database, ledger, escrow, split)
-  const orders = new MarketOrdersService(
-    database,
-    {} as unknown as MarketCheckoutService,
-    split,
-    refunds,
-  )
+  const orders = new MarketOrdersService(database, undefined, split, refunds)
   const sellerOrders = new MarketSellerOrdersService(database, refunds)
-  const errands = new ErrandsService(database, {} as unknown as GeoService, split, refunds)
+  const errands = new ErrandsService(database, undefined, split, refunds)
   const disputes = new CommerceDisputeService(
     database,
     new CommerceDisputeAdminService(),
