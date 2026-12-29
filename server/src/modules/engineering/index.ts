@@ -17,6 +17,7 @@ export type {
   EngineeringLifecycleStatus,
   EngineeringOverviewSummary,
   EngineeringOverviewView,
+  EngineeringReleaseEvidenceView,
   EngineeringSeverity,
   EngineeringSourceRunView,
   EngineeringSourceStateView,

@@ -154,6 +154,43 @@ function decisionRows() {
   ]
 }
 
+function releaseEvidenceRows() {
+  return [
+    {
+      id: "ev1",
+      repository: "Oludammy2030/Hivorr",
+      release_sha: "a".repeat(40),
+      environment: "staging",
+      evidence_type: "staging_verification",
+      source_id: "run:123",
+      fingerprint: "b".repeat(64),
+      status: "success",
+      title: "Staging verification succeeded: aaaaaaa",
+      summary: "Staging deployment gate run #7 succeeded from staging.",
+      url: "https://github.com/Oludammy2030/Hivorr/actions/runs/123",
+      occurred_at: "2026-12-26T00:00:00.000Z",
+      captured_at: "2026-12-26T00:05:00.000Z",
+      payload: { runId: "123" },
+    },
+    {
+      id: "ev2",
+      repository: "Oludammy2030/Hivorr",
+      release_sha: "a".repeat(40),
+      environment: "release",
+      evidence_type: "founder_approval",
+      source_id: "issue:12:comment:456",
+      fingerprint: "c".repeat(64),
+      status: "approved",
+      title: "Founder approval snapshot for aaaaaaa",
+      summary: "Point-in-time snapshot of a founder approval comment.",
+      url: "https://github.com/Oludammy2030/Hivorr/issues/12#issuecomment-456",
+      occurred_at: "2026-12-26T01:00:00.000Z",
+      captured_at: "2026-12-26T01:05:00.000Z",
+      payload: { issueNumber: 12 },
+    },
+  ]
+}
+
 function fakeDatabase() {
   const query = vi.fn(async (sql: string) => {
     if (sql.includes("as advisory_total")) {
@@ -164,6 +201,9 @@ function fakeDatabase() {
     }
     if (sql.includes("from engineering.list_decisions")) {
       return { rows: decisionRows() }
+    }
+    if (sql.includes("from engineering.release_evidence")) {
+      return { rows: releaseEvidenceRows() }
     }
     if (sql.includes("from engineering.components c")) return { rows: componentRows() }
     if (sql.includes("from engineering.source_states")) {
@@ -222,7 +262,7 @@ function fakeDatabase() {
 
 describe("EngineeringService.overview", () => {
   it("maps inventory, advisory and health rows truthfully and matches the response contract", async () => {
-    const { database } = fakeDatabase()
+    const { database, query } = fakeDatabase()
     const service = new EngineeringService(database)
     const result = await service.overview({ accountId: "a", userId: "u" })
 
@@ -263,6 +303,25 @@ describe("EngineeringService.overview", () => {
       advisoryCode: "GHSA-active",
     })
     expect(result.decisions[0].evidence.advisory?.fixedVersion).toBe("2.0.0")
+    expect(result.releaseEvidence).toHaveLength(2)
+    expect(result.releaseEvidence?.[0]).toMatchObject({
+      repository: "Oludammy2030/Hivorr",
+      releaseSha: "a".repeat(40),
+      environment: "staging",
+      evidenceType: "staging_verification",
+      status: "success",
+      payload: { runId: "123" },
+    })
+    expect(result.releaseEvidence?.[1]).toMatchObject({
+      environment: "release",
+      evidenceType: "founder_approval",
+      status: "approved",
+    })
+    const releaseEvidenceQuery = query.mock.calls
+      .map(([sql]) => sql)
+      .find((sql) => sql.includes("from engineering.release_evidence"))
+    expect(releaseEvidenceQuery).toContain("order by captured_at desc, id desc")
+    expect(releaseEvidenceQuery).toContain("limit 200")
     expect(engineeringOverviewResponse.parse(result)).toBeTruthy()
   })
 })

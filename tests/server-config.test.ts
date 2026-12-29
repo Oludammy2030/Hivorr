@@ -628,4 +628,117 @@ describe("payout configuration", () => {
       expect(config.engineeringTelegram.chatId).toBeUndefined()
     }
   })
+
+  it("keeps GitHub release evidence disabled by default and isolates worker-only configuration", () => {
+    const token = "readonly-github-token-for-tests-1234567890"
+    const disabled = parseConfig({ HIVORR_ENV: "test" })
+    expect(disabled.engineeringGithub).toEqual({
+      repository: undefined,
+      token: undefined,
+      founderLogin: undefined,
+      enabled: false,
+      pollIntervalMs: 900_000,
+      requestTimeoutMs: 10_000,
+      runsLimit: 20,
+    })
+
+    const apiWithSecrets = parseConfig(
+      {
+        HIVORR_ENV: "test",
+        ENGINEERING_GITHUB_REPOSITORY: "Oludammy2030/Hivorr",
+        ENGINEERING_GITHUB_TOKEN: token,
+        ENGINEERING_GITHUB_FOUNDER_LOGIN: "Oludammy2030",
+      },
+      { role: "api" },
+    )
+    expect(apiWithSecrets.engineeringGithub).toEqual(disabled.engineeringGithub)
+    expect(JSON.stringify(apiWithSecrets)).not.toContain(token)
+
+    const enabled = parseConfig(
+      {
+        HIVORR_ENV: "test",
+        ENGINEERING_GITHUB_REPOSITORY: "Oludammy2030/Hivorr",
+        ENGINEERING_GITHUB_TOKEN: token,
+        ENGINEERING_GITHUB_FOUNDER_LOGIN: "Oludammy2030",
+        ENGINEERING_GITHUB_POLL_INTERVAL_MS: "120000",
+        ENGINEERING_GITHUB_RUNS_LIMIT: "10",
+      },
+      { role: "worker" },
+    )
+    expect(enabled.engineeringGithub).toMatchObject({
+      enabled: true,
+      repository: "Oludammy2030/Hivorr",
+      founderLogin: "Oludammy2030",
+      pollIntervalMs: 120_000,
+      runsLimit: 10,
+    })
+    expect(enabled.engineeringGithub.requestTimeoutMs).toBe(10_000)
+    expect(JSON.stringify(enabled)).toContain(token)
+
+    const blankTuning = parseConfig(
+      {
+        HIVORR_ENV: "test",
+        ENGINEERING_GITHUB_REPOSITORY: "Oludammy2030/Hivorr",
+        ENGINEERING_GITHUB_TOKEN: token,
+        ENGINEERING_GITHUB_FOUNDER_LOGIN: "Oludammy2030",
+        ENGINEERING_GITHUB_POLL_INTERVAL_MS: "",
+        ENGINEERING_GITHUB_REQUEST_TIMEOUT_MS: " ",
+        ENGINEERING_GITHUB_RUNS_LIMIT: "",
+      },
+      { role: "worker" },
+    )
+    expect(blankTuning.engineeringGithub).toMatchObject({
+      enabled: true,
+      pollIntervalMs: 900_000,
+      requestTimeoutMs: 10_000,
+      runsLimit: 20,
+    })
+
+    const incompleteEnvironments: readonly Record<string, string>[] = [
+      { ENGINEERING_GITHUB_TOKEN: token },
+      { ENGINEERING_GITHUB_REPOSITORY: "Oludammy2030/Hivorr" },
+      { ENGINEERING_GITHUB_TOKEN: token, ENGINEERING_GITHUB_FOUNDER_LOGIN: "Oludammy2030" },
+      {
+        ENGINEERING_GITHUB_REPOSITORY: "not a repository",
+        ENGINEERING_GITHUB_TOKEN: token,
+        ENGINEERING_GITHUB_FOUNDER_LOGIN: "Oludammy2030",
+      },
+      {
+        ENGINEERING_GITHUB_REPOSITORY: "../..",
+        ENGINEERING_GITHUB_TOKEN: token,
+        ENGINEERING_GITHUB_FOUNDER_LOGIN: "Oludammy2030",
+      },
+      {
+        ENGINEERING_GITHUB_REPOSITORY: "Oludammy2030/..",
+        ENGINEERING_GITHUB_TOKEN: token,
+        ENGINEERING_GITHUB_FOUNDER_LOGIN: "Oludammy2030",
+      },
+      {
+        ENGINEERING_GITHUB_REPOSITORY: "Oludammy2030/Hivorr.",
+        ENGINEERING_GITHUB_TOKEN: token,
+        ENGINEERING_GITHUB_FOUNDER_LOGIN: "Oludammy2030",
+      },
+      {
+        ENGINEERING_GITHUB_REPOSITORY: "Oludammy2030/Hivorr",
+        ENGINEERING_GITHUB_TOKEN: "bad token with spaces",
+        ENGINEERING_GITHUB_FOUNDER_LOGIN: "Oludammy2030",
+      },
+      {
+        ENGINEERING_GITHUB_REPOSITORY: "Oludammy2030/Hivorr",
+        ENGINEERING_GITHUB_TOKEN: token,
+        ENGINEERING_GITHUB_FOUNDER_LOGIN: "bad login!",
+      },
+      {
+        ENGINEERING_GITHUB_REPOSITORY: "Oludammy2030/Hivorr",
+        ENGINEERING_GITHUB_TOKEN: token,
+        ENGINEERING_GITHUB_FOUNDER_LOGIN: "Oludammy2030",
+        ENGINEERING_GITHUB_RUNS_LIMIT: "51",
+      },
+    ]
+    for (const githubEnv of incompleteEnvironments) {
+      const config = parseConfig({ HIVORR_ENV: "test", ...githubEnv }, { role: "worker" })
+      expect(config.engineeringGithub).toEqual(disabled.engineeringGithub)
+      expect(config.engineeringGithub.token).toBeUndefined()
+    }
+  })
 })
