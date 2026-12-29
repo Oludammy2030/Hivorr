@@ -13237,7 +13237,7 @@ try {
       `select failed_attempts, locked_until,
               (locked_until is not null and locked_until > now()) as is_locked,
               locked_until > now() + interval '14 minutes' as at_least_14m,
-              locked_until < now() + interval '16 minutes' as at_most_16m
+              locked_until <= now() + interval '15 minutes' as at_most_15m
          from logistics.delivery_confirmation_codes
         where delivery_id = $1`,
       [dlvDeliveryId],
@@ -13251,7 +13251,7 @@ try {
       dlvLockedState.rows[0].locked_until !== null &&
       dlvLockedState.rows[0].is_locked === true &&
       dlvLockedState.rows[0].at_least_14m === true &&
-      dlvLockedState.rows[0].at_most_16m === true
+      dlvLockedState.rows[0].at_most_15m === true
   } finally {
     await testClient.query("rollback to savepoint delivery_confirmation_lock_guard")
   }
@@ -13481,6 +13481,51 @@ try {
     "post-expiry failed confirmation attempt restarts at one with no lock",
   )
 
+  // ARRIVED delivery with an invalidated code cannot be consumed (isolated
+  // from the delivery-status guard by using a privileged invalidation update
+  // while the delivery stays ARRIVED).
+  let dlvArrivedInvalidatedConsume = false
+  await testClient.query("savepoint delivery_confirmation_arrived_invalidated_guard")
+  try {
+    await testClient.query("reset role")
+    await testClient.query(
+      "update logistics.delivery_confirmation_codes set invalidated_at = now() where delivery_id = $1",
+      [dlvDeliveryId],
+    )
+    await testClient.query("set local role hivorr_api")
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      dlvProviderId,
+      dlvProviderUserId,
+    ])
+    const blocked = await testClient.query(
+      "select logistics.consume_delivery_confirmation($1) as consumed",
+      [dlvDeliveryId],
+    )
+    const state = await testClient.query(
+      `select used_at, failed_attempts, locked_until, invalidated_at
+         from logistics.delivery_confirmation_codes
+        where delivery_id = $1`,
+      [dlvDeliveryId],
+    )
+    dlvArrivedInvalidatedConsume =
+      blocked.rows[0]?.consumed === false &&
+      state.rows[0].used_at === null &&
+      state.rows[0].failed_attempts === 0 &&
+      state.rows[0].locked_until === null &&
+      state.rows[0].invalidated_at !== null
+  } finally {
+    await testClient.query("rollback to savepoint delivery_confirmation_arrived_invalidated_guard")
+    await testClient.query("set local role hivorr_api")
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      dlvProviderId,
+      dlvProviderUserId,
+    ])
+  }
+  assert(
+    dlvArrivedInvalidatedConsume,
+    "consume refuses an invalidated confirmation code on an ARRIVED delivery",
+  )
+
   // Lock to five attempts, simulate time passing beyond the lock window, then
   // consume once through the caller-bound function.
   for (let attempt = 1; attempt <= 5; attempt += 1) {
@@ -13529,6 +13574,31 @@ try {
       dlvConsumedState.rows[0].locked_until === null &&
       dlvConsumedState.rows[0].used_at !== null,
     "consume clears attempts and lock and stamps used_at server-side",
+  )
+  const dlvUsedBeforeFailure = await testClient.query(
+    `select failed_attempts, locked_until, used_at::text as used_at_text
+       from logistics.delivery_confirmation_codes
+      where delivery_id = $1`,
+    [dlvDeliveryId],
+  )
+  const dlvTerminalFailure = await testClient.query(
+    "select failed_attempts, locked_until from logistics.record_delivery_confirmation_failure($1)",
+    [dlvDeliveryId],
+  )
+  const dlvUsedAfterFailure = await testClient.query(
+    `select failed_attempts, locked_until, used_at::text as used_at_text
+       from logistics.delivery_confirmation_codes
+      where delivery_id = $1`,
+    [dlvDeliveryId],
+  )
+  assert(
+    dlvTerminalFailure.rows[0]?.failed_attempts === 0 &&
+      dlvTerminalFailure.rows[0]?.locked_until === null &&
+      dlvUsedAfterFailure.rows[0].failed_attempts ===
+        dlvUsedBeforeFailure.rows[0].failed_attempts &&
+      dlvUsedAfterFailure.rows[0].locked_until === null &&
+      dlvUsedAfterFailure.rows[0].used_at_text === dlvUsedBeforeFailure.rows[0].used_at_text,
+    "record_delivery_confirmation_failure returns unchanged state for a terminal used row without raising",
   )
   let dlvTerminalMutationRejected = false
   await testClient.query("savepoint delivery_confirmation_terminal_guard")
@@ -13645,6 +13715,24 @@ try {
      values ($1, $2, $3)`,
     [dlvCancelDeliveryId, "c".repeat(64), "v1"],
   )
+  const dlvNonArrivedConsume = await testClient.query(
+    "select logistics.consume_delivery_confirmation($1) as consumed",
+    [dlvCancelDeliveryId],
+  )
+  const dlvNonArrivedState = await testClient.query(
+    `select used_at, failed_attempts, locked_until, invalidated_at
+       from logistics.delivery_confirmation_codes
+      where delivery_id = $1`,
+    [dlvCancelDeliveryId],
+  )
+  assert(
+    dlvNonArrivedConsume.rows[0]?.consumed === false &&
+      dlvNonArrivedState.rows[0].used_at === null &&
+      dlvNonArrivedState.rows[0].failed_attempts === 0 &&
+      dlvNonArrivedState.rows[0].locked_until === null &&
+      dlvNonArrivedState.rows[0].invalidated_at === null,
+    "consume refuses an active code when the delivery is not ARRIVED (ASSIGNED) and mutates no state",
+  )
   for (let attempt = 1; attempt <= 5; attempt += 1) {
     await testClient.query(
       "select failed_attempts, locked_until from logistics.record_delivery_confirmation_failure($1)",
@@ -13674,6 +13762,25 @@ try {
   assert(
     dlvInvalidatedConsume.rows[0]?.consumed === false,
     "invalidated confirmation code cannot be consumed",
+  )
+  const dlvInvalidatedFailure = await testClient.query(
+    "select failed_attempts, locked_until from logistics.record_delivery_confirmation_failure($1)",
+    [dlvCancelDeliveryId],
+  )
+  const dlvInvalidatedAfterFailure = await testClient.query(
+    `select failed_attempts, locked_until, used_at, invalidated_at
+       from logistics.delivery_confirmation_codes
+      where delivery_id = $1`,
+    [dlvCancelDeliveryId],
+  )
+  assert(
+    dlvInvalidatedFailure.rows[0]?.failed_attempts === 0 &&
+      dlvInvalidatedFailure.rows[0]?.locked_until === null &&
+      dlvInvalidatedAfterFailure.rows[0].failed_attempts === 0 &&
+      dlvInvalidatedAfterFailure.rows[0].locked_until === null &&
+      dlvInvalidatedAfterFailure.rows[0].used_at === null &&
+      dlvInvalidatedAfterFailure.rows[0].invalidated_at !== null,
+    "record_delivery_confirmation_failure returns unchanged state for an invalidated row without raising",
   )
   let dlvInvalidatedReuseRejected = false
   await testClient.query("savepoint delivery_confirmation_invalidated_guard")

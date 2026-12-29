@@ -1250,12 +1250,23 @@ update, installation, deployment or release promotion.
 
 The existing dual-control approval spine is **reused, not redesigned**, and creates a deliberate
 two-way dependency between the `finance` and `admin` schemas inside `SECURITY DEFINER` helpers.
-The contract below records ownership and migration ordering so the cycle stays controlled:
+The contract below records ownership and migration ordering so the cycle stays controlled. The
+table is the **function-level** inventory at 2026-12-29; the DDL/RLS references immediately after
+it are part of the same boundary.
 
 | Direction | Owner / dependency | Contract |
 | --- | --- | --- |
-| `finance` → `admin` | `admin.actor_holds_platform_permission(uuid, text)` is the admin-owned permission predicate; `admin.activity_has_open_dispute(text, uuid)` is an admin-named narrow boolean read of open commerce disputes; the admin approval/case spine (`admin.cases`, `admin.case_events`, `admin.case_links`, `admin.approval_requests`, `admin.approval_steps`, `admin.approval_decisions`) owns approval records | Existing finance functions invoke those admin predicates and, where the flow requires it, read/append the admin approval/case spine: `finance.list_reconciliation_runs`, `finance.list_reconciliation_items`, `finance.trace_correlation`, `finance.list_split_settlement_reconciliation`, `finance.queue_deposit_review`, `finance.dispute_escrow_view`, `finance.apply_dispute_escrow_transition`, `finance.split_release_reversal_target`, `finance.claim_due_auto_releases` and `finance.split_settlement_notification_parties`. `admin` owns predicate behaviour, grants and the approval/case tables; `finance` must not redefine or inline the permission model. |
-| `admin` → `finance` | `admin.request_split_refund`, `admin.decide_split_refund`, `admin.open_party_services_dispute`, `admin.open_party_commerce_dispute`, `admin.request_commerce_dispute_outcome` and `admin.decide_commerce_dispute_outcome` read/lock `finance.split_settlements`, `finance.split_refunds` and `finance.escrow_accounts`, and call `finance.escrow_held_amount` | These admin-schema helpers implement dispute opening and the procedural dual-control workflow over finance-owned ledger/escrow/split records (they are named for the admin capability that invokes them). `finance` owns the referenced tables, helper signatures and money invariants; the admin helpers may read/lock those finance records for serialisation but never move money or write finance balances directly. (`admin.commerce_dispute_view` and `admin.list_commerce_disputes` read only admin dispute/case tables and call the admin permission predicate.) |
+| `finance` → `admin` | `admin.actor_holds_platform_permission(uuid, text)` is the admin-owned permission predicate (also used by non-finance modules such as identity KYC and market fee configuration); `admin.activity_has_open_dispute(text, uuid)` is an admin-named narrow boolean read of any unresolved `admin.disputes` row (services or commerce); the admin approval/case spine (`admin.cases`, `admin.case_events`, `admin.case_links`, `admin.approval_requests`, `admin.approval_steps`, `admin.approval_decisions`) owns approval records | Existing finance functions invoke those admin predicates and, where the flow requires it, read/append the admin approval/case spine: `finance.list_reconciliation_runs`, `finance.list_reconciliation_items`, `finance.trace_correlation`, `finance.list_split_settlement_reconciliation`, `finance.queue_deposit_review`, `finance.dispute_escrow_view`, `finance.apply_dispute_escrow_transition`, `finance.claim_due_auto_releases` and `finance.split_settlement_notification_parties`. `admin` owns predicate behaviour, grants and the approval/case tables; `finance` must not redefine or inline the permission model. |
+| `admin` → `finance` | `admin.request_split_refund`, `admin.decide_split_refund`, `admin.open_party_services_dispute`, `admin.open_party_commerce_dispute`, `admin.request_commerce_dispute_outcome` and `admin.decide_commerce_dispute_outcome` read/lock `finance.split_settlements`, `finance.split_refunds` and `finance.escrow_accounts`, and call `finance.escrow_held_amount` | These admin-schema helpers implement dispute opening and the procedural dual-control workflow over finance-owned ledger/escrow/split records (they are named for the admin capability that invokes them). `finance` owns the referenced tables, helper signatures and money invariants; the admin helpers may read/lock those finance records for serialisation but never move money or write finance balances directly. (`admin.commerce_dispute_view` and `admin.list_commerce_disputes` read only admin dispute/case tables and call the admin permission predicate; they are not finance dependencies.) |
+
+**DDL/RLS cross-references (outside the function-level table, same contract):** cross-schema FKs
+`admin.disputes.escrow_id -> finance.escrow_accounts` and
+`finance.split_refunds.approval_request_id -> admin.approval_requests`; the finance migration
+creates the pending-split-refund unique index on `admin.approval_requests` and the
+`admin.activity_has_open_dispute` function plus a definer select policy on `admin.disputes`; the
+admin migration creates the `escrow_accounts_definer_select` policy on `finance.escrow_accounts`;
+and RLS policies on `finance.limits` call `admin.actor_holds_platform_permission`. These DDL/RLS
+references must be included in the same ordering and coordinated-change rules.
 
 **Ordering and change rules:**
 
@@ -1264,17 +1275,19 @@ The contract below records ownership and migration ordering so the cycle stays c
    function body that resolves it at creation time, and before any probe/seed that invokes the
    caller. PL/pgSQL bodies resolve some names at execution time, but the dependency is treated as a
    hard ordering requirement regardless of language.
-2. **Coordinate signature changes.** Any signature/grant change to `admin.actor_holds_platform_permission`,
-   `admin.activity_has_open_dispute`, the admin approval/case tables referenced by finance, or
+2. **Coordinate signature changes.** Any signature/grant/constraint/policy change to
+   `admin.actor_holds_platform_permission`, `admin.activity_has_open_dispute`, the admin
+   approval/case tables referenced by finance, or
    `finance.split_settlements`/`finance.split_refunds`/`finance.escrow_accounts`/`finance.escrow_held_amount`
    read by the admin helpers requires a forward-only migration updating both sides, this inventory
    and the real-PostgreSQL probes (`pnpm test:db` and `pnpm test:integration:ep04`) in the same
    change; no destructive drop/recreate across the boundary.
 3. **No new cross-boundary writes or exposure beyond the inventory.** The cycle remains limited to
-   the inventoried callers and flows above; any new finance→admin or admin→finance reference must
-   update this inventory and be reviewed in the same change. Both schemas stay unexposed module
-   schemas (Data API disabled), forced RLS remains enabled, and API access stays through
-   allowlisted caller-bound functions; no table grant is widened to bridge the schemas.
+   the inventoried function callers, DDL/RLS references and flows above; any new
+   finance↔admin reference must update this inventory and be reviewed in the same change. Both
+   schemas stay unexposed module schemas (Data API disabled), forced RLS remains enabled, and API
+   access stays through allowlisted caller-bound functions; no table grant is widened to bridge the
+   schemas.
 4. **Review.** Changes touching either side of the contract are reviewed by the database and
    finance/architect owners, and the dependency list is verified against the current schema
    (references/`pg_depend` or an equivalent migration check) and revisited at the production/G4
