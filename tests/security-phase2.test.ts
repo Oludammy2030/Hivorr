@@ -275,6 +275,7 @@ function serviceHarness(options?: {
   readonly registerRow?: ReturnType<typeof evidenceRow>
   readonly supersedeRow?: ReturnType<typeof evidenceRow>
   readonly storageConfigured?: boolean
+  readonly presignError?: Error
   readonly failOn?: { readonly match: string; readonly error: unknown }
 }) {
   const auditCalls: unknown[][] = []
@@ -327,11 +328,14 @@ function serviceHarness(options?: {
   const storage = {
     provider: "fake",
     configured: options?.storageConfigured ?? true,
-    presignUpload: vi.fn((input: { key: string; contentType: string }) => ({
-      url: `https://r2.test/upload/${input.key}`,
-      expiresAt: "2026-12-29T00:10:00.000Z",
-      headers: { "content-type": input.contentType },
-    })),
+    presignUpload: vi.fn((input: { key: string; contentType: string }) => {
+      if (options?.presignError) throw options.presignError
+      return {
+        url: `https://r2.test/upload/${input.key}`,
+        expiresAt: "2026-12-29T00:10:00.000Z",
+        headers: { "content-type": input.contentType },
+      }
+    }),
   } as unknown as ObjectStorage
   const service = new SecurityService(database, storage)
   return { service, query, queryCalls, auditCalls, appendEventCalls, storage }
@@ -432,6 +436,30 @@ describe("SecurityService internal ingestion and evidence", () => {
         occurredAt: NOW,
       }),
     ).rejects.toMatchObject({ code: "CONFLICT", statusCode: 409 })
+
+    const codeCases: readonly [string, string, number, string][] = [
+      ["P0002", "NOT_FOUND", 404, "record not found"],
+      ["23514", "CONFLICT", 409, "state conflict"],
+      ["22023", "VALIDATION_FAILED", 400, "invalid value"],
+      ["22001", "VALIDATION_FAILED", 400, "overlong value"],
+    ]
+    for (const [sqlCode, expectedCode, expectedStatus, message] of codeCases) {
+      const harness = serviceHarness({
+        failOn: {
+          match: "security.append_event",
+          error: Object.assign(new Error(message), { code: sqlCode }),
+        },
+      })
+      await expect(
+        harness.service.recordEvent({
+          eventSource: "api",
+          eventType: "api.denied",
+          category: "other",
+          severity: "low",
+          occurredAt: NOW,
+        }),
+      ).rejects.toMatchObject({ code: expectedCode, statusCode: expectedStatus })
+    }
 
     const missingFk = serviceHarness({
       failOn: {
@@ -652,7 +680,7 @@ describe("SecurityService internal ingestion and evidence", () => {
   })
 
   it("begins a private upload with generated security key and fails closed when storage is unconfigured", async () => {
-    const { service, auditCalls, queryCalls, storage } = serviceHarness()
+    const { service, auditCalls, appendEventCalls, queryCalls, storage } = serviceHarness()
     const upload = await service.beginEvidenceUpload(
       { accountId: ACCOUNT_ID, userId: USER_ID },
       {
@@ -671,6 +699,7 @@ describe("SecurityService internal ingestion and evidence", () => {
     expect(upload.scanState).toBe("PENDING")
     expect(upload.uploadUrl).toContain("https://r2.test/upload/security/")
     expect(auditCalls[0]?.[4]).toBe("security.evidence_registered")
+    expect(appendEventCalls).toHaveLength(1)
     const registerCall = queryCalls.find((call) =>
       call.sql.includes("from security.register_evidence"),
     )
@@ -695,6 +724,22 @@ describe("SecurityService internal ingestion and evidence", () => {
       ),
     ).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE", statusCode: 503 })
     expect(unconfigured.auditCalls).toHaveLength(0)
+
+    const presignFails = serviceHarness({ presignError: new Error("r2 presign failed") })
+    await expect(
+      presignFails.service.beginEvidenceUpload(
+        { accountId: ACCOUNT_ID, userId: USER_ID },
+        {
+          fileName: "capture.json",
+          mimeType: "application/json",
+          sizeBytes: 512,
+          sha256: "c".repeat(64),
+          classification: "sensitive",
+          reason: "Capture security evidence",
+        },
+        context,
+      ),
+    ).rejects.toThrow("r2 presign failed")
   })
 })
 
@@ -939,6 +984,12 @@ describe("SecurityController capability gating and rate limiting", () => {
       evidenceId: EVIDENCE_ID,
       scanState: "PENDING",
     })
+    await expect(
+      manager.controller.beginEvidenceUpload(
+        { ...uploadBody, storageKey: "security/extra.bin" },
+        request(),
+      ),
+    ).rejects.toMatchObject({ code: "VALIDATION_FAILED", statusCode: 400 })
     expect(manager.serviceUpload).toHaveBeenCalledWith(
       { accountId: ACCOUNT_ID, userId: USER_ID },
       expect.objectContaining({ mimeType: "application/pdf", fileName: "capture.bin" }),
@@ -962,13 +1013,24 @@ describe("SecurityController capability gating and rate limiting", () => {
   })
 
   it("rate-limits repeated control reads and writes", async () => {
-    const { controller } = controllerHarness({ permissions: ["admin.security.read"] })
+    const reader = controllerHarness({ permissions: ["admin.security.read"] })
     for (let index = 0; index < 60; index += 1) {
-      await controller.listEvidence(request())
+      await reader.controller.listEvidence(request())
     }
-    await expect(controller.listEvidence(request())).rejects.toMatchObject({
+    await expect(reader.controller.listEvidence(request())).rejects.toMatchObject({
       code: "RATE_LIMITED",
       statusCode: 429,
     })
+
+    const writer = controllerHarness({ permissions: ["admin.security.manage"] })
+    for (let index = 0; index < 30; index += 1) {
+      await writer.controller.registerEvidence(registerBody, request())
+    }
+    await expect(writer.controller.registerEvidence(registerBody, request())).rejects.toMatchObject(
+      {
+        code: "RATE_LIMITED",
+        statusCode: 429,
+      },
+    )
   })
 })

@@ -83,7 +83,7 @@ create table security.events (
     check (
       jsonb_typeof(metadata) = 'object'
       and octet_length(metadata::text) <= 16384
-      and lower(metadata::text) !~ '"[a-z0-9_-]*(password|passwd|secret|token|api_?key|apikey|authorization|cookie|private_?key|credential|card_?number|cvv)[a-z0-9_-]*"[[:space:]]*:'
+      and lower(metadata::text) !~ '"[^"]*(password|passwd|secret|token|api_?key|apikey|authorization|cookie|private_?key|credential|card_?number|cvv)[^"]*"[[:space:]]*:'
     ),
   dedupe_fingerprint text not null unique
     check (dedupe_fingerprint ~ '^[0-9a-f]{64}$')

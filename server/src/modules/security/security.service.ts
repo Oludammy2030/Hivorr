@@ -1051,7 +1051,6 @@ export class SecurityService {
             targetId: input.replacementId,
             beforeSummary: {
               originalEvidenceId: input.evidenceId,
-              originalStatus: "active_or_quarantined",
               replacementId: input.replacementId,
             },
             afterSummary: {

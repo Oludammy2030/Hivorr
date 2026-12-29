@@ -2765,7 +2765,7 @@ security | events | events_defensive_result_check | c | CHECK (defensive_result 
 security | events | events_event_source_check | c | CHECK (event_source = ANY (ARRAY['api'::text, 'worker'::text, 'security_service'::text, 'admin_audit'::text, 'identity_auth'::text]))
 security | events | events_event_type_check | c | CHECK (length(event_type) >= 3 AND length(event_type) <= 120 AND event_type ~ '^[a-z][a-z0-9_]{0,39}\.[a-z][a-z0-9_]{0,79}$'::text)
 security | events | events_evidence_ref_check | c | CHECK (evidence_ref IS NULL OR length(btrim(evidence_ref)) >= 1 AND length(btrim(evidence_ref)) <= 200)
-security | events | events_metadata_check | c | CHECK (jsonb_typeof(metadata) = 'object'::text AND octet_length(metadata::text) <= 16384 AND lower(metadata::text) !~ '"[a-z0-9_-]*(password|passwd|secret|token|api_?key|apikey|authorization|cookie|private_?key|credential|card_?number|cvv)[a-z0-9_-]*"[[:space:]]*:'::text)
+security | events | events_metadata_check | c | CHECK (jsonb_typeof(metadata) = 'object'::text AND octet_length(metadata::text) <= 16384 AND lower(metadata::text) !~ '"[^"]*(password|passwd|secret|token|api_?key|apikey|authorization|cookie|private_?key|credential|card_?number|cvv)[^"]*"[[:space:]]*:'::text)
 security | events | events_network_identifier_hash_check | c | CHECK (network_identifier_hash IS NULL OR network_identifier_hash ~ '^[0-9a-f]{64}$'::text)
 security | events | events_pkey | p | PRIMARY KEY (id)
 security | events | events_request_method_check | c | CHECK (request_method IS NULL OR (request_method = ANY (ARRAY['GET'::text, 'POST'::text, 'PUT'::text, 'PATCH'::text, 'DELETE'::text, 'HEAD'::text, 'OPTIONS'::text, 'OTHER'::text])))

@@ -112,8 +112,9 @@ and no transition to it is implemented.
 - Both are control-audience only. Forced RLS requires the platform-scoped
   permission; roles without it (and app/staff/partner sessions) see no rows.
   `hivorr_readonly` has no usage or object privilege on `security`.
-- Control endpoints are rate-limited per actor (read bucket 60/minute, write
-  bucket 30/15 minutes) and audited in `platform.audit_log` (`security.events_read`,
+- Control endpoints are rate-limited per actor and per API process (read bucket
+  60/minute, write bucket 30/15 minutes; the shared in-memory limiter is not a
+  cross-instance store) and audited in `platform.audit_log` (`security.events_read`,
   `security.evidence_listed`, `security.evidence_accessed`,
   `security.evidence_registered`, `security.evidence_superseded`).
 - `GET /v1/control/security/evidence` appends a `metadata_read` row to
@@ -121,6 +122,12 @@ and no transition to it is implemented.
   `GET /v1/control/security/evidence/{id}` records one for that record. List
   endpoints use bounded `limit` (1-100) with opaque `cursor` continuation and
   return `nextCursor`.
+- Pre-signed private PUT does not constrain the uploaded object size; the worker
+  rejects an oversized/mismatched object as `FAILED`, but an unreferenced object
+  can remain in R2 because Phase 2 has no delete path. Monitor bucket quota and
+  use an approved operational cleanup procedure outside Phase 2 if needed.
+- Metadata value-level secret/PII rejection is a service responsibility; the
+  database CHECK is a key-name backstop and does not scan values.
 - Phase 2 exposes no endpoint that lets a client author an access result or
   download/export outcome. Future download/export implementation must record
   those attempts server-side through the restricted definer function. Denied

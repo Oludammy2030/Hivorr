@@ -17227,6 +17227,22 @@ try {
               ($2, 'admin.security.read', 'platform', 'Security Phase 2 DB test')`,
       [securityManagerId, securityReaderId],
     )
+    const expectSecurityGuardError = async (sql, expectedMessage, label) => {
+      await testClient.query("savepoint security_guard_probe")
+      let failure
+      try {
+        await testClient.query(sql)
+      } catch (error) {
+        failure = error
+      }
+      await testClient.query("rollback to savepoint security_guard_probe")
+      assert(
+        failure?.code === "P0001" && String(failure?.message).includes(expectedMessage),
+        `${label}: expected P0001 containing "${expectedMessage}", got ${
+          failure?.code ?? "no error"
+        } (${failure?.message ?? "no message"})`,
+      )
+    }
 
     const securityFingerprint = "e".repeat(64)
     const securityEventPayload = {
@@ -17272,6 +17288,18 @@ try {
       ],
       "23514",
       "security event metadata rejects substring credential keys",
+    )
+    await expectDbSqlState(
+      "select * from security.append_event($1::jsonb)",
+      [
+        JSON.stringify({
+          ...securityEventPayload,
+          dedupeFingerprint: "f".repeat(64),
+          metadata: { "user.password": "x" },
+        }),
+      ],
+      "23514",
+      "security event metadata rejects punctuation-separated credential keys",
     )
     await expectDbSqlState(
       "select * from security.append_event($1::jsonb)",
@@ -17343,10 +17371,9 @@ try {
       "42501",
       "security events reject delete",
     )
-    await expectDbSqlState(
+    await expectSecurityGuardError(
       "truncate security.events cascade",
-      [],
-      "P0001",
+      "security.events is append-only and cannot be truncated",
       "security events truncate guard trigger fires on cascade",
     )
 
@@ -17451,6 +17478,15 @@ try {
       [securityEvidenceId, securityManagerId],
       "42501",
       "API cannot insert evidence access rows directly",
+    )
+    await expectDbSqlState(
+      `select * from security.register_evidence(
+         $1, 'security/probe/mismatch.bin', 'mismatch.bin', 'application/pdf',
+         10, $2, 'internal', 'unset', false, null, null, 'Mismatched actor probe'
+       )`,
+      [securityReaderId, "d".repeat(64)],
+      "42501",
+      "security evidence registration actor must match transaction identity",
     )
     await testClient.query("select platform.set_identity_context($1, $2)", [
       securityReaderAccountId,
@@ -17586,10 +17622,9 @@ try {
       "42501",
       "security evidence cannot be deleted",
     )
-    await expectDbSqlState(
+    await expectSecurityGuardError(
       "truncate security.evidence cascade",
-      [],
-      "P0001",
+      "security.evidence cannot be truncated",
       "security evidence truncate guard trigger fires on cascade",
     )
 
@@ -17640,8 +17675,22 @@ try {
       "select * from security.supersede_evidence($1, $2, $3, 'Reader cannot supersede evidence')",
       [securityReaderId, securityEvidenceId, replacementEvidenceId],
       "42501",
-      "security evidence supersede requires admin.security.manage and matching actor",
+      "security evidence supersede actor must match transaction identity",
     )
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityReaderAccountId,
+      securityReaderId,
+    ])
+    await expectDbSqlState(
+      "select * from security.supersede_evidence($1, $2, $3, 'Reader lacks manage permission')",
+      [securityReaderId, securityEvidenceId, replacementEvidenceId],
+      "42501",
+      "security evidence supersede requires admin.security.manage with matching identity",
+    )
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityManagerAccountId,
+      securityManagerId,
+    ])
     await expectDbSqlState(
       "select * from security.supersede_evidence($1, $2, $2, 'Self supersede is invalid')",
       [securityManagerId, replacementEvidenceId],
@@ -17752,8 +17801,22 @@ try {
     )
     const reClaimedRow = reClaim.rows.find((row) => row.id === retryEvidenceId)
     assert(reClaimedRow?.attempts === 102, "security scan re-claims after backoff window")
+    await testClient.query("reset role")
+    await testClient.query(
+      "update security.evidence set scan_claimed_at = now() - interval '2 minutes' where id = $1",
+      [retryEvidenceId],
+    )
+    await testClient.query("set local role hivorr_worker")
+    const expiredClaim = await testClient.query(
+      "select * from security.claim_evidence_for_scan('security-worker-b', 10, 60000)",
+    )
+    const expiredClaimedRow = expiredClaim.rows.find((row) => row.id === retryEvidenceId)
+    assert(
+      expiredClaimedRow?.attempts === 103,
+      "security scan lease expiry allows another worker to re-claim",
+    )
     const infectedResult = await testClient.query(
-      "select security.record_evidence_scan($1, 'security-worker-a', 'INFECTED', 'Eicar-Test-Signature') as state",
+      "select security.record_evidence_scan($1, 'security-worker-b', 'INFECTED', 'Eicar-Test-Signature') as state",
       [retryEvidenceId],
     )
     assert(
@@ -17770,6 +17833,65 @@ try {
         infectedRow.rows[0]?.scan_state === "INFECTED",
       "infected security evidence remains quarantined",
     )
+
+    // A clean active replacement can supersede a quarantined/terminal original.
+    await testClient.query("set local role hivorr_api")
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityManagerAccountId,
+      securityManagerId,
+    ])
+    const fourthEvidence = await testClient.query(
+      `select * from security.register_evidence(
+         $1, 'security/probe/evidence-4.log', 'evidence-4.log', 'text/plain',
+         4096, $2, 'internal', 'standard', false, null, null, 'Clean replacement for quarantined original'
+       )`,
+      [securityManagerId, "4".repeat(64)],
+    )
+    const fourthEvidenceId = fourthEvidence.rows[0]?.id
+    await testClient.query("set local role hivorr_worker")
+    await testClient.query(
+      "select * from security.claim_evidence_for_scan('security-worker-a', 10, 60000)",
+    )
+    await testClient.query(
+      "select security.record_evidence_scan($1, 'security-worker-a', 'CLEAN', 'stream: OK')",
+      [fourthEvidenceId],
+    )
+    await testClient.query("reset role")
+    await testClient.query("set local role hivorr_api")
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityManagerAccountId,
+      securityManagerId,
+    ])
+    const supersededQuarantined = await testClient.query(
+      "select * from security.supersede_evidence($1, $2, $3, 'Replace failed capture with clean replacement')",
+      [securityManagerId, retryEvidenceId, fourthEvidenceId],
+    )
+    assert(
+      supersededQuarantined.rows[0]?.id === fourthEvidenceId &&
+        supersededQuarantined.rows[0]?.supersedes_id === retryEvidenceId,
+      "clean replacement supersedes a quarantined terminal original",
+    )
+    const retryFinal = await testClient.query(
+      "select status from security.evidence where id = $1",
+      [retryEvidenceId],
+    )
+    assert(
+      retryFinal.rows[0]?.status === "superseded",
+      "quarantined original is retained as superseded",
+    )
+    await expectDbSqlState(
+      "select * from security.supersede_evidence($1, $2, $3, 'Replacement is already linked to another original')",
+      [securityManagerId, replacementEvidenceId, fourthEvidenceId],
+      "22023",
+      "security evidence replacement already carrying a supersede link is rejected",
+    )
+    await expectDbSqlState(
+      "select * from security.supersede_evidence($1, $2, $3, 'Replacement is clean but not active')",
+      [securityManagerId, replacementEvidenceId, securityEvidenceId],
+      "22023",
+      "security evidence replacement must be active and not superseded",
+    )
+    await testClient.query("reset role")
 
     await expectDbSqlState(
       "update security.evidence_access set purpose = 'changed' where id = $1",

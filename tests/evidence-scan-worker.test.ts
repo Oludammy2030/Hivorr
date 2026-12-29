@@ -91,7 +91,8 @@ function harness(options: {
         options.read ?? {
           found: true,
           stream: (async function* () {
-            yield FIXTURE
+            yield FIXTURE.subarray(0, 1024)
+            yield FIXTURE.subarray(1024)
           })(),
         }
       )
@@ -192,8 +193,10 @@ describe("evidence scan worker — verdicts", () => {
     expect(test.headCalls).toEqual(["security/2026/case-1/capture.bin"])
   })
 
-  it("records a mismatched SHA-256 digest as terminal FAILED", async () => {
-    const test = harness({ rows: [claimed({ sha256: "f".repeat(64) })] })
+  it("records a mismatched security SHA-256 digest as terminal FAILED", async () => {
+    const test = harness({
+      rows: [claimed({ source: "security", sha256: "f".repeat(64) })],
+    })
 
     await test.worker.runOnce()
 
@@ -203,8 +206,28 @@ describe("evidence scan worker — verdicts", () => {
     })
   })
 
-  it("refuses to mark CLEAN when the scanner did not consume the stream for digest verification", async () => {
-    const test = harness({ consumeStream: false })
+  it("records a streamed security object size mismatch as terminal FAILED", async () => {
+    const shortStream = Buffer.alloc(1024, 7)
+    const test = harness({
+      rows: [claimed({ source: "security" })],
+      read: {
+        found: true,
+        stream: (async function* () {
+          yield shortStream
+        })(),
+      },
+    })
+
+    await test.worker.runOnce()
+
+    expect(test.records[0]).toMatchObject({
+      state: "FAILED",
+      detail: "sha256 object size mismatch: read 1024 bytes, declared 2048",
+    })
+  })
+
+  it("refuses to mark security evidence CLEAN when the scanner did not consume the stream for digest verification", async () => {
+    const test = harness({ rows: [claimed({ source: "security" })], consumeStream: false })
 
     await test.worker.runOnce()
 
@@ -212,6 +235,17 @@ describe("evidence scan worker — verdicts", () => {
       state: "FAILED",
       detail: "sha256 digest could not be verified",
     })
+  })
+
+  it("keeps existing evidence-source scanning behaviour when no declared digest is present", async () => {
+    const test = harness({
+      rows: [claimed({ source: "admin", sha256: null as unknown as string })],
+    })
+
+    await test.worker.runOnce()
+
+    expect(test.records[0]).toMatchObject({ state: "CLEAN" })
+    expect(test.sources).toEqual(["admin"])
   })
 
   it("allows the wider security evidence MIME allowlist only for the security source", async () => {

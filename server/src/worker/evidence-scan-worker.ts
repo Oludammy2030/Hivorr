@@ -213,19 +213,21 @@ export class EvidenceScanWorker {
         maxBytes: declared.sizeBytes,
       })
       if (outcome.kind === "clean") {
-        if (!streamCompleted) {
-          return this.decide(id, "FAILED", "sha256 digest could not be verified", source)
-        }
-        if (hashedBytes !== declared.sizeBytes) {
-          return this.decide(
-            id,
-            "FAILED",
-            `sha256 object size mismatch: read ${hashedBytes} bytes, declared ${declared.sizeBytes}`,
-            source,
-          )
-        }
-        if (digest.digest("hex") !== declared.sha256) {
-          return this.decide(id, "FAILED", "sha256 digest mismatch", source)
+        if (source === "security") {
+          if (!streamCompleted) {
+            return this.decide(id, "FAILED", "sha256 digest could not be verified", source)
+          }
+          if (hashedBytes !== declared.sizeBytes) {
+            return this.decide(
+              id,
+              "FAILED",
+              `sha256 object size mismatch: read ${hashedBytes} bytes, declared ${declared.sizeBytes}`,
+              source,
+            )
+          }
+          if (digest.digest("hex") !== declared.sha256) {
+            return this.decide(id, "FAILED", "sha256 digest mismatch", source)
+          }
         }
         return this.decide(id, "CLEAN", outcome.detail, source)
       }
