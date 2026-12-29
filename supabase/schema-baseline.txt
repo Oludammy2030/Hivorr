@@ -5577,7 +5577,7 @@ platform | create_taxonomy_node | p_actor_user_id uuid, p_taxonomy text, p_level
 platform | current_account_id |  | true | s | search_path=private, pg_temp
 platform | current_user_id |  | true | s | search_path=private, pg_temp
 platform | get_payment_provider | p_actor_user_id uuid | true | s | search_path=""
-platform | outbox_health |  | true | s | search_path=platform, pg_temp
+platform | outbox_health |  | true | s | search_path=""
 platform | reject_append_only_mutation |  | false | v | -
 platform | resolve_audit_actor | p_actor_id text | true | s | search_path=""
 platform | set_identity_context | account_id uuid, user_id uuid | true | v | search_path=private, pg_temp

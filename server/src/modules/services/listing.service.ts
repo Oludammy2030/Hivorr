@@ -374,6 +374,7 @@ export class ServicesListingService {
           )
           const row = current.rows[0]
           if (!row) throw new ApiError("NOT_FOUND", "The service listing was not found.", 404)
+          if (row.status === "PUBLISHED") requirePublishCapability(access)
           assertIfMatch(input.ifMatch, toIso(row.updated_at) ?? "")
           if (row.status === "ARCHIVED") {
             throw new ApiError("CONFLICT", "An archived listing cannot be edited.", 409)
@@ -670,15 +671,16 @@ export class ServicesListingService {
                       l.professional_account_id
                     ) as completed_engagements
                from services.service_listings l
-              where (
-                $1::text is null
-                or strpos(lower(l.title), lower($1)) > 0
-                or strpos(lower(l.description), lower($1)) > 0
-                or exists (
-                  select 1 from unnest(l.skills) s
-                   where strpos(lower(s), lower($1)) > 0
+              where l.status = 'PUBLISHED'
+                and (
+                  $1::text is null
+                  or strpos(lower(l.title), lower($1)) > 0
+                  or strpos(lower(l.description), lower($1)) > 0
+                  or exists (
+                    select 1 from unnest(l.skills) s
+                     where strpos(lower(s), lower($1)) > 0
+                  )
                 )
-              )
               order by l.published_at desc nulls last, l.id asc
               limit 500`,
             [text],

@@ -454,11 +454,12 @@ export class ServicesJobsService {
                       j.client_account_id
                     ) as completed_engagements
                from services.jobs j
-              where (
-                $1::text is null
-                or strpos(lower(j.title), lower($1)) > 0
-                or strpos(lower(j.description), lower($1)) > 0
-              )
+              where j.status = 'OPEN'
+                and (
+                  $1::text is null
+                  or strpos(lower(j.title), lower($1)) > 0
+                  or strpos(lower(j.description), lower($1)) > 0
+                )
               order by j.published_at desc nulls last, j.id asc
               limit 500`,
             [text],

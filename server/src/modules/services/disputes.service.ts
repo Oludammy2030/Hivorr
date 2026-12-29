@@ -227,6 +227,23 @@ export class ServicesDisputesService {
       return await this.database.withTransaction(
         { identity: { accountId: input.accountId, userId: input.userId } },
         async (transaction) => {
+          const engagementResult = await transaction.query<EngagementRow>(
+            `select id, client_account_id, professional_account_id, status, currency
+               from services.engagements
+              where id = $1
+                and (client_account_id = $2 or professional_account_id = $2)
+              for update`,
+            [engagementId, input.accountId],
+          )
+          const engagement = engagementResult.rows[0]
+          if (
+            !engagement ||
+            (engagement.client_account_id !== input.accountId &&
+              engagement.professional_account_id !== input.accountId)
+          ) {
+            throw new ApiError("NOT_FOUND", "The engagement was not found.", 404)
+          }
+
           let milestoneId = requestedMilestoneId
           if (milestoneId === undefined) {
             const milestones = await transaction.query<{ id: string }>(
@@ -252,21 +269,6 @@ export class ServicesDisputesService {
             `services-release:${milestoneId}`,
           ])
 
-          const engagementResult = await transaction.query<EngagementRow>(
-            `select id, client_account_id, professional_account_id, status, currency
-               from services.engagements
-              where id = $1
-              for update`,
-            [engagementId],
-          )
-          const engagement = engagementResult.rows[0]
-          if (
-            !engagement ||
-            (engagement.client_account_id !== input.accountId &&
-              engagement.professional_account_id !== input.accountId)
-          ) {
-            throw new ApiError("NOT_FOUND", "The engagement was not found.", 404)
-          }
           assertServicesCurrency(engagement.currency)
           if (engagement.status !== "ACTIVE") {
             throw new ApiError(

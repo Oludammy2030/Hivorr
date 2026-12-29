@@ -368,6 +368,20 @@ describe("services portfolio service — owner CRUD and publication gate", () =>
       archived.service.update({ ...actor, portfolioItemId: PORTFOLIO_ID, title: "Changed" }),
     ).rejects.toMatchObject({ code: "CONFLICT", statusCode: 409 })
 
+    const publishedUnverified = harness({
+      rows: [portfolioRow({ status: "PUBLISHED" })],
+      verification: { identity: "SUBMITTED", trade: "APPROVED" },
+    })
+    await expect(
+      publishedUnverified.service.update({
+        ...actor,
+        portfolioItemId: PORTFOLIO_ID,
+        title: "Changed",
+      }),
+    ).rejects.toMatchObject({ code: "VERIFICATION_REQUIRED", statusCode: 403 })
+    expect(publishedUnverified.updates).toHaveLength(0)
+    expect(publishedUnverified.audits).toHaveLength(0)
+
     const stale = harness({ rows: [portfolioRow()] })
     await expect(
       stale.service.update({

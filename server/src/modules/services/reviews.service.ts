@@ -403,12 +403,16 @@ export class ServicesReviewsService {
           if (!review) {
             throw new ApiError("NOT_FOUND", "The review was not found.", 404)
           }
-          await this.loadParticipantEngagement(
-            transaction,
-            review.engagement_id,
-            input.accountId,
-            false,
+          const engagement = await transaction.query<{ id: string }>(
+            `select id
+               from services.engagements
+              where id = $1
+                and (client_account_id = $2 or professional_account_id = $2)`,
+            [review.engagement_id, input.accountId],
           )
+          if (!engagement.rows[0]) {
+            throw new ApiError("NOT_FOUND", "The review was not found.", 404)
+          }
           if (review.reviewee_account_id !== input.accountId) {
             throw new ApiError(
               "FORBIDDEN",

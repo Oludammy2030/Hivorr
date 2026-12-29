@@ -535,6 +535,33 @@ try {
     "select has_function_privilege('hivorr_worker', 'platform.outbox_health()', 'execute') as allowed",
   )
   assert(workerHealth.rows[0].allowed === true, "worker role may read outbox health")
+  const outboxHealthDefiner = await testClient.query(
+    `select p.prosecdef as definer,
+            coalesce(array_to_string(p.proconfig, ','), '') as config
+       from pg_proc p
+       join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'platform' and p.proname = 'outbox_health'`,
+  )
+  assert(
+    outboxHealthDefiner.rows[0]?.definer === true &&
+      String(outboxHealthDefiner.rows[0]?.config).includes('search_path=""'),
+    "platform.outbox_health is security definer with empty search_path",
+  )
+  const unpinnedServicesDefiners = await testClient.query(
+    `select count(*)::int as count
+       from pg_proc p
+       join pg_namespace n on n.oid = p.pronamespace
+      where p.prosecdef
+        and n.nspname = 'services'
+        and not exists (
+          select 1 from unnest(coalesce(p.proconfig, array[]::text[])) cfg
+           where cfg like 'search_path=%'
+        )`,
+  )
+  assert(
+    unpinnedServicesDefiners.rows[0]?.count === 0,
+    "every services security-definer function pins search_path",
+  )
   const workerInsert = await testClient.query(
     "select has_table_privilege('hivorr_worker', 'platform.outbox', 'insert') as allowed",
   )

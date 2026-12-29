@@ -412,7 +412,7 @@ export class ServicesFeesService {
             eligible,
             tier,
             payoutAccountRequired: !bound,
-            reasonCode: decision.allowed ? (holdActive ? "KYC_REQUIRED" : null) : decision.reason,
+            reasonCode: decision.allowed ? (holdActive ? "FINANCIAL_HOLD" : null) : decision.reason,
           }
         },
       )

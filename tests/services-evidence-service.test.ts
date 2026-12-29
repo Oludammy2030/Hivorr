@@ -23,7 +23,11 @@ const context = {
 interface Options {
   readonly activities?: readonly { activity_id: string; state: string }[]
   readonly verification?: Readonly<Record<string, string>>
-  readonly engagement?: { id: string; professional_account_id: string } | null
+  readonly engagement?: {
+    id: string
+    professional_account_id: string
+    client_account_id?: string
+  } | null
   readonly evidenceReadRow?: {
     owner_account_id: string
     object_key: string
@@ -75,11 +79,23 @@ function harness(options: Options = {}) {
     client,
     async query(text: string, values?: readonly unknown[]) {
       if (text.includes("from services.engagements") && text.includes("where id = $1")) {
-        const row =
+        const source =
           options.engagement === undefined
             ? { id: ENGAGEMENT_ID, professional_account_id: PRO_ACCOUNT_ID }
             : options.engagement
-        return { rows: row ? [row] : [], rowCount: 1 }
+        const row = source
+          ? {
+              client_account_id: CLIENT_ACCOUNT_ID,
+              ...source,
+            }
+          : null
+        if (row && text.includes("client_account_id = $2 or professional_account_id = $2")) {
+          const caller = String(values?.[1] ?? "")
+          if (caller !== row.client_account_id && caller !== row.professional_account_id) {
+            return { rows: [], rowCount: 0 }
+          }
+        }
+        return { rows: row ? [row] : [], rowCount: 0 }
       }
       if (text.includes("insert into services.evidence_references")) {
         evidenceInserts.push(values ?? [])
@@ -190,6 +206,19 @@ describe("services evidence service — private upload and signed read", () => {
     const outsider = harness({ engagement: null })
     await expect(
       outsider.service.beginUpload({
+        accountId: OTHER_ACCOUNT_ID,
+        userId: "66666666-6666-4666-8666-666666666666",
+        context,
+        engagementId: ENGAGEMENT_ID,
+        contentType: "application/pdf",
+        sizeBytes: 2048,
+        sha256: "a".repeat(64),
+      }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND", statusCode: 404 })
+
+    const existingForeign = harness()
+    await expect(
+      existingForeign.service.beginUpload({
         accountId: OTHER_ACCOUNT_ID,
         userId: "66666666-6666-4666-8666-666666666666",
         context,

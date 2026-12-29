@@ -471,6 +471,16 @@ describe("services listing service — edit, pause and archive", () => {
     await expect(
       archived.service.update(actor({ id: LISTING_ID, title: "Other" })),
     ).rejects.toMatchObject({ code: "CONFLICT", statusCode: 409 })
+
+    const publishedUnverified = harness({
+      currentRow: listingRow({ status: "PUBLISHED", published_at: new Date(NOW) }),
+      verification: { identity: "SUBMITTED", trade: "APPROVED" },
+    })
+    await expect(
+      publishedUnverified.service.update(actor({ id: LISTING_ID, title: "Changed" })),
+    ).rejects.toMatchObject({ code: "VERIFICATION_REQUIRED", statusCode: 403 })
+    expect(publishedUnverified.updates).toHaveLength(0)
+    expect(publishedUnverified.audits).toHaveLength(0)
   })
 
   it("rejects a USD edit before touching the database", async () => {
@@ -657,6 +667,8 @@ describe("services listing service — discovery and search", () => {
     const sql = queries[0]?.text ?? ""
     expect(sql).toContain("services.public_completed_engagement_count")
     expect(sql).toContain("from services.service_listings l")
+    expect(sql).toContain("where l.status = 'PUBLISHED'")
+    expect(sql.indexOf("where l.status = 'PUBLISHED'")).toBeLessThan(sql.indexOf("limit 500"))
     expect(sql).toContain("order by l.published_at desc nulls last, l.id asc")
     expect(sql).toContain("limit 500")
     expect(queries[0]?.values).toEqual(["plumbing"])
