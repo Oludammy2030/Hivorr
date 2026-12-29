@@ -5,7 +5,7 @@
 // Three classes of rule:
 //   1. Workspace: a portal may not import another portal or the server; the
 //      shared package stays framework-free.
-//   2. Server modules: exactly eleven modules, one public `index.ts` each, no
+//   2. Server modules: exactly twelve modules, one public `index.ts` each, no
 //      cross-module repository or table access, no cycles, and activity
 //      modules carry no code until their owning phase.
 //   3. Frontend source: `src/features` has exactly the nine frontend module
@@ -39,12 +39,14 @@ const MODULES = [
   "admin",
   "platform",
   "engineering",
+  "security",
 ]
 
 /**
- * Modules allowed to contain code. All eleven architecture modules now have an
- * owning programme (the original ten plus engineering update management). The
- * remaining guard still rejects any code placed in an unknown module folder.
+ * Modules allowed to contain code. All twelve architecture modules now have
+ * an owning programme (the original ten plus engineering update management and
+ * HSI security intelligence). The remaining guard still rejects any code placed
+ * in an unknown module folder.
  */
 const CODE_MODULES = new Set([
   "identity",
@@ -58,6 +60,7 @@ const CODE_MODULES = new Set([
   "messaging",
   "logistics",
   "engineering",
+  "security",
 ])
 
 const modulesRoot = path.join(root, "server", "src", "modules")
@@ -245,7 +248,7 @@ const SERVER_MODULES_EXIST = existsSync(modulesRoot)
 
 if (existsSync(path.join(root, "server"))) {
   if (!SERVER_MODULES_EXIST) {
-    violations.push("server/src/modules: missing; the eleven module boundaries are required")
+    violations.push("server/src/modules: missing; the twelve module boundaries are required")
   } else {
     const present = readdirSync(modulesRoot).filter((entry) =>
       statSync(path.join(modulesRoot, entry)).isDirectory(),
@@ -267,7 +270,7 @@ if (existsSync(path.join(root, "server"))) {
     for (const entry of present) {
       if (!MODULES.includes(entry)) {
         violations.push(
-          `server/src/modules/${entry}: unknown module folder; the architecture defines eleven`,
+          `server/src/modules/${entry}: unknown module folder; the architecture defines twelve`,
         )
       }
     }
@@ -347,7 +350,7 @@ if (existsSync(path.join(root, "server"))) {
       }
 
       const tablePattern =
-        /\b(?:insert\s+into|update|delete\s+from|from|join)\s+(identity|profile|market|services|errands|logistics|finance|messaging|admin|platform|engineering)\.([a-z_][a-z0-9_]*)/gi
+        /\b(?:insert\s+into|update|delete\s+from|from|join)\s+(identity|profile|market|services|errands|logistics|finance|messaging|admin|platform|engineering|security)\.([a-z_][a-z0-9_]*)/gi
       let tableMatch
       while ((tableMatch = tablePattern.exec(contents)) !== null) {
         const [statement, schema, table] = tableMatch

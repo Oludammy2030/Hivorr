@@ -2147,3 +2147,162 @@ export const engineeringOverviewResponse = z.object({
     }),
   ),
 })
+
+// --- HSI Phase 2 security telemetry and evidence contracts -----------------
+
+const securityEventSourceSchema = z.enum([
+  "api",
+  "worker",
+  "security_service",
+  "admin_audit",
+  "identity_auth",
+])
+
+const securityEventCategorySchema = z.enum([
+  "authentication",
+  "authorization",
+  "api_abuse",
+  "malware",
+  "data_access",
+  "configuration",
+  "infrastructure",
+  "other",
+])
+
+const securitySeveritySchema = z.enum([
+  "critical",
+  "high",
+  "medium",
+  "low",
+  "informational",
+  "unknown",
+])
+
+const securityClassificationSchema = z.enum(["internal", "sensitive", "restricted"])
+
+const securityRetentionClassSchema = z.enum(["unset", "standard", "extended"])
+
+const securityEvidenceStatusSchema = z.enum(["quarantined", "active", "superseded", "released"])
+
+const securityScanStateSchema = z.enum(["PENDING", "CLEAN", "INFECTED", "FAILED"])
+
+const securityListLimitSchema = z.string().regex(/^\d+$/)
+
+export const securityEventListQuerySchema = z.strictObject({
+  limit: securityListLimitSchema.optional(),
+  cursor: z.string().min(3).max(200).optional(),
+  source: securityEventSourceSchema.optional(),
+  category: securityEventCategorySchema.optional(),
+  severity: securitySeveritySchema.optional(),
+  correlationId: z.string().min(1).max(120).optional(),
+})
+
+export const securityEvidenceListQuerySchema = z.strictObject({
+  limit: securityListLimitSchema.optional(),
+  cursor: z.string().min(3).max(200).optional(),
+  status: securityEvidenceStatusSchema.optional(),
+})
+
+export const securityEventViewResponse = z.object({
+  id: z.string(),
+  eventSource: securityEventSourceSchema,
+  eventType: z.string(),
+  category: securityEventCategorySchema,
+  severity: securitySeveritySchema,
+  classification: securityClassificationSchema,
+  requestMethod: z
+    .enum(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "OTHER"])
+    .nullable(),
+  requestResource: z.string().nullable(),
+  authResult: z
+    .enum(["authenticated", "unauthenticated", "denied", "failed", "not_applicable"])
+    .nullable(),
+  ruleSource: z.string().nullable(),
+  defensiveAction: z.enum(["none", "observed"]),
+  defensiveResult: z.enum(["not_applicable", "success", "failure", "unknown"]).nullable(),
+  networkIdentifierHash: z.string().nullable(),
+  countryCode: z.string().nullable(),
+  actorUserId: z.string().nullable(),
+  correlationId: z.string().nullable(),
+  evidenceRef: z.string().nullable(),
+  occurredAt: z.string(),
+  capturedAt: z.string(),
+  metadata: z.record(z.string(), z.unknown()),
+})
+
+export const securityEventListResponse = z.object({
+  generatedAt: z.string(),
+  limit: z.number().int().min(1).max(100),
+  nextCursor: z.string().nullable(),
+  events: z.array(securityEventViewResponse).max(100),
+})
+
+export const securityEvidenceViewResponse = z.object({
+  id: z.string(),
+  fileName: z.string(),
+  mimeType: z.string(),
+  sizeBytes: z.number().int().positive(),
+  sha256: z.string(),
+  classification: securityClassificationSchema,
+  retentionClass: securityRetentionClassSchema,
+  legalHold: z.boolean(),
+  status: securityEvidenceStatusSchema,
+  scanState: securityScanStateSchema,
+  scanDetail: z.string().nullable(),
+  scanAttempts: z.number().int().nonnegative(),
+  scannedAt: z.string().nullable(),
+  supersedesId: z.string().nullable(),
+  sourceEventId: z.string().nullable(),
+  sourceCaseId: z.string().nullable(),
+  registeredBy: z.string().nullable(),
+  registeredByService: z.string().nullable(),
+  registeredAt: z.string(),
+  integrityDigestVersion: z.number().int().positive(),
+})
+
+export const securityEvidenceListResponse = z.object({
+  generatedAt: z.string(),
+  limit: z.number().int().min(1).max(100),
+  nextCursor: z.string().nullable(),
+  evidence: z.array(securityEvidenceViewResponse).max(100),
+})
+
+export const registerSecurityEvidenceRequest = z.strictObject({
+  storageKey: z.string().min(3).max(500),
+  fileName: z.string().min(1).max(255),
+  mimeType: z.string().min(1).max(120),
+  sizeBytes: z.number().int().positive().max(104857600),
+  sha256: z.string().regex(/^[0-9a-fA-F]{64}$/),
+  classification: securityClassificationSchema,
+  retentionClass: securityRetentionClassSchema.optional(),
+  legalHold: z.boolean().optional(),
+  sourceEventId: z.string().uuid().nullable().optional(),
+  sourceCaseId: z.string().uuid().nullable().optional(),
+  reason: z.string().min(5).max(2000),
+})
+
+export const supersedeSecurityEvidenceRequest = z.strictObject({
+  replacementId: z.string().uuid(),
+  reason: z.string().min(5).max(2000),
+})
+
+export const securityEvidenceUploadRequest = z.strictObject({
+  fileName: z.string().min(1).max(255),
+  mimeType: z.string().min(1).max(120),
+  sizeBytes: z.number().int().positive().max(104857600),
+  sha256: z.string().regex(/^[0-9a-fA-F]{64}$/),
+  classification: securityClassificationSchema,
+  retentionClass: securityRetentionClassSchema.optional(),
+  legalHold: z.boolean().optional(),
+  sourceEventId: z.string().uuid().nullable().optional(),
+  sourceCaseId: z.string().uuid().nullable().optional(),
+  reason: z.string().min(5).max(2000),
+})
+
+export const securityEvidenceUploadResponse = z.object({
+  evidenceId: z.string(),
+  uploadUrl: z.string(),
+  headers: z.record(z.string(), z.string()),
+  expiresAt: z.string(),
+  scanState: securityScanStateSchema,
+})

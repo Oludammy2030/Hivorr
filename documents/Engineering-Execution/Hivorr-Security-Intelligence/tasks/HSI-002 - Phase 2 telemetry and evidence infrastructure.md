@@ -5,7 +5,7 @@
 | **Task ID** | `HSI-002` |
 | **Task title** | Phase 2 - Telemetry and evidence infrastructure |
 | **Programme** | Hivorr Security Intelligence (HSI) |
-| **Status** | **PROPOSED task brief — awaiting founder approval of scope and decisions; no implementation authorised by this document** |
+| **Status** | **COMPLETED — founder completion approval `FOUNDER-HSI-002-2026-12-29` recorded 29 December 2026; all specialist final reviews passed; staging merge authorised (no production activation)** |
 | **Date** | 29 December 2026 |
 | **Priority** | High |
 | **GOV-09 class** | `[REVIEW]` — new security telemetry/evidence schema, forced RLS/grants, append-only evidence storage, ingestion service/worker, internal read API |
@@ -18,7 +18,24 @@
 
 Establish the deterministic, secure foundation for HSI security telemetry and evidence: a bounded append-only security event record, private/immutable evidence metadata with integrity and access auditing, a deterministic ingestion path and an internal capability-gated read model. **No AI models, agents, defensive blocking actions, Control Room UI, GitHub issue writes or Telegram/ORACLE changes are in Phase 2.**
 
-## 2. Proposed scope (recommended defaults for founder confirmation)
+### Founder-confirmed decisions (29 December 2026)
+
+The founder answered the Phase 2 decision questions and authorised implementation. Implementation
+remediation (29 December 2026) additionally made the signed private upload path explicit, enforced
+an approved security-evidence MIME allowlist, verified the stored SHA-256 digest during scanning,
+bound definer actors to the transaction identity, added cursor continuation to the bounded list
+read model, and removed the client-writable access-audit endpoint so access rows are recorded only
+by server-side operations:
+
+| Decision | Founder-confirmed choice |
+|---|---|
+| Module boundary | **New `security` module/schema** (architecture module list amended to twelve) |
+| Initial telemetry sources | **Internal deterministic signals first**; external Cloudflare/WAF/provider ingestion remains separately approved/deferred |
+| Retention | **Keep retention periods `[OPEN]`, no automatic deletion**; retention class and legal-hold fields only |
+| Tamper-evidence baseline | **Append-only + SHA-256 + access audit now**; full hash-chain/signed manifest deferred |
+| Implementation authorisation | **Yes, start Phase 2 implementation** on these terms, with independent specialist review and sequential verification |
+
+## 2. Approved scope (founder-confirmed defaults)
 
 ### 2.1 Module/schema decision (recommended: new `security` module/schema)
 
@@ -75,15 +92,15 @@ Establish the deterministic, secure foundation for HSI security telemetry and ev
 | R-09 | Add comprehensive DB/unit/integration/API/RBAC/evidence-storage tests and staging-compatible verification; no production/telemetry-provider changes. |
 | R-10 | Document API-19/DAT-33/architecture/runbook/records updates; preserve existing modules, UI, auth, permissions, CI/deployment behavior. |
 
-## 4. Dependencies and decisions requiring confirmation
+## 4. Dependencies and decisions (confirmed 29 December 2026)
 
-- **Founder approval of this task brief** (scope and recommended defaults).
-- **Module/schema decision:** approve dedicated `security` module/schema (recommended) vs extend `admin`.
-- **Telemetry source scope:** confirm initial approved sources (e.g. deterministic server/API/worker/auth/audit signals) and whether external Cloudflare log/API ingestion is in Phase 2 or a later separately approved integration. Recommended: start with internal deterministic signals/schema/evidence foundation; external provider ingestion after specific credential/data-processing approval.
-- **Retention values/legal hold:** retention periods remain `[OPEN]`; Phase 2 stores retention class and applies no automatic deletion. Confirm if any binding period should be configured now.
-- **Tamper-evidence scope:** confirm whether full hash-chain/signed manifest is required in Phase 2 or accepted as append-only + SHA-256/audit baseline with chain/manifest later.
-- **Evidence storage/retention/legal access policy:** confirm private R2 bucket naming/prefix/access roles and evidence access capabilities.
-- **Telemetry schema retention/volume assumptions** and whether Cloudflare/WAF logs/SIEM provider is expected now.
+- **Founder approval of this task brief:** confirmed 29 December 2026 (implementation authorised).
+- **Module/schema decision:** approved dedicated `security` module/schema.
+- **Telemetry source scope:** confirmed internal deterministic signals first (approved catalogue: `api`, `worker`, `security_service`, `admin_audit`, `identity_auth`); external Cloudflare/WAF/provider ingestion deferred to a separately approved integration.
+- **Retention values/legal hold:** confirmed retention periods remain `[OPEN]`; Phase 2 records retention class (`unset`, `standard`, `extended`) and legal-hold flag and applies no automatic deletion.
+- **Tamper-evidence scope:** confirmed append-only metadata + SHA-256 evidence digests + append-only access auditing in Phase 2; hash-chain/signed manifest deferred.
+- **Evidence storage/access capabilities:** private R2 `security/` key prefix; approved capabilities `admin.security.read` (founder, governance_admin, auditor) and `admin.security.manage` (founder, governance_admin); no public bucket, no public endpoint, no download endpoint.
+- **Telemetry provider/SIEM:** not in Phase 2; no Cloudflare/WAF credentials or provider data are added.
 
 ## 5. Implementation plan (after task brief approval)
 

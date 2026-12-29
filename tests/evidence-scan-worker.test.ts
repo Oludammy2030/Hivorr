@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto"
+
 import { describe, expect, it, vi } from "vitest"
 
 import {
@@ -16,6 +18,8 @@ const NOW = new Date("2026-11-29T12:00:00.000Z")
 const MINUTE = 60 * 1_000
 
 const logger = { info: () => undefined, warn: () => undefined, error: () => undefined }
+const FIXTURE = Buffer.alloc(2048, 7)
+const FIXTURE_SHA256 = createHash("sha256").update(FIXTURE).digest("hex")
 
 function claimed(overrides: Partial<ClaimedEvidence> = {}): ClaimedEvidence {
   return {
@@ -24,8 +28,8 @@ function claimed(overrides: Partial<ClaimedEvidence> = {}): ClaimedEvidence {
     accountId: "33333333-3333-4333-8333-333333333333",
     objectKey: "verification/a/b/c.pdf",
     contentType: "application/pdf",
-    sizeBytes: 2048,
-    sha256: "a".repeat(64),
+    sizeBytes: FIXTURE.length,
+    sha256: FIXTURE_SHA256,
     attempts: 1,
     uploadedAt: new Date(NOW.getTime() - 60 * MINUTE).toISOString(),
     ...overrides,
@@ -51,6 +55,7 @@ function harness(options: {
   outcome?: Awaited<ReturnType<MalwareScanner["scan"]>>
   scanError?: Error
   maxAttempts?: number
+  readonly consumeStream?: boolean
 }): Harness {
   const records: Harness["records"] = []
   const releases: Harness["releases"] = []
@@ -82,7 +87,15 @@ function harness(options: {
     openRead: async () => {
       openReadCalls += 1
       if (options.readError) throw options.readError
-      return options.read ?? { found: true, stream: (async function* () {})() }
+      return (
+        options.read ?? {
+          found: true,
+          stream: (async function* () {
+            yield FIXTURE.subarray(0, 1024)
+            yield FIXTURE.subarray(1024)
+          })(),
+        }
+      )
     },
     presignUpload: vi.fn(),
     presignDownload: vi.fn(),
@@ -92,9 +105,14 @@ function harness(options: {
   const scanner = {
     provider: "fake",
     configured: true,
-    scan: async () => {
+    scan: async (input: { stream: AsyncIterable<Uint8Array> }) => {
       scanCalls += 1
       if (options.scanError) throw options.scanError
+      if (options.consumeStream !== false) {
+        for await (const _chunk of input.stream) {
+          // Consume the stream so the worker can verify the declared digest.
+        }
+      }
       return options.outcome ?? { kind: "clean", detail: "stream: OK" }
     },
   } as unknown as MalwareScanner
@@ -156,6 +174,96 @@ describe("evidence scan worker — verdicts", () => {
 
     expect(test.records[0]).toMatchObject({ state: "CLEAN" })
     expect(test.sources).toEqual(["admin"])
+  })
+
+  it("records HSI security evidence through the security scan source", async () => {
+    const test = harness({
+      rows: [
+        claimed({
+          source: "security",
+          objectKey: "security/2026/case-1/capture.bin",
+        }),
+      ],
+    })
+
+    await test.worker.runOnce()
+
+    expect(test.records[0]).toMatchObject({ state: "CLEAN" })
+    expect(test.sources).toEqual(["security"])
+    expect(test.headCalls).toEqual(["security/2026/case-1/capture.bin"])
+  })
+
+  it("records a mismatched security SHA-256 digest as terminal FAILED", async () => {
+    const test = harness({
+      rows: [claimed({ source: "security", sha256: "f".repeat(64) })],
+    })
+
+    await test.worker.runOnce()
+
+    expect(test.records[0]).toMatchObject({
+      state: "FAILED",
+      detail: "sha256 digest mismatch",
+    })
+  })
+
+  it("records a streamed security object size mismatch as terminal FAILED", async () => {
+    const shortStream = Buffer.alloc(1024, 7)
+    const test = harness({
+      rows: [claimed({ source: "security" })],
+      read: {
+        found: true,
+        stream: (async function* () {
+          yield shortStream
+        })(),
+      },
+    })
+
+    await test.worker.runOnce()
+
+    expect(test.records[0]).toMatchObject({
+      state: "FAILED",
+      detail: "sha256 object size mismatch: read 1024 bytes, declared 2048",
+    })
+  })
+
+  it("refuses to mark security evidence CLEAN when the scanner did not consume the stream for digest verification", async () => {
+    const test = harness({ rows: [claimed({ source: "security" })], consumeStream: false })
+
+    await test.worker.runOnce()
+
+    expect(test.records[0]).toMatchObject({
+      state: "FAILED",
+      detail: "sha256 digest could not be verified",
+    })
+  })
+
+  it("keeps existing evidence-source scanning behaviour when no declared digest is present", async () => {
+    const test = harness({
+      rows: [claimed({ source: "admin", sha256: null as unknown as string })],
+    })
+
+    await test.worker.runOnce()
+
+    expect(test.records[0]).toMatchObject({ state: "CLEAN" })
+    expect(test.sources).toEqual(["admin"])
+  })
+
+  it("allows the wider security evidence MIME allowlist only for the security source", async () => {
+    const test = harness({
+      rows: [
+        claimed({
+          source: "security",
+          contentType: "text/plain",
+          objectKey: "security/2026/case-1/capture.log",
+        }),
+      ],
+      head: { exists: true, sizeBytes: FIXTURE.length, contentType: "text/plain" },
+    })
+
+    await test.worker.runOnce()
+
+    expect(test.records[0]).toMatchObject({ state: "CLEAN" })
+    expect(test.sources).toEqual(["security"])
   })
 
   it("records an infected file with the signature", async () => {

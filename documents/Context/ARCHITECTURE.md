@@ -1120,9 +1120,10 @@ Rules:
 
 ### 9.2 Modules
 
-**[DECIDED]** Eleven modules (Engineering Update Management added by founder decision D-UPD-01,
-26 December 2026). Each owns its schema, its tables, its domain rules, and its public
-interface. A module never reads another module's tables directly.
+**[DECIDED]** Twelve modules (Engineering Update Management added by founder decision D-UPD-01,
+26 December 2026; Hivorr Security Intelligence `security` module and schema added by founder
+decision HSI-002, 29 December 2026). Each owns its schema, its tables, its domain rules, and its
+public interface. A module never reads another module's tables directly.
 
 | # | Module | Schema | Owns | Depends on |
 | --- | --- | --- | --- | --- |
@@ -1137,6 +1138,7 @@ interface. A module never reads another module's tables directly.
 | 9 | **Administration & Governance** | `admin` | admin roles, review queues, moderation, configuration, audit access, disputes, staff scopes, partner programme, typed approval requests/decisions (including engineering decision action branches) | all (read models only); Engineering Update Management approval-decision synchronisation |
 | 10 | **Shared Platform Services** | `platform` | taxonomy registry, feature flags, media, search, audit log, reference numbers, geo | — |
 | 11 | **Engineering Update Management** | `engineering` | software inventory, SBOM imports, advisory observations, registry release observations, source health, monitor and alert job leases, engineering update-decision and risk-acceptance records, founder Telegram alert and daily-digest delivery state (`engineering.telegram_alerts`), read-only GitHub release/deployment evidence snapshots (`engineering.release_evidence`) | Admin approval engine (`admin.approval_requests`/`admin.decide_approval`, typed engineering actions), Identity (actor display snapshots), Telegram Bot API (fixed-origin outbound founder operational alerts only), GitHub REST API (fixed-origin read-only GET release/deployment evidence only), and read-only/decision Control Portal surfaces |
+| 12 | **Hivorr Security Intelligence (HSI)** | `security` | bounded append-only security events (`security.events`), private R2 security evidence metadata with SHA-256 and scan state (`security.evidence`), append-only evidence access audit (`security.evidence_access`); Phase 2 telemetry/evidence foundation only | Identity and governance authority (`admin.security.read`/`admin.security.manage`), platform audit log, existing private R2 storage and ClamAV scanner worker patterns, and read-only Control Portal API/client surface |
 
 **Two additions to the previous list**, both consequences of §4: staff scopes and partner programme
 records live in module 9 (governance), and **geo** is named explicitly in module 10 rather than
@@ -1209,6 +1211,35 @@ production secret staging/activation is not wired by production workflows and re
 authorised. Captured evidence is informational correlation only and never authorises or performs an
 update, installation, deployment or release promotion.
 
+**HSI Phase 2 telemetry and evidence foundation (HSI-002, 29 December 2026).** The founder approved
+the dedicated `security` module/schema, internal deterministic telemetry signals first, retention
+periods remaining `[OPEN]` with no automatic deletion, and an append-only + SHA-256 + access-audit
+tamper-evidence baseline. `security.events` is append-only (immutable update/delete and truncate
+guards) with bounded metadata (16 KB, forbidden credential/secret keys), a SHA-256 dedupe
+fingerprint and hashed-only network identifiers; ingestion is an internal server/worker definer
+function (`security.append_event(jsonb)`), with no public ingestion endpoint. `security.evidence`
+stores private R2 metadata under the `security/` key prefix with required SHA-256 digest,
+classification, retention class, legal-hold flag, append-only access audit, quarantine/active scan
+state and traceable supersede history; originals cannot be overwritten or deleted, MIME types are
+restricted to the approved security-evidence allowlist, and the existing ClamAV evidence-scan
+worker consumes the new `security` scan source through worker-only definer functions while
+verifying the stored SHA-256 digest against the streamed object before it can become `active`.
+`security.evidence_access` records every metadata read/download/export attempt with actor, purpose,
+correlation, result and timestamp, and is append-only; list and single-record metadata reads
+automatically append `metadata_read` rows and no Phase 2 endpoint lets a client author an access
+result. Internal capability-gated, rate-limited control endpoints expose bounded cursor-paginated
+event and evidence metadata reads, private R2 signed-upload initiation, metadata registration and
+supersede under `admin.security.read` (founder, governance_admin, auditor) and
+`admin.security.manage` (founder, governance_admin); definer functions bind the actor to the
+transaction identity. There is no UI, public Attack Watch/IP exposure, evidence download endpoint,
+AI/provider/agent orchestration, blocking/containment action, notification/ORACLE change, GitHub
+write or retention deletion in Phase 2. API-19 / DAT-33
+integration record: Phase 2 sends no data to any new external service and adds no Cloudflare/WAF
+provider credentials or SIEM export; data remains internal to PostgreSQL, private R2 object storage
+through the existing storage adapter, and the existing ClamAV scanner path, classified
+Internal/sensitive/restricted as recorded on each record. Retention periods and any external
+telemetry-provider data-processing record remain `[OPEN]` and require separate founder approval.
+
 ### 9.3 How modules communicate
 
 **[DECIDED]** Three mechanisms, in order of preference:
@@ -1237,7 +1268,7 @@ update, installation, deployment or release promotion.
 | Concern | Decision |
 | --- | --- |
 | Engine | PostgreSQL 16, one instance per environment, PITR |
-| Ownership | One schema per module (`identity`, `profile`, `market`, `services`, `errands`, `logistics`, `finance`, `messaging`, `admin`, `platform`, `engineering`) |
+| Ownership | One schema per module (`identity`, `profile`, `market`, `services`, `errands`, `logistics`, `finance`, `messaging`, `admin`, `platform`, `engineering`, `security`) |
 | Money | `numeric(20, 4)` plus an explicit `currency` code. Never floating point. |
 | Identifiers | UUIDv7, generated server-side |
 | Timestamps | `timestamptz`, stored UTC |

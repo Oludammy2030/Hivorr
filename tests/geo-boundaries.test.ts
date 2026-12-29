@@ -26,6 +26,7 @@ const MODULES = [
   "admin",
   "platform",
   "engineering",
+  "security",
 ] as const
 
 function walk(directory: string, output: string[] = []): string[] {

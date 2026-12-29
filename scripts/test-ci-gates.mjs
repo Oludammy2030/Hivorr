@@ -716,6 +716,7 @@ const BOUNDARY_MODULES = [
   "admin",
   "platform",
   "engineering",
+  "security",
 ]
 
 function boundaryFixture(name) {
@@ -733,7 +734,7 @@ function modulePath(directory, module, file = "index.ts") {
 function frontendBoundaryFixture(name) {
   const directory = boundaryFixture(name)
   for (const module of BOUNDARY_MODULES.filter(
-    (item) => item !== "platform" && item !== "engineering",
+    (item) => item !== "platform" && item !== "engineering" && item !== "security",
   )) {
     write(path.join(directory, "src", "features", module, "index.ts"), "export {}\n")
   }
@@ -743,11 +744,11 @@ function frontendBoundaryFixture(name) {
   return directory
 }
 
-check("module boundary accepts the eleven-module skeleton", () => {
+check("module boundary accepts the twelve-module skeleton", () => {
   expectExit(
     nodeRun("scripts/lint-boundaries.mjs", ["--root", boundaryFixture("boundary-good")]),
     0,
-    "eleven skeleton modules",
+    "twelve skeleton modules",
   )
 })
 

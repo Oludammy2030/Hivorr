@@ -2,7 +2,7 @@
 # Derived output. Migrations remain the source of truth (DB rules §9.1).
 # Contains schema objects only: no rows, secrets or connection details.
 
-## schemas (13)
+## schemas (14)
 admin
 engineering
 errands
@@ -15,9 +15,10 @@ platform
 private
 profile
 public
+security
 services
 
-## tables (146)
+## tables (149)
 admin | access_denials
 admin | approval_decisions
 admin | approval_requests
@@ -147,6 +148,9 @@ profile | verification_decisions
 profile | verification_evidence
 profile | verification_lanes
 profile | verification_submissions
+security | events
+security | evidence
+security | evidence_access
 services | applications
 services | appointments
 services | availability_windows
@@ -165,7 +169,7 @@ services | review_responses
 services | reviews
 services | service_listings
 
-## columns (1535)
+## columns (1589)
 admin | access_denials | id | uuid | uuid | NO | platform.uuidv7()
 admin | access_denials | user_id | uuid | uuid | NO | -
 admin | access_denials | permission_key | text | text | NO | -
@@ -1520,6 +1524,60 @@ profile | verification_submissions | frozen_at | timestamp with time zone | time
 profile | verification_submissions | created_at | timestamp with time zone | timestamptz | NO | now()
 profile | verification_submissions | updated_at | timestamp with time zone | timestamptz | NO | now()
 profile | verification_submissions | requested_kyc_tier | text | text | YES | -
+security | events | id | uuid | uuid | NO | platform.uuidv7()
+security | events | event_source | text | text | NO | -
+security | events | event_type | text | text | NO | -
+security | events | category | text | text | NO | -
+security | events | severity | text | text | NO | -
+security | events | classification | text | text | NO | 'internal'::text
+security | events | request_method | text | text | YES | -
+security | events | request_resource | text | text | YES | -
+security | events | auth_result | text | text | YES | -
+security | events | rule_source | text | text | YES | -
+security | events | defensive_action | text | text | NO | 'none'::text
+security | events | defensive_result | text | text | YES | -
+security | events | network_identifier_hash | text | text | YES | -
+security | events | country_code | text | text | YES | -
+security | events | actor_user_id | uuid | uuid | YES | -
+security | events | correlation_id | text | text | YES | -
+security | events | evidence_ref | text | text | YES | -
+security | events | occurred_at | timestamp with time zone | timestamptz | NO | -
+security | events | captured_at | timestamp with time zone | timestamptz | NO | now()
+security | events | metadata | jsonb | jsonb | NO | '{}'::jsonb
+security | events | dedupe_fingerprint | text | text | NO | -
+security | evidence | id | uuid | uuid | NO | platform.uuidv7()
+security | evidence | storage_key | text | text | NO | -
+security | evidence | file_name | text | text | NO | -
+security | evidence | mime_type | text | text | NO | -
+security | evidence | size_bytes | bigint | int8 | NO | -
+security | evidence | sha256 | text | text | NO | -
+security | evidence | classification | text | text | NO | -
+security | evidence | retention_class | text | text | NO | 'unset'::text
+security | evidence | legal_hold | boolean | bool | NO | false
+security | evidence | status | text | text | NO | 'quarantined'::text
+security | evidence | supersedes_id | uuid | uuid | YES | -
+security | evidence | source_event_id | uuid | uuid | YES | -
+security | evidence | source_case_id | uuid | uuid | YES | -
+security | evidence | registered_by | uuid | uuid | YES | -
+security | evidence | registered_by_service | text | text | YES | -
+security | evidence | registered_at | timestamp with time zone | timestamptz | NO | now()
+security | evidence | scan_state | text | text | NO | 'PENDING'::text
+security | evidence | scan_detail | text | text | YES | -
+security | evidence | scan_attempts | integer | int4 | NO | 0
+security | evidence | scan_claimed_at | timestamp with time zone | timestamptz | YES | -
+security | evidence | scan_claimed_by | text | text | YES | -
+security | evidence | scan_next_attempt_at | timestamp with time zone | timestamptz | YES | -
+security | evidence | scanned_at | timestamp with time zone | timestamptz | YES | -
+security | evidence | integrity_digest_version | integer | int4 | NO | 1
+security | evidence_access | id | uuid | uuid | NO | platform.uuidv7()
+security | evidence_access | evidence_id | uuid | uuid | NO | -
+security | evidence_access | actor_user_id | uuid | uuid | YES | -
+security | evidence_access | actor_system | text | text | YES | -
+security | evidence_access | access_type | text | text | NO | -
+security | evidence_access | result | text | text | NO | -
+security | evidence_access | purpose | text | text | NO | -
+security | evidence_access | correlation_id | text | text | YES | -
+security | evidence_access | occurred_at | timestamp with time zone | timestamptz | NO | now()
 services | applications | id | uuid | uuid | NO | platform.uuidv7()
 services | applications | job_id | uuid | uuid | NO | -
 services | applications | professional_account_id | uuid | uuid | NO | -
@@ -1702,7 +1760,7 @@ services | service_listings | published_at | timestamp with time zone | timestam
 services | service_listings | created_at | timestamp with time zone | timestamptz | NO | now()
 services | service_listings | updated_at | timestamp with time zone | timestamptz | NO | now()
 
-## constraints (1143)
+## constraints (1192)
 admin | access_denials | access_denials_created_by_fkey | f | FOREIGN KEY (created_by) REFERENCES identity.users(id) ON DELETE SET NULL
 admin | access_denials | access_denials_expiry_after_creation | c | CHECK (expires_at IS NULL OR expires_at > created_at)
 admin | access_denials | access_denials_permission_key_fkey | f | FOREIGN KEY (permission_key) REFERENCES admin.permissions(key) ON DELETE CASCADE
@@ -2695,6 +2753,55 @@ profile | verification_submissions | verification_submissions_pkey | p | PRIMARY
 profile | verification_submissions | verification_submissions_reason_code_check | c | CHECK (reason_code IS NULL OR length(btrim(reason_code)) >= 1 AND length(btrim(reason_code)) <= 64)
 profile | verification_submissions | verification_submissions_requested_kyc_tier_check | c | CHECK (requested_kyc_tier IS NULL OR (requested_kyc_tier = ANY (ARRAY['tier_1'::text, 'tier_2'::text, 'tier_3'::text])))
 profile | verification_submissions | verification_submissions_state_check | c | CHECK (state = ANY (ARRAY['DRAFT'::text, 'SUBMITTED'::text, 'UNDER_REVIEW'::text, 'APPROVED'::text, 'REJECTED'::text, 'EXPIRED'::text]))
+security | events | events_auth_result_check | c | CHECK (auth_result IS NULL OR (auth_result = ANY (ARRAY['authenticated'::text, 'unauthenticated'::text, 'denied'::text, 'failed'::text, 'not_applicable'::text])))
+security | events | events_category_check | c | CHECK (category = ANY (ARRAY['authentication'::text, 'authorization'::text, 'api_abuse'::text, 'malware'::text, 'data_access'::text, 'configuration'::text, 'infrastructure'::text, 'other'::text]))
+security | events | events_classification_check | c | CHECK (classification = ANY (ARRAY['internal'::text, 'sensitive'::text, 'restricted'::text]))
+security | events | events_correlation_id_check | c | CHECK (correlation_id IS NULL OR length(btrim(correlation_id)) >= 1 AND length(btrim(correlation_id)) <= 120)
+security | events | events_country_code_check | c | CHECK (country_code IS NULL OR country_code ~ '^[A-Z]{2}$'::text)
+security | events | events_dedupe_fingerprint_check | c | CHECK (dedupe_fingerprint ~ '^[0-9a-f]{64}$'::text)
+security | events | events_dedupe_fingerprint_key | u | UNIQUE (dedupe_fingerprint)
+security | events | events_defensive_action_check | c | CHECK (defensive_action = ANY (ARRAY['none'::text, 'observed'::text]))
+security | events | events_defensive_result_check | c | CHECK (defensive_result IS NULL OR (defensive_result = ANY (ARRAY['not_applicable'::text, 'success'::text, 'failure'::text, 'unknown'::text])))
+security | events | events_event_source_check | c | CHECK (event_source = ANY (ARRAY['api'::text, 'worker'::text, 'security_service'::text, 'admin_audit'::text, 'identity_auth'::text]))
+security | events | events_event_type_check | c | CHECK (length(event_type) >= 3 AND length(event_type) <= 120 AND event_type ~ '^[a-z][a-z0-9_]{0,39}\.[a-z][a-z0-9_]{0,79}$'::text)
+security | events | events_evidence_ref_check | c | CHECK (evidence_ref IS NULL OR length(btrim(evidence_ref)) >= 1 AND length(btrim(evidence_ref)) <= 200)
+security | events | events_metadata_check | c | CHECK (jsonb_typeof(metadata) = 'object'::text AND octet_length(metadata::text) <= 16384 AND lower(metadata::text) !~ '"[^"]*(password|passwd|secret|token|api_?key|apikey|authorization|cookie|private_?key|credential|card_?number|cvv)[^"]*"[[:space:]]*:'::text)
+security | events | events_network_identifier_hash_check | c | CHECK (network_identifier_hash IS NULL OR network_identifier_hash ~ '^[0-9a-f]{64}$'::text)
+security | events | events_pkey | p | PRIMARY KEY (id)
+security | events | events_request_method_check | c | CHECK (request_method IS NULL OR (request_method = ANY (ARRAY['GET'::text, 'POST'::text, 'PUT'::text, 'PATCH'::text, 'DELETE'::text, 'HEAD'::text, 'OPTIONS'::text, 'OTHER'::text])))
+security | events | events_request_resource_check | c | CHECK (request_resource IS NULL OR length(request_resource) >= 1 AND length(request_resource) <= 500 AND POSITION(('?'::text) IN (request_resource)) = 0 AND POSITION(('#'::text) IN (request_resource)) = 0 AND POSITION((chr(10)) IN (request_resource)) = 0 AND POSITION((chr(13)) IN (request_resource)) = 0)
+security | events | events_rule_source_check | c | CHECK (rule_source IS NULL OR length(btrim(rule_source)) >= 1 AND length(btrim(rule_source)) <= 120)
+security | events | events_severity_check | c | CHECK (severity = ANY (ARRAY['critical'::text, 'high'::text, 'medium'::text, 'low'::text, 'informational'::text, 'unknown'::text]))
+security | evidence | evidence_classification_check | c | CHECK (classification = ANY (ARRAY['internal'::text, 'sensitive'::text, 'restricted'::text]))
+security | evidence | evidence_file_name_check | c | CHECK (length(btrim(file_name)) >= 1 AND length(btrim(file_name)) <= 255)
+security | evidence | evidence_integrity_digest_version_check | c | CHECK (integrity_digest_version = 1)
+security | evidence | evidence_mime_type_check | c | CHECK (length(btrim(mime_type)) >= 1 AND length(btrim(mime_type)) <= 120 AND (lower(btrim(mime_type)) = ANY (ARRAY['application/pdf'::text, 'image/jpeg'::text, 'image/png'::text, 'text/plain'::text, 'application/json'::text, 'application/zip'::text, 'application/gzip'::text, 'application/octet-stream'::text])))
+security | evidence | evidence_pkey | p | PRIMARY KEY (id)
+security | evidence | evidence_registered_by_service_check | c | CHECK (registered_by_service IS NULL OR length(btrim(registered_by_service)) >= 1 AND length(btrim(registered_by_service)) <= 120)
+security | evidence | evidence_retention_class_check | c | CHECK (retention_class = ANY (ARRAY['unset'::text, 'standard'::text, 'extended'::text]))
+security | evidence | evidence_scan_attempts_check | c | CHECK (scan_attempts >= 0)
+security | evidence | evidence_scan_detail_check | c | CHECK (scan_detail IS NULL OR length(scan_detail) <= 500)
+security | evidence | evidence_scan_state_check | c | CHECK (scan_state = ANY (ARRAY['PENDING'::text, 'CLEAN'::text, 'INFECTED'::text, 'FAILED'::text]))
+security | evidence | evidence_sha256_check | c | CHECK (sha256 ~ '^[0-9a-f]{64}$'::text)
+security | evidence | evidence_size_bytes_check | c | CHECK (size_bytes >= 1 AND size_bytes <= 104857600)
+security | evidence | evidence_source_case_id_fkey | f | FOREIGN KEY (source_case_id) REFERENCES admin.cases(id) ON DELETE RESTRICT
+security | evidence | evidence_source_event_id_fkey | f | FOREIGN KEY (source_event_id) REFERENCES security.events(id) ON DELETE RESTRICT
+security | evidence | evidence_status_check | c | CHECK (status = ANY (ARRAY['quarantined'::text, 'active'::text, 'superseded'::text, 'released'::text]))
+security | evidence | evidence_storage_key_check | c | CHECK (length(storage_key) >= 3 AND length(storage_key) <= 500 AND storage_key ~ '^security/[A-Za-z0-9][A-Za-z0-9._/-]*$'::text AND POSITION(('..'::text) IN (storage_key)) = 0 AND POSITION(('//'::text) IN (storage_key)) = 0)
+security | evidence | evidence_storage_key_key | u | UNIQUE (storage_key)
+security | evidence | evidence_supersedes_id_fkey | f | FOREIGN KEY (supersedes_id) REFERENCES security.evidence(id) ON DELETE RESTRICT
+security | evidence | security_evidence_active_requires_clean_scan | c | CHECK (status <> 'active'::text OR scan_state = 'CLEAN'::text)
+security | evidence | security_evidence_not_self_supersede | c | CHECK (supersedes_id IS NULL OR supersedes_id <> id)
+security | evidence | security_evidence_registrant_check | c | CHECK (registered_by IS NOT NULL OR registered_by_service IS NOT NULL)
+security | evidence | security_evidence_scan_shape | c | CHECK (scan_state = 'PENDING'::text OR scanned_at IS NOT NULL)
+security | evidence_access | evidence_access_access_type_check | c | CHECK (access_type = ANY (ARRAY['metadata_read'::text, 'download'::text, 'export'::text]))
+security | evidence_access | evidence_access_actor_system_check | c | CHECK (actor_system IS NULL OR length(btrim(actor_system)) >= 1 AND length(btrim(actor_system)) <= 120)
+security | evidence_access | evidence_access_correlation_id_check | c | CHECK (correlation_id IS NULL OR length(btrim(correlation_id)) >= 1 AND length(btrim(correlation_id)) <= 120)
+security | evidence_access | evidence_access_evidence_id_fkey | f | FOREIGN KEY (evidence_id) REFERENCES security.evidence(id) ON DELETE RESTRICT
+security | evidence_access | evidence_access_pkey | p | PRIMARY KEY (id)
+security | evidence_access | evidence_access_purpose_check | c | CHECK (length(btrim(purpose)) >= 3 AND length(btrim(purpose)) <= 500)
+security | evidence_access | evidence_access_result_check | c | CHECK (result = ANY (ARRAY['allowed'::text, 'denied'::text, 'failed'::text]))
+security | evidence_access | security_evidence_access_actor_check | c | CHECK (actor_user_id IS NOT NULL OR actor_system IS NOT NULL)
 services | applications | applications_check | c | CHECK ((proposed_amount IS NULL) = (currency IS NULL))
 services | applications | applications_check1 | c | CHECK ((status = 'DRAFT'::text) = (submitted_at IS NULL))
 services | applications | applications_cover_note_check | c | CHECK (length(btrim(cover_note)) >= 1 AND length(btrim(cover_note)) <= 4000)
@@ -2847,7 +2954,7 @@ services | service_listings | service_listings_skills_check | c | CHECK (cardina
 services | service_listings | service_listings_status_check | c | CHECK (status = ANY (ARRAY['DRAFT'::text, 'PUBLISHED'::text, 'PAUSED'::text, 'ARCHIVED'::text]))
 services | service_listings | service_listings_title_check | c | CHECK (length(btrim(title)) >= 3 AND length(btrim(title)) <= 160)
 
-## indexes (484)
+## indexes (499)
 admin | access_denials | access_denials_active_unique | CREATE UNIQUE INDEX access_denials_active_unique ON admin.access_denials USING btree (user_id, permission_key, COALESCE(scope_type, ''::text), COALESCE(scope_id, '00000000-0000-0000-0000-000000000000'::uuid)) WHERE (revoked_at IS NULL)
 admin | access_denials | access_denials_pkey | CREATE UNIQUE INDEX access_denials_pkey ON admin.access_denials USING btree (id)
 admin | access_denials | access_denials_user_active_idx | CREATE INDEX access_denials_user_active_idx ON admin.access_denials USING btree (user_id, permission_key) WHERE (revoked_at IS NULL)
@@ -3271,6 +3378,21 @@ profile | verification_lanes | verification_lanes_sort_order_key | CREATE UNIQUE
 profile | verification_submissions | verification_submissions_active_lane_idx | CREATE UNIQUE INDEX verification_submissions_active_lane_idx ON profile.verification_submissions USING btree (account_id, lane) WHERE (state = ANY (ARRAY['DRAFT'::text, 'SUBMITTED'::text, 'UNDER_REVIEW'::text]))
 profile | verification_submissions | verification_submissions_case_idx | CREATE INDEX verification_submissions_case_idx ON profile.verification_submissions USING btree (case_id, created_at DESC)
 profile | verification_submissions | verification_submissions_pkey | CREATE UNIQUE INDEX verification_submissions_pkey ON profile.verification_submissions USING btree (id)
+security | events | events_dedupe_fingerprint_key | CREATE UNIQUE INDEX events_dedupe_fingerprint_key ON security.events USING btree (dedupe_fingerprint)
+security | events | events_pkey | CREATE UNIQUE INDEX events_pkey ON security.events USING btree (id)
+security | events | security_events_category_severity_idx | CREATE INDEX security_events_category_severity_idx ON security.events USING btree (category, severity, occurred_at DESC)
+security | events | security_events_correlation_idx | CREATE INDEX security_events_correlation_idx ON security.events USING btree (correlation_id) WHERE (correlation_id IS NOT NULL)
+security | events | security_events_recent_idx | CREATE INDEX security_events_recent_idx ON security.events USING btree (occurred_at DESC, id DESC)
+security | events | security_events_source_idx | CREATE INDEX security_events_source_idx ON security.events USING btree (event_source, occurred_at DESC)
+security | evidence | evidence_pkey | CREATE UNIQUE INDEX evidence_pkey ON security.evidence USING btree (id)
+security | evidence | evidence_storage_key_key | CREATE UNIQUE INDEX evidence_storage_key_key ON security.evidence USING btree (storage_key)
+security | evidence | security_evidence_recent_idx | CREATE INDEX security_evidence_recent_idx ON security.evidence USING btree (registered_at DESC, id DESC)
+security | evidence | security_evidence_source_event_idx | CREATE INDEX security_evidence_source_event_idx ON security.evidence USING btree (source_event_id) WHERE (source_event_id IS NOT NULL)
+security | evidence | security_evidence_status_idx | CREATE INDEX security_evidence_status_idx ON security.evidence USING btree (status, scan_state, registered_at DESC)
+security | evidence | security_evidence_supersedes_idx | CREATE INDEX security_evidence_supersedes_idx ON security.evidence USING btree (supersedes_id) WHERE (supersedes_id IS NOT NULL)
+security | evidence_access | evidence_access_pkey | CREATE UNIQUE INDEX evidence_access_pkey ON security.evidence_access USING btree (id)
+security | evidence_access | security_evidence_access_evidence_idx | CREATE INDEX security_evidence_access_evidence_idx ON security.evidence_access USING btree (evidence_id, occurred_at DESC, id DESC)
+security | evidence_access | security_evidence_access_recent_idx | CREATE INDEX security_evidence_access_recent_idx ON security.evidence_access USING btree (occurred_at DESC, id DESC)
 services | applications | applications_active_idx | CREATE UNIQUE INDEX applications_active_idx ON services.applications USING btree (job_id, professional_account_id) WHERE (status = ANY (ARRAY['DRAFT'::text, 'SUBMITTED'::text, 'SHORTLISTED'::text, 'ACCEPTED'::text]))
 services | applications | applications_job_idx | CREATE INDEX applications_job_idx ON services.applications USING btree (job_id, status)
 services | applications | applications_pkey | CREATE UNIQUE INDEX applications_pkey ON services.applications USING btree (id)
@@ -3333,7 +3455,7 @@ services | service_listings | service_listings_profession_idx | CREATE INDEX ser
 services | service_listings | service_listings_professional_idx | CREATE INDEX service_listings_professional_idx ON services.service_listings USING btree (professional_account_id, status)
 services | service_listings | service_listings_public_idx | CREATE INDEX service_listings_public_idx ON services.service_listings USING btree (status, published_at DESC)
 
-## row-level-security (146)
+## row-level-security (149)
 admin | access_denials | true | true
 admin | approval_decisions | true | true
 admin | approval_requests | true | true
@@ -3463,6 +3585,9 @@ profile | verification_decisions | true | true
 profile | verification_evidence | true | true
 profile | verification_lanes | true | true
 profile | verification_submissions | true | true
+security | events | true | true
+security | evidence | true | true
+security | evidence_access | true | true
 services | applications | true | true
 services | appointments | true | true
 services | availability_windows | true | true
@@ -3481,7 +3606,7 @@ services | review_responses | true | true
 services | reviews | true | true
 services | service_listings | true | true
 
-## policies (390)
+## policies (396)
 admin | access_denials | access_denials_select_own | PERMISSIVE | {hivorr_api} | SELECT | (user_id = platform.current_user_id()) | -
 admin | approval_decisions | approval_decisions_definer_insert | PERMISSIVE | {hivorr_migrator,postgres} | INSERT | - | true
 admin | approval_decisions | approval_decisions_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
@@ -3819,6 +3944,12 @@ profile | verification_lanes | verification_lanes_select | PERMISSIVE | {public}
 profile | verification_submissions | verification_submissions_insert | PERMISSIVE | {public} | INSERT | - | ((account_id = platform.current_account_id()) AND (EXISTS ( SELECT 1 FROM profile.verification_cases c WHERE ((c.id = verification_submissions.case_id) AND (c.account_id = platform.current_account_id()) AND (c.lane = c.lane)))))
 profile | verification_submissions | verification_submissions_select | PERMISSIVE | {public} | SELECT | (account_id = platform.current_account_id()) | -
 profile | verification_submissions | verification_submissions_update | PERMISSIVE | {public} | UPDATE | (account_id = platform.current_account_id()) | (account_id = platform.current_account_id())
+security | events | events_definer_all | PERMISSIVE | {hivorr_migrator,postgres} | ALL | true | true
+security | events | events_select_api | PERMISSIVE | {hivorr_api} | SELECT | admin.actor_holds_platform_permission(platform.current_user_id(), 'admin.security.read'::text) | -
+security | evidence | evidence_definer_all | PERMISSIVE | {hivorr_migrator,postgres} | ALL | true | true
+security | evidence | evidence_select_api | PERMISSIVE | {hivorr_api} | SELECT | admin.actor_holds_platform_permission(platform.current_user_id(), 'admin.security.read'::text) | -
+security | evidence_access | evidence_access_definer_all | PERMISSIVE | {hivorr_migrator,postgres} | ALL | true | true
+security | evidence_access | evidence_access_select_api | PERMISSIVE | {hivorr_api} | SELECT | admin.actor_holds_platform_permission(platform.current_user_id(), 'admin.security.read'::text) | -
 services | applications | applications_insert | PERMISSIVE | {public} | INSERT | - | ((professional_account_id = platform.current_account_id()) AND (EXISTS ( SELECT 1 FROM services.jobs j WHERE ((j.id = applications.job_id) AND (j.status = 'OPEN'::text) AND (j.client_account_id <> platform.current_account_id())))))
 services | applications | applications_select | PERMISSIVE | {public} | SELECT | ((platform.current_account_id() IS NOT NULL) AND ((professional_account_id = platform.current_account_id()) OR (EXISTS ( SELECT 1 FROM services.jobs j WHERE ((j.id = applications.job_id) AND (j.client_account_id = platform.current_account_id())))))) | -
 services | applications | applications_update | PERMISSIVE | {public} | UPDATE | ((professional_account_id = platform.current_account_id()) OR (EXISTS ( SELECT 1 FROM services.jobs j WHERE ((j.id = applications.job_id) AND (j.client_account_id = platform.current_account_id()))))) | ((professional_account_id = platform.current_account_id()) OR (EXISTS ( SELECT 1 FROM services.jobs j WHERE ((j.id = applications.job_id) AND (j.client_account_id = platform.current_account_id())))))
@@ -3873,7 +4004,7 @@ services | service_listings | service_listings_insert | PERMISSIVE | {public} | 
 services | service_listings | service_listings_select | PERMISSIVE | {public} | SELECT | ((platform.current_account_id() IS NOT NULL) AND ((status = 'PUBLISHED'::text) OR (professional_account_id = platform.current_account_id()))) | -
 services | service_listings | service_listings_update | PERMISSIVE | {public} | UPDATE | (professional_account_id = platform.current_account_id()) | (professional_account_id = platform.current_account_id())
 
-## table-grants (1347)
+## table-grants (1371)
 admin | access_denials | hivorr_api | SELECT | NO
 admin | access_denials | postgres | DELETE | YES
 admin | access_denials | postgres | INSERT | YES
@@ -5032,6 +5163,30 @@ profile | verification_submissions | postgres | SELECT | YES
 profile | verification_submissions | postgres | TRIGGER | YES
 profile | verification_submissions | postgres | TRUNCATE | YES
 profile | verification_submissions | postgres | UPDATE | YES
+security | events | hivorr_api | SELECT | NO
+security | events | postgres | DELETE | YES
+security | events | postgres | INSERT | YES
+security | events | postgres | REFERENCES | YES
+security | events | postgres | SELECT | YES
+security | events | postgres | TRIGGER | YES
+security | events | postgres | TRUNCATE | YES
+security | events | postgres | UPDATE | YES
+security | evidence | hivorr_api | SELECT | NO
+security | evidence | postgres | DELETE | YES
+security | evidence | postgres | INSERT | YES
+security | evidence | postgres | REFERENCES | YES
+security | evidence | postgres | SELECT | YES
+security | evidence | postgres | TRIGGER | YES
+security | evidence | postgres | TRUNCATE | YES
+security | evidence | postgres | UPDATE | YES
+security | evidence_access | hivorr_api | SELECT | NO
+security | evidence_access | postgres | DELETE | YES
+security | evidence_access | postgres | INSERT | YES
+security | evidence_access | postgres | REFERENCES | YES
+security | evidence_access | postgres | SELECT | YES
+security | evidence_access | postgres | TRIGGER | YES
+security | evidence_access | postgres | TRUNCATE | YES
+security | evidence_access | postgres | UPDATE | YES
 services | applications | hivorr_api | INSERT | NO
 services | applications | hivorr_api | SELECT | NO
 services | applications | hivorr_readonly | SELECT | NO
@@ -5222,7 +5377,7 @@ services | service_listings | postgres | TRIGGER | YES
 services | service_listings | postgres | TRUNCATE | YES
 services | service_listings | postgres | UPDATE | YES
 
-## functions (332)
+## functions (345)
 admin | accept_staff_invite | p_token_hash text, p_password_hash text, p_display_name text | true | v | search_path=""
 admin | activity_has_open_dispute | p_activity_id text, p_activity_ref uuid | true | s | search_path=""
 admin | actor_has_platform_permission | p_permission text | true | s | search_path=""
@@ -5540,6 +5695,19 @@ profile | public_seller_eligibility | p_account_ids uuid[] | true | s | search_p
 profile | record_evidence_scan | p_id uuid, p_worker text, p_state text, p_detail text | true | v | search_path=""
 profile | release_evidence_scan | p_id uuid, p_worker text, p_detail text | true | v | search_path=""
 profile | verification_transition_allowed | p_from text, p_to text | false | i | search_path=""
+security | append_event | p_event jsonb | true | v | search_path=""
+security | claim_evidence_for_scan | p_worker text, p_limit integer, p_lease_ms bigint | true | v | search_path=""
+security | guard_events_append_only |  | false | v | search_path=""
+security | guard_evidence_access_append_only |  | false | v | search_path=""
+security | guard_evidence_update |  | false | v | search_path=""
+security | record_evidence_access | p_actor_user_id uuid, p_evidence_id uuid, p_access_type text, p_purpose text, p_correlation_id text, p_result text | true | v | search_path=""
+security | record_evidence_scan | p_id uuid, p_worker text, p_state text, p_detail text | true | v | search_path=""
+security | register_evidence | p_actor_user_id uuid, p_storage_key text, p_file_name text, p_mime_type text, p_size_bytes bigint, p_sha256 text, p_classification text, p_retention_class text, p_legal_hold boolean, p_source_event_id uuid, p_source_case_id uuid, p_reason text | true | v | search_path=""
+security | reject_events_truncate |  | false | v | search_path=""
+security | reject_evidence_access_truncate |  | false | v | search_path=""
+security | reject_evidence_truncate |  | false | v | search_path=""
+security | release_evidence_scan | p_id uuid, p_worker text, p_detail text | true | v | search_path=""
+security | supersede_evidence | p_actor_user_id uuid, p_evidence_id uuid, p_replacement_id uuid, p_reason text | true | v | search_path=""
 services | appointment_overlap_exists | p_client_account_id uuid, p_professional_account_id uuid, p_starts_at timestamp with time zone, p_ends_at timestamp with time zone, p_exclude_appointment_id uuid | true | s | search_path=""
 services | claim_evidence_for_scan | p_worker text, p_limit integer, p_lease_ms bigint | true | v | search_path=""
 services | deliverable_evidence_metadata | p_deliverable_id uuid | true | s | search_path=""
