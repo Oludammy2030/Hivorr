@@ -6,8 +6,9 @@
 | **Task** | `G4-009` Wave A - EP-03 L-01, L-02, L-03, L-04, L-05, L-08, L-11, M-09 (plus M-06 disposition evidence) |
 | **Execution date** | 2026-12-29 |
 | **Executed by** | AI implementation agent under founder written instruction **`execute G4-009 Wave A`** (2026-12-29) following `G4-009-WAVE-A-TASK.md` |
-| **Current status** | `EVIDENCE PENDING` - Wave A implemented, reviewed and locally verified; final CI/staging verification pending; `G4-009` remains `OPEN` because other inherited residuals/founder decisions remain open; explicit founder acceptance/closure pending |
-| **Implementation revision** | Branch `fix/g4-009-wave-a` from staging `1c9b3f6`; PR #465; commits `79bb916` (initial Wave A implementation) and `8eb3dda` (lock-order remediation, UI/contract copy, tests and probe hardening) |
+| **Current status** | `EVIDENCE PENDING` - Wave A implemented, reviewed, locally verified, merged to staging and deployed with health verified; `G4-009` remains `OPEN` because other inherited residuals/founder decisions remain open; explicit founder acceptance/closure pending |
+| **Implementation revision** | Branch `fix/g4-009-wave-a` from staging `1c9b3f6`; PR #465; commits `79bb916` (initial Wave A implementation), `8eb3dda` (lock-order remediation, UI/contract copy, tests and probe hardening), `df7b1f0` (execution record/register/task docs), `f1c93b8` (FINANCIAL_HOLD slice baseline/prior hash/evidence refresh); PR merged to staging as `2c7d415787802d525e7d103d86a4014c613477a8` |
+| **Merge and staging deploy** | PR #465 merged to `staging` as `2c7d415787802d525e7d103d86a4014c613477a8`; merged-staging CI run `52609217136` passed (all jobs); Staging deployment gate run `52609217146` passed; Staging Fly deployment run `52609217349` succeeded; staging API `health/live` returned `status: ok` with `releaseSha=2c7d415787802d525e7d103d86a4014c613477a8` |
 | **Specialist reviews** | First round: `code-reviewer` CHANGES REQUESTED (F-01 lock-order inversion), `security-auditor` CHANGES REQUESTED (same F-01), `test-reviewer` APPROVE WITH MINOR, `database-reviewer` APPROVE WITH MINOR. Second round on `8eb3dda`: `code-reviewer`, `security-auditor`, `test-reviewer` all APPROVE WITH MINOR; no blocking findings remain. |
 | **Founder approval** | Founder execution instruction `execute G4-009 Wave A` recorded 2026-12-29; no closure or acceptance of remaining G4-009 items is claimed by this record |
 
@@ -52,4 +53,6 @@
 
 ## 5. CI / staging / closure status
 
-Final PR CI and staging merge/deploy evidence pending at the time of this record; `G4-009` remains `OPEN` (other waves and founder decisions remain) and Wave A awaits founder acceptance/closure disposition. No production/G4 approval; EP-05 not opened; EP-04 tally remains 24 Met / 0 Partial / 0 N/A / 0 Unmet.
+- PR-head CI run `52608254215` on `f1c93b8` passed all jobs (including database migrations with the new migration/probes and visual regression after the one-PNG baseline/prior-hash refresh).
+- PR #465 merged to `staging` as `2c7d415787802d525e7d103d86a4014c613477a8`; merged-staging CI run `52609217136` all jobs passed; Staging deployment gate `52609217146` passed; Staging Fly deployment `52609217349` succeeded; staging API `health/live` returned `status: ok` with `releaseSha=2c7d415787802d525e7d103d86a4014c613477a8`.
+- `G4-009` remains `OPEN` (other waves and founder policy decisions remain) and Wave A awaits explicit founder acceptance/closure disposition; `M-06` disposition and remaining Wave B/C/policy items remain tracked in `G4-009-INHERITED-RESIDUAL-TRIAGE.md`. No production/G4 approval; EP-05 not opened; EP-04 tally remains 24 Met / 0 Partial / 0 N/A / 0 Unmet.
