@@ -61,8 +61,19 @@ Founder decision following the completion report: **each environment has its own
 - Tokens and chat IDs must never be shared across environments. The worker code already supports per-environment configuration; no code change is required.
 - Production secret injection/activation remains separately authorised and is not part of the completed staging deployment.
 
+## Phase 4 direction and completion approval (29 December 2026)
+
+Founder authorised Phase 4 implementation direction ("proceed") on 29 December 2026. Founder approved completion of `EP-UPD-006` ("approved") on 29 December 2026 following the final completion decision report; approval reference `FOUNDER-EP-UPD-006-2026-12-29`.
+
+- **Scope:** read-only GitHub release/deployment evidence capture and Control Portal correlation only.
+- **Boundaries:** GitHub remains deployment authority; no GitHub writes, workflow dispatch, promotion, release modification, production Telegram activation, retention deletion, AI runtime or automated change authority is added.
+- **Configuration direction:** optional worker-only environment configuration (`ENGINEERING_GITHUB_REPOSITORY`, read-only `ENGINEERING_GITHUB_TOKEN`, `ENGINEERING_GITHUB_FOUNDER_LOGIN`); absent or invalid configuration disables only the evidence worker with no GitHub network call.
+- **Evidence:** append-only immutable `engineering.release_evidence` rows for successful staging verification runs, `release-candidate` issues referencing a commit SHA, latest matching founder `/approve-release <sha>` snapshots and production deployment runs, with deterministic deduplication and bounded payloads.
+- **Known boundary:** Phase 4 code makes no workflow changes. Staging/production GitHub secret staging and worker activation remain separately authorised; production workflow runs are keyed to the observed ref commit because GitHub REST does not expose `workflow_dispatch` inputs to the read-only client.
+- **Completion approval:** `EP-UPD-006` approved for completion with final verified code `9b55054` and the non-blocking LOW/INFO residuals recorded in `execution-records/EP-UPD-006.md` Section 13 (including production ref-SHA disclosure, bounded newest-100 approval-comment pagination and operational LOW residuals). Merged to `staging` via PR #426 at merge commit `b2e71ee` on 29 December 2026; post-merge `CI`, `Staging deployment gate`, `Staging Fly deployment` and `Protected branch guard` workflows succeeded.
+
 ## Still pending before later phases
 
-- Phase 4: release-evidence integration and portal/GitHub approval correlation.
 - Retention periods per evidence category.
 - Production Telegram bot/chat activation and secrets (staging activation only after operator supplies staging secrets).
+- Production GitHub release-evidence configuration/token and any production activation, separately authorised after staging verification.

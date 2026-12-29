@@ -1,0 +1,119 @@
+import type { Pool } from "pg"
+
+export type EngineeringReleaseEvidenceType =
+  | "staging_verification"
+  | "release_candidate"
+  | "founder_approval"
+  | "production_deployment"
+
+export type EngineeringReleaseEnvironment = "staging" | "production" | "release"
+
+export interface EngineeringReleaseEvidenceDraft {
+  readonly repository: string
+  readonly releaseSha: string
+  readonly environment: EngineeringReleaseEnvironment
+  readonly evidenceType: EngineeringReleaseEvidenceType
+  readonly sourceId: string
+  readonly fingerprint: string
+  readonly status: string
+  readonly title: string
+  readonly summary: string
+  readonly url: string | null
+  readonly occurredAt: string
+  readonly payload: Record<string, unknown>
+}
+
+function chunks<T>(items: readonly T[], size: number): T[][] {
+  const result: T[][] = []
+  for (let index = 0; index < items.length; index += size) {
+    result.push(items.slice(index, index + size))
+  }
+  return result
+}
+
+function numericCount(value: unknown): number {
+  if (typeof value === "number" && Number.isFinite(value)) return value
+  if (typeof value === "string" && /^[0-9]+$/.test(value)) return Number(value)
+  return 0
+}
+
+/**
+ * Durable worker access for Phase 4 read-only GitHub release evidence.
+ *
+ * The worker can claim the evidence job lease and append immutable bounded
+ * snapshots. It cannot update or delete evidence rows, and holds no GitHub
+ * write authority.
+ */
+export class EngineeringReleaseEvidenceRepository {
+  constructor(
+    private readonly pool: Pool,
+    private readonly workerId: string,
+    private readonly leaseMs: number,
+  ) {}
+
+  async claimJob(): Promise<boolean> {
+    const result = await this.pool.query(
+      `insert into engineering.job_leases
+         (job_key, next_run_at, lease_owner, lease_until, updated_at)
+       values ('engineering_release_evidence', now(), $1,
+               now() + ($2 * interval '1 millisecond'), now())
+       on conflict (job_key) do update
+         set lease_owner = excluded.lease_owner,
+             lease_until = excluded.lease_until,
+             updated_at = now()
+       where (engineering.job_leases.lease_until is null
+              or engineering.job_leases.lease_until <= now())
+         and engineering.job_leases.next_run_at <= now()
+       returning job_key`,
+      [this.workerId, this.leaseMs],
+    )
+    return result.rowCount === 1
+  }
+
+  async completeJob(
+    status: "succeeded" | "failed",
+    nextRunAt: Date,
+    errorCode: string | null,
+  ): Promise<boolean> {
+    const result = await this.pool.query(
+      `update engineering.job_leases
+          set lease_owner = null,
+              lease_until = null,
+              next_run_at = $2,
+              last_run_at = now(),
+              last_status = $1,
+              last_error_code = $3,
+              updated_at = now()
+        where job_key = 'engineering_release_evidence'
+          and lease_owner = $4`,
+      [status, nextRunAt.toISOString(), errorCode, this.workerId],
+    )
+    return result.rowCount === 1
+  }
+
+  async insertEvidence(drafts: readonly EngineeringReleaseEvidenceDraft[]): Promise<number> {
+    let inserted = 0
+    for (const batch of chunks(drafts, 200)) {
+      const records = batch.map((draft) => ({
+        repository: draft.repository,
+        release_sha: draft.releaseSha,
+        environment: draft.environment,
+        evidence_type: draft.evidenceType,
+        source_id: draft.sourceId,
+        fingerprint: draft.fingerprint,
+        status: draft.status,
+        title: draft.title,
+        summary: draft.summary,
+        url: draft.url,
+        occurred_at: draft.occurredAt,
+        payload: draft.payload,
+      }))
+      const result = await this.pool.query<{ readonly inserted: unknown }>(
+        "select engineering.append_release_evidence($1::jsonb) as inserted",
+        [JSON.stringify(records)],
+      )
+      inserted += numericCount(result.rows[0]?.inserted)
+    }
+    return inserted
+  }
+}

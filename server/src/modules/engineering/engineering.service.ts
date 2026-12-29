@@ -19,6 +19,7 @@ import {
   type EngineeringLifecycleStatus,
   type EngineeringOverviewSummary,
   type EngineeringOverviewView,
+  type EngineeringReleaseEvidenceView,
   type EngineeringSourceRunView,
   type EngineeringSourceStateView,
 } from "./engineering"
@@ -98,6 +99,23 @@ interface AdvisorySummaryRow {
   advisory_total: number
   critical_or_high: number
   components_with_advisories: number
+}
+
+interface ReleaseEvidenceRow {
+  id: string
+  repository: string
+  release_sha: string
+  environment: "staging" | "production" | "release"
+  evidence_type: EngineeringReleaseEvidenceView["evidenceType"]
+  source_id: string
+  fingerprint: string
+  status: string
+  title: string
+  summary: string
+  url: string | null
+  occurred_at: string | Date
+  captured_at: string | Date
+  payload: unknown
 }
 
 interface DecisionRow {
@@ -196,6 +214,29 @@ function decisionEvidence(value: unknown): EngineeringDecisionEvidence {
         }
       : null,
     capturedAt: String(record.capturedAt ?? new Date(0).toISOString()),
+  }
+}
+
+function toReleaseEvidenceView(row: ReleaseEvidenceRow): EngineeringReleaseEvidenceView {
+  const payload =
+    typeof row.payload === "object" && row.payload !== null && !Array.isArray(row.payload)
+      ? (row.payload as Record<string, unknown>)
+      : {}
+  return {
+    id: row.id,
+    repository: row.repository,
+    releaseSha: row.release_sha,
+    environment: row.environment,
+    evidenceType: row.evidence_type,
+    sourceId: row.source_id,
+    fingerprint: row.fingerprint,
+    status: row.status,
+    title: row.title,
+    summary: row.summary,
+    url: row.url,
+    occurredAt: iso(row.occurred_at),
+    capturedAt: iso(row.captured_at),
+    payload,
   }
 }
 
@@ -479,6 +520,16 @@ export class EngineeringService {
         )
         const decisions: EngineeringDecisionView[] = decisionsResult.rows.map(toDecisionView)
 
+        const releaseEvidenceResult = await transaction.query<ReleaseEvidenceRow>(
+          `select id, repository, release_sha, environment, evidence_type, source_id,
+                  fingerprint, status, title, summary, url, occurred_at, captured_at, payload
+             from engineering.release_evidence
+            order by captured_at desc, id desc
+            limit 200`,
+        )
+        const releaseEvidence: EngineeringReleaseEvidenceView[] =
+          releaseEvidenceResult.rows.map(toReleaseEvidenceView)
+
         const componentIds = new Set(components.map((entry) => entry.componentId))
         const installed = new Set(
           components
@@ -514,6 +565,7 @@ export class EngineeringService {
           components,
           advisories,
           decisions,
+          releaseEvidence,
           sources,
           recentRuns,
           leases,

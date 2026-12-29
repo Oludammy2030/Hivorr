@@ -2,6 +2,8 @@ import { hostname } from "node:os"
 
 import { z } from "zod"
 
+import { isValidRepositoryName } from "./integrations/github/github.adapter"
+
 export const DEPLOYMENT_ENVIRONMENTS = ["development", "test", "staging", "production"] as const
 
 export type DeploymentEnvironment = (typeof DEPLOYMENT_ENVIRONMENTS)[number]
@@ -269,6 +271,30 @@ const engineeringTelegramEnvSchema = z.object({
   ENGINEERING_TELEGRAM_DIGEST_HOUR: telegramNumber(0, 23, 7),
 })
 
+const engineeringGithubEnvSchema = z.object({
+  ENGINEERING_GITHUB_REPOSITORY: z.preprocess(
+    (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+    z
+      .string()
+      .refine(isValidRepositoryName, { message: "Invalid GitHub repository name." })
+      .optional(),
+  ),
+  ENGINEERING_GITHUB_TOKEN: z.preprocess(
+    (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+    z.string().min(1).max(500).regex(/^\S+$/).optional(),
+  ),
+  ENGINEERING_GITHUB_FOUNDER_LOGIN: z.preprocess(
+    (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+    z
+      .string()
+      .regex(/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/)
+      .optional(),
+  ),
+  ENGINEERING_GITHUB_POLL_INTERVAL_MS: telegramNumber(60_000, 3_600_000, 900_000),
+  ENGINEERING_GITHUB_REQUEST_TIMEOUT_MS: telegramNumber(500, 30_000, 10_000),
+  ENGINEERING_GITHUB_RUNS_LIMIT: telegramNumber(1, 50, 20),
+})
+
 /**
  * Every environment key the API reads. This is the single source of truth for
  * the configuration contract (EP-01-043); `pnpm config:check` fails when the
@@ -277,6 +303,7 @@ const engineeringTelegramEnvSchema = z.object({
 export const CONFIG_ENV_KEYS: readonly string[] = Object.freeze([
   ...Object.keys(baseConfigSchema.shape),
   ...Object.keys(engineeringTelegramEnvSchema.shape),
+  ...Object.keys(engineeringGithubEnvSchema.shape),
 ])
 
 const STRICT_BASE64_32_BYTES = /^[A-Za-z0-9+/]{43}=$/
@@ -604,6 +631,41 @@ export function parseEngineeringTelegramConfig(
   }
 }
 
+function disabledEngineeringGithubConfig(): EngineeringGithubConfig {
+  return {
+    repository: undefined,
+    token: undefined,
+    founderLogin: undefined,
+    enabled: false,
+    pollIntervalMs: 900_000,
+    requestTimeoutMs: 10_000,
+    runsLimit: 20,
+  }
+}
+
+export function parseEngineeringGithubConfig(
+  environment: NodeJS.ProcessEnv,
+  role: "api" | "worker" = "api",
+): EngineeringGithubConfig {
+  if (role !== "worker") return disabledEngineeringGithubConfig()
+  const parsed = engineeringGithubEnvSchema.safeParse(environment)
+  if (!parsed.success) return disabledEngineeringGithubConfig()
+  const value = parsed.data
+  const repository = value.ENGINEERING_GITHUB_REPOSITORY?.trim()
+  const token = value.ENGINEERING_GITHUB_TOKEN?.trim()
+  const founderLogin = value.ENGINEERING_GITHUB_FOUNDER_LOGIN?.trim()
+  const enabled = Boolean(repository && token && founderLogin)
+  return {
+    repository: enabled ? repository : undefined,
+    token: enabled ? token : undefined,
+    founderLogin: enabled ? founderLogin : undefined,
+    enabled,
+    pollIntervalMs: value.ENGINEERING_GITHUB_POLL_INTERVAL_MS,
+    requestTimeoutMs: value.ENGINEERING_GITHUB_REQUEST_TIMEOUT_MS,
+    runsLimit: value.ENGINEERING_GITHUB_RUNS_LIMIT,
+  }
+}
+
 export const API_CONFIG = "HIVORR_API_CONFIG" as const
 
 export interface WorkerConfig {
@@ -740,6 +802,17 @@ export interface EngineeringTelegramConfig {
   readonly digestHour: number
 }
 
+/** Phase 4 read-only GitHub release evidence (EP-UPD-006). Unconfigured means disabled. */
+export interface EngineeringGithubConfig {
+  readonly repository: string | undefined
+  readonly token: string | undefined
+  readonly founderLogin: string | undefined
+  readonly enabled: boolean
+  readonly pollIntervalMs: number
+  readonly requestTimeoutMs: number
+  readonly runsLimit: number
+}
+
 export interface ApiConfig {
   readonly environment: DeploymentEnvironment
   readonly backendEnvironment: DeploymentEnvironment
@@ -775,6 +848,7 @@ export interface ApiConfig {
   readonly scanner: ScannerConfig
   readonly reconciliation: ReconciliationConfig
   readonly engineeringTelegram: EngineeringTelegramConfig
+  readonly engineeringGithub: EngineeringGithubConfig
 }
 
 export class ConfigurationError extends Error {
@@ -911,6 +985,7 @@ export function parseConfig(
       initialDelayMs: value.RECONCILIATION_INITIAL_DELAY_MS,
     },
     engineeringTelegram: parseEngineeringTelegramConfig(environment, options.role ?? "api"),
+    engineeringGithub: parseEngineeringGithubConfig(environment, options.role ?? "api"),
   }
 }
 

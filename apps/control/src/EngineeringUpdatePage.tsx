@@ -7,16 +7,18 @@ import {
   type EngineeringComponentView,
   type EngineeringDecisionView,
   type EngineeringOverview,
+  type EngineeringReleaseEvidenceView,
 } from "./api"
 import { formatTime } from "./format"
 
-type EngineeringTab = "overview" | "inventory" | "advisories" | "decisions" | "health"
+type EngineeringTab = "overview" | "inventory" | "advisories" | "decisions" | "evidence" | "health"
 
 const TABS: readonly { readonly id: EngineeringTab; readonly label: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "inventory", label: "Software inventory" },
   { id: "advisories", label: "Security advisories" },
   { id: "decisions", label: "Decisions & risk" },
+  { id: "evidence", label: "Release evidence" },
   { id: "health", label: "Monitoring health" },
 ]
 
@@ -25,7 +27,15 @@ const TAB_HEADING_IDS: Readonly<Record<EngineeringTab, string>> = {
   inventory: "engineering-inventory-title",
   advisories: "engineering-advisories-title",
   decisions: "engineering-decisions-title",
+  evidence: "engineering-release-evidence-title",
   health: "engineering-source-health-title",
+}
+
+const RELEASE_EVIDENCE_LABELS: Readonly<Record<string, string>> = {
+  staging_verification: "Staging verification",
+  release_candidate: "Release candidate",
+  founder_approval: "Founder approval",
+  production_deployment: "Production deployment",
 }
 
 const DECISION_ACTION_LABELS: Readonly<Record<string, string>> = {
@@ -39,6 +49,7 @@ const LABELS: Readonly<Record<string, string>> = {
   unsupported: "Unsupported",
   never_synced: "Never synced",
   internet_facing: "Internet-facing",
+  release: "Release",
 }
 
 function displayValue(value: string): string {
@@ -79,6 +90,27 @@ function decisionStatusTone(status: string): string {
   if (status === "approved") return "chip chip-ok"
   if (status === "rejected") return "chip chip-danger"
   return "chip"
+}
+
+export function releaseEvidenceStatusTone(evidence: EngineeringReleaseEvidenceView): string {
+  if (evidence.evidenceType === "founder_approval") return "chip chip-ok"
+  if (
+    evidence.evidenceType === "staging_verification" ||
+    evidence.evidenceType === "production_deployment"
+  ) {
+    if (evidence.status === "success") return "chip chip-ok"
+    if (
+      ["failure", "cancelled", "timed_out", "startup_failure", "stale"].includes(evidence.status)
+    ) {
+      return "chip chip-danger"
+    }
+    return "chip"
+  }
+  return "chip"
+}
+
+function releaseEvidenceLabel(evidenceType: string): string {
+  return RELEASE_EVIDENCE_LABELS[evidenceType] ?? evidenceType.split("_").join(" ")
 }
 
 export function activeDecisionAdvisories(
@@ -410,7 +442,7 @@ export function EngineeringUpdatePage({
       <section className="panel" aria-labelledby="engineering-update-title">
         <div className="panel-head">
           <div>
-            <p className="eyebrow">Engineering governance - Phase 1 & 2</p>
+            <p className="eyebrow">Engineering governance - Phases 1-4</p>
             <h2 id="engineering-update-title" tabIndex={-1}>
               Engineering Update Management
             </h2>
@@ -425,9 +457,10 @@ export function EngineeringUpdatePage({
           </button>
         </div>
         <p className="muted">
-          Read-only inventory and source observations plus governance decision records. Decisions do
-          not install updates or deploy anything. Unknown update states are never shown as up to
-          date.
+          Read-only inventory and source observations plus governance decision records and read-only
+          GitHub release evidence. Decisions and evidence do not install updates or deploy anything;
+          GitHub remains the release and deployment authority. Unknown update states are never shown
+          as up to date.
         </p>
         <div className="access-tabs" role="group" aria-label="Engineering update sections">
           {TABS.map((entry) => (
@@ -1154,6 +1187,100 @@ export function EngineeringUpdatePage({
                           )}
                         </td>
                       )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+
+      {data && tab === "evidence" && (
+        <section className="panel" aria-labelledby="engineering-release-evidence-title">
+          <h2 id="engineering-release-evidence-title" tabIndex={-1}>
+            Release evidence
+          </h2>
+          <p className="muted">
+            Read-only snapshots captured from GitHub release and deployment activity. GitHub remains
+            the deployment authority; these rows are informational correlation only and this page
+            cannot approve, promote, dispatch or deploy a release.
+          </p>
+          <p className="muted">
+            Rows are point-in-time snapshots captured when observed; later edits or superseding
+            comments on GitHub do not change existing rows. Production workflow runs are keyed to
+            the observed workflow ref commit because GitHub does not expose workflow_dispatch inputs
+            to this read-only client. Verify current approval and release input state on GitHub.
+          </p>
+          <p className="muted">
+            Shows up to 200 most recently captured evidence rows; older rows are not listed. GitHub
+            remains the authoritative source for any run, issue or approval comment.
+          </p>
+          {(data.releaseEvidence ?? []).length === 0 ? (
+            <p className="muted">
+              No GitHub release evidence has been captured yet. Capture requires the worker to be
+              configured with a repository, read-only token and founder login; an empty list may
+              also mean no qualifying GitHub release activity has been observed yet or polls have
+              not succeeded. Check the evidence job lease and worker logs.
+            </p>
+          ) : (
+            <div
+              className="table-wrap"
+              role="region"
+              aria-label="Release evidence table"
+              tabIndex={0}
+            >
+              <table
+                className="table table-readonly"
+                aria-labelledby="engineering-release-evidence-title"
+              >
+                <thead>
+                  <tr>
+                    <th scope="col">Evidence</th>
+                    <th scope="col">Release</th>
+                    <th scope="col">Environment</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Occurred</th>
+                    <th scope="col">Captured</th>
+                    <th scope="col">GitHub source</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(data.releaseEvidence ?? []).map((evidence) => (
+                    <tr key={evidence.id}>
+                      <td>
+                        <div>{evidence.title}</div>
+                        <div className="muted">{releaseEvidenceLabel(evidence.evidenceType)}</div>
+                        <div className="muted">{evidence.summary}</div>
+                      </td>
+                      <td>
+                        <div className="mono" title={evidence.releaseSha}>
+                          {evidence.releaseSha.slice(0, 12)}
+                        </div>
+                        <div className="muted mono">{evidence.repository}</div>
+                      </td>
+                      <td>{displayValue(evidence.environment)}</td>
+                      <td>
+                        <span className={releaseEvidenceStatusTone(evidence)}>
+                          {evidence.status}
+                        </span>
+                      </td>
+                      <td>{formatTime(evidence.occurredAt)}</td>
+                      <td>{formatTime(evidence.capturedAt)}</td>
+                      <td>
+                        {evidence.url ? (
+                          <a
+                            href={evidence.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={`Open GitHub source for ${evidence.title}`}
+                          >
+                            Open on GitHub
+                          </a>
+                        ) : (
+                          "-"
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

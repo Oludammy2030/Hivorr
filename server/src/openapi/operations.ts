@@ -6256,7 +6256,7 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
       {
         status: 200,
         description:
-          "A read-only snapshot for a caller holding admin.engineering.read: component installations, latest registry release observations, advisory matches, bounded decision/evidence records, source health, recent sync runs and job leases. updateAvailable is null when the state is unknown; decisions are governance records only and expose no installation, deployment or automated update action",
+          "A read-only snapshot for a caller holding admin.engineering.read: component installations, latest registry release observations, advisory matches, bounded decision/evidence records, bounded read-only GitHub release/deployment evidence, source health, recent sync runs and job leases. updateAvailable is null when the state is unknown; decisions and release evidence are informational only and expose no installation, deployment or automated update action",
         schema: engineeringOverviewResponse,
       },
     ],
