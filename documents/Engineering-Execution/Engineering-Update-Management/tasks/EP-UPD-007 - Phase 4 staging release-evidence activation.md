@@ -131,13 +131,13 @@ Token remains worker-only, read-only and never logged/echoed. Non-secret reposit
 
 | Field | Value |
 |---|---|
-| **Status** | `IN_PROGRESS` - verified, awaiting founder completion approval |
+| **Status** | `COMPLETED` - founder completion approval recorded 29 December 2026 |
 | **Execution date** | 29 December 2026 |
 | **Execution record** | `documents/Engineering-Execution/Engineering-Update-Management/execution-records/EP-UPD-007.md` |
 | **Specialist review completion** | Complete on final revision `3be4a4e`: all five selected specialists final PASS (initial architecture review added on remediation commit) |
 | **Specialist verdicts** | `code-reviewer`: PASS; `architecture-reviewer`: PASS; `security-auditor`: PASS; `test-reviewer`: PASS; `devops-platform-engineer`: PASS |
-| **Conditions / dispositions** | None blocking; LOW/INFO residuals recorded in execution record Section 13 |
-| **Accepted residual risks** | Pending founder completion approval with completion report |
-| **Founder approval** | Direction authorised 29 December 2026 ("let do it"); completion approval pending |
+| **Conditions / dispositions** | None blocking; LOW/INFO residuals accepted with founder approval `FOUNDER-EP-UPD-007-2026-12-29` |
+| **Accepted residual risks** | LOW/INFO residuals recorded in execution record Section 13 |
+| **Founder approval** | **APPROVED - 29 December 2026** (`FOUNDER-EP-UPD-007-2026-12-29`) |
 | **Blocked by** | None |
 | **Notes** | Actual GitHub staging token/secret/variable values remain operator-supplied after merge; operator smoke test follows merge |

@@ -7,8 +7,8 @@
 | **Execution date** | 29 December 2026 |
 | **Executed by** | Main agent (Engineering Lead / Primary Developer) |
 | **Final revision** | Branch `feat/ep-upd-007-staging-github-activation`, verified/reviewed commit `3be4a4e` (based on `staging` at `500284e`) |
-| **Current / final status** | `IN_PROGRESS` - verified, awaiting explicit founder completion approval |
-| **Founder approval status** | Staging activation direction authorised 29 December 2026 ("let do it"); completion approval pending |
+| **Current / final status** | `COMPLETED` - founder completion approval recorded 29 December 2026 |
+| **Founder approval status** | **APPROVED - 29 December 2026** (`FOUNDER-EP-UPD-007-2026-12-29`) |
 
 ## 1. Implementation summary
 
@@ -144,11 +144,11 @@ API/UI code changed, so database/worker integration suites are not affected.
 | DoD-01 | R-01-R-05 implemented within scope | Met - staging workflow/GitHub_* preflight and worker-only staging with tests/docs |
 | DoD-02 | Required targeted/full checks pass and results recorded | Met - Section 6 and 11 |
 | DoD-03 | All matrix-required and selected specialists complete reviews on final revision; no unresolved BLOCKING/CRITICAL/HIGH/MEDIUM | Met - all five final PASS on `3be4a4e`; LOW/INFO recorded |
-| DoD-04 | Execution record/task status updated and explicit founder completion approval recorded | **Pending** - completion report to be presented before push/merge |
+| DoD-04 | Execution record/task status updated and explicit founder completion approval recorded | Met - **APPROVED** 29 December 2026 (`FOUNDER-EP-UPD-007-2026-12-29`) |
 
 ## 13. Outstanding issues and accepted non-blocking conditions
 
-Residual LOW/INFO items from final reviews (non-blocking, to be accepted with completion approval):
+Residual LOW/INFO items from final reviews were accepted with founder completion approval (`FOUNDER-EP-UPD-007-2026-12-29`):
 
 - Workflow preflight mirrors config/adapter validation with a sync comment and pinned bounds tests; a future config bound/regex change must update workflow preflight (optional automated config-import test later).
 - `ENGINEERING_GITHUB_FOUNDER_LOGIN` must match repository `FOUNDER_GITHUB_LOGIN` (documented operator requirement; evidence correlation only, no release authority).
@@ -162,7 +162,7 @@ Residual LOW/INFO items from final reviews (non-blocking, to be accepted with co
 
 | Field | Value |
 |---|---|
-| Founder approval status | `PENDING` completion approval (staging activation direction authorised 29 December 2026 via "let do it") |
+| Founder approval status | **APPROVED - 29 December 2026** (`FOUNDER-EP-UPD-007-2026-12-29`) - completion approved ("approv") |
 | Approval scope | Phase 4 staging release-evidence workflow activation wiring and acceptance of Section 13 non-blocking residuals |
-| Task status | `IN_PROGRESS` - verified, awaiting explicit founder completion decision |
-| Next authorised action | Present completion decision report; await explicit founder approval before marking `COMPLETED`, pushing and merging PR to `staging`, then operator supplies staging GitHub secret/variables and runs smoke test |
+| Task status | `COMPLETED` |
+| Next authorised action | Push and merge verified workflow change to `staging`; then operator supplies staging GitHub secret/variables together and runs staging smoke test. Production GitHub activation remains separately authorised |
