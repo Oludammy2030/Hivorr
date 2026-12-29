@@ -77,4 +77,4 @@ Founder authorised Phase 4 implementation direction ("proceed") on 29 December 2
 
 - Retention periods per evidence category.
 - Production Telegram bot/chat activation and secrets (staging activation only after operator supplies staging secrets).
-- Production GitHub release-evidence configuration/token and any production activation, separately authorised after staging verification.
+- Production GitHub release-evidence configuration/token and any production activation, separately authorised after staging verification. See `PRODUCTION-ACTIVATION-CHECKLIST.md` for the recorded production activation plan, prerequisites, verification and rollback steps.

@@ -28,6 +28,7 @@ review protocol (`SEQUENTIAL_PHASE_EXECUTION_PROTOCOL.md` v1.1) still applies.
 
 - `Founder-Decisions.md` - selected Phase 0 positions and later decisions.
 - `OPERATIONS-RUNBOOK.md` - Phase 1 SBOM import, failure codes, recovery, Phase 3 Telegram alerting, Phase 4 release-evidence staging activation/configuration and CI tooling.
+- `PRODUCTION-ACTIVATION-CHECKLIST.md` - production Phase 4 activation plan, prerequisites, token/secret options, verification and rollback (planning record; not production authorisation).
 - `tasks/EP-UPD-001 - Close withdrawn picomatch exception.md`
 - `tasks/EP-UPD-002 - Phase 1 engineering monitoring foundation.md`
 - `tasks/EP-UPD-003 - Staging SBOM import operationalisation.md`
