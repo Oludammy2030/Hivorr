@@ -6,8 +6,10 @@
 | **Register item** | `G4-008` in `G4-PRE-PRODUCTION-REMEDIATION-REGISTER.md` |
 | **Execution date** | 2026-12-29 |
 | **Executed by** | AI implementation agent under founder written instruction `fix all G4-008 except accept L-08` (2026-12-29) following the `G4-003`/`G4-008` decision brief |
-| **Current status** | `EVIDENCE PENDING` - implementation, local PostgreSQL verification, CI run `52482252992` on `dfbeb87` and independent specialist reviews are complete; **explicit founder completion approval pending**; `G4-008` remains `OPEN` in the register until that approval is recorded |
+| **Current status** | `COMPLETED` - founder written instruction `Approve G4-008 closure` recorded 2026-12-29 closes `G4-008` as `CLOSED - VERIFIED` with `L-08` accepted residual/monitor; PR #441 merged to staging (`584efb3`), merged CI green, staging deploy applied the L-05 migration and health verified; no production/G4 approval and no EP-05 opening |
+| **Founder approval** | Explicit written founder instruction **`Approve G4-008 closure`** recorded 2026-12-29 in response to the completion request: closes `G4-008` (`CLOSED - VERIFIED`), records `L-08` accepted residual/monitor, no production/G4 approval; see §7. |
 | **Implementation revision** | Branch `fix/g4-008-low-residuals` from staging `c15bfb3`; PR #441; final evidence revision `dfbeb87` (commits `f9c565a` initial, `fc3a57e` review hardening, `0b4bd65` probe/docs/visual baseline remediation, `dfbeb87` visual aggregate update) |
+| **Merge and staging deploy** | PR #441 merged to `staging` as `584efb3405163c5e2445703a8e27926d25edb48c`; merged-staging CI run `52484324504` passed; Staging Fly deployment run `52484324576` succeeded - `apply-migrations` applied `20261229000900_logistics_alter_pod_confirmation_guards.sql` (`1 applied, 135 already present`), migration history `136 applied`, staging API `health/live` returned `status: ok` with `releaseSha=584efb3...` |
 | **CI (final evidence revision)** | Run `52482252992` on `dfbeb87`: **all jobs passed** (database migrations incl. `test:db` + integration suites, unit/contract/policy tests, visual regression, typecheck, lint/format, OpenAPI diff, secret/dependency scan, seeded gate proofs, build, ci-complete). Earlier runs `52478604960` (stale L-01 visual baseline) and `52481383160` (stale persisted visual aggregate) were superseded by the `0b4bd65`/`dfbeb87` baseline and aggregate updates. |
 
 ---
@@ -71,8 +73,12 @@
 | `architecture-reviewer` | **PASS** | L-06 inventory verified exact (9 finance->admin functions, 6 admin->finance functions plus DDL/RLS cross-references incl. `admin.cases` index) after `0b4bd65`/`dfbeb87`; L-07 typed guards/Nest fail-fast pass; L-05 helpers comply with G4-007 conditions/addendum. LOW AR-L06-01 corrected; residual informational notes accepted. |
 | `financial-systems-reviewer` | **PASS** | C1 MEDIUM L-06 inventory corrected in `0b4bd65`; C2 guards/fail-fast and tests resolved; C3 L-08 monitoring signal/owner recorded; no finance/money regression; G4-003 untouched. |
 
-**Unresolved blocking/high or critical:** none. **Remaining procedural item:** explicit founder written completion approval to mark `G4-008` closed/verified and record `L-08` as accepted residual in the register (founder instruction `fix all G4-008 except accept L-08` already directs the L-08 acceptance; closure remains pending).
+**Unresolved blocking/high or critical:** none. **Remaining procedural item:** resolved - founder written instruction `Approve G4-008 closure` recorded 2026-12-29 closes `G4-008` and records `L-08` accepted residual/monitor (see §7; `L-08` acceptance was already directed by `fix all G4-008 except accept L-08`).
 
-## 6. Founder completion request
+## 6. Founder completion request (approved 2026-12-29)
 
-Pending: explicit written founder completion approval to mark `G4-008` closed/verified in the register after the completed specialist reviews and green CI run `52482252992` on `dfbeb87`. `L-08` acceptance as residual/monitor is already directed by founder instruction `fix all G4-008 except accept L-08` (2026-12-29) and recorded here. This record does **not** self-approve closure; `G4-008` remains `OPEN`/`EVIDENCE PENDING` until that approval is recorded.
+Approved by founder written instruction **`Approve G4-008 closure`** on 2026-12-29: `G4-008` is closed/verified, `L-08` is recorded as accepted residual/monitor, and merge/staging deploy evidence is recorded in §7. This record does not approve production/G4 or open EP-05.
+
+## 7. Founder approval and closure (2026-12-29)
+
+Explicit written founder instruction **`Approve G4-008 closure`** recorded 2026-12-29 in response to the completion request: `G4-008` closed as `CLOSED - VERIFIED`; `L-08` recorded as accepted residual/monitor; specialist verdicts and CI/merge/deploy evidence above stand. PR #441 merged to `staging` as `584efb3405163c5e2445703a8e27926d25edb48c`; merged-staging CI run `52484324504` passed (all jobs); Staging Fly deployment run `52484324576` succeeded (`20261229000900_logistics_alter_pod_confirmation_guards.sql` applied, `1 applied, 135 already present`, `migrations:verify` 136 applied, staging API `health/live` `status: ok` with `releaseSha=584efb3...`). Register row `G4-008` updated to `CLOSED - VERIFIED` (change log v0.20). No production/G4 approval; EP-05 not opened; EP-04 tally unchanged 24 Met / 0 Partial / 0 N/A / 0 Unmet.
