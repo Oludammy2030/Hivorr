@@ -167,6 +167,11 @@ begin
       join market.orders o on o.id = r.order_id
      where r.status = 'SUBMITTED'
        and (
+         o.buyer_account_id = platform.current_account_id()
+         or o.seller_account_id = platform.current_account_id()
+         or o.rider_account_id = platform.current_account_id()
+       )
+       and (
          exists (
            select 1 from market.order_ratings c
             where c.order_id = r.order_id
@@ -182,6 +187,7 @@ begin
          )
        )
      order by r.created_at, r.id
+     limit 100
      for update of r
   loop
     update market.order_ratings r
@@ -204,7 +210,7 @@ end;
 $$;
 
 comment on function market.reveal_all_due_order_ratings() is
-  'Bounded aggregate-refresh reveal of due order ratings for an authenticated caller; returns only transitioned event identifiers/metadata (no rating value or comment) for system audit/outbox, never raw cross-context rating rows.';
+  'Participant-scoped bounded (limit 100) aggregate-refresh reveal of due order ratings for the authenticated caller own orders; returns only transitioned event identifiers/metadata (no rating value or comment) for system audit/outbox, never raw cross-context rating rows.';
 
 revoke all on function market.reveal_all_due_order_ratings() from public;
 grant execute on function market.reveal_all_due_order_ratings() to hivorr_api;
@@ -358,6 +364,10 @@ begin
       join errands.errand_requests e on e.id = r.errand_id
      where r.status = 'SUBMITTED'
        and (
+         e.requester_account_id = platform.current_account_id()
+         or e.assigned_provider_account_id = platform.current_account_id()
+       )
+       and (
          exists (
            select 1 from errands.errand_ratings c
             where c.errand_id = r.errand_id
@@ -372,6 +382,7 @@ begin
          )
        )
      order by r.created_at, r.id
+     limit 100
      for update of r
   loop
     update errands.errand_ratings r
@@ -394,7 +405,7 @@ end;
 $$;
 
 comment on function errands.reveal_all_due_errand_ratings() is
-  'Bounded aggregate-refresh reveal of due errand ratings for an authenticated caller; returns only transitioned event identifiers/metadata (no rating value or comment) for system audit/outbox, never raw cross-context rating rows.';
+  'Participant-scoped bounded (limit 100) aggregate-refresh reveal of due errand ratings for the authenticated caller own errands; returns only transitioned event identifiers/metadata (no rating value or comment) for system audit/outbox, never raw cross-context rating rows.';
 
 revoke all on function errands.reveal_all_due_errand_ratings() from public;
 grant execute on function errands.reveal_all_due_errand_ratings() to hivorr_api;

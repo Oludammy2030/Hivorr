@@ -9338,6 +9338,14 @@ try {
     "42501",
     "an outsider cannot reveal order ratings for another account's order",
   )
+  assert(
+    (
+      await testClient.query(
+        "select count(*)::int as count from market.reveal_all_due_order_ratings()",
+      )
+    ).rows[0].count === 0,
+    "the aggregate-refresh reveal only touches the caller's own order contexts",
+  )
   await testClient.query("select platform.set_identity_context($1, $2)", [
     mktSellerId,
     mktSellerUserId,
@@ -9552,6 +9560,19 @@ try {
     await testClient.query("rollback to savepoint rating_response_api_update_guard")
   }
   assert(apiOrderResponseUpdateRejected, "the api role cannot update an order rating response")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    mktOutsiderId,
+    mktOutsiderUserId,
+  ])
+  assert(
+    (
+      await testClient.query(
+        "select count(*)::int as count from market.order_rating_responses where id = $1",
+        [orderRatingResponse.rows[0].id],
+      )
+    ).rows[0].count === 0,
+    "an outsider cannot read another account's revealed order rating response",
+  )
 
   await testClient.query("select platform.set_identity_context($1, $2)", [
     mktBuyerId,
@@ -10540,6 +10561,14 @@ try {
     "42501",
     "an outsider cannot reveal errand ratings for another account's errand",
   )
+  assert(
+    (
+      await testClient.query(
+        "select count(*)::int as count from errands.reveal_all_due_errand_ratings()",
+      )
+    ).rows[0].count === 0,
+    "the aggregate-refresh errand reveal only touches the caller's own errand contexts",
+  )
   await testClient.query("select platform.set_identity_context($1, $2)", [
     errProviderId,
     errProviderUserId,
@@ -10649,6 +10678,19 @@ try {
     await testClient.query("rollback to savepoint errand_response_duplicate_guard")
   }
   assert(duplicateErrandResponseRejected, "one errand rating response per rating is enforced")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    errOutsiderId,
+    errOutsiderUserId,
+  ])
+  assert(
+    (
+      await testClient.query(
+        "select count(*)::int as count from errands.errand_rating_responses where id = $1",
+        [errandRatingResponse.rows[0].id],
+      )
+    ).rows[0].count === 0,
+    "an outsider cannot read another account's revealed errand rating response",
+  )
   await testClient.query("select platform.set_identity_context($1, $2)", [
     errProviderId,
     errProviderUserId,
