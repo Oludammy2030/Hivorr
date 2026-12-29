@@ -1136,7 +1136,7 @@ interface. A module never reads another module's tables directly.
 | 8 | **Messaging & Notifications** | `messaging` | threads, messages, attachments, notifications, delivery attempts | Identity, Files |
 | 9 | **Administration & Governance** | `admin` | admin roles, review queues, moderation, configuration, audit access, disputes, staff scopes, partner programme, typed approval requests/decisions (including engineering decision action branches) | all (read models only); Engineering Update Management approval-decision synchronisation |
 | 10 | **Shared Platform Services** | `platform` | taxonomy registry, feature flags, media, search, audit log, reference numbers, geo | — |
-| 11 | **Engineering Update Management** | `engineering` | software inventory, SBOM imports, advisory observations, registry release observations, source health, monitor and alert job leases, engineering update-decision and risk-acceptance records, founder Telegram alert and daily-digest delivery state (`engineering.telegram_alerts`) | Admin approval engine (`admin.approval_requests`/`admin.decide_approval`, typed engineering actions), Identity (actor display snapshots), Telegram Bot API (fixed-origin outbound founder operational alerts only), and read-only/decision Control Portal surfaces |
+| 11 | **Engineering Update Management** | `engineering` | software inventory, SBOM imports, advisory observations, registry release observations, source health, monitor and alert job leases, engineering update-decision and risk-acceptance records, founder Telegram alert and daily-digest delivery state (`engineering.telegram_alerts`), read-only GitHub release/deployment evidence snapshots (`engineering.release_evidence`) | Admin approval engine (`admin.approval_requests`/`admin.decide_approval`, typed engineering actions), Identity (actor display snapshots), Telegram Bot API (fixed-origin outbound founder operational alerts only), GitHub REST API (fixed-origin read-only GET release/deployment evidence only), and read-only/decision Control Portal surfaces |
 
 **Two additions to the previous list**, both consequences of §4: staff scopes and partner programme
 records live in module 9 (governance), and **geo** is named explicitly in module 10 rather than
@@ -1174,6 +1174,28 @@ separately authorised. Telegram requires the bot token in the Bot API URL path, 
 exception; the token is never logged, persisted or returned and outbound URL logging must remain
 disabled. The worker receives pending-only, column-level read access to decision metadata and has
 no write authority over decisions.
+
+**Read-only GitHub release-evidence integration (EP-UPD-006, 29 December 2026).** Engineering
+Update Management owns `engineering.release_evidence` and the `engineering_release_evidence` job
+lease for bounded informational correlation with GitHub release/deployment activity. GitHub remains
+the deployment authority: the worker uses a fixed-origin (`https://api.github.com`) read-only
+GitHub REST adapter with GET requests only, refuses redirects, bounds response reads to 2 MB and
+performs no GitHub write, workflow dispatch, approval, promotion or deployment action. API-19 /
+DAT-33 integration record: data read is bounded repository metadata only (workflow run identity/
+status/SHA/timestamps, release-candidate issue state/number/title/SHA reference, founder
+`/approve-release <sha>` comment metadata, production deployment run status) and data persisted is
+bounded sanitised evidence rows (`engineering.release_evidence`, append-only with forced RLS,
+owner/API/worker grants, immutable update/delete/truncate triggers and a 16 KB JSON payload bound);
+classification is Internal operational/governance metadata, excluding tokens, raw API response
+bodies and any requester credentials. Configuration is optional and worker-only
+(`ENGINEERING_GITHUB_REPOSITORY`, read-only `ENGINEERING_GITHUB_TOKEN`,
+`ENGINEERING_GITHUB_FOUNDER_LOGIN`); unset or malformed values disable only the evidence worker
+(logged as `worker.engineering_github_disabled`) with no GitHub network call. The token is never
+logged, persisted, included in evidence or exposed to API/client code; failures use stable
+sanitised error codes with bounded rate-limit backoff; the exit path is unsetting the configuration
+and restarting/scaling the worker, with production activation separately authorised. Captured
+evidence is informational correlation only and never authorises or performs an update,
+installation, deployment or release promotion.
 
 ### 9.3 How modules communicate
 

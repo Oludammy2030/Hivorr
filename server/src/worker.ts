@@ -16,6 +16,7 @@ import {
   UnconfiguredObjectStorage,
   type ObjectStorage,
 } from "./integrations/storage"
+import { HttpGitHubClient } from "./integrations/github"
 import { HttpTelegramClient } from "./integrations/telegram"
 import {
   EscrowService,
@@ -45,6 +46,8 @@ import {
   EngineeringTelegramWorker,
   telegramDeliveryLeaseMs,
 } from "./worker/engineering-telegram-worker"
+import { EngineeringReleaseEvidenceRepository } from "./worker/engineering-release-evidence-repository"
+import { EngineeringReleaseEvidenceWorker } from "./worker/engineering-release-evidence-worker"
 import { OutboxWorker } from "./worker/outbox-worker"
 import { NotificationDispatcher } from "./worker/notification-dispatcher"
 import { createHandlerRegistry } from "./worker/handler-registry"
@@ -199,6 +202,33 @@ async function bootstrap(): Promise<void> {
         )
       : undefined
 
+  const engineeringGithub =
+    config.engineeringGithub.enabled &&
+    config.engineeringGithub.repository &&
+    config.engineeringGithub.token &&
+    config.engineeringGithub.founderLogin
+      ? new EngineeringReleaseEvidenceWorker(
+          new EngineeringReleaseEvidenceRepository(
+            pool,
+            config.worker.workerId,
+            Math.max(config.worker.leaseMs, config.engineeringGithub.pollIntervalMs * 2),
+          ),
+          new HttpGitHubClient({
+            token: config.engineeringGithub.token,
+            repository: config.engineeringGithub.repository,
+            timeoutMs: config.engineeringGithub.requestTimeoutMs,
+          }),
+          {
+            pollIntervalMs: config.engineeringGithub.pollIntervalMs,
+            batchSize: config.worker.batchSize,
+            runsLimit: config.engineeringGithub.runsLimit,
+            repository: config.engineeringGithub.repository,
+            founderLogin: config.engineeringGithub.founderLogin,
+            logger: outboxLogger,
+          },
+        )
+      : undefined
+
   const health = await startWorkerHealthServer({
     repository,
     environment: config.environment,
@@ -345,6 +375,7 @@ async function bootstrap(): Promise<void> {
   autoRelease.start()
   engineeringMonitor.start()
   engineeringTelegram?.start()
+  engineeringGithub?.start()
   if (!evidenceScan) {
     logger.warn("worker.evidence_scan_disabled", {
       storage: storage.configured,
@@ -359,6 +390,11 @@ async function bootstrap(): Promise<void> {
       reason: "ENGINEERING_TELEGRAM_CONFIGURATION_UNSET_OR_INVALID",
     })
   }
+  if (!engineeringGithub) {
+    logger.warn("worker.engineering_github_disabled", {
+      reason: "ENGINEERING_GITHUB_CONFIGURATION_UNSET_OR_INVALID",
+    })
+  }
   logger.info("worker.started", {
     environment: config.environment,
     workerId: config.worker.workerId,
@@ -369,6 +405,7 @@ async function bootstrap(): Promise<void> {
     autoRelease: true,
     engineeringMonitor: true,
     engineeringTelegram: engineeringTelegram !== undefined,
+    engineeringGithub: engineeringGithub !== undefined,
     notifications: true,
     smsConfigured: smsAdapter.configured,
   })
@@ -382,6 +419,7 @@ async function bootstrap(): Promise<void> {
     await autoRelease.stop()
     await engineeringMonitor.stop()
     await engineeringTelegram?.stop()
+    await engineeringGithub?.stop()
     await stopWorkerHealthServer(health.server, outboxLogger)
     await pool.end()
     process.exit(0)

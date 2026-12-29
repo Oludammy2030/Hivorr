@@ -14327,7 +14327,7 @@ try {
       where n.nspname = 'engineering' and c.relkind = 'r'
       order by c.relname`,
   )
-  assert(engineeringTables.rowCount === 11, "eleven engineering tables exist")
+  assert(engineeringTables.rowCount === 12, "twelve engineering tables exist")
   assert(
     engineeringTables.rows.every((row) => row.relrowsecurity && row.relforcerowsecurity),
     "all engineering tables force RLS",
@@ -14340,8 +14340,8 @@ try {
         and qual like '%admin.engineering.read%'`,
   )
   assert(
-    engineeringPolicies.rows[0].count === 11,
-    "all eleven engineering tables have capability-gated API select policies",
+    engineeringPolicies.rows[0].count === 12,
+    "all twelve engineering tables have capability-gated API select policies",
   )
   const engineeringDefinerPolicies = await testClient.query(
     `select policyname, cmd, roles
@@ -14351,7 +14351,7 @@ try {
       order by policyname`,
   )
   assert(
-    engineeringDefinerPolicies.rowCount === 11 &&
+    engineeringDefinerPolicies.rowCount === 12 &&
       engineeringDefinerPolicies.rows.every(
         (row) =>
           row.cmd === "ALL" &&
@@ -14361,7 +14361,7 @@ try {
           !row.roles.includes("hivorr_worker") &&
           !row.roles.includes("hivorr_readonly"),
       ),
-    "all eleven engineering tables have migration-owner-only definer policies under forced RLS",
+    "all twelve engineering tables have migration-owner-only definer policies under forced RLS",
   )
   const engineeringLeaseConstraint = await testClient.query(
     `select pg_get_constraintdef(oid) as definition
@@ -14370,8 +14370,24 @@ try {
         and conrelid = 'engineering.job_leases'::regclass`,
   )
   assert(
-    String(engineeringLeaseConstraint.rows[0]?.definition).includes("engineering_alerts"),
-    "engineering job leases include the Phase 3 alert job key",
+    String(engineeringLeaseConstraint.rows[0]?.definition).includes("engineering_alerts") &&
+      String(engineeringLeaseConstraint.rows[0]?.definition).includes(
+        "engineering_release_evidence",
+      ),
+    "engineering job leases include the Phase 3 alert and Phase 4 release-evidence job keys",
+  )
+  const releaseEvidenceTriggers = await testClient.query(
+    `select tgname
+       from pg_trigger
+      where tgrelid = 'engineering.release_evidence'::regclass
+        and not tgisinternal
+      order by tgname`,
+  )
+  const releaseEvidenceTriggerNames = releaseEvidenceTriggers.rows.map((row) => row.tgname)
+  assert(
+    releaseEvidenceTriggerNames.includes("engineering_release_evidence_immutable") &&
+      releaseEvidenceTriggerNames.includes("engineering_release_evidence_no_truncate"),
+    "release evidence has append-only update/delete and truncate guard triggers",
   )
   const decisionWorkerPolicy = await testClient.query(
     `select qual
@@ -14453,6 +14469,15 @@ try {
        has_column_privilege('hivorr_worker', 'engineering.telegram_alerts', 'title', 'update') as worker_alerts_title_update,
        has_column_privilege('hivorr_worker', 'engineering.telegram_alerts', 'body', 'update') as worker_alerts_body_update,
        has_table_privilege('hivorr_readonly', 'engineering.telegram_alerts', 'select') as readonly_alerts_select,
+       has_table_privilege('hivorr_api', 'engineering.release_evidence', 'select') as api_release_select,
+       has_table_privilege('hivorr_api', 'engineering.release_evidence', 'insert') as api_release_insert,
+       has_table_privilege('hivorr_api', 'engineering.release_evidence', 'update') as api_release_update,
+       has_table_privilege('hivorr_api', 'engineering.release_evidence', 'delete') as api_release_delete,
+       has_table_privilege('hivorr_worker', 'engineering.release_evidence', 'select') as worker_release_select,
+       has_table_privilege('hivorr_worker', 'engineering.release_evidence', 'insert') as worker_release_insert,
+       has_table_privilege('hivorr_worker', 'engineering.release_evidence', 'update') as worker_release_update,
+       has_table_privilege('hivorr_worker', 'engineering.release_evidence', 'delete') as worker_release_delete,
+       has_table_privilege('hivorr_readonly', 'engineering.release_evidence', 'select') as readonly_release_select,
        has_function_privilege('public', 'engineering.request_decision(uuid,text,uuid,text,text,text,text)', 'execute') as public_request_exec,
        has_function_privilege('hivorr_api', 'engineering.request_decision(uuid,text,uuid,text,text,text,text)', 'execute') as api_request_exec,
        has_function_privilege('hivorr_worker', 'engineering.request_decision(uuid,text,uuid,text,text,text,text)', 'execute') as worker_request_exec,
@@ -14504,6 +14529,15 @@ try {
       engineeringGrants.rows[0].worker_alerts_title_update === false &&
       engineeringGrants.rows[0].worker_alerts_body_update === false &&
       engineeringGrants.rows[0].readonly_alerts_select === false &&
+      engineeringGrants.rows[0].api_release_select === true &&
+      engineeringGrants.rows[0].api_release_insert === false &&
+      engineeringGrants.rows[0].api_release_update === false &&
+      engineeringGrants.rows[0].api_release_delete === false &&
+      engineeringGrants.rows[0].worker_release_select === true &&
+      engineeringGrants.rows[0].worker_release_insert === true &&
+      engineeringGrants.rows[0].worker_release_update === false &&
+      engineeringGrants.rows[0].worker_release_delete === false &&
+      engineeringGrants.rows[0].readonly_release_select === false &&
       engineeringGrants.rows[0].public_request_exec === false &&
       engineeringGrants.rows[0].api_request_exec === true &&
       engineeringGrants.rows[0].worker_request_exec === false &&
@@ -14640,6 +14674,138 @@ try {
       "22023",
       "telegram alert transition guard prevents invalid transitions",
       "engineering_telegram_alert_transition_invalid",
+    )
+
+    const releaseEvidenceValid = {
+      repository: "Oludammy2030/Hivorr",
+      sha: releaseOne,
+      environment: "staging",
+      type: "staging_verification",
+      sourceId: "run:123",
+      fingerprint: "d".repeat(64),
+    }
+    const insertReleaseEvidenceSql = `insert into engineering.release_evidence
+       (repository, release_sha, environment, evidence_type, source_id, fingerprint,
+        status, title, summary, url, occurred_at, payload)
+     values ($1, $2, $3, $4, $5, $6, 'success', 'Staging verification succeeded',
+             'Staging deployment gate run succeeded.', $7, now(), '{}'::jsonb)`
+    const releaseEvidenceParams = [
+      releaseEvidenceValid.repository,
+      releaseEvidenceValid.sha,
+      releaseEvidenceValid.environment,
+      releaseEvidenceValid.type,
+      releaseEvidenceValid.sourceId,
+      releaseEvidenceValid.fingerprint,
+      "https://github.com/Oludammy2030/Hivorr/actions/runs/123",
+    ]
+    await expectEngineeringDbError(
+      `insert into engineering.release_evidence
+         (repository, release_sha, environment, evidence_type, source_id, fingerprint,
+          status, title, occurred_at)
+       values ('bad repository', $1, 'staging', 'staging_verification', 'run:1', $2, 'ok', 'title', now())`,
+      [releaseEvidenceValid.sha, "1".repeat(64)],
+      "23514",
+      "release evidence repository format is constrained",
+      "release_evidence_repository_check",
+    )
+    await expectEngineeringDbError(
+      `insert into engineering.release_evidence
+         (repository, release_sha, environment, evidence_type, source_id, fingerprint,
+          status, title, occurred_at)
+       values ($1, 'not-a-sha', 'staging', 'staging_verification', 'run:1', $2, 'ok', 'title', now())`,
+      [releaseEvidenceValid.repository, "2".repeat(64)],
+      "23514",
+      "release evidence requires a full 40-character lowercase commit SHA",
+      "release_evidence_release_sha_check",
+    )
+    await expectEngineeringDbError(
+      `insert into engineering.release_evidence
+         (repository, release_sha, environment, evidence_type, source_id, fingerprint,
+          status, title, occurred_at)
+       values ($1, $2, 'development', 'staging_verification', 'run:1', $3, 'ok', 'title', now())`,
+      [releaseEvidenceValid.repository, releaseEvidenceValid.sha, "3".repeat(64)],
+      "23514",
+      "release evidence environment is constrained to staging or production",
+      "release_evidence_environment_check",
+    )
+    await expectEngineeringDbError(
+      `insert into engineering.release_evidence
+         (repository, release_sha, environment, evidence_type, source_id, fingerprint,
+          status, title, occurred_at)
+       values ($1, $2, 'staging', 'other_evidence', 'run:1', $3, 'ok', 'title', now())`,
+      [releaseEvidenceValid.repository, releaseEvidenceValid.sha, "4".repeat(64)],
+      "23514",
+      "release evidence type is constrained",
+      "release_evidence_evidence_type_check",
+    )
+    await expectEngineeringDbError(
+      `insert into engineering.release_evidence
+         (repository, release_sha, environment, evidence_type, source_id, fingerprint,
+          status, title, url, occurred_at)
+       values ($1, $2, 'staging', 'staging_verification', 'run:1', $3, 'ok', 'title',
+               'http://example.test/not-github', now())`,
+      [releaseEvidenceValid.repository, releaseEvidenceValid.sha, "5".repeat(64)],
+      "23514",
+      "release evidence URL must be a bounded GitHub URL",
+      "release_evidence_url_check",
+    )
+    await expectEngineeringDbError(
+      `insert into engineering.release_evidence
+         (repository, release_sha, environment, evidence_type, source_id, fingerprint,
+          status, title, payload, occurred_at)
+       values ($1, $2, 'staging', 'staging_verification', 'run:1', $3, 'ok', 'title',
+               '[]'::jsonb, now())`,
+      [releaseEvidenceValid.repository, releaseEvidenceValid.sha, "6".repeat(64)],
+      "23514",
+      "release evidence payload must be a bounded JSON object",
+      "release_evidence_payload_check",
+    )
+    await expectEngineeringDbError(
+      `insert into engineering.release_evidence
+         (repository, release_sha, environment, evidence_type, source_id, fingerprint,
+          status, title, occurred_at)
+       values ($1, $2, 'staging', 'staging_verification', 'run:1', $3, 'ok', repeat('t', 201), now())`,
+      [releaseEvidenceValid.repository, releaseEvidenceValid.sha, "7".repeat(64)],
+      "23514",
+      "release evidence title is bounded",
+      "release_evidence_title_check",
+    )
+
+    await testClient.query("set local role hivorr_worker")
+    const insertedEvidence = await testClient.query(
+      `${insertReleaseEvidenceSql} returning id`,
+      releaseEvidenceParams,
+    )
+    await testClient.query("reset role")
+    assert(insertedEvidence.rowCount === 1, "worker role can append release evidence")
+    const evidenceId = insertedEvidence.rows[0].id
+    await expectEngineeringDbError(
+      insertReleaseEvidenceSql,
+      releaseEvidenceParams,
+      "23505",
+      "duplicate release evidence dedupe tuple is rejected",
+      "release_evidence_dedupe_key",
+    )
+    await expectEngineeringDbError(
+      "update engineering.release_evidence set status = 'changed' where id = $1",
+      [evidenceId],
+      "42501",
+      "release evidence rows are immutable against updates",
+      "append-only",
+    )
+    await expectEngineeringDbError(
+      "delete from engineering.release_evidence where id = $1",
+      [evidenceId],
+      "42501",
+      "release evidence rows are immutable against deletes",
+      "append-only",
+    )
+    await expectEngineeringDbError(
+      "truncate engineering.release_evidence",
+      [],
+      "P0001",
+      "release evidence cannot be truncated",
+      "append-only",
     )
 
     await testClient.query("set local role hivorr_worker")
@@ -15450,6 +15616,9 @@ try {
     const engineeringApiDecisionsDenied = await testClient.query(
       "select count(*)::int as count from engineering.decisions",
     )
+    const engineeringApiReleaseDenied = await testClient.query(
+      "select count(*)::int as count from engineering.release_evidence",
+    )
     await testClient.query("select platform.set_identity_context($1, $2)", [
       snapshotAccount.rows[0].id,
       outsider.rows[0].id,
@@ -15459,6 +15628,9 @@ try {
     )
     const engineeringApiDecisionsNoPermission = await testClient.query(
       "select count(*)::int as count from engineering.decisions",
+    )
+    const engineeringApiReleaseNoPermission = await testClient.query(
+      "select count(*)::int as count from engineering.release_evidence",
     )
     await testClient.query("select platform.set_identity_context($1, $2)", [
       snapshotAccount.rows[0].id,
@@ -15470,6 +15642,9 @@ try {
     const engineeringApiDecisionsAllowed = await testClient.query(
       "select count(*)::int as count from engineering.decisions",
     )
+    const engineeringApiReleaseAllowed = await testClient.query(
+      "select count(*)::int as count from engineering.release_evidence",
+    )
     await testClient.query("reset role")
     assert(
       engineeringApiDenied.rows[0]?.count === 0,
@@ -15480,6 +15655,10 @@ try {
       "API without engineering identity sees no decision rows",
     )
     assert(
+      engineeringApiReleaseDenied.rows[0]?.count === 0,
+      "API without engineering identity sees no release evidence rows",
+    )
+    assert(
       engineeringApiNoPermission.rows[0]?.count === 0,
       "authenticated API user without admin.engineering.read sees no engineering rows",
     )
@@ -15488,12 +15667,20 @@ try {
       "authenticated API user without admin.engineering.read sees no decision rows",
     )
     assert(
+      engineeringApiReleaseNoPermission.rows[0]?.count === 0,
+      "authenticated API user without admin.engineering.read sees no release evidence rows",
+    )
+    assert(
       engineeringApiAllowed.rows[0]?.count === 2,
       "API role with platform engineering-read permission sees inventory rows",
     )
     assert(
       engineeringApiDecisionsAllowed.rows[0]?.count === 3,
       "API role with platform engineering-read permission sees bounded decision rows",
+    )
+    assert(
+      engineeringApiReleaseAllowed.rows[0]?.count === 1,
+      "API role with platform engineering-read permission sees release evidence rows",
     )
 
     await testClient.query(

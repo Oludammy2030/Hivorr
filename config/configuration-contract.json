@@ -606,6 +606,48 @@
       "description": "Africa/Lagos hour (0-23) at or after which the daily digest is created. Defaults to 7."
     },
     {
+      "name": "ENGINEERING_GITHUB_REPOSITORY",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Owner/repository for read-only Phase 4 release-evidence capture. Unset keeps the evidence worker disabled."
+    },
+    {
+      "name": "ENGINEERING_GITHUB_TOKEN",
+      "source": "config",
+      "classification": "secret",
+      "requiredIn": [],
+      "description": "Worker-only read-only GitHub token for Phase 4 release evidence. Never logged, persisted or exposed to clients."
+    },
+    {
+      "name": "ENGINEERING_GITHUB_FOUNDER_LOGIN",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Founder GitHub login used to correlate /approve-release comments. Required with repository/token to enable Phase 4 capture."
+    },
+    {
+      "name": "ENGINEERING_GITHUB_POLL_INTERVAL_MS",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Release-evidence worker poll interval. Defaults to 900000."
+    },
+    {
+      "name": "ENGINEERING_GITHUB_REQUEST_TIMEOUT_MS",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Timeout for a single read-only GitHub API request. Defaults to 10000."
+    },
+    {
+      "name": "ENGINEERING_GITHUB_RUNS_LIMIT",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Maximum recent workflow runs/issues read per GitHub poll. Defaults to 20."
+    },
+    {
       "name": "EXPECTED_SUPABASE_PROJECT_REF",
       "source": "tooling",
       "classification": "public",

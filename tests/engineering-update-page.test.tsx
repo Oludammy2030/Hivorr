@@ -104,6 +104,40 @@ const overview: EngineeringOverview = {
       },
     },
   ],
+  releaseEvidence: [
+    {
+      id: "e1",
+      repository: "Oludammy2030/Hivorr",
+      releaseSha: "a".repeat(40),
+      environment: "staging",
+      evidenceType: "staging_verification",
+      sourceId: "run:123",
+      fingerprint: "b".repeat(64),
+      status: "success",
+      title: "Staging verification succeeded: aaaaaaa",
+      summary: "Staging deployment gate run #7 succeeded from staging.",
+      url: "https://github.com/Oludammy2030/Hivorr/actions/runs/123",
+      occurredAt: "2026-12-26T00:00:00.000Z",
+      capturedAt: "2026-12-26T00:05:00.000Z",
+      payload: { runId: "123" },
+    },
+    {
+      id: "e2",
+      repository: "Oludammy2030/Hivorr",
+      releaseSha: "a".repeat(40),
+      environment: "staging",
+      evidenceType: "founder_approval",
+      sourceId: "issue:12:comment:456",
+      fingerprint: "c".repeat(64),
+      status: "approved",
+      title: "Founder approved release aaaaaaa",
+      summary: "Founder approval comment by founder on release issue #12.",
+      url: "https://github.com/Oludammy2030/Hivorr/issues/12#issuecomment-456",
+      occurredAt: "2026-12-26T01:00:00.000Z",
+      capturedAt: "2026-12-26T01:05:00.000Z",
+      payload: { issueNumber: 12 },
+    },
+  ],
   sources: [
     {
       source: "osv",
@@ -149,6 +183,34 @@ describe("EngineeringUpdatePage truthfulness", () => {
     )
     expect(html).toContain("osv_query_failed")
     expect(html).toContain("chip chip-danger")
+  })
+
+  it("shows read-only release evidence with GitHub source links and no deployment action", () => {
+    const html = renderToStaticMarkup(
+      <EngineeringUpdatePage initialData={overview} initialTab="evidence" />,
+    )
+    expect(html).toContain("Release evidence")
+    expect(html).toContain("Staging verification succeeded: aaaaaaa")
+    expect(html).toContain("Staging verification")
+    expect(html).toContain("Founder approval")
+    expect(html).toContain("Open on GitHub")
+    expect(html).toContain("https://github.com/Oludammy2030/Hivorr/actions/runs/123")
+    expect(html).toContain("GitHub remains the deployment authority")
+    expect(html).toContain("cannot approve, promote, dispatch or deploy a release")
+    expect(html).toContain("Shows up to 200 most recently captured evidence rows")
+    expect(html).not.toContain("Dispatch workflow")
+    expect(html).not.toContain("Promote to production")
+  })
+
+  it("explains disabled or not-yet-captured release evidence truthfully", () => {
+    const html = renderToStaticMarkup(
+      <EngineeringUpdatePage
+        initialData={{ ...overview, releaseEvidence: [] }}
+        initialTab="evidence"
+      />,
+    )
+    expect(html).toContain("No GitHub release evidence has been captured")
+    expect(html).toContain("Evidence capture is disabled until the worker is configured")
   })
 
   it("shows decisions with evidence and truthful non-deployment wording", () => {

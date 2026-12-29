@@ -167,6 +167,27 @@ export interface EngineeringDecisionView {
   readonly evidence: EngineeringDecisionEvidence
 }
 
+export interface EngineeringReleaseEvidenceView {
+  readonly id: string
+  readonly repository: string
+  readonly releaseSha: string
+  readonly environment: "staging" | "production"
+  readonly evidenceType:
+    | "staging_verification"
+    | "release_candidate"
+    | "founder_approval"
+    | "production_deployment"
+  readonly sourceId: string
+  readonly fingerprint: string
+  readonly status: string
+  readonly title: string
+  readonly summary: string
+  readonly url: string | null
+  readonly occurredAt: string
+  readonly capturedAt: string
+  readonly payload: Record<string, unknown>
+}
+
 export interface EngineeringOverviewView {
   readonly generatedAt: string
   readonly summary: EngineeringOverviewSummary
@@ -174,6 +195,7 @@ export interface EngineeringOverviewView {
   readonly components: readonly EngineeringComponentInstallationView[]
   readonly advisories: readonly EngineeringAdvisoryView[]
   readonly decisions: readonly EngineeringDecisionView[]
+  readonly releaseEvidence?: readonly EngineeringReleaseEvidenceView[]
   readonly sources: readonly EngineeringSourceStateView[]
   readonly recentRuns: readonly EngineeringSourceRunView[]
   readonly leases: readonly EngineeringJobLeaseView[]

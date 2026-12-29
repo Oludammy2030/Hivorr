@@ -568,6 +568,27 @@ export interface EngineeringDecisionInput {
   readonly rationale: string
 }
 
+export interface EngineeringReleaseEvidenceView {
+  readonly id: string
+  readonly repository: string
+  readonly releaseSha: string
+  readonly environment: "staging" | "production"
+  readonly evidenceType:
+    | "staging_verification"
+    | "release_candidate"
+    | "founder_approval"
+    | "production_deployment"
+  readonly sourceId: string
+  readonly fingerprint: string
+  readonly status: string
+  readonly title: string
+  readonly summary: string
+  readonly url: string | null
+  readonly occurredAt: string
+  readonly capturedAt: string
+  readonly payload: Readonly<Record<string, unknown>>
+}
+
 export interface EngineeringOverview {
   readonly generatedAt: string
   readonly advisoryTotal: number
@@ -583,6 +604,7 @@ export interface EngineeringOverview {
   readonly components: readonly EngineeringComponentView[]
   readonly advisories: readonly EngineeringAdvisoryView[]
   readonly decisions: readonly EngineeringDecisionView[]
+  readonly releaseEvidence?: readonly EngineeringReleaseEvidenceView[]
   readonly sources: readonly {
     readonly source: string
     readonly status: string

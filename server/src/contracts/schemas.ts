@@ -2026,13 +2026,33 @@ export const decideEngineeringDecisionRequest = z.strictObject({
   reason: z.string().min(5).max(2000),
 })
 
+export const engineeringReleaseEvidenceViewResponse = z.object({
+  id: z.string(),
+  repository: z.string(),
+  releaseSha: z.string(),
+  environment: z.enum(["staging", "production"]),
+  evidenceType: z.enum([
+    "staging_verification",
+    "release_candidate",
+    "founder_approval",
+    "production_deployment",
+  ]),
+  sourceId: z.string(),
+  fingerprint: z.string(),
+  status: z.string(),
+  title: z.string(),
+  summary: z.string(),
+  url: z.string().nullable(),
+  occurredAt: z.string(),
+  capturedAt: z.string(),
+  payload: z.record(z.string(), z.unknown()),
+})
+
 /**
- * Read-only Engineering Update Management Phase 1 snapshot plus Phase 2
- * decision records.
- *
- * `updateAvailable` is null when either version is missing or non-semver; the
- * API never reports an unknown update state as up to date. Decisions are
- * governance records only and never install, deploy or approve a release.
+ * Read-only Engineering Update Management snapshot for Phases 1-4:
+ * inventory/advisory/source health, governance decisions and bounded read-only
+ * GitHub release evidence. Decisions and release evidence are informational;
+ * GitHub remains deployment authority and no install/deploy action is exposed.
  */
 export const engineeringOverviewResponse = z.object({
   generatedAt: z.string(),
@@ -2093,6 +2113,7 @@ export const engineeringOverviewResponse = z.object({
     }),
   ),
   decisions: z.array(engineeringDecisionViewResponse).optional(),
+  releaseEvidence: z.array(engineeringReleaseEvidenceViewResponse).optional(),
   sources: z.array(
     z.object({
       source: z.string(),

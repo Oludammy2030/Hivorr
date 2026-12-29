@@ -61,8 +61,17 @@ Founder decision following the completion report: **each environment has its own
 - Tokens and chat IDs must never be shared across environments. The worker code already supports per-environment configuration; no code change is required.
 - Production secret injection/activation remains separately authorised and is not part of the completed staging deployment.
 
+## Phase 4 direction (29 December 2026)
+
+Founder authorised Phase 4 implementation direction ("proceed") on 29 December 2026. Completion approval for `EP-UPD-006` is pending final independent review, verification and the founder completion decision.
+
+- **Scope:** read-only GitHub release/deployment evidence capture and Control Portal correlation only.
+- **Boundaries:** GitHub remains deployment authority; no GitHub writes, workflow dispatch, promotion, release modification, production Telegram activation, retention deletion, AI runtime or automated change authority is added.
+- **Configuration direction:** optional worker-only environment configuration (`ENGINEERING_GITHUB_REPOSITORY`, read-only `ENGINEERING_GITHUB_TOKEN`, `ENGINEERING_GITHUB_FOUNDER_LOGIN`); absent or invalid configuration disables only the evidence worker with no GitHub network call.
+- **Evidence:** append-only immutable `engineering.release_evidence` rows for successful staging verification runs, `release-candidate` issues referencing a commit SHA, matching founder `/approve-release <sha>` comments and production deployment runs, with deterministic deduplication and bounded payloads.
+
 ## Still pending before later phases
 
-- Phase 4: release-evidence integration and portal/GitHub approval correlation.
 - Retention periods per evidence category.
 - Production Telegram bot/chat activation and secrets (staging activation only after operator supplies staging secrets).
+- Production GitHub release-evidence configuration/token and any production activation, separately authorised after staging verification.

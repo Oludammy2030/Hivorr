@@ -154,6 +154,27 @@ function decisionRows() {
   ]
 }
 
+function releaseEvidenceRows() {
+  return [
+    {
+      id: "ev1",
+      repository: "Oludammy2030/Hivorr",
+      release_sha: "a".repeat(40),
+      environment: "staging",
+      evidence_type: "staging_verification",
+      source_id: "run:123",
+      fingerprint: "b".repeat(64),
+      status: "success",
+      title: "Staging verification succeeded: aaaaaaa",
+      summary: "Staging deployment gate run #7 succeeded from staging.",
+      url: "https://github.com/Oludammy2030/Hivorr/actions/runs/123",
+      occurred_at: "2026-12-26T00:00:00.000Z",
+      captured_at: "2026-12-26T00:05:00.000Z",
+      payload: { runId: "123" },
+    },
+  ]
+}
+
 function fakeDatabase() {
   const query = vi.fn(async (sql: string) => {
     if (sql.includes("as advisory_total")) {
@@ -164,6 +185,9 @@ function fakeDatabase() {
     }
     if (sql.includes("from engineering.list_decisions")) {
       return { rows: decisionRows() }
+    }
+    if (sql.includes("from engineering.release_evidence")) {
+      return { rows: releaseEvidenceRows() }
     }
     if (sql.includes("from engineering.components c")) return { rows: componentRows() }
     if (sql.includes("from engineering.source_states")) {
@@ -263,6 +287,15 @@ describe("EngineeringService.overview", () => {
       advisoryCode: "GHSA-active",
     })
     expect(result.decisions[0].evidence.advisory?.fixedVersion).toBe("2.0.0")
+    expect(result.releaseEvidence).toHaveLength(1)
+    expect(result.releaseEvidence?.[0]).toMatchObject({
+      repository: "Oludammy2030/Hivorr",
+      releaseSha: "a".repeat(40),
+      environment: "staging",
+      evidenceType: "staging_verification",
+      status: "success",
+      payload: { runId: "123" },
+    })
     expect(engineeringOverviewResponse.parse(result)).toBeTruthy()
   })
 })

@@ -9,6 +9,9 @@ back software. The worker runs `osv_advisories` (4-hour schedule) and
 Phase 2 adds governance-only engineering decision and risk-acceptance records.
 Phase 3 adds founder Telegram alert delivery through a dedicated bot when
 configured; alerts are informational and never change engineering records.
+Phase 4 adds read-only GitHub release/deployment evidence capture when the
+optional worker-only GitHub configuration is present; GitHub remains the release
+and deployment authority.
 
 Source target selection is deliberate: only current **npm** installations in
 `staging` and `production` are polled. SBOM imports may also record `development`
@@ -201,6 +204,76 @@ approved, production must use its own `ENGINEERING_TELEGRAM_BOT_TOKEN` and
   if present, or `fly scale count 0 --app hivorr-staging-worker`) to stop all
   staging alert delivery immediately while preserving alert history.
 
+## Phase 4 read-only GitHub release evidence
+
+Phase 4 captures bounded, immutable, informational snapshots of GitHub release and
+deployment activity in `engineering.release_evidence` and surfaces them in Control
+Portal's **Release evidence** tab. GitHub remains the deployment authority: this
+integration performs GET requests only and adds no workflow dispatch, approval
+write, promotion, deployment, release modification or automated change action.
+
+The worker job is named `engineering_release_evidence` in `engineering.job_leases`.
+Capture is **disabled** until all three required worker-only values are configured
+with valid syntax; absent, partial or malformed configuration disables only this
+worker and logs `worker.engineering_github_disabled` without making any GitHub
+network call.
+
+| Environment key | Classification | Purpose |
+|---|---|---|
+| `ENGINEERING_GITHUB_REPOSITORY` | public | `owner/repository` to read; for example `Oludammy2030/Hivorr`. |
+| `ENGINEERING_GITHUB_TOKEN` | secret | Worker-only read-only GitHub token; never logged, stored in evidence or exposed to clients/API. |
+| `ENGINEERING_GITHUB_FOUNDER_LOGIN` | public | Founder GitHub login used to correlate `/approve-release <sha>` comments. |
+| `ENGINEERING_GITHUB_POLL_INTERVAL_MS` | public | Capture interval; default `900000` (15 minutes). |
+| `ENGINEERING_GITHUB_REQUEST_TIMEOUT_MS` | public | Per-request timeout; default `10000`. |
+| `ENGINEERING_GITHUB_RUNS_LIMIT` | public | Maximum recent workflow runs/issues read per poll; default `20`, maximum `50`. |
+
+The token is only parsed on the worker role; the API role always sees the feature
+disabled. The adapter contacts only `https://api.github.com`, refuses redirects,
+bounds response reads to 2 MB and uses stable sanitised error codes. To enable
+capture, supply the repository, a least-privilege read-only token and founder login
+through the environment's GitHub environment secrets/variables (staging first),
+redeploy the worker and confirm `worker.started` logs `engineeringGithub: true`.
+
+### Evidence behaviour
+
+- **Categories:** successful `deploy-staging.yml` workflow runs
+  (`staging_verification`), `release-candidate` issues that reference a full
+  40-character commit SHA (`release_candidate`), matching founder
+  `/approve-release <sha>` issue comments (`founder_approval`) and recent
+  `deploy-production.yml` workflow runs (`production_deployment`).
+- **Storage:** rows are append-only and immutable; `update`, `delete` and
+  `truncate` are refused by triggers. Rows are deduplicated by repository, SHA,
+  evidence type, source id and SHA-256 fingerprint so the same observation is
+  captured once. The worker holds select/insert only; readers require
+  `admin.engineering.read`.
+- **Bounded content:** titles, summaries and payload objects are sanitised and
+  size-bounded; only GitHub URLs are kept as source links. Tokens and raw GitHub
+  response bodies are never persisted or logged.
+- **Correlation only:** captured rows never approve, authorise, promote, dispatch
+  or deploy a release, and do not replace GitHub release workflow checks. Control
+  Portal shows up to the 200 most recently captured rows and discloses that limit.
+- **Inspection:** without printing credentials or tokens, inspect recent evidence:
+
+```sql
+select repository, release_sha, environment, evidence_type, status,
+       source_id, occurred_at, captured_at
+  from engineering.release_evidence
+ order by captured_at desc, id desc
+ limit 20;
+```
+
+### Disabling and rotating
+
+- **Disable:** unset `ENGINEERING_GITHUB_TOKEN` (or any of the three required
+  values) in the environment, remove the staged Fly secrets for the worker and
+  restart it; the next start logs `worker.engineering_github_disabled`. Scale the
+  worker to zero to stop polling immediately while preserving captured evidence.
+- **Rotate:** issue a new read-only GitHub token, update the environment secret,
+  redeploy/restart the worker and revoke the old token. Do not grant the worker
+  write scopes.
+- **No deletion path:** there is deliberately no retention deletion for release
+  evidence until the founder approves category retention periods.
+
 ## Failure codes
 
 | Code | Meaning | Action |
@@ -221,6 +294,12 @@ approved, production must use its own `ENGINEERING_TELEGRAM_BOT_TOKEN` and
 | `telegram_max_attempts_exceeded` | A claimed alert exceeded the configured attempt cap | Alert is marked `failed`; review token/chat configuration and Telegram availability. |
 | `engineering_alert_worker_failed` | Engineering alert worker database/planning failure | Job lease records `failed`; inspect worker logs and database migrations. |
 | `engineering_alert_claim_failed` | Alert worker could not claim the `engineering_alerts` job lease | Worker logs `engineering.telegram_claim_failed`; inspect engineering job lease table, grants and migrations. |
+| `github_http_failed` / `github_network_failed` / `github_timeout` | Read-only GitHub evidence poll failed | Evidence worker lease records `failed`; review token/permissions, repository and GitHub availability, then retry on the next poll. No token is logged. |
+| `github_rate_limited` | GitHub rate limit or secondary limit reached | Worker honours bounded `retry_after`/reset backoff; review token scope/rate budget. |
+| `github_response_invalid` / `github_response_too_large` | GitHub returned an invalid or unbounded response | Treat as an adapter/GitHub shape defect; response reads are capped at 2 MB. |
+| `github_repository_invalid` / `github_token_invalid` / `github_workflow_invalid` / `github_issue_invalid` | Invalid evidence worker configuration or request input | Disables only the evidence worker while misconfigured; correct configuration. |
+| `engineering_release_evidence_claim_failed` | Evidence worker could not claim the `engineering_release_evidence` job lease | Worker logs `engineering.release_evidence_claim_failed`; inspect job leases, grants and migrations. |
+| `engineering_release_evidence_failed` | Unexpected evidence worker failure | Job lease records `failed`; inspect worker logs and database migrations. |
 
 ## Recovery and constraints
 
@@ -238,6 +317,11 @@ approved, production must use its own `ENGINEERING_TELEGRAM_BOT_TOKEN` and
   `engineering_alerts` lease after confirming no worker is active. Do not delete alert history;
   inspect `engineering.telegram_alerts` pending/failed rows and `last_error_code`/`attempts`, then
   allow the worker to retry or investigate the stable error code.
+- Stuck release-evidence lease: the evidence worker lease is sized to at least twice
+  its poll interval (default 30 minutes); wait for expiry or have the founder
+  authorise a controlled SQL update to clear the `engineering_release_evidence`
+  lease after confirming no worker is active. Never delete or truncate
+  `engineering.release_evidence`; captured rows are append-only.
 - No automatic retention deletion exists for advisory observations, runs or source history.
   Retain all rows until the founder approves periods.
 

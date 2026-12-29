@@ -17,7 +17,7 @@ profile
 public
 services
 
-## tables (145)
+## tables (146)
 admin | access_denials
 admin | approval_decisions
 admin | approval_requests
@@ -59,6 +59,7 @@ engineering | components
 engineering | decisions
 engineering | installations
 engineering | job_leases
+engineering | release_evidence
 engineering | releases
 engineering | sbom_imports
 engineering | source_states
@@ -164,7 +165,7 @@ services | review_responses
 services | reviews
 services | service_listings
 
-## columns (1521)
+## columns (1535)
 admin | access_denials | id | uuid | uuid | NO | platform.uuidv7()
 admin | access_denials | user_id | uuid | uuid | NO | -
 admin | access_denials | permission_key | text | text | NO | -
@@ -584,6 +585,20 @@ engineering | job_leases | last_run_at | timestamp with time zone | timestamptz 
 engineering | job_leases | last_status | text | text | YES | -
 engineering | job_leases | last_error_code | text | text | YES | -
 engineering | job_leases | updated_at | timestamp with time zone | timestamptz | NO | now()
+engineering | release_evidence | id | uuid | uuid | NO | platform.uuidv7()
+engineering | release_evidence | repository | text | text | NO | -
+engineering | release_evidence | release_sha | text | text | NO | -
+engineering | release_evidence | environment | text | text | NO | -
+engineering | release_evidence | evidence_type | text | text | NO | -
+engineering | release_evidence | source_id | text | text | NO | -
+engineering | release_evidence | fingerprint | text | text | NO | -
+engineering | release_evidence | status | text | text | NO | -
+engineering | release_evidence | title | text | text | NO | -
+engineering | release_evidence | summary | text | text | NO | ''::text
+engineering | release_evidence | url | text | text | YES | -
+engineering | release_evidence | occurred_at | timestamp with time zone | timestamptz | NO | -
+engineering | release_evidence | payload | jsonb | jsonb | NO | '{}'::jsonb
+engineering | release_evidence | captured_at | timestamp with time zone | timestamptz | NO | now()
 engineering | releases | id | uuid | uuid | NO | platform.uuidv7()
 engineering | releases | component_id | uuid | uuid | NO | -
 engineering | releases | source | text | text | NO | -
@@ -1687,7 +1702,7 @@ services | service_listings | published_at | timestamp with time zone | timestam
 services | service_listings | created_at | timestamp with time zone | timestamptz | NO | now()
 services | service_listings | updated_at | timestamp with time zone | timestamptz | NO | now()
 
-## constraints (1128)
+## constraints (1141)
 admin | access_denials | access_denials_created_by_fkey | f | FOREIGN KEY (created_by) REFERENCES identity.users(id) ON DELETE SET NULL
 admin | access_denials | access_denials_expiry_after_creation | c | CHECK (expires_at IS NULL OR expires_at > created_at)
 admin | access_denials | access_denials_permission_key_fkey | f | FOREIGN KEY (permission_key) REFERENCES admin.permissions(key) ON DELETE CASCADE
@@ -1955,9 +1970,22 @@ engineering | installations | installations_sbom_import_id_fkey | f | FOREIGN KE
 engineering | installations | installations_source_check | c | CHECK (source = 'sbom'::text)
 engineering | installations | installations_version_check | c | CHECK (length(btrim(version)) >= 1 AND length(btrim(version)) <= 200)
 engineering | job_leases | job_leases_check | c | CHECK ((lease_owner IS NULL) = (lease_until IS NULL))
-engineering | job_leases | job_leases_job_key_check | c | CHECK (job_key = ANY (ARRAY['osv_advisories'::text, 'npm_registry_releases'::text, 'engineering_alerts'::text]))
+engineering | job_leases | job_leases_job_key_check | c | CHECK (job_key = ANY (ARRAY['osv_advisories'::text, 'npm_registry_releases'::text, 'engineering_alerts'::text, 'engineering_release_evidence'::text]))
 engineering | job_leases | job_leases_last_status_check | c | CHECK (last_status IS NULL OR (last_status = ANY (ARRAY['succeeded'::text, 'failed'::text])))
 engineering | job_leases | job_leases_pkey | p | PRIMARY KEY (job_key)
+engineering | release_evidence | release_evidence_dedupe_key | u | UNIQUE (repository, release_sha, evidence_type, source_id, fingerprint)
+engineering | release_evidence | release_evidence_environment_check | c | CHECK (environment = ANY (ARRAY['staging'::text, 'production'::text]))
+engineering | release_evidence | release_evidence_evidence_type_check | c | CHECK (evidence_type = ANY (ARRAY['staging_verification'::text, 'release_candidate'::text, 'founder_approval'::text, 'production_deployment'::text]))
+engineering | release_evidence | release_evidence_fingerprint_check | c | CHECK (fingerprint ~ '^[0-9a-f]{64}$'::text)
+engineering | release_evidence | release_evidence_payload_check | c | CHECK (jsonb_typeof(payload) = 'object'::text AND octet_length(payload::text) <= 16384)
+engineering | release_evidence | release_evidence_pkey | p | PRIMARY KEY (id)
+engineering | release_evidence | release_evidence_release_sha_check | c | CHECK (release_sha ~ '^[0-9a-f]{40}$'::text)
+engineering | release_evidence | release_evidence_repository_check | c | CHECK (repository ~ '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'::text AND length(repository) <= 200)
+engineering | release_evidence | release_evidence_source_id_check | c | CHECK (length(btrim(source_id)) >= 1 AND length(btrim(source_id)) <= 200)
+engineering | release_evidence | release_evidence_status_check | c | CHECK (length(btrim(status)) >= 1 AND length(btrim(status)) <= 80)
+engineering | release_evidence | release_evidence_summary_check | c | CHECK (length(summary) <= 1000)
+engineering | release_evidence | release_evidence_title_check | c | CHECK (length(btrim(title)) >= 1 AND length(btrim(title)) <= 200)
+engineering | release_evidence | release_evidence_url_check | c | CHECK (url IS NULL OR url ~ '^https://github\.com/'::text AND length(url) <= 500)
 engineering | releases | releases_channel_check | c | CHECK (channel = ANY (ARRAY['stable'::text, 'prerelease'::text]))
 engineering | releases | releases_component_id_fkey | f | FOREIGN KEY (component_id) REFERENCES engineering.components(id) ON DELETE RESTRICT
 engineering | releases | releases_component_id_source_version_key | u | UNIQUE (component_id, source, version)
@@ -2817,7 +2845,7 @@ services | service_listings | service_listings_skills_check | c | CHECK (cardina
 services | service_listings | service_listings_status_check | c | CHECK (status = ANY (ARRAY['DRAFT'::text, 'PUBLISHED'::text, 'PAUSED'::text, 'ARCHIVED'::text]))
 services | service_listings | service_listings_title_check | c | CHECK (length(btrim(title)) >= 3 AND length(btrim(title)) <= 160)
 
-## indexes (480)
+## indexes (484)
 admin | access_denials | access_denials_active_unique | CREATE UNIQUE INDEX access_denials_active_unique ON admin.access_denials USING btree (user_id, permission_key, COALESCE(scope_type, ''::text), COALESCE(scope_id, '00000000-0000-0000-0000-000000000000'::uuid)) WHERE (revoked_at IS NULL)
 admin | access_denials | access_denials_pkey | CREATE UNIQUE INDEX access_denials_pkey ON admin.access_denials USING btree (id)
 admin | access_denials | access_denials_user_active_idx | CREATE INDEX access_denials_user_active_idx ON admin.access_denials USING btree (user_id, permission_key) WHERE (revoked_at IS NULL)
@@ -2950,6 +2978,10 @@ engineering | installations | engineering_installations_current_env_eco_idx | CR
 engineering | installations | installations_component_id_environment_version_source_key | CREATE UNIQUE INDEX installations_component_id_environment_version_source_key ON engineering.installations USING btree (component_id, environment, version, source)
 engineering | installations | installations_pkey | CREATE UNIQUE INDEX installations_pkey ON engineering.installations USING btree (id)
 engineering | job_leases | job_leases_pkey | CREATE UNIQUE INDEX job_leases_pkey ON engineering.job_leases USING btree (job_key)
+engineering | release_evidence | engineering_release_evidence_recent_idx | CREATE INDEX engineering_release_evidence_recent_idx ON engineering.release_evidence USING btree (captured_at DESC, id DESC)
+engineering | release_evidence | engineering_release_evidence_release_idx | CREATE INDEX engineering_release_evidence_release_idx ON engineering.release_evidence USING btree (repository, release_sha, captured_at DESC, id DESC)
+engineering | release_evidence | release_evidence_dedupe_key | CREATE UNIQUE INDEX release_evidence_dedupe_key ON engineering.release_evidence USING btree (repository, release_sha, evidence_type, source_id, fingerprint)
+engineering | release_evidence | release_evidence_pkey | CREATE UNIQUE INDEX release_evidence_pkey ON engineering.release_evidence USING btree (id)
 engineering | releases | engineering_releases_one_latest_idx | CREATE UNIQUE INDEX engineering_releases_one_latest_idx ON engineering.releases USING btree (component_id, source) WHERE is_latest
 engineering | releases | releases_component_id_source_version_key | CREATE UNIQUE INDEX releases_component_id_source_version_key ON engineering.releases USING btree (component_id, source, version)
 engineering | releases | releases_pkey | CREATE UNIQUE INDEX releases_pkey ON engineering.releases USING btree (id)
@@ -3299,7 +3331,7 @@ services | service_listings | service_listings_profession_idx | CREATE INDEX ser
 services | service_listings | service_listings_professional_idx | CREATE INDEX service_listings_professional_idx ON services.service_listings USING btree (professional_account_id, status)
 services | service_listings | service_listings_public_idx | CREATE INDEX service_listings_public_idx ON services.service_listings USING btree (status, published_at DESC)
 
-## row-level-security (145)
+## row-level-security (146)
 admin | access_denials | true | true
 admin | approval_decisions | true | true
 admin | approval_requests | true | true
@@ -3341,6 +3373,7 @@ engineering | components | true | true
 engineering | decisions | true | true
 engineering | installations | true | true
 engineering | job_leases | true | true
+engineering | release_evidence | true | true
 engineering | releases | true | true
 engineering | sbom_imports | true | true
 engineering | source_states | true | true
@@ -3446,7 +3479,7 @@ services | review_responses | true | true
 services | reviews | true | true
 services | service_listings | true | true
 
-## policies (387)
+## policies (391)
 admin | access_denials | access_denials_select_own | PERMISSIVE | {hivorr_api} | SELECT | (user_id = platform.current_user_id()) | -
 admin | approval_decisions | approval_decisions_definer_insert | PERMISSIVE | {hivorr_migrator,postgres} | INSERT | - | true
 admin | approval_decisions | approval_decisions_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
@@ -3505,6 +3538,10 @@ engineering | job_leases | job_leases_select_api | PERMISSIVE | {hivorr_api} | S
 engineering | job_leases | job_leases_worker_insert | PERMISSIVE | {hivorr_worker} | INSERT | - | true
 engineering | job_leases | job_leases_worker_select | PERMISSIVE | {hivorr_worker} | SELECT | true | -
 engineering | job_leases | job_leases_worker_update | PERMISSIVE | {hivorr_worker} | UPDATE | true | true
+engineering | release_evidence | release_evidence_definer_all | PERMISSIVE | {hivorr_migrator,postgres} | ALL | true | true
+engineering | release_evidence | release_evidence_select_api | PERMISSIVE | {hivorr_api} | SELECT | admin.actor_holds_platform_permission(platform.current_user_id(), 'admin.engineering.read'::text) | -
+engineering | release_evidence | release_evidence_worker_insert | PERMISSIVE | {hivorr_worker} | INSERT | - | true
+engineering | release_evidence | release_evidence_worker_select | PERMISSIVE | {hivorr_worker} | SELECT | true | -
 engineering | releases | releases_definer_all | PERMISSIVE | {hivorr_migrator,postgres} | ALL | true | true
 engineering | releases | releases_select_api | PERMISSIVE | {hivorr_api} | SELECT | admin.actor_holds_platform_permission(platform.current_user_id(), 'admin.engineering.read'::text) | -
 engineering | releases | releases_worker_insert | PERMISSIVE | {hivorr_worker} | INSERT | - | true
@@ -3835,7 +3872,7 @@ services | service_listings | service_listings_insert | PERMISSIVE | {public} | 
 services | service_listings | service_listings_select | PERMISSIVE | {public} | SELECT | ((platform.current_account_id() IS NOT NULL) AND ((status = 'PUBLISHED'::text) OR (professional_account_id = platform.current_account_id()))) | -
 services | service_listings | service_listings_update | PERMISSIVE | {public} | UPDATE | (professional_account_id = platform.current_account_id()) | (professional_account_id = platform.current_account_id())
 
-## table-grants (1338)
+## table-grants (1348)
 admin | access_denials | hivorr_api | SELECT | NO
 admin | access_denials | postgres | DELETE | YES
 admin | access_denials | postgres | INSERT | YES
@@ -4155,6 +4192,16 @@ engineering | job_leases | postgres | SELECT | YES
 engineering | job_leases | postgres | TRIGGER | YES
 engineering | job_leases | postgres | TRUNCATE | YES
 engineering | job_leases | postgres | UPDATE | YES
+engineering | release_evidence | hivorr_api | SELECT | NO
+engineering | release_evidence | hivorr_worker | INSERT | NO
+engineering | release_evidence | hivorr_worker | SELECT | NO
+engineering | release_evidence | postgres | DELETE | YES
+engineering | release_evidence | postgres | INSERT | YES
+engineering | release_evidence | postgres | REFERENCES | YES
+engineering | release_evidence | postgres | SELECT | YES
+engineering | release_evidence | postgres | TRIGGER | YES
+engineering | release_evidence | postgres | TRUNCATE | YES
+engineering | release_evidence | postgres | UPDATE | YES
 engineering | releases | hivorr_api | SELECT | NO
 engineering | releases | hivorr_worker | INSERT | NO
 engineering | releases | hivorr_worker | SELECT | NO
@@ -5175,7 +5222,7 @@ services | service_listings | postgres | TRIGGER | YES
 services | service_listings | postgres | TRUNCATE | YES
 services | service_listings | postgres | UPDATE | YES
 
-## functions (325)
+## functions (327)
 admin | accept_staff_invite | p_token_hash text, p_password_hash text, p_display_name text | true | v | search_path=""
 admin | activity_has_open_dispute | p_activity_id text, p_activity_ref uuid | true | s | search_path=""
 admin | actor_has_platform_permission | p_permission text | true | s | search_path=""
@@ -5269,10 +5316,12 @@ admin | verification_review_evidence_read | p_actor_user_id uuid, p_case_id uuid
 engineering | decide_decision | p_actor_user_id uuid, p_approval_request_id uuid, p_decision text, p_reason text | true | v | search_path=""
 engineering | get_decision | p_actor_user_id uuid, p_approval_request_id uuid | true | s | search_path=""
 engineering | guard_decisions |  | false | v | search_path=""
+engineering | guard_release_evidence |  | false | v | search_path=""
 engineering | guard_telegram_alert_update |  | false | v | search_path=""
 engineering | import_sbom | p_environment text, p_release_sha text, p_source_ref text, p_sbom_format text, p_spec_version text, p_sbom_digest text, p_imported_by text, p_components jsonb | true | v | search_path=""
 engineering | list_decisions | p_actor_user_id uuid | true | s | search_path=""
 engineering | reject_decision_truncate |  | false | v | search_path=""
+engineering | reject_release_evidence_truncate |  | false | v | search_path=""
 engineering | request_decision | p_actor_user_id uuid, p_action_type text, p_component_id uuid, p_installed_version text, p_target_version text, p_advisory_code text, p_rationale text | true | v | search_path=""
 errands | assign_errand_provider | p_errand_id uuid, p_provider_account_id uuid | true | v | search_path=""
 errands | errand_dispatch_context | p_errand_id uuid | true | s | search_path=""
