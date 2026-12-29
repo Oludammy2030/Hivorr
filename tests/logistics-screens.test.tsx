@@ -1239,7 +1239,7 @@ describe("Logistics Earnings and Analysis", () => {
     expect(html).toContain("Earnings &amp; payouts")
     expect(html).toContain("Gross earnings (latest page)")
     expect(html).toContain("Platform fee (latest page)")
-    expect(html).toContain("Net released payout (latest page)")
+    expect(html).toContain("Net ledger-reconciled payout (latest page)")
     expect(html.match(/Server summary for newest earnings page/g) ?? []).toHaveLength(3)
     expect(html).not.toContain("Server-released split gross")
     expect(html).not.toContain("Server-returned delivery margin")
@@ -1273,6 +1273,35 @@ describe("Logistics Earnings and Analysis", () => {
     expect(tierZero).toContain("Raise your identity tier first")
     expect(tierZero).toContain("Add a verified payout account")
     expect(tierZero).toContain("Tier 0 cannot withdraw rider earnings")
+  })
+
+  it("renders a partial-refund outcome entry without a rider share rate", () => {
+    const html = render(
+      "/earn/logistics/earnings",
+      <LogisticsEarningsView
+        {...earningsProps({
+          earnings: earnings({
+            summary: {
+              currency: "NGN",
+              gross: "5000.0000",
+              fee: "1000.0000",
+              net: "4000.0000",
+            },
+            entries: [
+              earningsEntry({
+                deliveryFee: "5000.0000",
+                riderShareBps: null,
+                riderPayout: "4000.0000",
+                platformDeliveryMargin: "1000.0000",
+                releaseTrigger: "DUAL_CONTROL_OUTCOME",
+              }),
+            ],
+          }),
+        })}
+      />,
+    )
+    expect(html).toContain("partial refund outcome (no rate applied)")
+    expect(html).not.toContain("null bps")
   })
 
   it("renders the withdrawal dialog with idempotent server-authority copy", () => {

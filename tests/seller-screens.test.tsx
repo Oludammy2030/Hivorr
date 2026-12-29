@@ -1280,7 +1280,7 @@ describe("Seller Sales Analysis", () => {
       />,
     )
     expect(denied).toContain("Temporarily unavailable")
-    expect(denied).toContain("No released sales in this period")
+    expect(denied).toContain("No reportable sales in this period")
   })
 })
 
@@ -1316,13 +1316,45 @@ describe("Seller Earnings", () => {
     expect(html).toContain("NGN 19000.0000")
     expect(html).toContain("Gross earnings (latest page)")
     expect(html).toContain("Summary tiles show the server summary for the newest earnings page")
-    expect(html).toContain("Released")
+    expect(html).toContain("Outcome")
     expect(html).toContain("500 bps")
     expect(html).toContain("Eligible to withdraw")
     expect(html).toContain("Withdraw earnings")
     expect(html).toContain("GTBank · ******4182")
     expect(html).toContain("No client calculation")
     expect(html).not.toContain("$")
+  })
+
+  it("renders a partial-refund outcome entry without a commission rate", () => {
+    const html = render(
+      "/earn/sell/earnings",
+      <SellerEarningsView
+        {...earningsProps({
+          earnings: {
+            summary: {
+              currency: "NGN",
+              gross: "15000.0000",
+              fee: "0.0000",
+              net: "15000.0000",
+            },
+            entries: [
+              {
+                ...earnings().entries[0]!,
+                itemSubtotal: "15000.0000",
+                sellerCommissionBps: null,
+                sellerCommission: "0.0000",
+                sellerPayout: "15000.0000",
+                releaseTrigger: "DUAL_CONTROL_OUTCOME",
+              },
+            ],
+          },
+        })}
+      />,
+    )
+    expect(html).toContain(
+      "Partial refund outcome: commission rate not applicable; realized net-of-refund basis",
+    )
+    expect(html).not.toContain("null bps")
   })
 
   it("shows pagination for older earnings pages without claiming a lifetime total", () => {
@@ -1395,7 +1427,7 @@ describe("Seller Earnings", () => {
         })}
       />,
     )
-    expect(empty).toContain("No released seller earnings yet")
+    expect(empty).toContain("No reportable seller earnings yet")
     expect(empty).toContain("Loading withdrawal eligibility")
   })
 })

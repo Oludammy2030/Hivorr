@@ -90,9 +90,11 @@ import {
   publicProductSchema,
   publicStoreSchema,
   requestPoolQuerySchema,
+  riderEarningsEntrySchema,
   riderPerformanceQuerySchema,
   riderPerformanceSummarySchema,
   sellerCommissionConfigurationSchema,
+  sellerEarningsEntrySchema,
   sharedRequestPoolItemSchema,
   splitBreakdownSchema,
   splitSettlementSchema,
@@ -280,6 +282,65 @@ describe("EP-04 commerce, errand and logistics contracts", () => {
         releasedAt: AT,
         fundingEntryId: ID,
         releaseEntryId: ID2,
+      }).success,
+    ).toBe(true)
+  })
+
+  it("accepts nullable earnings rates only for dual-control partial-refund report fields", () => {
+    const sellerEntry = {
+      settlementId: ID,
+      orderId: ID2,
+      ledgerEntryId: ID3,
+      currency: "NGN",
+      itemSubtotal: "15000.0000",
+      sellerCommissionBps: null,
+      sellerCommission: "0.0000",
+      sellerPayout: "15000.0000",
+      releaseTrigger: "DUAL_CONTROL_OUTCOME",
+      releasedAt: AT,
+    }
+    const riderEntry = {
+      settlementId: ID,
+      activityId: "market.buy",
+      activityRef: ID2,
+      ledgerEntryId: ID3,
+      currency: "NGN",
+      deliveryFee: "5000.0000",
+      riderShareBps: null,
+      riderPayout: "4000.0000",
+      platformDeliveryMargin: "1000.0000",
+      releaseTrigger: "DUAL_CONTROL_OUTCOME",
+      releasedAt: AT,
+    }
+    expect(sellerEarningsEntrySchema.safeParse(sellerEntry).success).toBe(true)
+    expect(riderEarningsEntrySchema.safeParse(riderEntry).success).toBe(true)
+    expect(
+      sellerEarningsEntrySchema.safeParse({ ...sellerEntry, sellerCommissionBps: 500 }).success,
+    ).toBe(true)
+    expect(
+      sellerEarningsEntrySchema.safeParse({ ...sellerEntry, sellerCommissionBps: 10_001 }).success,
+    ).toBe(false)
+    expect(riderEarningsEntrySchema.safeParse({ ...riderEntry, riderShareBps: 8000 }).success).toBe(
+      true,
+    )
+    expect(riderEarningsEntrySchema.safeParse({ ...riderEntry, riderShareBps: -1 }).success).toBe(
+      false,
+    )
+    expect(
+      sellerEarningsEntrySchema.safeParse({ ...sellerEntry, releaseTrigger: "CONFIRMED" }).success,
+    ).toBe(false)
+    expect(
+      sellerEarningsEntrySchema.safeParse({ ...sellerEntry, sellerCommission: "1.0000" }).success,
+    ).toBe(false)
+    expect(
+      riderEarningsEntrySchema.safeParse({ ...riderEntry, releaseTrigger: "AUTO_RELEASE_DUE" })
+        .success,
+    ).toBe(false)
+    expect(
+      sellerEarningsEntrySchema.safeParse({
+        ...sellerEntry,
+        sellerCommissionBps: 500,
+        releaseTrigger: "CONFIRMED",
       }).success,
     ).toBe(true)
   })

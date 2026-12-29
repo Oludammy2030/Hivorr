@@ -65,7 +65,7 @@ export function SellerAnalyticsView({
       <SellerPageHeader
         eyebrow="Seller business performance"
         title="Sales Analysis"
-        description="Sales revenue and product performance, separate from wallet funds. Figures are server-derived from orders and released ledger postings."
+        description="Sales revenue and product performance, separate from wallet funds. Figures are server-derived from orders and ledger-reconciled reportable settlements."
         action={
           <div
             role="group"
@@ -144,7 +144,7 @@ export function SellerAnalyticsView({
                 ? "Loading…"
                 : "Not loaded"
           }
-          sub="Server-returned released ledger total"
+          sub="Server-returned ledger-reconciled realized total"
           icon={<BarChart2 size={18} />}
           tone="seller"
         />
@@ -170,7 +170,7 @@ export function SellerAnalyticsView({
                 ? "Loading…"
                 : "Not loaded"
           }
-          sub="Server-returned released payout"
+          sub="Server-returned ledger-reconciled payout"
           icon={<Wallet size={18} />}
           tone="success"
         />
@@ -356,8 +356,8 @@ export function SellerAnalyticsView({
         ) : bestSellers.length === 0 ? (
           <EmptyState
             icon={<BarChart2 size={22} color={colorTokens.seller} />}
-            title="No released sales in this period"
-            description="Best-selling products appear when orders in the selected period are released to the seller ledger. Try a wider period or check again after settlement."
+            title="No reportable sales in this period"
+            description="Best-selling products appear when orders in the selected period are released or partially refunded to the seller ledger. Try a wider period or check again after settlement."
           />
         ) : (
           <div style={{ display: "flex", flexDirection: "column" }}>
@@ -419,8 +419,9 @@ export function SellerAnalyticsView({
         )}
         <div style={{ marginTop: 10 }}>
           <SellerFieldNote>
-            Only released ledger-reconciled orders contribute to gross sales, seller fees and net
-            payout. The browser performs no revenue, fee, profit, payout or ranking calculation.
+            Only ledger-reconciled reportable settlements (released and partially refunded)
+            contribute to gross sales, seller fees and net payout. The browser performs no revenue,
+            fee, profit, payout or ranking calculation.
           </SellerFieldNote>
         </div>
       </Card>

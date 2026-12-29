@@ -67986,9 +67986,16 @@
                             "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,4})?$"
                           },
                           "sellerCommissionBps": {
-                            "type": "integer",
-                            "minimum": 0,
-                            "maximum": 10000
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 10000
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           },
                           "sellerCommission": {
                             "type": "string",
@@ -69957,9 +69964,16 @@
                       "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,4})?$"
                     },
                     "sellerCommissionBps": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 10000
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 10000
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "sellerCommission": {
                       "type": "string",
@@ -70664,9 +70678,16 @@
                             "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,4})?$"
                           },
                           "riderShareBps": {
-                            "type": "integer",
-                            "minimum": 0,
-                            "maximum": 10000
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 10000
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           },
                           "riderPayout": {
                             "type": "string",
@@ -72643,9 +72664,16 @@
                       "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,4})?$"
                     },
                     "riderShareBps": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 10000
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 10000
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "riderPayout": {
                       "type": "string",
@@ -233251,9 +233279,16 @@
             "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,4})?$"
           },
           "riderShareBps": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 10000
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10000
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "riderPayout": {
             "type": "string",
@@ -233359,9 +233394,16 @@
                   "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,4})?$"
                 },
                 "riderShareBps": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 10000
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 "riderPayout": {
                   "type": "string",
@@ -233731,9 +233773,16 @@
             "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,4})?$"
           },
           "sellerCommissionBps": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 10000
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10000
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sellerCommission": {
             "type": "string",
@@ -233831,9 +233880,16 @@
                   "pattern": "^(0|[1-9]\\d{0,19})(\\.\\d{1,4})?$"
                 },
                 "sellerCommissionBps": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 10000
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 "sellerCommission": {
                   "type": "string",

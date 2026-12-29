@@ -29,12 +29,13 @@ import { mapLogisticsError } from "./errors"
  * accepted from a query or body. Completed deliveries and on-time rates derive
  * from server-recorded delivery completion and assignment acceptance
  * timestamps (D-04-09/EP-04-041 documented 24-hour SLA rule, no ETA or AI);
- * earnings reconcile to released rider split allocations and wallet ledger
- * postings through the public finance interface; ratings combine exact
- * revealed, non-moderated order/errand rating counts and sums through the
- * public ratings interfaces (the current lifetime D-04-09 reputation aggregate,
- * as returned by the existing rating summaries; period scopes deliveries and
- * released earnings). No address, contact, evidence, proof metadata or
+ * earnings reconcile to reportable (released and partially refunded) rider
+ * split allocations and wallet ledger postings through the public finance
+ * interface; ratings combine exact revealed, non-moderated order/errand rating
+ * counts and sums through the public ratings interfaces (the current lifetime
+ * D-04-09 reputation aggregate, as returned by the existing rating summaries;
+ * period scopes deliveries and ledger-reconciled earnings). No address,
+ * contact, evidence, proof metadata or
  * other-account data is returned.
  */
 export interface RiderPerformanceInput extends LogisticsActor {

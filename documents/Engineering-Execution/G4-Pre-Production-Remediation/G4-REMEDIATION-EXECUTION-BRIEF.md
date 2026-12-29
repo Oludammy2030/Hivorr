@@ -171,11 +171,12 @@ owner and review date.
 
 **Status (2026-12-29):** decision/scoping brief prepared at `documents/Engineering-Execution/G4-Pre-Production-Remediation/G4-003-G4-008-DECISIONS-TASK.md` — **no implementation authorised; founder decisions pending** for `G4-003` (Option A reporting representation vs Option B residual acceptance) and `G4-008` (fix vs residual acceptance per item). `G4-003`/`G4-008` remain OPEN/carried; no code/test/migration change.
 
-**Status update (2026-12-29):** founder written instruction `fix all G4-008 except accept L-08` was recorded for `G4-008`: `L-01`, `L-02`, `L-04`, `L-05`, `L-06`, `L-07` are fixed and `L-08` is accepted as residual/monitor; implementation/verification is recorded at `documents/Engineering-Execution/G4-Pre-Production-Remediation/G4-008-LOW-RESIDUALS-EXECUTION.md` (specialist review and founder completion approval pending; `G4-008` remains OPEN/EVIDENCE PENDING). `G4-003` remains OPEN pending founder choice of Option A or B. Specialist reviews are complete and CI run `52482252992` on `dfbeb87` passed all jobs; founder written instruction `Approve G4-008 closure` (2026-12-29) recorded closure of `G4-008` (`CLOSED - VERIFIED`, L-08 accepted residual/monitor; PR #441 merged as `584efb3...`; staging deploy run `52484324576` succeeded).
+**Status update (2026-12-29):** founder written instruction `fix all G4-008 except accept L-08` was recorded for `G4-008`: `L-01`, `L-02`, `L-04`, `L-05`, `L-06`, `L-07` are fixed and `L-08` is accepted as residual/monitor; implementation/verification is recorded at `documents/Engineering-Execution/G4-Pre-Production-Remediation/G4-008-LOW-RESIDUALS-EXECUTION.md`; specialist reviews are complete and CI run `52482252992` on `dfbeb87` passed all jobs; founder written instruction `Approve G4-008 closure` (2026-12-29) recorded closure of `G4-008` (`CLOSED - VERIFIED`, L-08 accepted residual/monitor; PR #441 merged as `584efb3...`; staging deploy run `52484324576` succeeded). Founder decision `G4-003 Option A` (2026-12-29) is implemented on branch `fix/g4-003-partial-refund-earnings` (PR #451; commits `cf5484d`/`187fb32`/`d5c02a4`/`8c502db`): realized net-of-refund earnings/analytics representation, nullable bps only for dual-control partial outcomes, fail-closed NULL-safe ledger/refund validation, OpenAPI/client regeneration, tests and refreshed slice baseline/evidence aggregate; specialist reviews complete (`code-reviewer` APPROVE; financial/architecture/test APPROVE WITH MINOR after remediation); execution record `G4-003-PARTIAL-REFUND-EARNINGS-EXECUTION.md`; `G4-003` remains `EVIDENCE PENDING` pending final CI/staging evidence and explicit founder completion approval.
 
-- **`G4-003` / `M-02`:** define whether dual-control `PARTIAL_REFUND` payouts credited to seller/
-  rider wallets should appear in earnings/analytics released queries; implement representation/
-  tests or obtain explicit founder residual acceptance with owner/condition.
+- **`G4-003` / `M-02`:** Option A selected 2026-12-29 - dual-control `PARTIAL_REFUND` payouts now
+  appear in earnings/analytics on the explicit realized net-of-refund basis with fail-closed
+  validation and tests; see `G4-003-PARTIAL-REFUND-EARNINGS-EXECUTION.md`; final CI/staging
+  evidence and explicit founder completion approval remain pending.
 - **`G4-008` low residuals:** individually decide fix vs explicit founder residual acceptance;
   record in register; examples include rider page-summary label, `getRiderRatingStats` caller
   parameter trust, test-gates proof wording, POD code column-grant hardening, finance/admin
@@ -257,6 +258,6 @@ Refresh current state from authoritative release/config records; produce/verify 
       reviews complete (no BLOCKING/CRITICAL/HIGH); **founder written instruction `let do it now`
       (2026-12-29) closed `G4-004`–`G4-006` and accepted MEDIUM-01**; `G4-007` formal deviation
       recorded 2026-12-29 (closed); no production/G4 approval; EP-05 not opened.
-- [ ] Decide `G4-003` and `G4-008` fix vs residual acceptance.
+- [x] Decide `G4-003` and `G4-008` fix vs residual acceptance - `G4-003` Option A selected 2026-12-29 and implemented/reviewed (`EVIDENCE PENDING`); `G4-008` closed `CLOSED - VERIFIED` 2026-12-29.
 - [ ] Start R1/R2 counsel pack (`G4-011`) and decide independent review/VAPT (`G4-012`).
 - [ ] Schedule visual refresh (`G4-013`) and assign G4 evidence owners (`G4-014`/`G4-015`).

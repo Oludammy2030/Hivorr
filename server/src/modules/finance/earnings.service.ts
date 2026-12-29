@@ -30,9 +30,10 @@ import { WalletService } from "./wallet.service"
  * Seller and rider earnings read models and KYC-gated withdrawal integration
  * (EP-04-032, D-04-05 / D-04-08).
  *
- * Entries come from released `finance.split_settlements` rows and the wallet
- * debit postings on the linked release journal entry; stored split allocation
- * fields are only used for consistency checks. No balance or earnings figure is
+ * Entries come from reportable (`released` and dual-control `partially_refunded`)
+ * `finance.split_settlements` rows and the wallet debit postings on the linked
+ * release journal entry; stored split allocation fields are only used for
+ * consistency checks. No balance or earnings figure is
  * supplied by a client and no new ledger, payout provider or withdrawal stack
  * exists: withdrawals call the existing EP-02 `PayoutRequestService` and
  * `PayoutExecutionService` with an in-transaction payee-lane/identity/KYC gate.
@@ -85,6 +86,7 @@ interface NormalisedEarningsQuery {
 
 interface EarningsRow {
   settlement_id: string
+  status: "released" | "partially_refunded"
   activity_id: string
   activity_ref: string
   currency: string
@@ -99,9 +101,29 @@ interface EarningsRow {
   recorded_rider_payout: string | null
   recorded_platform_delivery_margin: string | null
   recorded_platform_fee: string | null
-  release_entry_id: string
-  release_trigger: string
+  release_entry_id: string | null
+  release_trigger: string | null
   released_at: string | Date
+  refund_outcome: string | null
+  buyer_refund: string | null
+  refund_release_entry_id: string | null
+  refund_seller_payout: string | null
+  refund_rider_payout: string | null
+  refund_platform_fee: string | null
+}
+
+interface PartialSettlementAmounts {
+  readonly itemSubtotal: bigint
+  readonly deliveryFee: bigint
+  readonly buyerPayment: bigint
+  readonly sellerCommission: bigint
+  readonly sellerPayout: bigint
+  readonly riderPayout: bigint
+  readonly platformDeliveryMargin: bigint
+  readonly platformFee: bigint
+  readonly buyerRefund: bigint
+  readonly releaseEntryId: string
+  readonly releaseTrigger: "DUAL_CONTROL_OUTCOME"
 }
 
 function toIso(value: string | Date): string {
@@ -217,18 +239,147 @@ function checkConservation(input: {
   }
 }
 
+function requireValidBps(value: number | null, label: string): number {
+  if (value === null || !Number.isInteger(value) || value < 0 || value > 10_000) {
+    earningsLedgerError(`${label} are invalid.`)
+  }
+  return value
+}
+
+function requireReleaseEntryId(row: EarningsRow): string {
+  if (typeof row.release_entry_id !== "string" || row.release_entry_id.length === 0) {
+    earningsLedgerError("the release entry is missing.")
+  }
+  return row.release_entry_id
+}
+
+/**
+ * A dual-control partially refunded settlement records an arbitrary conserved
+ * payout allocation, not a percentage split: stored commission/share rates are
+ * null, seller commission is zero and the escrow release postings must match
+ * the recorded payout legs plus the immutable refund record. Reporting uses the
+ * realized net-of-refund basis so gross minus fee still equals the ledger net.
+ */
+function parsePartialSettlement(row: EarningsRow, role: EarningsRole): PartialSettlementAmounts {
+  if (row.release_trigger !== "DUAL_CONTROL_OUTCOME") {
+    earningsLedgerError("a partially refunded settlement does not have the outcome trigger.")
+  }
+  const releaseEntryId = requireReleaseEntryId(row)
+  if (row.refund_outcome !== "PARTIAL_REFUND") {
+    earningsLedgerError("the partial refund record is missing or has the wrong outcome.")
+  }
+  if (row.refund_release_entry_id !== releaseEntryId) {
+    earningsLedgerError("the partial refund payout entry does not match the settlement.")
+  }
+  if (row.seller_commission_bps !== null || row.rider_share_bps !== null) {
+    earningsLedgerError("a partially refunded settlement cannot carry a rate.")
+  }
+  const itemSubtotal = requireMoney(row.item_subtotal, "item_subtotal")
+  const deliveryFee = requireMoney(row.delivery_fee, "delivery_fee")
+  const buyerPayment = requireMoney(row.buyer_payment, "buyer_payment")
+  const ledgerPayout = requireMoney(
+    row.ledger_payout,
+    role === "seller" ? "seller payout posting" : "rider payout posting",
+  )
+  const sellerCommission = requireMoney(
+    row.recorded_seller_commission,
+    "seller_commission allocation",
+  )
+  const sellerPayout = requireMoney(row.recorded_seller_payout, "seller_payout allocation")
+  const riderPayout = requireMoney(row.recorded_rider_payout, "rider_payout allocation")
+  const platformDeliveryMargin = requireMoney(
+    row.recorded_platform_delivery_margin,
+    "platform_delivery_margin allocation",
+  )
+  const platformFee = requireMoney(row.recorded_platform_fee, "platform_fee allocation")
+  const buyerRefund = requireMoney(row.buyer_refund, "buyer refund")
+  const refundSellerPayout = requireMoney(row.refund_seller_payout, "refund seller payout")
+  const refundRiderPayout = requireMoney(row.refund_rider_payout, "refund rider payout")
+  const refundPlatformFee = requireMoney(row.refund_platform_fee, "refund platform fee")
+  if (
+    refundSellerPayout !== sellerPayout ||
+    refundRiderPayout !== riderPayout ||
+    refundPlatformFee !== platformFee
+  ) {
+    earningsLedgerError("the partial refund record does not match the settlement allocation.")
+  }
+  if (sellerCommission !== 0n) {
+    earningsLedgerError("a partially refunded settlement cannot carry seller commission.")
+  }
+  if (row.activity_id === "errands.request" && sellerPayout !== 0n) {
+    earningsLedgerError("an errand partial refund cannot carry a seller payout.")
+  }
+  if (sellerPayout + riderPayout + platformFee <= 0n) {
+    earningsLedgerError("a partially refunded settlement has no payout legs.")
+  }
+  if (buyerRefund <= 0n) {
+    earningsLedgerError("a partially refunded settlement has no buyer refund.")
+  }
+  if (itemSubtotal + deliveryFee !== buyerPayment) {
+    earningsLedgerError("the original sale terms do not conserve the buyer payment.")
+  }
+  if (buyerRefund + sellerPayout + riderPayout + platformFee !== buyerPayment) {
+    earningsLedgerError("the partial refund outcome does not conserve the buyer payment.")
+  }
+  if (sellerCommission + platformDeliveryMargin !== platformFee) {
+    earningsLedgerError("the partial refund platform allocation does not reconcile.")
+  }
+  if (role === "seller") {
+    if (ledgerPayout !== sellerPayout) {
+      earningsLedgerError("the seller release posting does not match the partial refund split.")
+    }
+  } else if (ledgerPayout !== riderPayout) {
+    earningsLedgerError("the rider release posting does not match the partial refund split.")
+  }
+  return {
+    itemSubtotal,
+    deliveryFee,
+    buyerPayment,
+    sellerCommission,
+    sellerPayout,
+    riderPayout,
+    platformDeliveryMargin,
+    platformFee,
+    buyerRefund,
+    releaseEntryId,
+    releaseTrigger: "DUAL_CONTROL_OUTCOME",
+  }
+}
+
 function mapSellerEntry(row: EarningsRow): SellerEarningsEntry {
   if (row.activity_id !== "market.buy" || row.currency !== "NGN") {
     earningsLedgerError("a seller entry is not an NGN order split.")
   }
-  if (
-    row.seller_commission_bps === null ||
-    !Number.isInteger(row.seller_commission_bps) ||
-    row.seller_commission_bps < 0 ||
-    row.seller_commission_bps > 10_000
-  ) {
-    earningsLedgerError("the seller commission basis points are invalid.")
+  if (row.status === "partially_refunded") {
+    const partial = parsePartialSettlement(row, "seller")
+    return {
+      settlementId: row.settlement_id,
+      orderId: row.activity_ref,
+      ledgerEntryId: partial.releaseEntryId,
+      currency: "NGN",
+      itemSubtotal: minorUnitsToMoney(partial.sellerPayout + partial.sellerCommission),
+      sellerCommissionBps: null,
+      sellerCommission: minorUnitsToMoney(partial.sellerCommission),
+      sellerPayout: minorUnitsToMoney(partial.sellerPayout),
+      releaseTrigger: partial.releaseTrigger,
+      releasedAt: toIso(row.released_at),
+    }
   }
+  if (row.status !== "released") {
+    earningsLedgerError("the settlement status is not reportable.")
+  }
+  if (
+    row.refund_outcome !== null ||
+    row.buyer_refund !== null ||
+    row.refund_release_entry_id !== null
+  ) {
+    earningsLedgerError("a released settlement has a refund record.")
+  }
+  const sellerCommissionBps = requireValidBps(
+    row.seller_commission_bps,
+    "seller commission basis points",
+  )
+  const releaseEntryId = requireReleaseEntryId(row)
   const itemSubtotal = requireMoney(row.item_subtotal, "item_subtotal")
   const deliveryFee = requireMoney(row.delivery_fee, "delivery_fee")
   const buyerPayment = requireMoney(row.buyer_payment, "buyer_payment")
@@ -262,19 +413,22 @@ function mapSellerEntry(row: EarningsRow): SellerEarningsEntry {
   ) {
     earningsLedgerError("the seller release posting does not match the recorded split.")
   }
-  if (!isSupportedEarningsReleaseTrigger(row.release_trigger)) {
+  if (!isSupportedEarningsReleaseTrigger(row.release_trigger ?? "")) {
     earningsLedgerError("the release trigger is invalid.")
   }
   return {
     settlementId: row.settlement_id,
     orderId: row.activity_ref,
-    ledgerEntryId: row.release_entry_id,
+    ledgerEntryId: releaseEntryId,
     currency: "NGN",
     itemSubtotal: minorUnitsToMoney(itemSubtotal),
-    sellerCommissionBps: row.seller_commission_bps,
+    sellerCommissionBps,
     sellerCommission: minorUnitsToMoney(sellerCommission),
     sellerPayout: minorUnitsToMoney(sellerPayout),
-    releaseTrigger: row.release_trigger,
+    releaseTrigger: row.release_trigger as
+      | "CONFIRMED"
+      | "AUTO_RELEASE_DUE"
+      | "DUAL_CONTROL_OUTCOME",
     releasedAt: toIso(row.released_at),
   }
 }
@@ -286,14 +440,34 @@ function mapRiderEntry(row: EarningsRow): RiderEarningsEntry {
   ) {
     earningsLedgerError("a rider entry is not an NGN order/errand split.")
   }
-  if (
-    row.rider_share_bps === null ||
-    !Number.isInteger(row.rider_share_bps) ||
-    row.rider_share_bps < 0 ||
-    row.rider_share_bps > 10_000
-  ) {
-    earningsLedgerError("the rider share basis points are invalid.")
+  if (row.status === "partially_refunded") {
+    const partial = parsePartialSettlement(row, "rider")
+    return {
+      settlementId: row.settlement_id,
+      activityId: row.activity_id === "market.buy" ? "market.buy" : "errands.request",
+      activityRef: row.activity_ref,
+      ledgerEntryId: partial.releaseEntryId,
+      currency: "NGN",
+      deliveryFee: minorUnitsToMoney(partial.riderPayout + partial.platformDeliveryMargin),
+      riderShareBps: null,
+      riderPayout: minorUnitsToMoney(partial.riderPayout),
+      platformDeliveryMargin: minorUnitsToMoney(partial.platformDeliveryMargin),
+      releaseTrigger: partial.releaseTrigger,
+      releasedAt: toIso(row.released_at),
+    }
   }
+  if (row.status !== "released") {
+    earningsLedgerError("the settlement status is not reportable.")
+  }
+  if (
+    row.refund_outcome !== null ||
+    row.buyer_refund !== null ||
+    row.refund_release_entry_id !== null
+  ) {
+    earningsLedgerError("a released settlement has a refund record.")
+  }
+  const riderShareBps = requireValidBps(row.rider_share_bps, "rider share basis points")
+  const releaseEntryId = requireReleaseEntryId(row)
   const itemSubtotal = requireMoney(row.item_subtotal, "item_subtotal")
   const deliveryFee = requireMoney(row.delivery_fee, "delivery_fee")
   const buyerPayment = requireMoney(row.buyer_payment, "buyer_payment")
@@ -327,20 +501,23 @@ function mapRiderEntry(row: EarningsRow): RiderEarningsEntry {
   ) {
     earningsLedgerError("the rider release posting does not match the recorded split.")
   }
-  if (!isSupportedEarningsReleaseTrigger(row.release_trigger)) {
+  if (!isSupportedEarningsReleaseTrigger(row.release_trigger ?? "")) {
     earningsLedgerError("the release trigger is invalid.")
   }
   return {
     settlementId: row.settlement_id,
-    activityId: row.activity_id,
+    activityId: row.activity_id === "market.buy" ? "market.buy" : "errands.request",
     activityRef: row.activity_ref,
-    ledgerEntryId: row.release_entry_id,
+    ledgerEntryId: releaseEntryId,
     currency: "NGN",
     deliveryFee: minorUnitsToMoney(deliveryFee),
-    riderShareBps: row.rider_share_bps,
+    riderShareBps,
     riderPayout: minorUnitsToMoney(riderPayout),
     platformDeliveryMargin: minorUnitsToMoney(platformDeliveryMargin),
-    releaseTrigger: row.release_trigger,
+    releaseTrigger: row.release_trigger as
+      | "CONFIRMED"
+      | "AUTO_RELEASE_DUE"
+      | "DUAL_CONTROL_OUTCOME",
     releasedAt: toIso(row.released_at),
   }
 }
@@ -372,8 +549,16 @@ function summariseEntries(
 
 export interface SellerSalesLedgerSummary {
   readonly orderIds: readonly string[]
+  /**
+   * Realized seller gross on the reportable settlements (released item subtotal;
+   * partially refunded `seller_payout + seller_commission`).
+   */
   readonly grossSales: string
+  /** Sum of immutable original `item_subtotal` values for best-seller reconciliation. */
+  readonly orderItemGross: string
+  /** Recorded seller commission (zero for a partially refunded outcome). */
   readonly sellerFees: string
+  /** Recorded seller payout, reconciled to the release-entry wallet debits. */
   readonly netPayout: string
 }
 
@@ -401,18 +586,45 @@ function requireAnalyticsMoney(value: string | null | undefined, label: string):
 }
 
 interface SellerSalesLedgerRow {
-  released_count: number | string
+  reportable_count: number | string
   gross_sales: string
+  order_item_gross: string
   seller_fees: string
   net_payout: string
   ledger_net_payout: string
+  invalid_partial_count: number | string
+  invalid_released_count: number | string
   order_ids: unknown
 }
 
 interface RiderPerformanceLedgerRow {
-  released_count: number | string
+  reportable_count: number | string
   recorded_payout: string
   ledger_payout: string
+  invalid_partial_count: number | string
+  invalid_released_count: number | string
+}
+
+function assertNoInvalidAnalyticsSettlements(row: {
+  readonly invalid_partial_count: number | string
+  readonly invalid_released_count: number | string
+}): void {
+  const invalidPartial = Number(row.invalid_partial_count)
+  const invalidReleased = Number(row.invalid_released_count)
+  if (
+    !Number.isInteger(invalidPartial) ||
+    !Number.isInteger(invalidReleased) ||
+    invalidPartial < 0 ||
+    invalidReleased < 0
+  ) {
+    analyticsLedgerError("the settlement validity counts are malformed.")
+  }
+  if (invalidPartial > 0) {
+    analyticsLedgerError("a partially refunded settlement does not reconcile to its refund.")
+  }
+  if (invalidReleased > 0) {
+    analyticsLedgerError("a released settlement does not reconcile to its split allocation.")
+  }
 }
 
 function readReason(value: string): EarningsWithdrawalReasonCode {
@@ -703,22 +915,51 @@ export class FinanceEarningsService {
   }
 
   /**
-   * Ledger-reconciled seller sales totals and released order references for a
-   * period. Used by the market merchant analytics read model through the
-   * public finance interface; no client supplies these figures.
+   * Ledger-reconciled seller sales totals and reportable (released or
+   * partially refunded) order references for a period. Used by the market
+   * merchant analytics read model through the public finance interface; no
+   * client supplies these figures.
+   *
+   * Basis: merchant summary metrics use the realized net-of-refund basis for
+   * partially refunded outcomes (gross = `seller_payout + seller_commission`,
+   * fees = recorded `seller_commission` which is zero, net = `seller_payout`),
+   * windowed by `released_at`. `orderItemGross` separately returns the original
+   * immutable `item_subtotal` so best-seller order-item reconciliation remains
+   * exact; best-seller gross can therefore exceed realized summary gross after
+   * a partial refund.
    */
   async readSellerAnalyticsSummaryInTransaction(
     transaction: TransactionContext,
     input: { readonly accountId: string; readonly from: string; readonly to: string },
   ): Promise<SellerSalesLedgerSummary> {
     const result = await transaction.query<SellerSalesLedgerRow>(
-      `with released as (
+      `with reportable as (
          select ss.id,
                 ss.activity_ref,
                 ss.released_at,
+                ss.status,
+                ss.activity_id,
                 ss.item_subtotal,
+                ss.delivery_fee,
+                ss.buyer_payment,
                 ss.seller_commission,
                 ss.seller_payout,
+                ss.rider_payout,
+                ss.platform_delivery_margin,
+                ss.platform_fee,
+                ss.seller_commission_bps,
+                ss.rider_share_bps,
+                ss.release_entry_id,
+                ss.release_trigger,
+                sr.outcome as refund_outcome,
+                sr.buyer_refund,
+                sr.release_entry_id as refund_release_entry_id,
+                sr.seller_payout as refund_seller_payout,
+                sr.rider_payout as refund_rider_payout,
+                sr.platform_fee as refund_platform_fee,
+                case when ss.status = 'partially_refunded'
+                     then ss.seller_payout + ss.seller_commission
+                     else ss.item_subtotal end as gross_item,
                 coalesce((
                   select sum(p.amount)
                     from finance.postings p
@@ -730,62 +971,137 @@ export class FinanceEarningsService {
                      and la.owner_id = ss.seller_account_id
                 ), 0)::numeric(20, 4) as ledger_payout
            from finance.split_settlements ss
-          where ss.status = 'released'
+           left join finance.split_refunds sr on sr.settlement_id = ss.id
+          where ss.status in ('released', 'partially_refunded')
             and ss.activity_id = 'market.buy'
             and ss.seller_account_id = $1::uuid
             and ss.released_at >= $2::timestamptz
             and ss.released_at < $3::timestamptz
        )
-       select count(*)::int as released_count,
-              coalesce(sum(item_subtotal), 0)::numeric(20, 4)::text as gross_sales,
+       select count(*)::int as reportable_count,
+              coalesce(sum(gross_item), 0)::numeric(20, 4)::text as gross_sales,
+              coalesce(sum(item_subtotal), 0)::numeric(20, 4)::text as order_item_gross,
               coalesce(sum(seller_commission), 0)::numeric(20, 4)::text as seller_fees,
               coalesce(sum(seller_payout), 0)::numeric(20, 4)::text as net_payout,
               coalesce(sum(ledger_payout), 0)::numeric(20, 4)::text as ledger_net_payout,
+              count(*) filter (
+                where status = 'partially_refunded'
+                  and (
+                    release_trigger = 'DUAL_CONTROL_OUTCOME'
+                    and release_entry_id is not null
+                    and refund_outcome is not distinct from 'PARTIAL_REFUND'
+                    and refund_release_entry_id is not distinct from release_entry_id
+                    and refund_seller_payout = seller_payout
+                    and refund_rider_payout = rider_payout
+                    and refund_platform_fee = platform_fee
+                    and seller_commission_bps is null
+                    and rider_share_bps is null
+                    and seller_commission = 0
+                    and seller_payout >= 0
+                    and rider_payout >= 0
+                    and platform_delivery_margin >= 0
+                    and platform_fee >= 0
+                    and seller_payout + rider_payout + platform_fee > 0
+                    and buyer_refund > 0
+                    and seller_commission + platform_delivery_margin = platform_fee
+                    and item_subtotal + delivery_fee = buyer_payment
+                    and buyer_refund + seller_payout + rider_payout + platform_fee
+                      = buyer_payment
+                    and (
+                      activity_id = 'market.buy'
+                      or (activity_id = 'errands.request' and seller_payout = 0)
+                    )
+                  ) is not true
+              )::int as invalid_partial_count,
+              count(*) filter (
+                where status = 'released'
+                  and (
+                    release_trigger in ('CONFIRMED', 'AUTO_RELEASE_DUE', 'DUAL_CONTROL_OUTCOME')
+                    and release_entry_id is not null
+                    and refund_outcome is null
+                    and buyer_refund is null
+                    and refund_release_entry_id is null
+                    and seller_commission_bps between 0 and 10000
+                    and rider_share_bps between 0 and 10000
+                    and seller_commission >= 0
+                    and seller_payout >= 0
+                    and rider_payout >= 0
+                    and platform_delivery_margin >= 0
+                    and platform_fee >= 0
+                    and seller_commission + seller_payout = item_subtotal
+                    and rider_payout + platform_delivery_margin = delivery_fee
+                    and seller_commission + platform_delivery_margin = platform_fee
+                    and seller_payout + rider_payout + platform_fee = buyer_payment
+                    and item_subtotal + delivery_fee = buyer_payment
+                  ) is not true
+              )::int as invalid_released_count,
               coalesce(
                 jsonb_agg(activity_ref order by released_at asc, id asc),
                 '[]'::jsonb
               ) as order_ids
-         from released`,
+         from reportable`,
       [input.accountId, input.from, input.to],
     )
     const row = result.rows[0]
     if (!row) analyticsLedgerError("the seller summary is missing.")
+    assertNoInvalidAnalyticsSettlements(row)
     const gross = requireAnalyticsMoney(row.gross_sales, "gross sales")
+    const orderItemGross = requireAnalyticsMoney(row.order_item_gross, "order item gross")
     const sellersFees = requireAnalyticsMoney(row.seller_fees, "seller fees")
     const net = requireAnalyticsMoney(row.net_payout, "net payout")
     const ledgerNet = requireAnalyticsMoney(row.ledger_net_payout, "ledger net payout")
-    if (gross - sellersFees !== net || net !== ledgerNet) {
+    if (orderItemGross < 0n || gross - sellersFees !== net || net !== ledgerNet) {
       analyticsLedgerError("the seller split allocation and ledger payout do not reconcile.")
     }
-    const releasedCount = Number(row.released_count)
+    const reportableCount = Number(row.reportable_count)
     if (
       !Array.isArray(row.order_ids) ||
-      row.order_ids.length !== releasedCount ||
+      row.order_ids.length !== reportableCount ||
       !row.order_ids.every((value) => typeof value === "string" && UUID_PATTERN.test(value))
     ) {
-      analyticsLedgerError("the released order references are malformed.")
+      analyticsLedgerError("the reportable order references are malformed.")
     }
     return {
       orderIds: row.order_ids as string[],
       grossSales: minorUnitsToMoney(gross),
+      orderItemGross: minorUnitsToMoney(orderItemGross),
       sellerFees: minorUnitsToMoney(sellersFees),
       netPayout: minorUnitsToMoney(net),
     }
   }
 
   /**
-   * Ledger-reconciled rider earnings total for a released-at period. Used by
-   * the logistics rider performance read model through the public finance
-   * interface.
+   * Ledger-reconciled rider earnings total for a `released_at` period across
+   * released and partially refunded settlements. Used by the logistics rider
+   * performance read model through the public finance interface.
    */
   async readRiderPerformanceEarningsInTransaction(
     transaction: TransactionContext,
     input: { readonly accountId: string; readonly from: string; readonly to: string },
   ): Promise<RiderPerformanceLedgerSummary> {
     const result = await transaction.query<RiderPerformanceLedgerRow>(
-      `with released as (
+      `with reportable as (
          select ss.id,
+                ss.status,
+                ss.activity_id,
+                ss.item_subtotal,
+                ss.delivery_fee,
+                ss.buyer_payment,
+                ss.seller_commission,
+                ss.seller_payout,
                 ss.rider_payout,
+                ss.platform_delivery_margin,
+                ss.platform_fee,
+                ss.seller_commission_bps,
+                ss.rider_share_bps,
+                ss.release_entry_id,
+                ss.release_trigger,
+                sr.outcome as refund_outcome,
+                sr.buyer_refund,
+                sr.release_entry_id as refund_release_entry_id,
+                sr.seller_payout as refund_seller_payout,
+                sr.rider_payout as refund_rider_payout,
+                sr.platform_fee as refund_platform_fee,
                 coalesce((
                   select sum(p.amount)
                     from finance.postings p
@@ -797,19 +1113,83 @@ export class FinanceEarningsService {
                      and la.owner_id = ss.rider_account_id
                 ), 0)::numeric(20, 4) as ledger_payout
            from finance.split_settlements ss
-          where ss.status = 'released'
+           left join finance.split_refunds sr on sr.settlement_id = ss.id
+          where ss.status in ('released', 'partially_refunded')
             and ss.rider_account_id = $1::uuid
             and ss.released_at >= $2::timestamptz
             and ss.released_at < $3::timestamptz
        )
-       select count(*)::int as released_count,
+       select count(*)::int as reportable_count,
               coalesce(sum(rider_payout), 0)::numeric(20, 4)::text as recorded_payout,
-              coalesce(sum(ledger_payout), 0)::numeric(20, 4)::text as ledger_payout
-         from released`,
+              coalesce(sum(ledger_payout), 0)::numeric(20, 4)::text as ledger_payout,
+              count(*) filter (
+                where status = 'partially_refunded'
+                  and (
+                    release_trigger = 'DUAL_CONTROL_OUTCOME'
+                    and release_entry_id is not null
+                    and refund_outcome is not distinct from 'PARTIAL_REFUND'
+                    and refund_release_entry_id is not distinct from release_entry_id
+                    and refund_seller_payout = seller_payout
+                    and refund_rider_payout = rider_payout
+                    and refund_platform_fee = platform_fee
+                    and seller_commission_bps is null
+                    and rider_share_bps is null
+                    and seller_commission = 0
+                    and seller_payout >= 0
+                    and rider_payout >= 0
+                    and platform_delivery_margin >= 0
+                    and platform_fee >= 0
+                    and seller_payout + rider_payout + platform_fee > 0
+                    and buyer_refund > 0
+                    and seller_commission + platform_delivery_margin = platform_fee
+                    and item_subtotal + delivery_fee = buyer_payment
+                    and buyer_refund + seller_payout + rider_payout + platform_fee
+                      = buyer_payment
+                    and (
+                      activity_id = 'market.buy'
+                      or (activity_id = 'errands.request' and seller_payout = 0)
+                    )
+                  ) is not true
+              )::int as invalid_partial_count,
+              count(*) filter (
+                where status = 'released'
+                  and (
+                    release_trigger in ('CONFIRMED', 'AUTO_RELEASE_DUE', 'DUAL_CONTROL_OUTCOME')
+                    and release_entry_id is not null
+                    and refund_outcome is null
+                    and buyer_refund is null
+                    and refund_release_entry_id is null
+                    and rider_share_bps between 0 and 10000
+                    and (
+                      (
+                        activity_id = 'market.buy'
+                        and seller_commission_bps between 0 and 10000
+                        and seller_payout >= 0
+                      )
+                      or (
+                        activity_id = 'errands.request'
+                        and seller_commission_bps is null
+                        and seller_commission = 0
+                        and seller_payout = 0
+                      )
+                    )
+                    and seller_commission >= 0
+                    and rider_payout >= 0
+                    and platform_delivery_margin >= 0
+                    and platform_fee >= 0
+                    and seller_commission + seller_payout = item_subtotal
+                    and rider_payout + platform_delivery_margin = delivery_fee
+                    and seller_commission + platform_delivery_margin = platform_fee
+                    and seller_payout + rider_payout + platform_fee = buyer_payment
+                    and item_subtotal + delivery_fee = buyer_payment
+                  ) is not true
+              )::int as invalid_released_count
+         from reportable`,
       [input.accountId, input.from, input.to],
     )
     const row = result.rows[0]
     if (!row) analyticsLedgerError("the rider summary is missing.")
+    assertNoInvalidAnalyticsSettlements(row)
     const recorded = requireAnalyticsMoney(row.recorded_payout, "rider payout")
     const ledger = requireAnalyticsMoney(row.ledger_payout, "ledger rider payout")
     if (recorded !== ledger) {
@@ -833,6 +1213,7 @@ export class FinanceEarningsService {
     const limit = input.limit ?? query?.limit ?? DEFAULT_EARNINGS_LIMIT
     const result = await transaction.query<EarningsRow>(
       `select ss.id as settlement_id,
+              ss.status,
               ss.activity_id,
               ss.activity_ref,
               ss.currency,
@@ -861,9 +1242,16 @@ export class FinanceEarningsService {
               ss.platform_fee::text as recorded_platform_fee,
               ss.release_entry_id,
               ss.release_trigger,
-              ss.released_at
+              ss.released_at,
+              sr.outcome as refund_outcome,
+              sr.buyer_refund::text as buyer_refund,
+              sr.release_entry_id as refund_release_entry_id,
+              sr.seller_payout::text as refund_seller_payout,
+              sr.rider_payout::text as refund_rider_payout,
+              sr.platform_fee::text as refund_platform_fee
          from finance.split_settlements ss
-        where ss.status = 'released'
+         left join finance.split_refunds sr on sr.settlement_id = ss.id
+        where ss.status in ('released', 'partially_refunded')
           and (
             ($1::text = 'seller' and ss.seller_account_id = $2::uuid
              and ss.activity_id = 'market.buy')

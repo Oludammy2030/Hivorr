@@ -276,7 +276,7 @@ export function LogisticsOverviewView({
                   ? moneyLabel(earnings.summary.net, earnings.summary.currency)
                   : "Not loaded"
           }
-          sub="Server-returned released rider earnings"
+          sub="Server-returned ledger-reconciled rider earnings"
           icon={<Wallet size={18} />}
           tone="success"
         />
@@ -533,7 +533,7 @@ export function LogisticsOverviewView({
       {earnings ? (
         <Card style={{ marginTop: 18 }}>
           <SectionHeader
-            title="Latest released rider earnings"
+            title="Latest ledger-reconciled rider earnings"
             description={`Server summary from ${formatDate(earnings.entries[0]?.releasedAt ?? new Date().toISOString())} period bounds`}
           />
           <div

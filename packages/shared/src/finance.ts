@@ -887,13 +887,19 @@ export type SplitRefundDecisionView = z.infer<typeof splitRefundDecisionViewSche
 
 /**
  * EP-04 seller/rider earnings read models and KYC-gated withdrawal projection
- * (EP-04-032).
+ * (EP-04-032; G4-003 partial-refund reporting).
  *
- * Entry amounts are ledger-derived: gross and fee come from the immutable split
- * allocation and net is the payee's wallet debit posting on the release entry.
- * No client supplies an earnings amount, balance or split field. WITHDRAWAL is
- * the existing EP-02 payout request/execution path; these shapes only project
- * eligibility and outcomes.
+ * Entry amounts are ledger-derived: net is the payee's wallet debit posting on
+ * the release entry and fee is the recorded commission/margin. For a normal
+ * `released` settlement, gross is the immutable item subtotal/delivery fee and
+ * bps is non-null. For a dual-control `partially_refunded` outcome, reporting
+ * uses the realized net-of-refund basis: gross and fee are derived from the
+ * recorded payout allocation (`sellerPayout + sellerCommission` for sellers,
+ * `riderPayout + platformDeliveryMargin` for riders), seller commission is
+ * zero, and `sellerCommissionBps` / `riderShareBps` are null because no rate
+ * applied. No client supplies an earnings amount, balance or split field.
+ * WITHDRAWAL is the existing EP-02 payout request/execution path; these shapes
+ * only project eligibility and outcomes.
  */
 export const EARNINGS_ROLES = ["seller", "rider"] as const
 
@@ -918,28 +924,53 @@ export const earningsWithdrawalReasonCodeSchema = z.enum(EARNINGS_WITHDRAWAL_REA
 
 export const earningsSummarySchema = z.strictObject({
   currency: ngnCurrencySchema,
-  /** Seller: item subtotal. Rider: delivery/errand fee base. */
+  /**
+   * Seller: item subtotal, or realized net-of-refund seller gross for a
+   * partially refunded outcome. Rider: delivery/errand fee base, or realized
+   * gross (`riderPayout + platformDeliveryMargin`) for a partially refunded
+   * outcome. Gross minus fee always equals net.
+   */
   gross: moneyAmountSchema,
   /** Seller: seller commission. Rider: platform delivery margin. */
   fee: moneyAmountSchema,
-  /** Seller: seller payout. Rider: rider payout. */
+  /** Seller: seller payout. Rider: rider payout. Matches the release entry wallet debit. */
   net: moneyAmountSchema,
 })
 
 export type EarningsSummary = z.infer<typeof earningsSummarySchema>
 
-export const sellerEarningsEntrySchema = z.strictObject({
-  settlementId: z.string().uuid(),
-  orderId: z.string().uuid(),
-  ledgerEntryId: z.string().uuid(),
-  currency: ngnCurrencySchema,
-  itemSubtotal: moneyAmountSchema,
-  sellerCommissionBps: z.number().int().min(0).max(10000),
-  sellerCommission: moneyAmountSchema,
-  sellerPayout: moneyAmountSchema,
-  releaseTrigger: splitReleaseTriggerSchema,
-  releasedAt: z.string().datetime(),
-})
+export const sellerEarningsEntrySchema = z
+  .strictObject({
+    settlementId: z.string().uuid(),
+    orderId: z.string().uuid(),
+    ledgerEntryId: z.string().uuid(),
+    currency: ngnCurrencySchema,
+    /** Item subtotal for released splits; realized net-of-refund gross for partially refunded outcomes. */
+    itemSubtotal: moneyAmountSchema,
+    /** Non-null for released splits; null only for a dual-control partially refunded outcome. */
+    sellerCommissionBps: z.number().int().min(0).max(10000).nullable(),
+    sellerCommission: moneyAmountSchema,
+    sellerPayout: moneyAmountSchema,
+    releaseTrigger: splitReleaseTriggerSchema,
+    releasedAt: z.string().datetime(),
+  })
+  .superRefine((entry, context) => {
+    if (entry.sellerCommissionBps !== null) return
+    if (entry.releaseTrigger !== "DUAL_CONTROL_OUTCOME") {
+      context.addIssue({
+        code: "custom",
+        path: ["sellerCommissionBps"],
+        message: "A null seller commission rate requires a dual-control partial-refund outcome.",
+      })
+    }
+    if (!/^0(?:\.0{1,4})?$/.test(entry.sellerCommission)) {
+      context.addIssue({
+        code: "custom",
+        path: ["sellerCommission"],
+        message: "A null seller commission rate requires zero recorded seller commission.",
+      })
+    }
+  })
 
 export type SellerEarningsEntry = z.infer<typeof sellerEarningsEntrySchema>
 
@@ -950,19 +981,31 @@ export const sellerEarningsViewSchema = z.strictObject({
 
 export type SellerEarningsView = z.infer<typeof sellerEarningsViewSchema>
 
-export const riderEarningsEntrySchema = z.strictObject({
-  settlementId: z.string().uuid(),
-  activityId: z.enum(["market.buy", "errands.request"]),
-  activityRef: z.string().uuid(),
-  ledgerEntryId: z.string().uuid(),
-  currency: ngnCurrencySchema,
-  deliveryFee: moneyAmountSchema,
-  riderShareBps: z.number().int().min(0).max(10000),
-  riderPayout: moneyAmountSchema,
-  platformDeliveryMargin: moneyAmountSchema,
-  releaseTrigger: splitReleaseTriggerSchema,
-  releasedAt: z.string().datetime(),
-})
+export const riderEarningsEntrySchema = z
+  .strictObject({
+    settlementId: z.string().uuid(),
+    activityId: z.enum(["market.buy", "errands.request"]),
+    activityRef: z.string().uuid(),
+    ledgerEntryId: z.string().uuid(),
+    currency: ngnCurrencySchema,
+    /** Delivery/errand fee for released splits; realized gross for partially refunded outcomes. */
+    deliveryFee: moneyAmountSchema,
+    /** Non-null for released splits; null only for a dual-control partially refunded outcome. */
+    riderShareBps: z.number().int().min(0).max(10000).nullable(),
+    riderPayout: moneyAmountSchema,
+    platformDeliveryMargin: moneyAmountSchema,
+    releaseTrigger: splitReleaseTriggerSchema,
+    releasedAt: z.string().datetime(),
+  })
+  .superRefine((entry, context) => {
+    if (entry.riderShareBps === null && entry.releaseTrigger !== "DUAL_CONTROL_OUTCOME") {
+      context.addIssue({
+        code: "custom",
+        path: ["riderShareBps"],
+        message: "A null rider share rate requires a dual-control partial-refund outcome.",
+      })
+    }
+  })
 
 export type RiderEarningsEntry = z.infer<typeof riderEarningsEntrySchema>
 

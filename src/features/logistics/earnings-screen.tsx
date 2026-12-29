@@ -131,7 +131,7 @@ export function LogisticsEarningsView({
       <LogisticsPageHeader
         eyebrow="Rider earnings"
         title="Earnings & payouts"
-        description="Gross assignment earnings, fees, released payout and withdrawable balance are server-returned values. No client arithmetic is performed."
+        description="Gross assignment earnings, fees, ledger-reconciled payout and withdrawable balance are server-returned values. No client arithmetic is performed."
         action={
           <LogisticsLinkButton to="/earn/logistics/analysis" variant="secondary" size="sm">
             View analysis
@@ -187,7 +187,7 @@ export function LogisticsEarningsView({
           tone="brand"
         />
         <LogisticsStatTile
-          label="Net released payout (latest page)"
+          label="Net ledger-reconciled payout (latest page)"
           value={
             loading
               ? "Loading…"
@@ -225,7 +225,7 @@ export function LogisticsEarningsView({
         <Card>
           <SectionHeader
             title="Rider earnings history"
-            description="Released rider split entries from the ledger, newest first."
+            description="Reportable rider split entries (released and partially refunded) from the ledger, newest first."
           />
           {loading ? (
             <p role="status" style={{ fontSize: 12, color: colorTokens.gray }}>
@@ -234,8 +234,8 @@ export function LogisticsEarningsView({
           ) : entries.length === 0 ? (
             <EmptyState
               icon={<Wallet size={22} color={colorTokens.success} />}
-              title="No released rider earnings yet"
-              description="Earnings appear after the server releases the split settlement for a completed delivery."
+              title="No reportable rider earnings yet"
+              description="Earnings appear after the server releases a split settlement or pays out a dual-control partial refund for a completed delivery."
             />
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -257,11 +257,14 @@ export function LogisticsEarningsView({
                     </p>
                     <p style={{ fontSize: 10, color: colorTokens.mutedText, marginTop: 3 }}>
                       Fee {moneyLabel(entry.deliveryFee, entry.currency)} · margin{" "}
-                      {moneyLabel(entry.platformDeliveryMargin, entry.currency)} · released{" "}
+                      {moneyLabel(entry.platformDeliveryMargin, entry.currency)} · outcome{" "}
                       {formatDateTime(entry.releasedAt)}
                     </p>
                     <p style={{ fontSize: 10, color: colorTokens.mutedText, marginTop: 2 }}>
-                      {entry.releaseTrigger} · {entry.riderShareBps} bps
+                      {entry.releaseTrigger} ·{" "}
+                      {entry.riderShareBps === null
+                        ? "partial refund outcome (no rate applied)"
+                        : `${entry.riderShareBps} bps`}
                     </p>
                   </div>
                   <strong style={{ fontSize: 13, color: colorTokens.success, flexShrink: 0 }}>
