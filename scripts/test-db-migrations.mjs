@@ -14927,6 +14927,43 @@ try {
       "select engineering.append_release_evidence($1::jsonb) as inserted",
       [appendBatch],
     )
+    await expectEngineeringDbError(
+      "select engineering.append_release_evidence(null)",
+      [],
+      "22023",
+      "append function rejects null batch",
+      "engineering_release_evidence_batch_invalid",
+    )
+    await expectEngineeringDbError(
+      "select engineering.append_release_evidence('{}'::jsonb)",
+      [],
+      "22023",
+      "append function rejects non-array batch",
+      "engineering_release_evidence_batch_invalid",
+    )
+    const oversizedBatch = JSON.stringify(
+      Array.from({ length: 201 }, (_, index) => ({
+        repository: releaseEvidenceValid.repository,
+        release_sha: releaseOne,
+        environment: "release",
+        evidence_type: "release_candidate",
+        source_id: `issue:${index + 1000}`,
+        fingerprint: "9".repeat(64),
+        status: "open",
+        title: "Batch bound",
+        summary: "",
+        url: null,
+        occurred_at: "2026-12-28T00:00:00.000Z",
+        payload: {},
+      })),
+    )
+    await expectEngineeringDbError(
+      "select engineering.append_release_evidence($1::jsonb)",
+      [oversizedBatch],
+      "22023",
+      "append function bounds batches to 200 records",
+      "engineering_release_evidence_batch_too_large",
+    )
     const insertedEvidence = await testClient.query(insertReleaseEvidenceSql, releaseEvidenceParams)
     await testClient.query("reset role")
     assert(

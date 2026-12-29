@@ -227,6 +227,21 @@ describe("EngineeringUpdatePage truthfulness", () => {
     expect(omitted).toContain("Check the evidence job lease and worker logs")
   })
 
+  it("renders a dash and no source anchor when evidence has no GitHub URL", () => {
+    const base = overview.releaseEvidence![0]
+    const html = renderToStaticMarkup(
+      <EngineeringUpdatePage
+        initialData={{
+          ...overview,
+          releaseEvidence: [{ ...base, url: null, sourceId: "run:no-url" }],
+        }}
+        initialTab="evidence"
+      />,
+    )
+    expect(html).toContain("<td>-</td>")
+    expect(html).not.toContain("Open on GitHub")
+  })
+
   it("tones production evidence by terminal state rather than flagging in-progress runs as danger", () => {
     const base = overview.releaseEvidence![0]
     expect(

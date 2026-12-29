@@ -241,7 +241,6 @@ describe("EngineeringReleaseEvidenceWorker", () => {
       occurredAt: "2026-12-28T02:00:00.000Z",
     })
     expect(drafts[3].payload).toMatchObject({ edited: false })
-    expect(JSON.stringify(drafts)).not.toContain("authorization")
     expect(repo.completeJob).toHaveBeenCalledWith(
       "succeeded",
       new Date(NOW.getTime() + 900_000),

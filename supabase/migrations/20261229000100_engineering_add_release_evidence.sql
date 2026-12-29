@@ -135,7 +135,7 @@ as $$
 declare
   v_inserted integer;
 begin
-  if jsonb_typeof(p_records) <> 'array' then
+  if (p_records is null or jsonb_typeof(p_records) <> 'array') then
     raise exception 'engineering_release_evidence_batch_invalid' using errcode = '22023';
   end if;
   if jsonb_array_length(p_records) > 200 then

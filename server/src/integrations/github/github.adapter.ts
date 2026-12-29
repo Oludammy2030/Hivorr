@@ -321,10 +321,11 @@ export class HttpGitHubClient implements GitHubReleaseClient {
 
     const last = await this.getJson(`${basePath}&page=${lastPage}`)
     const lastComments = mapComments(last.data)
-    if (lastComments.length >= 100 || lastPage === 2) return lastComments.slice(-100)
-
-    const previous = await this.getJson(`${basePath}&page=${lastPage - 1}`)
-    const previousComments = mapComments(previous.data)
+    if (lastComments.length >= 100) return lastComments.slice(-100)
+    const previousComments =
+      lastPage === 2
+        ? firstComments
+        : mapComments((await this.getJson(`${basePath}&page=${lastPage - 1}`)).data)
     return [...previousComments, ...lastComments].slice(-100)
   }
 }

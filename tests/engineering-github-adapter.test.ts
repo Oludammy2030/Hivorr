@@ -187,6 +187,84 @@ describe("HttpGitHubClient", () => {
     })
   })
 
+  it("returns a single page when GitHub reports no next or last page", async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse([
+        {
+          id: 1,
+          body: "only comment",
+          html_url: "https://github.com/Oludammy2030/Hivorr/issues/12#issuecomment-1",
+          user: { login: "someone" },
+          created_at: "2026-12-26T00:00:00.000Z",
+          updated_at: "2026-12-26T00:00:00.000Z",
+        },
+      ]),
+    )
+    const client = new HttpGitHubClient({
+      token: TOKEN,
+      repository: REPOSITORY,
+      timeoutMs: 5000,
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    })
+    await expect(client.listIssueComments(12)).resolves.toHaveLength(1)
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+  })
+
+  it("merges page 1 with a partial last page for issues with 101-199 comments", async () => {
+    const calls: string[] = []
+    const fetchImpl = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input)
+      calls.push(url)
+      if (new URL(url).searchParams.get("page") === null) {
+        const first = Array.from({ length: 100 }, (_, index) => ({
+          id: 1 + index,
+          body: index === 69 ? "/approve-release " + "a".repeat(40) : "old comment",
+          html_url: `https://github.com/Oludammy2030/Hivorr/issues/12#issuecomment-${1 + index}`,
+          user: { login: index === 69 ? "Oludammy2030" : "someone" },
+          created_at: "2026-12-26T00:00:00.000Z",
+          updated_at: "2026-12-26T00:00:00.000Z",
+        }))
+        return new Response(JSON.stringify(first), {
+          status: 200,
+          headers: {
+            "content-type": "application/json",
+            link: '<https://api.github.com/repos/Oludammy2030/Hivorr/issues/12/comments?per_page=100&page=2>; rel="last"',
+          },
+        })
+      }
+      if (url.includes("page=2")) {
+        const last = Array.from({ length: 50 }, (_, index) => ({
+          id: 101 + index,
+          body: "newer comment",
+          html_url: `https://github.com/Oludammy2030/Hivorr/issues/12#issuecomment-${101 + index}`,
+          user: { login: "someone" },
+          created_at: "2026-12-27T00:00:00.000Z",
+          updated_at: "2026-12-27T00:00:00.000Z",
+        }))
+        return jsonResponse(last)
+      }
+      throw new Error(`unexpected URL ${url}`)
+    })
+    const client = new HttpGitHubClient({
+      token: TOKEN,
+      repository: REPOSITORY,
+      timeoutMs: 5000,
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    })
+
+    const comments = await client.listIssueComments(12)
+    expect(calls).toEqual([
+      "https://api.github.com/repos/Oludammy2030/Hivorr/issues/12/comments?per_page=100",
+      "https://api.github.com/repos/Oludammy2030/Hivorr/issues/12/comments?per_page=100&page=2",
+    ])
+    expect(comments).toHaveLength(100)
+    expect(comments[0].id).toBe("51")
+    expect(comments.at(-1)?.id).toBe("150")
+    expect(comments.some((comment) => comment.body === "/approve-release " + "a".repeat(40))).toBe(
+      true,
+    )
+  })
+
   it("clamps requested list limits to the bounded maximum", async () => {
     const fetchImpl = vi.fn(async (input: string | URL | Request) => {
       expect(String(input)).toBe(

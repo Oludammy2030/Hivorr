@@ -92,12 +92,13 @@ suite("EngineeringReleaseEvidenceRepository database integration", () => {
 
   it("allows a second worker to take over an expired release-evidence lease", async () => {
     if (!repoA || !repoB || !adminPool) throw new Error("database not configured")
-    await adminPool.query(
+    const updated = await adminPool.query(
       `update engineering.job_leases
           set lease_owner = 'worker-a', lease_until = now() - interval '1 minute',
               next_run_at = now() - interval '1 minute', updated_at = now()
         where job_key = 'engineering_release_evidence'`,
     )
+    expect(updated.rowCount).toBe(1)
     expect(await repoB.claimJob()).toBe(true)
     expect(await repoA.claimJob()).toBe(false)
   })
