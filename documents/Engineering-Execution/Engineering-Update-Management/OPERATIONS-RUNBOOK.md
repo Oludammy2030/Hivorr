@@ -221,7 +221,7 @@ network call.
 | Environment key | Classification | Purpose |
 |---|---|---|
 | `ENGINEERING_GITHUB_REPOSITORY` | public | `owner/repository` to read; for example `Oludammy2030/Hivorr`. |
-| `ENGINEERING_GITHUB_TOKEN` | secret | Worker-only read-only GitHub token; never logged, stored in evidence or exposed to clients/API. |
+| `ENGINEERING_GITHUB_TOKEN` | secret | Worker-only read-only GitHub token; fine-grained read access to Actions and Issues (Metadata read is mandatory), never write scopes. Never logged, stored in evidence or exposed to clients/API. |
 | `ENGINEERING_GITHUB_FOUNDER_LOGIN` | public | Founder GitHub login used to correlate `/approve-release <sha>` comments. |
 | `ENGINEERING_GITHUB_POLL_INTERVAL_MS` | public | Capture interval; default `900000` (15 minutes). |
 | `ENGINEERING_GITHUB_REQUEST_TIMEOUT_MS` | public | Per-request timeout; default `10000`. |
@@ -229,26 +229,54 @@ network call.
 
 The token is only parsed on the worker role; the API role always sees the feature
 disabled. The adapter contacts only `https://api.github.com`, refuses redirects,
-bounds response reads to 2 MB and uses stable sanitised error codes. To enable
-capture, supply the repository, a least-privilege read-only token and founder login
-through the environment's GitHub environment secrets/variables (staging first),
-redeploy the worker and confirm `worker.started` logs `engineeringGithub: true`.
+bounds response reads to 2 MB and uses stable sanitised error codes.
+
+**Current activation boundary:** these code changes do **not** modify any workflow.
+The existing `deploy-fly-staging.yml` stages only `ENGINEERING_TELEGRAM_*` on
+`hivorr-staging-worker`; it does not propagate `ENGINEERING_GITHUB_*`. Enabling
+staging capture therefore requires either (a) a separately founder-authorised
+deployment workflow change to preflight and stage the GitHub values, or (b) with
+founder authorisation, manually staging the required Fly secrets on the staging
+worker, restarting it and running `scripts/staging-start.ps1` (the staging deploy
+scales the worker to zero). Do not commit the token or set it in client code.
+Production worker deployment/activation is manual and separately authorised.
 
 ### Evidence behaviour
 
 - **Categories:** successful `deploy-staging.yml` workflow runs
-  (`staging_verification`), `release-candidate` issues that reference a full
-  40-character commit SHA (`release_candidate`), matching founder
-  `/approve-release <sha>` issue comments (`founder_approval`) and recent
-  `deploy-production.yml` workflow runs (`production_deployment`).
+  (`staging_verification`, environment `staging`), `release-candidate` issues whose
+  body references a full 40-character commit SHA (`release_candidate`, environment
+  `release`), matching founder `/approve-release <sha>` issue comments
+  (`founder_approval`, environment `release`) and recent `deploy-production.yml`
+  workflow runs (`production_deployment`, environment `production`).
+- **Approval correlation:** matches the canonical founder release gate: the founder
+  command must be the trimmed first line of the comment with exact
+  `/approve-release <sha>` and no trailing text, the issue body must reference that
+  SHA, and the latest founder command per issue wins. Only the newest 100 comments
+  per release-candidate issue are read (GitHub newest-first, bounded request
+  budget); older comments beyond that are not considered. Captured approval rows
+  are point-in-time snapshots and never replace the GitHub release gate.
+- **Production SHA caveat:** for `deploy-production.yml` (`workflow_dispatch`),
+  GitHub REST does not expose the dispatched `inputs.release_sha`; the workflow run
+  `head_sha` is the dispatched ref commit. Production rows are therefore keyed to
+  the observed ref commit, labelled as a workflow run rather than a verified
+  deployed release SHA, and include `shaBasis: "workflow_ref_head"` and
+  `releaseShaVerified: false` in the bounded payload. Verify the promoted release
+  input in GitHub; exact production SHA correlation would require a separately
+  authorised workflow change to expose the input.
 - **Storage:** rows are append-only and immutable; `update`, `delete` and
-  `truncate` are refused by triggers. Rows are deduplicated by repository, SHA,
-  evidence type, source id and SHA-256 fingerprint so the same observation is
-  captured once. The worker holds select/insert only; readers require
-  `admin.engineering.read`.
+  `truncate` are refused by triggers. Evidence type and environment must be
+  consistent (staging verification→staging, production deployment→production,
+  release candidate/founder approval→release) and founder approval status must be
+  `approved`. Rows are deduplicated by repository, SHA, evidence type, source id
+  and SHA-256 fingerprint so an identical snapshot is captured once; changed
+  GitHub state produces a new immutable snapshot. The worker holds insert only;
+  readers require `admin.engineering.read`.
 - **Bounded content:** titles, summaries and payload objects are sanitised and
-  size-bounded; only GitHub URLs are kept as source links. Tokens and raw GitHub
-  response bodies are never persisted or logged.
+  size-bounded; only bounded GitHub URLs are kept as source links (over-long URLs
+  become null). Malformed records (invalid timestamp, over-long source id) are
+  skipped rather than failing the batch. Tokens and raw GitHub response bodies are
+  never persisted or logged.
 - **Correlation only:** captured rows never approve, authorise, promote, dispatch
   or deploy a release, and do not replace GitHub release workflow checks. Control
   Portal shows up to the 200 most recently captured rows and discloses that limit.
@@ -295,7 +323,7 @@ select repository, release_sha, environment, evidence_type, status,
 | `engineering_alert_worker_failed` | Engineering alert worker database/planning failure | Job lease records `failed`; inspect worker logs and database migrations. |
 | `engineering_alert_claim_failed` | Alert worker could not claim the `engineering_alerts` job lease | Worker logs `engineering.telegram_claim_failed`; inspect engineering job lease table, grants and migrations. |
 | `github_http_failed` / `github_network_failed` / `github_timeout` | Read-only GitHub evidence poll failed | Evidence worker lease records `failed`; review token/permissions, repository and GitHub availability, then retry on the next poll. No token is logged. |
-| `github_rate_limited` | GitHub rate limit or secondary limit reached | Worker honours bounded `retry_after`/reset backoff; review token scope/rate budget. |
+| `github_rate_limited` | GitHub rate limit or secondary limit reached | Worker honours the bounded `retry_after`/reset hint by delaying the next run up to at least the poll interval (capped at 1 hour); review token scope/rate budget. |
 | `github_response_invalid` / `github_response_too_large` | GitHub returned an invalid or unbounded response | Treat as an adapter/GitHub shape defect; response reads are capped at 2 MB. |
 | `github_repository_invalid` / `github_token_invalid` / `github_workflow_invalid` / `github_issue_invalid` | Invalid evidence worker configuration or request input | Disables only the evidence worker while misconfigured; correct configuration. |
 | `engineering_release_evidence_claim_failed` | Evidence worker could not claim the `engineering_release_evidence` job lease | Worker logs `engineering.release_evidence_claim_failed`; inspect job leases, grants and migrations. |

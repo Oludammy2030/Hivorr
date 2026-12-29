@@ -78,6 +78,34 @@ describe("configuration contract", () => {
     expect(byName.get("MAPBOX_MAX_RETRIES")?.description).toContain("0-3")
   })
 
+  it("records the read-only GitHub release-evidence keys with the token optional and server-only", () => {
+    const byName = new Map(contract.keys.map((entry) => [entry.name, entry]))
+    expect(byName.get("ENGINEERING_GITHUB_TOKEN")).toMatchObject({
+      source: "config",
+      classification: "secret",
+      requiredIn: [],
+    })
+    for (const name of [
+      "ENGINEERING_GITHUB_REPOSITORY",
+      "ENGINEERING_GITHUB_FOUNDER_LOGIN",
+      "ENGINEERING_GITHUB_POLL_INTERVAL_MS",
+      "ENGINEERING_GITHUB_REQUEST_TIMEOUT_MS",
+      "ENGINEERING_GITHUB_RUNS_LIMIT",
+    ]) {
+      expect(byName.get(name)).toMatchObject({
+        source: "config",
+        classification: "public",
+        requiredIn: [],
+      })
+    }
+    expect(parseEnvTemplate(envExample).get("ENGINEERING_GITHUB_TOKEN")).toBe("")
+    const clientSources = [
+      readFileSync(new URL("../src/app/api-client.ts", import.meta.url), "utf8"),
+      readFileSync(new URL("../apps/control/src/api.ts", import.meta.url), "utf8"),
+    ].join("\n")
+    expect(clientSources).not.toContain("ENGINEERING_GITHUB_TOKEN")
+  })
+
   it("leaves every secret placeholder empty", () => {
     const template = parseEnvTemplate(envExample)
     for (const entry of contract.keys) {

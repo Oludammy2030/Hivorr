@@ -10,8 +10,12 @@
 export const GITHUB_API_ORIGIN = "https://api.github.com"
 export const MAX_GITHUB_RESPONSE_BYTES = 2_000_000
 
-const REPOSITORY_PATTERN = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/
+const REPOSITORY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,39}\/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/
 const TOKEN_PATTERN = /^\S{1,500}$/
+
+export function isValidRepositoryName(value: string): boolean {
+  return REPOSITORY_PATTERN.test(value) && !value.includes("..") && !/\.($|\/)/.test(value)
+}
 
 export class GitHubError extends Error {
   constructor(
@@ -183,7 +187,7 @@ export class HttpGitHubClient implements GitHubReleaseClient {
   private readonly fetchImpl: typeof fetch
 
   constructor(options: HttpGitHubClientOptions) {
-    if (!REPOSITORY_PATTERN.test(options.repository)) {
+    if (!isValidRepositoryName(options.repository)) {
       throw new GitHubError("github_repository_invalid")
     }
     if (!TOKEN_PATTERN.test(options.token)) throw new GitHubError("github_token_invalid")
@@ -287,7 +291,7 @@ export class HttpGitHubClient implements GitHubReleaseClient {
       throw new GitHubError("github_issue_invalid")
     }
     const raw = await this.getJson(
-      `/repos/${this.repository}/issues/${issueNumber}/comments?per_page=100`,
+      `/repos/${this.repository}/issues/${issueNumber}/comments?sort=created&direction=desc&per_page=100`,
     )
     if (!Array.isArray(raw)) throw new GitHubError("github_response_invalid")
     return raw

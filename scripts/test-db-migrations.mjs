@@ -14489,7 +14489,13 @@ try {
        has_function_privilege('hivorr_api', 'admin.create_engineering_approval_request(uuid,text,uuid,text)', 'execute') as api_helper_exec,
        has_function_privilege('hivorr_worker', 'admin.create_engineering_approval_request(uuid,text,uuid,text)', 'execute') as worker_helper_exec,
        has_function_privilege('public', 'admin.decide_approval(uuid,uuid,text,text)', 'execute') as public_decide_approval_exec,
-       has_function_privilege('hivorr_api', 'admin.decide_approval(uuid,uuid,text,text)', 'execute') as api_decide_approval_exec`,
+       has_function_privilege('hivorr_api', 'admin.decide_approval(uuid,uuid,text,text)', 'execute') as api_decide_approval_exec,
+       has_function_privilege('public', 'engineering.guard_release_evidence()', 'execute') as public_guard_exec,
+       has_function_privilege('hivorr_api', 'engineering.guard_release_evidence()', 'execute') as api_guard_exec,
+       has_function_privilege('hivorr_worker', 'engineering.guard_release_evidence()', 'execute') as worker_guard_exec,
+       has_function_privilege('public', 'engineering.reject_release_evidence_truncate()', 'execute') as public_truncate_exec,
+       has_function_privilege('hivorr_api', 'engineering.reject_release_evidence_truncate()', 'execute') as api_truncate_exec,
+       has_function_privilege('hivorr_worker', 'engineering.reject_release_evidence_truncate()', 'execute') as worker_truncate_exec`,
   )
   assert(
     engineeringGrants.rows[0].public_exec === false &&
@@ -14533,11 +14539,17 @@ try {
       engineeringGrants.rows[0].api_release_insert === false &&
       engineeringGrants.rows[0].api_release_update === false &&
       engineeringGrants.rows[0].api_release_delete === false &&
-      engineeringGrants.rows[0].worker_release_select === true &&
+      engineeringGrants.rows[0].worker_release_select === false &&
       engineeringGrants.rows[0].worker_release_insert === true &&
       engineeringGrants.rows[0].worker_release_update === false &&
       engineeringGrants.rows[0].worker_release_delete === false &&
       engineeringGrants.rows[0].readonly_release_select === false &&
+      engineeringGrants.rows[0].public_guard_exec === false &&
+      engineeringGrants.rows[0].api_guard_exec === false &&
+      engineeringGrants.rows[0].worker_guard_exec === false &&
+      engineeringGrants.rows[0].public_truncate_exec === false &&
+      engineeringGrants.rows[0].api_truncate_exec === false &&
+      engineeringGrants.rows[0].worker_truncate_exec === false &&
       engineeringGrants.rows[0].public_request_exec === false &&
       engineeringGrants.rows[0].api_request_exec === true &&
       engineeringGrants.rows[0].worker_request_exec === false &&
@@ -14702,10 +14714,20 @@ try {
       `insert into engineering.release_evidence
          (repository, release_sha, environment, evidence_type, source_id, fingerprint,
           status, title, occurred_at)
-       values ('bad repository', $1, 'staging', 'staging_verification', 'run:1', $2, 'ok', 'title', now())`,
+       values ('../..', $1, 'staging', 'staging_verification', 'run:1', $2, 'ok', 'title', now())`,
       [releaseEvidenceValid.sha, "1".repeat(64)],
       "23514",
-      "release evidence repository format is constrained",
+      "release evidence repository rejects dot-segment traversal",
+      "release_evidence_repository_check",
+    )
+    await expectEngineeringDbError(
+      `insert into engineering.release_evidence
+         (repository, release_sha, environment, evidence_type, source_id, fingerprint,
+          status, title, occurred_at)
+       values ('owner/repo.', $1, 'staging', 'staging_verification', 'run:1', $2, 'ok', 'title', now())`,
+      [releaseEvidenceValid.sha, "1".repeat(64)],
+      "23514",
+      "release evidence repository rejects trailing dot segments",
       "release_evidence_repository_check",
     )
     await expectEngineeringDbError(
@@ -14725,8 +14747,38 @@ try {
        values ($1, $2, 'development', 'staging_verification', 'run:1', $3, 'ok', 'title', now())`,
       [releaseEvidenceValid.repository, releaseEvidenceValid.sha, "3".repeat(64)],
       "23514",
-      "release evidence environment is constrained to staging or production",
+      "release evidence environment is constrained to staging, production or release",
       "release_evidence_environment_check",
+    )
+    await expectEngineeringDbError(
+      `insert into engineering.release_evidence
+         (repository, release_sha, environment, evidence_type, source_id, fingerprint,
+          status, title, occurred_at)
+       values ($1, $2, 'production', 'staging_verification', 'run:1', $3, 'ok', 'title', now())`,
+      [releaseEvidenceValid.repository, releaseEvidenceValid.sha, "3".repeat(64)],
+      "23514",
+      "release evidence type and environment must be consistent",
+      "release_evidence_environment_consistency",
+    )
+    await expectEngineeringDbError(
+      `insert into engineering.release_evidence
+         (repository, release_sha, environment, evidence_type, source_id, fingerprint,
+          status, title, occurred_at)
+       values ($1, $2, 'staging', 'founder_approval', 'issue:1:comment:1', $3, 'pending', 'title', now())`,
+      [releaseEvidenceValid.repository, releaseEvidenceValid.sha, "3".repeat(64)],
+      "23514",
+      "founder approval evidence must be consistent with its release environment and status",
+      "release_evidence_environment_consistency",
+    )
+    await expectEngineeringDbError(
+      `insert into engineering.release_evidence
+         (repository, release_sha, environment, evidence_type, source_id, fingerprint,
+          status, title, occurred_at)
+       values ($1, $2, 'release', 'founder_approval', 'issue:1:comment:1', $3, 'pending', 'title', now())`,
+      [releaseEvidenceValid.repository, releaseEvidenceValid.sha, "3".repeat(64)],
+      "23514",
+      "founder approval evidence status must be approved",
+      "release_evidence_founder_status_check",
     )
     await expectEngineeringDbError(
       `insert into engineering.release_evidence
@@ -14736,7 +14788,6 @@ try {
       [releaseEvidenceValid.repository, releaseEvidenceValid.sha, "4".repeat(64)],
       "23514",
       "release evidence type is constrained",
-      "release_evidence_evidence_type_check",
     )
     await expectEngineeringDbError(
       `insert into engineering.release_evidence
@@ -14747,6 +14798,17 @@ try {
       [releaseEvidenceValid.repository, releaseEvidenceValid.sha, "5".repeat(64)],
       "23514",
       "release evidence URL must be a bounded GitHub URL",
+      "release_evidence_url_check",
+    )
+    await expectEngineeringDbError(
+      `insert into engineering.release_evidence
+         (repository, release_sha, environment, evidence_type, source_id, fingerprint,
+          status, title, url, occurred_at)
+       values ($1, $2, 'staging', 'staging_verification', 'run:1', $3, 'ok', 'title',
+               'https://github.com/' || repeat('u', 490), now())`,
+      [releaseEvidenceValid.repository, releaseEvidenceValid.sha, "5".repeat(64)],
+      "23514",
+      "release evidence URL is bounded to 500 characters",
       "release_evidence_url_check",
     )
     await expectEngineeringDbError(
@@ -14763,6 +14825,17 @@ try {
     await expectEngineeringDbError(
       `insert into engineering.release_evidence
          (repository, release_sha, environment, evidence_type, source_id, fingerprint,
+          status, title, payload, occurred_at)
+       values ($1, $2, 'staging', 'staging_verification', 'run:1', $3, 'ok', 'title',
+               jsonb_build_object('blob', repeat('x', 16385)), now())`,
+      [releaseEvidenceValid.repository, releaseEvidenceValid.sha, "6".repeat(64)],
+      "23514",
+      "release evidence payload object is limited to 16 KB",
+      "release_evidence_payload_check",
+    )
+    await expectEngineeringDbError(
+      `insert into engineering.release_evidence
+         (repository, release_sha, environment, evidence_type, source_id, fingerprint,
           status, title, occurred_at)
        values ($1, $2, 'staging', 'staging_verification', 'run:1', $3, 'ok', repeat('t', 201), now())`,
       [releaseEvidenceValid.repository, releaseEvidenceValid.sha, "7".repeat(64)],
@@ -14770,15 +14843,65 @@ try {
       "release evidence title is bounded",
       "release_evidence_title_check",
     )
+    await expectEngineeringDbError(
+      `insert into engineering.release_evidence
+         (repository, release_sha, environment, evidence_type, source_id, fingerprint,
+          status, title, summary, occurred_at)
+       values ($1, $2, 'staging', 'staging_verification', 'run:1', $3, 'ok', 'title', repeat('s', 1001), now())`,
+      [releaseEvidenceValid.repository, releaseEvidenceValid.sha, "7".repeat(64)],
+      "23514",
+      "release evidence summary is bounded",
+      "release_evidence_summary_check",
+    )
+    await expectEngineeringDbError(
+      `insert into engineering.release_evidence
+         (repository, release_sha, environment, evidence_type, source_id, fingerprint,
+          status, title, occurred_at)
+       values ($1, $2, 'staging', 'staging_verification', '', $3, 'ok', 'title', now())`,
+      [releaseEvidenceValid.repository, releaseEvidenceValid.sha, "7".repeat(64)],
+      "23514",
+      "release evidence source id must be non-empty and bounded",
+      "release_evidence_source_id_check",
+    )
+    await expectEngineeringDbError(
+      `insert into engineering.release_evidence
+         (repository, release_sha, environment, evidence_type, source_id, fingerprint,
+          status, title, occurred_at)
+       values ($1, $2, 'staging', 'staging_verification', repeat('i', 201), $3, 'ok', 'title', now())`,
+      [releaseEvidenceValid.repository, releaseEvidenceValid.sha, "7".repeat(64)],
+      "23514",
+      "release evidence source id is limited to 200 characters",
+      "release_evidence_source_id_check",
+    )
+    await expectEngineeringDbError(
+      `insert into engineering.release_evidence
+         (repository, release_sha, environment, evidence_type, source_id, fingerprint,
+          status, title, occurred_at)
+       values ($1, $2, 'staging', 'staging_verification', 'run:1', 'not-a-fingerprint', 'ok', 'title', now())`,
+      [releaseEvidenceValid.repository, releaseEvidenceValid.sha],
+      "23514",
+      "release evidence fingerprint is a 64-character lowercase hex digest",
+      "release_evidence_fingerprint_check",
+    )
+    await expectEngineeringDbError(
+      `insert into engineering.release_evidence
+         (repository, release_sha, environment, evidence_type, source_id, fingerprint,
+          status, title, occurred_at)
+       values ($1, $2, 'staging', 'staging_verification', 'run:1', $3, repeat('x', 81), 'title', now())`,
+      [releaseEvidenceValid.repository, releaseEvidenceValid.sha, "7".repeat(64)],
+      "23514",
+      "release evidence status is bounded",
+      "release_evidence_status_check",
+    )
 
     await testClient.query("set local role hivorr_worker")
-    const insertedEvidence = await testClient.query(
-      `${insertReleaseEvidenceSql} returning id`,
-      releaseEvidenceParams,
-    )
+    const insertedEvidence = await testClient.query(insertReleaseEvidenceSql, releaseEvidenceParams)
     await testClient.query("reset role")
     assert(insertedEvidence.rowCount === 1, "worker role can append release evidence")
-    const evidenceId = insertedEvidence.rows[0].id
+    const evidenceIdRow = await testClient.query(
+      "select id from engineering.release_evidence where source_id = 'run:123'",
+    )
+    const evidenceId = evidenceIdRow.rows[0].id
     await expectEngineeringDbError(
       insertReleaseEvidenceSql,
       releaseEvidenceParams,

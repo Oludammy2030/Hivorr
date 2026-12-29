@@ -6,6 +6,7 @@ import {
   activeDecisionAdvisories,
   decisionConfirmLabel,
   EngineeringUpdatePage,
+  releaseEvidenceStatusTone,
 } from "../apps/control/src/EngineeringUpdatePage"
 
 const overview: EngineeringOverview = {
@@ -125,13 +126,14 @@ const overview: EngineeringOverview = {
       id: "e2",
       repository: "Oludammy2030/Hivorr",
       releaseSha: "a".repeat(40),
-      environment: "staging",
+      environment: "release",
       evidenceType: "founder_approval",
       sourceId: "issue:12:comment:456",
       fingerprint: "c".repeat(64),
       status: "approved",
-      title: "Founder approved release aaaaaaa",
-      summary: "Founder approval comment by founder on release issue #12.",
+      title: "Founder approval snapshot for aaaaaaa",
+      summary:
+        "Point-in-time snapshot of a founder approval comment by founder on release issue #12.",
       url: "https://github.com/Oludammy2030/Hivorr/issues/12#issuecomment-456",
       occurredAt: "2026-12-26T01:00:00.000Z",
       capturedAt: "2026-12-26T01:05:00.000Z",
@@ -192,25 +194,73 @@ describe("EngineeringUpdatePage truthfulness", () => {
     expect(html).toContain("Release evidence")
     expect(html).toContain("Staging verification succeeded: aaaaaaa")
     expect(html).toContain("Staging verification")
+    expect(html).toContain("Founder approval snapshot")
     expect(html).toContain("Founder approval")
+    expect(html).toContain(">Release</td>")
     expect(html).toContain("Open on GitHub")
     expect(html).toContain("https://github.com/Oludammy2030/Hivorr/actions/runs/123")
     expect(html).toContain("GitHub remains the deployment authority")
     expect(html).toContain("cannot approve, promote, dispatch or deploy a release")
+    expect(html).toContain("Rows are point-in-time snapshots")
     expect(html).toContain("Shows up to 200 most recently captured evidence rows")
-    expect(html).not.toContain("Dispatch workflow")
-    expect(html).not.toContain("Promote to production")
+    expect(html).not.toContain('type="submit"')
   })
 
-  it("explains disabled or not-yet-captured release evidence truthfully", () => {
+  it("explains empty release evidence without implying capture is disabled", () => {
     const html = renderToStaticMarkup(
       <EngineeringUpdatePage
         initialData={{ ...overview, releaseEvidence: [] }}
         initialTab="evidence"
       />,
     )
-    expect(html).toContain("No GitHub release evidence has been captured")
-    expect(html).toContain("Evidence capture is disabled until the worker is configured")
+    expect(html).toContain("No GitHub release evidence has been captured yet")
+    expect(html).toContain("an empty list may also mean no qualifying GitHub release activity")
+    expect(html).not.toContain("Evidence capture is disabled until")
+
+    const omitted = renderToStaticMarkup(
+      <EngineeringUpdatePage
+        initialData={{ ...overview, releaseEvidence: undefined }}
+        initialTab="evidence"
+      />,
+    )
+    expect(omitted).toContain("No GitHub release evidence has been captured yet")
+    expect(omitted).toContain("Check the evidence job lease and worker logs")
+  })
+
+  it("tones production evidence by terminal state rather than flagging in-progress runs as danger", () => {
+    const base = overview.releaseEvidence![0]
+    expect(
+      releaseEvidenceStatusTone({
+        ...base,
+        evidenceType: "production_deployment",
+        environment: "production",
+        status: "success",
+      }),
+    ).toBe("chip chip-ok")
+    expect(
+      releaseEvidenceStatusTone({
+        ...base,
+        evidenceType: "production_deployment",
+        environment: "production",
+        status: "failure",
+      }),
+    ).toBe("chip chip-danger")
+    expect(
+      releaseEvidenceStatusTone({
+        ...base,
+        evidenceType: "production_deployment",
+        environment: "production",
+        status: "in_progress",
+      }),
+    ).toBe("chip")
+    expect(
+      releaseEvidenceStatusTone({
+        ...base,
+        evidenceType: "founder_approval",
+        environment: "release",
+        status: "approved",
+      }),
+    ).toBe("chip chip-ok")
   })
 
   it("shows decisions with evidence and truthful non-deployment wording", () => {

@@ -2030,7 +2030,7 @@ export const engineeringReleaseEvidenceViewResponse = z.object({
   id: z.string(),
   repository: z.string(),
   releaseSha: z.string(),
-  environment: z.enum(["staging", "production"]),
+  environment: z.enum(["staging", "production", "release"]),
   evidenceType: z.enum([
     "staging_verification",
     "release_candidate",
@@ -2113,7 +2113,7 @@ export const engineeringOverviewResponse = z.object({
     }),
   ),
   decisions: z.array(engineeringDecisionViewResponse).optional(),
-  releaseEvidence: z.array(engineeringReleaseEvidenceViewResponse).optional(),
+  releaseEvidence: z.array(engineeringReleaseEvidenceViewResponse).max(200).optional(),
   sources: z.array(
     z.object({
       source: z.string(),

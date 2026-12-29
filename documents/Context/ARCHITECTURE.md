@@ -1185,16 +1185,25 @@ DAT-33 integration record: data read is bounded repository metadata only (workfl
 status/SHA/timestamps, release-candidate issue state/number/title/SHA reference, founder
 `/approve-release <sha>` comment metadata, production deployment run status) and data persisted is
 bounded sanitised evidence rows (`engineering.release_evidence`, append-only with forced RLS,
-owner/API/worker grants, immutable update/delete/truncate triggers and a 16 KB JSON payload bound);
-classification is Internal operational/governance metadata, excluding tokens, raw API response
-bodies and any requester credentials. Configuration is optional and worker-only
-(`ENGINEERING_GITHUB_REPOSITORY`, read-only `ENGINEERING_GITHUB_TOKEN`,
+owner/API read and worker insert-only grants, immutable update/delete/truncate triggers, a 16 KB
+JSON payload bound and evidence-type/environment consistency checks); classification is Internal
+operational/governance metadata, excluding tokens, raw API response bodies and any requester
+credentials. Environments are `staging` (staging verification), `production` (production workflow
+runs) and `release` (release-candidate issues and founder approval snapshots). Approval correlation
+mirrors the canonical founder gate (trimmed first-line exact `/approve-release <sha>`, issue body
+reference, latest founder command per issue) over the newest 100 comments per issue; rows are
+point-in-time snapshots and never replace the gate. Production workflow runs are keyed to the
+observed workflow ref `head_sha` with an explicit unverified marker because GitHub REST does not
+expose `workflow_dispatch` inputs to this read-only client. Configuration is optional and
+worker-only (`ENGINEERING_GITHUB_REPOSITORY`, read-only `ENGINEERING_GITHUB_TOKEN`,
 `ENGINEERING_GITHUB_FOUNDER_LOGIN`); unset or malformed values disable only the evidence worker
 (logged as `worker.engineering_github_disabled`) with no GitHub network call. The token is never
 logged, persisted, included in evidence or exposed to API/client code; failures use stable
-sanitised error codes with bounded rate-limit backoff; the exit path is unsetting the configuration
-and restarting/scaling the worker, with production activation separately authorised. Captured
-evidence is informational correlation only and never authorises or performs an update,
+sanitised error codes, request timeouts, a bounded 2 MB response read and bounded rate-limit
+backoff; the exit path is unsetting the configuration and restarting/scaling the worker, with
+production activation separately authorised. Staging/production secret staging for these keys is
+not wired by the existing deployment workflows and requires separate founder authorisation.
+Captured evidence is informational correlation only and never authorises or performs an update,
 installation, deployment or release promotion.
 
 ### 9.3 How modules communicate

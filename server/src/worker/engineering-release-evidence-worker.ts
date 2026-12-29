@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto"
 
-import type {
-  GitHubComment,
-  GitHubIssue,
-  GitHubReleaseClient,
-  GitHubWorkflowRun,
+import {
+  GitHubError,
+  type GitHubComment,
+  type GitHubIssue,
+  type GitHubReleaseClient,
+  type GitHubWorkflowRun,
 } from "../integrations/github"
 import type {
   EngineeringReleaseEvidenceDraft,
@@ -19,7 +20,6 @@ export interface EngineeringReleaseEvidenceLogger {
 
 export interface EngineeringReleaseEvidenceWorkerOptions {
   readonly pollIntervalMs: number
-  readonly batchSize: number
   readonly runsLimit: number
   readonly repository: string
   readonly founderLogin: string
@@ -32,8 +32,16 @@ export interface EngineeringReleaseEvidenceRunResult {
   readonly inserted: number
 }
 
+export interface ReleaseEvidenceLeaseInput {
+  readonly workerLeaseMs: number
+  readonly pollIntervalMs: number
+  readonly requestTimeoutMs: number
+  readonly runsLimit: number
+}
+
 const SHA_PATTERN = /\b[0-9a-f]{40}\b/g
-const APPROVE_RELEASE_PATTERN = /\/approve-release\s+([0-9a-f]{40})\b/gi
+const APPROVAL_PATTERN = /^\/approve-release\s+([0-9a-f]{40})$/
+const MAX_GITHUB_URL_LENGTH = 500
 
 function oneLine(value: string, max: number): string {
   const normalized = value.replace(/\s+/g, " ").trim()
@@ -49,9 +57,38 @@ function fingerprintOf(value: unknown): string {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex")
 }
 
-function releaseShasInIssue(issue: GitHubIssue): readonly string[] {
+function validIso(value: string): string | null {
+  if (!value) return null
+  const parsed = Date.parse(value)
+  if (!Number.isFinite(parsed)) return null
+  return new Date(parsed).toISOString()
+}
+
+function githubUrl(value: string): string | null {
+  if (!value.startsWith("https://github.com/")) return null
+  if (value.length > MAX_GITHUB_URL_LENGTH) return null
+  return value
+}
+
+function sourceIdWithinBound(value: string): boolean {
+  return value.length >= 1 && value.length <= 200
+}
+
+/**
+ * Mirrors the canonical founder release-approval policy
+ * (`scripts/lib/founder-approval.mjs`): the command must be the trimmed first
+ * line of the comment, lowercase 40-hex SHA, with no extra words.
+ */
+export function parseApprovalCommand(body: string): string | null {
+  if (typeof body !== "string") return null
+  const firstLine = body.trim().split(/\r?\n/, 1)[0].trim()
+  const match = APPROVAL_PATTERN.exec(firstLine)
+  return match ? match[1] : null
+}
+
+function issueBodyShas(issue: GitHubIssue): readonly string[] {
   const found = new Set<string>()
-  for (const match of `${issue.title}\n${issue.body}`.matchAll(SHA_PATTERN)) {
+  for (const match of issue.body.matchAll(SHA_PATTERN)) {
     found.add(match[0])
   }
   return [...found].slice(0, 20)
@@ -63,12 +100,16 @@ function stagingDraft(
 ): EngineeringReleaseEvidenceDraft | null {
   if (!/^[0-9a-f]{40}$/.test(run.headSha)) return null
   if (run.status !== "completed" || run.conclusion !== "success") return null
+  const sourceId = `run:${run.id}`
+  const occurredAt = validIso(run.updatedAt)
+  const status = oneLine(run.conclusion, 80)
+  if (!sourceIdWithinBound(sourceId) || !occurredAt || !status) return null
   return {
     repository,
     releaseSha: run.headSha,
     environment: "staging",
     evidenceType: "staging_verification",
-    sourceId: `run:${run.id}`,
+    sourceId,
     fingerprint: fingerprintOf({
       status: run.status,
       conclusion: run.conclusion,
@@ -77,14 +118,14 @@ function stagingDraft(
       event: run.event,
       headBranch: run.headBranch,
     }),
-    status: run.conclusion,
+    status,
     title: oneLine(`Staging verification succeeded: ${shortSha(run.headSha)}`, 200),
     summary: oneLine(
       `${run.workflowName || "Staging deployment gate"} run #${run.runNumber} succeeded from ${run.headBranch ?? "unknown branch"}.`,
       1000,
     ),
-    url: run.htmlUrl.startsWith("https://github.com/") ? run.htmlUrl.slice(0, 500) : null,
-    occurredAt: run.updatedAt,
+    url: githubUrl(run.htmlUrl),
+    occurredAt,
     payload: {
       runId: run.id,
       runNumber: run.runNumber,
@@ -100,34 +141,39 @@ function productionDraft(
   run: GitHubWorkflowRun,
 ): EngineeringReleaseEvidenceDraft | null {
   if (!/^[0-9a-f]{40}$/.test(run.headSha)) return null
-  const status = run.conclusion ?? run.status
-  if (!status) return null
+  const sourceId = `run:${run.id}`
+  const occurredAt = validIso(run.updatedAt)
+  const status = oneLine(run.conclusion ?? run.status, 80)
+  if (!sourceIdWithinBound(sourceId) || !occurredAt || !status) return null
   return {
     repository,
     releaseSha: run.headSha,
     environment: "production",
     evidenceType: "production_deployment",
-    sourceId: `run:${run.id}`,
+    sourceId,
     fingerprint: fingerprintOf({
       status: run.status,
       conclusion: run.conclusion,
       updatedAt: run.updatedAt,
       headSha: run.headSha,
       event: run.event,
+      shaBasis: "workflow_ref_head",
     }),
-    status: oneLine(status, 80),
-    title: oneLine(`Production deployment ${status}: ${shortSha(run.headSha)}`, 200),
+    status,
+    title: oneLine(`Production workflow run ${status} on ref ${shortSha(run.headSha)}`, 200),
     summary: oneLine(
-      `${run.workflowName || "Production deployment"} run #${run.runNumber} is ${status}.`,
+      `${run.workflowName || "Production deployment"} run #${run.runNumber} is ${status} for the workflow ref commit. GitHub REST does not expose the dispatched release_sha input to this read-only client; verify the promoted release input on GitHub.`,
       1000,
     ),
-    url: run.htmlUrl.startsWith("https://github.com/") ? run.htmlUrl.slice(0, 500) : null,
-    occurredAt: run.updatedAt,
+    url: githubUrl(run.htmlUrl),
+    occurredAt,
     payload: {
       runId: run.id,
       runNumber: run.runNumber,
       workflowName: oneLine(run.workflowName, 120),
       event: oneLine(run.event, 80),
+      shaBasis: "workflow_ref_head",
+      releaseShaVerified: false,
     },
   }
 }
@@ -136,24 +182,30 @@ function issueDraft(
   repository: string,
   issue: GitHubIssue,
   sha: string,
-): EngineeringReleaseEvidenceDraft {
+): EngineeringReleaseEvidenceDraft | null {
+  const sourceId = `issue:${issue.number}`
+  const occurredAt = validIso(issue.updatedAt)
+  if (!sourceIdWithinBound(sourceId) || !occurredAt) return null
+  const status = oneLine(issue.state, 80) || "unknown"
+  const title = oneLine(`Release issue #${issue.number}: ${issue.title}`, 200)
+  if (!title) return null
   return {
     repository,
     releaseSha: sha,
-    environment: "staging",
+    environment: "release",
     evidenceType: "release_candidate",
-    sourceId: `issue:${issue.number}`,
+    sourceId,
     fingerprint: fingerprintOf({
       state: issue.state,
       title: issue.title,
       updatedAt: issue.updatedAt,
       sha,
     }),
-    status: oneLine(issue.state, 80),
-    title: oneLine(`Release issue #${issue.number}: ${issue.title}`, 200),
-    summary: oneLine(`GitHub release-candidate issue #${issue.number} is ${issue.state}.`, 1000),
-    url: issue.htmlUrl.startsWith("https://github.com/") ? issue.htmlUrl.slice(0, 500) : null,
-    occurredAt: issue.updatedAt,
+    status,
+    title,
+    summary: oneLine(`GitHub release-candidate issue #${issue.number} is ${status}.`, 1000),
+    url: githubUrl(issue.htmlUrl),
+    occurredAt,
     payload: {
       issueNumber: issue.number,
       state: oneLine(issue.state, 40),
@@ -166,13 +218,16 @@ function approvalDraft(
   issue: GitHubIssue,
   comment: GitHubComment,
   sha: string,
-): EngineeringReleaseEvidenceDraft {
+): EngineeringReleaseEvidenceDraft | null {
+  const sourceId = `issue:${issue.number}:comment:${comment.id}`
+  const occurredAt = validIso(comment.createdAt)
+  if (!sourceIdWithinBound(sourceId) || !occurredAt) return null
   return {
     repository,
     releaseSha: sha,
-    environment: "staging",
+    environment: "release",
     evidenceType: "founder_approval",
-    sourceId: `issue:${issue.number}:comment:${comment.id}`,
+    sourceId,
     fingerprint: fingerprintOf({
       sha,
       commentId: comment.id,
@@ -181,36 +236,34 @@ function approvalDraft(
       updatedAt: comment.updatedAt,
     }),
     status: "approved",
-    title: oneLine(`Founder approved release ${shortSha(sha)}`, 200),
+    title: oneLine(`Founder approval snapshot for ${shortSha(sha)}`, 200),
     summary: oneLine(
-      `Founder approval comment by ${comment.authorLogin} on release issue #${issue.number}.`,
+      `Point-in-time snapshot of a founder approval comment by ${comment.authorLogin} on release issue #${issue.number}; verify current approval state in GitHub.`,
       1000,
     ),
-    url: comment.htmlUrl.startsWith("https://github.com/") ? comment.htmlUrl.slice(0, 500) : null,
-    occurredAt: comment.createdAt,
+    url: githubUrl(comment.htmlUrl),
+    occurredAt,
     payload: {
       issueNumber: issue.number,
       commentId: comment.id,
       author: oneLine(comment.authorLogin, 80),
+      edited: comment.updatedAt !== comment.createdAt,
     },
   }
 }
 
-function approvalShas(comment: GitHubComment, issueShas: readonly string[]): readonly string[] {
-  const found = new Set<string>()
-  for (const match of comment.body.matchAll(APPROVE_RELEASE_PATTERN)) {
-    const sha = match[1].toLowerCase()
-    if (issueShas.includes(sha)) found.add(sha)
-  }
-  return [...found].slice(0, 5)
+function commentOrder(a: GitHubComment, b: GitHubComment): number {
+  const timeDelta = (Date.parse(a.createdAt) || 0) - (Date.parse(b.createdAt) || 0)
+  if (timeDelta !== 0) return timeDelta
+  return a.id.localeCompare(b.id, undefined, { numeric: true })
 }
 
 /**
  * Phase 4 read-only GitHub release evidence worker.
  *
  * Captures bounded immutable snapshots of staging verification, release issues,
- * founder release approvals and production deployment runs. It never writes to
- * GitHub, dispatches workflows or deploys anything.
+ * latest founder release approvals and production workflow runs. It never writes
+ * to GitHub, dispatches workflows or deploys anything.
  */
 export class EngineeringReleaseEvidenceWorker {
   private readonly timers = new Set<NodeJS.Timeout>()
@@ -259,6 +312,27 @@ export class EngineeringReleaseEvidenceWorker {
       })
   }
 
+  private async completeJob(
+    status: "succeeded" | "failed",
+    nextRunAt: Date,
+    errorCode: string | null,
+  ): Promise<void> {
+    try {
+      const completed = await this.repository.completeJob(status, nextRunAt, errorCode)
+      if (!completed) {
+        this.options.logger.warn({
+          message: "engineering.lease_lost",
+          jobKey: "engineering_release_evidence",
+        })
+      }
+    } catch {
+      this.options.logger.error({
+        message: "engineering.release_evidence_complete_failed",
+        errorCode: "engineering_release_evidence_complete_failed",
+      })
+    }
+  }
+
   async runOnce(): Promise<EngineeringReleaseEvidenceRunResult> {
     const skipped: EngineeringReleaseEvidenceRunResult = { claimedJob: false, inserted: 0 }
     if (!this.client.configured) return skipped
@@ -272,7 +346,7 @@ export class EngineeringReleaseEvidenceWorker {
       return skipped
     }
 
-    const now = this.now()
+    let inserted = 0
     try {
       const drafts: EngineeringReleaseEvidenceDraft[] = []
       const stagingRuns = await this.client.listWorkflowRuns(
@@ -296,22 +370,33 @@ export class EngineeringReleaseEvidenceWorker {
       const issues = await this.client.listReleaseCandidateIssues(this.options.runsLimit)
       const founder = this.options.founderLogin.toLowerCase()
       for (const issue of issues) {
-        const shas = releaseShasInIssue(issue)
+        const shas = issueBodyShas(issue)
         if (shas.length === 0) continue
-        for (const sha of shas) drafts.push(issueDraft(this.options.repository, issue, sha))
+        if (!validIso(issue.updatedAt) || !sourceIdWithinBound(`issue:${issue.number}`)) continue
+        for (const sha of shas) {
+          const draft = issueDraft(this.options.repository, issue, sha)
+          if (draft) drafts.push(draft)
+        }
         const comments = await this.client.listIssueComments(issue.number)
-        for (const comment of comments) {
-          if (comment.authorLogin.toLowerCase() !== founder) continue
-          for (const sha of approvalShas(comment, shas)) {
-            drafts.push(approvalDraft(this.options.repository, issue, comment, sha))
-          }
+        const founderCommands = comments
+          .filter((comment) => comment.authorLogin.toLowerCase() === founder)
+          .sort(commentOrder)
+          .map((comment) => ({ comment, sha: parseApprovalCommand(comment.body) }))
+          .filter(
+            (entry): entry is { readonly comment: GitHubComment; readonly sha: string } =>
+              entry.sha !== null,
+          )
+        const latest = founderCommands.at(-1)
+        if (latest && shas.includes(latest.sha)) {
+          const draft = approvalDraft(this.options.repository, issue, latest.comment, latest.sha)
+          if (draft) drafts.push(draft)
         }
       }
 
-      const inserted = await this.repository.insertEvidence(drafts)
-      await this.repository.completeJob(
+      inserted = await this.repository.insertEvidence(drafts)
+      await this.completeJob(
         "succeeded",
-        new Date(now.getTime() + this.options.pollIntervalMs),
+        new Date(this.now().getTime() + this.options.pollIntervalMs),
         null,
       )
       this.options.logger.info({
@@ -323,17 +408,30 @@ export class EngineeringReleaseEvidenceWorker {
       return { claimedJob: true, inserted }
     } catch (error) {
       const code = errorCodeOf(error)
-      await this.repository
-        .completeJob("failed", new Date(now.getTime() + this.options.pollIntervalMs), code)
-        .catch(() => undefined)
+      const retryMs = retryDelayMs(error, this.options.pollIntervalMs)
+      await this.completeJob("failed", new Date(this.now().getTime() + retryMs), code)
       this.options.logger.warn({
         message: "engineering.release_evidence_failed",
         errorCode: code,
         repository: this.options.repository,
       })
-      return { claimedJob: true, inserted: 0 }
+      return { claimedJob: true, inserted }
     }
   }
+}
+
+export function releaseEvidenceLeaseMs(input: ReleaseEvidenceLeaseInput): number {
+  const requests = Math.max(1, Math.min(50, Math.trunc(input.runsLimit))) + 3
+  const workBudgetMs = requests * (Math.max(1, input.requestTimeoutMs) + 1000) + 60_000
+  return Math.max(input.workerLeaseMs, input.pollIntervalMs * 2, workBudgetMs)
+}
+
+function retryDelayMs(error: unknown, pollIntervalMs: number): number {
+  if (error instanceof GitHubError && typeof error.retryAfterSeconds === "number") {
+    const hintMs = Math.max(1, Math.min(3_600, Math.trunc(error.retryAfterSeconds))) * 1000
+    return Math.max(pollIntervalMs, hintMs)
+  }
+  return pollIntervalMs
 }
 
 interface CodedError {

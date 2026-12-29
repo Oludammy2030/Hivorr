@@ -1702,7 +1702,7 @@ services | service_listings | published_at | timestamp with time zone | timestam
 services | service_listings | created_at | timestamp with time zone | timestamptz | NO | now()
 services | service_listings | updated_at | timestamp with time zone | timestamptz | NO | now()
 
-## constraints (1141)
+## constraints (1143)
 admin | access_denials | access_denials_created_by_fkey | f | FOREIGN KEY (created_by) REFERENCES identity.users(id) ON DELETE SET NULL
 admin | access_denials | access_denials_expiry_after_creation | c | CHECK (expires_at IS NULL OR expires_at > created_at)
 admin | access_denials | access_denials_permission_key_fkey | f | FOREIGN KEY (permission_key) REFERENCES admin.permissions(key) ON DELETE CASCADE
@@ -1974,13 +1974,15 @@ engineering | job_leases | job_leases_job_key_check | c | CHECK (job_key = ANY (
 engineering | job_leases | job_leases_last_status_check | c | CHECK (last_status IS NULL OR (last_status = ANY (ARRAY['succeeded'::text, 'failed'::text])))
 engineering | job_leases | job_leases_pkey | p | PRIMARY KEY (job_key)
 engineering | release_evidence | release_evidence_dedupe_key | u | UNIQUE (repository, release_sha, evidence_type, source_id, fingerprint)
-engineering | release_evidence | release_evidence_environment_check | c | CHECK (environment = ANY (ARRAY['staging'::text, 'production'::text]))
+engineering | release_evidence | release_evidence_environment_check | c | CHECK (environment = ANY (ARRAY['staging'::text, 'production'::text, 'release'::text]))
+engineering | release_evidence | release_evidence_environment_consistency | c | CHECK (evidence_type = 'staging_verification'::text AND environment = 'staging'::text OR evidence_type = 'production_deployment'::text AND environment = 'production'::text OR (evidence_type = ANY (ARRAY['release_candidate'::text, 'founder_approval'::text])) AND environment = 'release'::text)
 engineering | release_evidence | release_evidence_evidence_type_check | c | CHECK (evidence_type = ANY (ARRAY['staging_verification'::text, 'release_candidate'::text, 'founder_approval'::text, 'production_deployment'::text]))
 engineering | release_evidence | release_evidence_fingerprint_check | c | CHECK (fingerprint ~ '^[0-9a-f]{64}$'::text)
+engineering | release_evidence | release_evidence_founder_status_check | c | CHECK (evidence_type <> 'founder_approval'::text OR status = 'approved'::text)
 engineering | release_evidence | release_evidence_payload_check | c | CHECK (jsonb_typeof(payload) = 'object'::text AND octet_length(payload::text) <= 16384)
 engineering | release_evidence | release_evidence_pkey | p | PRIMARY KEY (id)
 engineering | release_evidence | release_evidence_release_sha_check | c | CHECK (release_sha ~ '^[0-9a-f]{40}$'::text)
-engineering | release_evidence | release_evidence_repository_check | c | CHECK (repository ~ '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'::text AND length(repository) <= 200)
+engineering | release_evidence | release_evidence_repository_check | c | CHECK (repository ~ '^[A-Za-z0-9][A-Za-z0-9_-]{0,39}/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$'::text AND repository !~ '\.\.'::text AND repository !~ '\.($|/)'::text AND length(repository) <= 200)
 engineering | release_evidence | release_evidence_source_id_check | c | CHECK (length(btrim(source_id)) >= 1 AND length(btrim(source_id)) <= 200)
 engineering | release_evidence | release_evidence_status_check | c | CHECK (length(btrim(status)) >= 1 AND length(btrim(status)) <= 80)
 engineering | release_evidence | release_evidence_summary_check | c | CHECK (length(summary) <= 1000)
@@ -3479,7 +3481,7 @@ services | review_responses | true | true
 services | reviews | true | true
 services | service_listings | true | true
 
-## policies (391)
+## policies (390)
 admin | access_denials | access_denials_select_own | PERMISSIVE | {hivorr_api} | SELECT | (user_id = platform.current_user_id()) | -
 admin | approval_decisions | approval_decisions_definer_insert | PERMISSIVE | {hivorr_migrator,postgres} | INSERT | - | true
 admin | approval_decisions | approval_decisions_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
@@ -3541,7 +3543,6 @@ engineering | job_leases | job_leases_worker_update | PERMISSIVE | {hivorr_worke
 engineering | release_evidence | release_evidence_definer_all | PERMISSIVE | {hivorr_migrator,postgres} | ALL | true | true
 engineering | release_evidence | release_evidence_select_api | PERMISSIVE | {hivorr_api} | SELECT | admin.actor_holds_platform_permission(platform.current_user_id(), 'admin.engineering.read'::text) | -
 engineering | release_evidence | release_evidence_worker_insert | PERMISSIVE | {hivorr_worker} | INSERT | - | true
-engineering | release_evidence | release_evidence_worker_select | PERMISSIVE | {hivorr_worker} | SELECT | true | -
 engineering | releases | releases_definer_all | PERMISSIVE | {hivorr_migrator,postgres} | ALL | true | true
 engineering | releases | releases_select_api | PERMISSIVE | {hivorr_api} | SELECT | admin.actor_holds_platform_permission(platform.current_user_id(), 'admin.engineering.read'::text) | -
 engineering | releases | releases_worker_insert | PERMISSIVE | {hivorr_worker} | INSERT | - | true
@@ -3872,7 +3873,7 @@ services | service_listings | service_listings_insert | PERMISSIVE | {public} | 
 services | service_listings | service_listings_select | PERMISSIVE | {public} | SELECT | ((platform.current_account_id() IS NOT NULL) AND ((status = 'PUBLISHED'::text) OR (professional_account_id = platform.current_account_id()))) | -
 services | service_listings | service_listings_update | PERMISSIVE | {public} | UPDATE | (professional_account_id = platform.current_account_id()) | (professional_account_id = platform.current_account_id())
 
-## table-grants (1348)
+## table-grants (1347)
 admin | access_denials | hivorr_api | SELECT | NO
 admin | access_denials | postgres | DELETE | YES
 admin | access_denials | postgres | INSERT | YES
@@ -4194,7 +4195,6 @@ engineering | job_leases | postgres | TRUNCATE | YES
 engineering | job_leases | postgres | UPDATE | YES
 engineering | release_evidence | hivorr_api | SELECT | NO
 engineering | release_evidence | hivorr_worker | INSERT | NO
-engineering | release_evidence | hivorr_worker | SELECT | NO
 engineering | release_evidence | postgres | DELETE | YES
 engineering | release_evidence | postgres | INSERT | YES
 engineering | release_evidence | postgres | REFERENCES | YES

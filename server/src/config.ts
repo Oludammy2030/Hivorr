@@ -2,6 +2,8 @@ import { hostname } from "node:os"
 
 import { z } from "zod"
 
+import { isValidRepositoryName } from "./integrations/github/github.adapter"
+
 export const DEPLOYMENT_ENVIRONMENTS = ["development", "test", "staging", "production"] as const
 
 export type DeploymentEnvironment = (typeof DEPLOYMENT_ENVIRONMENTS)[number]
@@ -274,7 +276,7 @@ const engineeringGithubEnvSchema = z.object({
     (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
     z
       .string()
-      .regex(/^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/)
+      .refine(isValidRepositoryName, { message: "Invalid GitHub repository name." })
       .optional(),
   ),
   ENGINEERING_GITHUB_TOKEN: z.preprocess(

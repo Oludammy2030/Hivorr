@@ -216466,6 +216466,7 @@
                       }
                     },
                     "releaseEvidence": {
+                      "maxItems": 200,
                       "type": "array",
                       "items": {
                         "type": "object",
@@ -216483,7 +216484,8 @@
                             "type": "string",
                             "enum": [
                               "staging",
-                              "production"
+                              "production",
+                              "release"
                             ]
                           },
                           "evidenceType": {
@@ -225875,6 +225877,7 @@
             }
           },
           "releaseEvidence": {
+            "maxItems": 200,
             "type": "array",
             "items": {
               "type": "object",
@@ -225892,7 +225895,8 @@
                   "type": "string",
                   "enum": [
                     "staging",
-                    "production"
+                    "production",
+                    "release"
                   ]
                 },
                 "evidenceType": {
@@ -226153,7 +226157,8 @@
             "type": "string",
             "enum": [
               "staging",
-              "production"
+              "production",
+              "release"
             ]
           },
           "evidenceType": {

@@ -115,21 +115,20 @@ describe("HttpGitHubClient", () => {
     expect(issues[0]).toMatchObject({ number: 12, state: "open", pullRequest: false })
   })
 
-  it("lists bounded issue comments and rejects invalid issue numbers", async () => {
+  it("lists bounded newest-first issue comments and rejects invalid issue numbers", async () => {
     const fetchImpl = vi.fn(async (input: string | URL | Request) => {
       expect(String(input)).toBe(
-        "https://api.github.com/repos/Oludammy2030/Hivorr/issues/12/comments?per_page=100",
+        "https://api.github.com/repos/Oludammy2030/Hivorr/issues/12/comments?sort=created&direction=desc&per_page=100",
       )
-      return jsonResponse([
-        {
-          id: 456,
-          body: "/approve-release " + "a".repeat(40),
-          html_url: "https://github.com/Oludammy2030/Hivorr/issues/12#issuecomment-456",
-          user: { login: "Oludammy2030" },
-          created_at: "2026-12-26T01:00:00.000Z",
-          updated_at: "2026-12-26T01:00:00.000Z",
-        },
-      ])
+      const comments = Array.from({ length: 120 }, (_, index) => ({
+        id: 456 + index,
+        body: index === 0 ? "/approve-release " + "a".repeat(40) : "comment",
+        html_url: `https://github.com/Oludammy2030/Hivorr/issues/12#issuecomment-${456 + index}`,
+        user: { login: "Oludammy2030" },
+        created_at: `2026-12-26T01:${String(index % 60).padStart(2, "0")}:00.000Z`,
+        updated_at: `2026-12-26T01:${String(index % 60).padStart(2, "0")}:00.000Z`,
+      }))
+      return jsonResponse(comments)
     })
     const client = new HttpGitHubClient({
       token: TOKEN,
@@ -138,16 +137,16 @@ describe("HttpGitHubClient", () => {
       fetchImpl: fetchImpl as unknown as typeof fetch,
     })
 
-    await expect(client.listIssueComments(12)).resolves.toEqual([
-      {
-        id: "456",
-        body: "/approve-release " + "a".repeat(40),
-        htmlUrl: "https://github.com/Oludammy2030/Hivorr/issues/12#issuecomment-456",
-        authorLogin: "Oludammy2030",
-        createdAt: "2026-12-26T01:00:00.000Z",
-        updatedAt: "2026-12-26T01:00:00.000Z",
-      },
-    ])
+    const comments = await client.listIssueComments(12)
+    expect(comments).toHaveLength(100)
+    expect(comments[0]).toEqual({
+      id: "456",
+      body: "/approve-release " + "a".repeat(40),
+      htmlUrl: "https://github.com/Oludammy2030/Hivorr/issues/12#issuecomment-456",
+      authorLogin: "Oludammy2030",
+      createdAt: "2026-12-26T01:00:00.000Z",
+      updatedAt: "2026-12-26T01:00:00.000Z",
+    })
     await expect(client.listIssueComments(0)).rejects.toMatchObject({
       code: "github_issue_invalid",
     })
@@ -156,23 +155,58 @@ describe("HttpGitHubClient", () => {
     })
   })
 
+  it("clamps requested list limits to the bounded maximum", async () => {
+    const fetchImpl = vi.fn(async (input: string | URL | Request) => {
+      expect(String(input)).toBe(
+        "https://api.github.com/repos/Oludammy2030/Hivorr/actions/workflows/deploy-staging.yml/runs?per_page=50",
+      )
+      return jsonResponse({ workflow_runs: [] })
+    })
+    const client = new HttpGitHubClient({
+      token: TOKEN,
+      repository: REPOSITORY,
+      timeoutMs: 5000,
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    })
+    await expect(client.listWorkflowRuns("deploy-staging.yml", 1000)).resolves.toEqual([])
+  })
+
   it("rejects invalid repository and token configuration without exposing the token", () => {
-    expect(
-      () =>
+    for (const repository of [
+      "not-a-repository",
+      "../..",
+      "owner/..",
+      "owner/repo.",
+      ".owner/repo",
+      "owner/repo..name",
+    ]) {
+      let failure: unknown
+      try {
         new HttpGitHubClient({
           token: TOKEN,
-          repository: "not-a-repository",
+          repository,
           timeoutMs: 5000,
-        }),
-    ).toThrow(GitHubError)
-    expect(
-      () =>
-        new HttpGitHubClient({
-          token: "bad token with spaces",
-          repository: REPOSITORY,
-          timeoutMs: 5000,
-        }),
-    ).toThrow(GitHubError)
+        })
+      } catch (error) {
+        failure = error
+      }
+      expect(failure).toBeInstanceOf(GitHubError)
+      expect(failure).toMatchObject({ code: "github_repository_invalid" })
+      expect(String(failure)).not.toContain(TOKEN)
+    }
+    let tokenFailure: unknown
+    try {
+      new HttpGitHubClient({
+        token: "bad token with spaces",
+        repository: REPOSITORY,
+        timeoutMs: 5000,
+      })
+    } catch (error) {
+      tokenFailure = error
+    }
+    expect(tokenFailure).toBeInstanceOf(GitHubError)
+    expect(tokenFailure).toMatchObject({ code: "github_token_invalid" })
+    expect(String(tokenFailure)).not.toContain(TOKEN)
   })
 
   it("returns stable sanitised errors for HTTP, rate-limit, invalid, oversized and network failures", async () => {
@@ -222,6 +256,10 @@ describe("HttpGitHubClient", () => {
       },
       {
         throwError: () => new Error("socket closed"),
+        code: "github_network_failed",
+      },
+      {
+        throwError: () => new Error(`upstream rejected ${TOKEN}`),
         code: "github_network_failed",
       },
       {

@@ -572,7 +572,7 @@ export interface EngineeringReleaseEvidenceView {
   readonly id: string
   readonly repository: string
   readonly releaseSha: string
-  readonly environment: "staging" | "production"
+  readonly environment: "staging" | "production" | "release"
   readonly evidenceType:
     | "staging_verification"
     | "release_candidate"

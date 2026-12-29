@@ -26,11 +26,16 @@ alter table engineering.job_leases
 create table engineering.release_evidence (
   id uuid primary key default platform.uuidv7(),
   repository text not null
-    check (repository ~ '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' and length(repository) <= 200),
+    check (
+      repository ~ '^[A-Za-z0-9][A-Za-z0-9_-]{0,39}/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$'
+      and repository !~ '\.\.'
+      and repository !~ '\.($|/)'
+      and length(repository) <= 200
+    ),
   release_sha text not null
     check (release_sha ~ '^[0-9a-f]{40}$'),
   environment text not null
-    check (environment in ('staging', 'production')),
+    check (environment in ('staging', 'production', 'release')),
   evidence_type text not null
     check (evidence_type in (
       'staging_verification',
@@ -54,12 +59,20 @@ create table engineering.release_evidence (
   payload jsonb not null default '{}'::jsonb
     check (jsonb_typeof(payload) = 'object' and octet_length(payload::text) <= 16384),
   captured_at timestamptz not null default now(),
+  constraint release_evidence_environment_consistency check (
+    (evidence_type = 'staging_verification' and environment = 'staging')
+    or (evidence_type = 'production_deployment' and environment = 'production')
+    or (evidence_type in ('release_candidate', 'founder_approval') and environment = 'release')
+  ),
+  constraint release_evidence_founder_status_check check (
+    evidence_type <> 'founder_approval' or status = 'approved'
+  ),
   constraint release_evidence_dedupe_key
     unique (repository, release_sha, evidence_type, source_id, fingerprint)
 );
 
 comment on table engineering.release_evidence is
-  'Append-only bounded read-only GitHub release/deployment evidence snapshots; informational correlation only, never deployment, promotion or approval authority.';
+  'Append-only bounded read-only GitHub release/deployment evidence snapshots; informational correlation only, never deployment, promotion or approval authority. Rows are point-in-time snapshots; production deployment rows are keyed to the observed workflow ref head SHA because GitHub REST does not expose workflow_dispatch inputs.';
 
 create index engineering_release_evidence_release_idx
   on engineering.release_evidence (repository, release_sha, captured_at desc, id desc);
@@ -76,9 +89,6 @@ create policy release_evidence_select_api on engineering.release_evidence
 
 create policy release_evidence_definer_all on engineering.release_evidence
   for all to hivorr_migrator, postgres using (true) with check (true);
-
-create policy release_evidence_worker_select on engineering.release_evidence
-  for select to hivorr_worker using (true);
 
 create policy release_evidence_worker_insert on engineering.release_evidence
   for insert to hivorr_worker with check (true);
@@ -117,4 +127,4 @@ create trigger engineering_release_evidence_no_truncate
   for each statement execute function engineering.reject_release_evidence_truncate();
 
 grant select on engineering.release_evidence to hivorr_api;
-grant select, insert on engineering.release_evidence to hivorr_worker;
+grant insert on engineering.release_evidence to hivorr_worker;

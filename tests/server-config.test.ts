@@ -652,6 +652,7 @@ describe("payout configuration", () => {
       { role: "api" },
     )
     expect(apiWithSecrets.engineeringGithub).toEqual(disabled.engineeringGithub)
+    expect(JSON.stringify(apiWithSecrets)).not.toContain(token)
 
     const enabled = parseConfig(
       {
@@ -699,6 +700,21 @@ describe("payout configuration", () => {
       { ENGINEERING_GITHUB_TOKEN: token, ENGINEERING_GITHUB_FOUNDER_LOGIN: "Oludammy2030" },
       {
         ENGINEERING_GITHUB_REPOSITORY: "not a repository",
+        ENGINEERING_GITHUB_TOKEN: token,
+        ENGINEERING_GITHUB_FOUNDER_LOGIN: "Oludammy2030",
+      },
+      {
+        ENGINEERING_GITHUB_REPOSITORY: "../..",
+        ENGINEERING_GITHUB_TOKEN: token,
+        ENGINEERING_GITHUB_FOUNDER_LOGIN: "Oludammy2030",
+      },
+      {
+        ENGINEERING_GITHUB_REPOSITORY: "Oludammy2030/..",
+        ENGINEERING_GITHUB_TOKEN: token,
+        ENGINEERING_GITHUB_FOUNDER_LOGIN: "Oludammy2030",
+      },
+      {
+        ENGINEERING_GITHUB_REPOSITORY: "Oludammy2030/Hivorr.",
         ENGINEERING_GITHUB_TOKEN: token,
         ENGINEERING_GITHUB_FOUNDER_LOGIN: "Oludammy2030",
       },

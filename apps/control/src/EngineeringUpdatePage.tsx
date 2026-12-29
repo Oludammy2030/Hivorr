@@ -49,6 +49,7 @@ const LABELS: Readonly<Record<string, string>> = {
   unsupported: "Unsupported",
   never_synced: "Never synced",
   internet_facing: "Internet-facing",
+  release: "Release",
 }
 
 function displayValue(value: string): string {
@@ -91,13 +92,19 @@ function decisionStatusTone(status: string): string {
   return "chip"
 }
 
-function releaseEvidenceStatusTone(evidence: EngineeringReleaseEvidenceView): string {
+export function releaseEvidenceStatusTone(evidence: EngineeringReleaseEvidenceView): string {
   if (evidence.evidenceType === "founder_approval") return "chip chip-ok"
   if (
     evidence.evidenceType === "staging_verification" ||
     evidence.evidenceType === "production_deployment"
   ) {
-    return evidence.status === "success" ? "chip chip-ok" : "chip chip-danger"
+    if (evidence.status === "success") return "chip chip-ok"
+    if (
+      ["failure", "cancelled", "timed_out", "startup_failure", "stale"].includes(evidence.status)
+    ) {
+      return "chip chip-danger"
+    }
+    return "chip"
   }
   return "chip"
 }
@@ -1200,14 +1207,21 @@ export function EngineeringUpdatePage({
             cannot approve, promote, dispatch or deploy a release.
           </p>
           <p className="muted">
+            Rows are point-in-time snapshots captured when observed; later edits or superseding
+            comments on GitHub do not change existing rows. Production workflow runs are keyed to
+            the observed workflow ref commit because GitHub does not expose workflow_dispatch inputs
+            to this read-only client. Verify current approval and release input state on GitHub.
+          </p>
+          <p className="muted">
             Shows up to 200 most recently captured evidence rows; older rows are not listed. GitHub
             remains the authoritative source for any run, issue or approval comment.
           </p>
           {(data.releaseEvidence ?? []).length === 0 ? (
             <p className="muted">
-              No GitHub release evidence has been captured. Evidence capture is disabled until the
-              worker is configured with a repository, read-only token and founder login, and at
-              least one capture has succeeded.
+              No GitHub release evidence has been captured yet. Capture requires the worker to be
+              configured with a repository, read-only token and founder login; an empty list may
+              also mean no qualifying GitHub release activity has been observed yet or polls have
+              not succeeded. Check the evidence job lease and worker logs.
             </p>
           ) : (
             <div

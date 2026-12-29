@@ -47,7 +47,10 @@ import {
   telegramDeliveryLeaseMs,
 } from "./worker/engineering-telegram-worker"
 import { EngineeringReleaseEvidenceRepository } from "./worker/engineering-release-evidence-repository"
-import { EngineeringReleaseEvidenceWorker } from "./worker/engineering-release-evidence-worker"
+import {
+  EngineeringReleaseEvidenceWorker,
+  releaseEvidenceLeaseMs,
+} from "./worker/engineering-release-evidence-worker"
 import { OutboxWorker } from "./worker/outbox-worker"
 import { NotificationDispatcher } from "./worker/notification-dispatcher"
 import { createHandlerRegistry } from "./worker/handler-registry"
@@ -211,7 +214,12 @@ async function bootstrap(): Promise<void> {
           new EngineeringReleaseEvidenceRepository(
             pool,
             config.worker.workerId,
-            Math.max(config.worker.leaseMs, config.engineeringGithub.pollIntervalMs * 2),
+            releaseEvidenceLeaseMs({
+              workerLeaseMs: config.worker.leaseMs,
+              pollIntervalMs: config.engineeringGithub.pollIntervalMs,
+              requestTimeoutMs: config.engineeringGithub.requestTimeoutMs,
+              runsLimit: config.engineeringGithub.runsLimit,
+            }),
           ),
           new HttpGitHubClient({
             token: config.engineeringGithub.token,
@@ -220,7 +228,6 @@ async function bootstrap(): Promise<void> {
           }),
           {
             pollIntervalMs: config.engineeringGithub.pollIntervalMs,
-            batchSize: config.worker.batchSize,
             runsLimit: config.engineeringGithub.runsLimit,
             repository: config.engineeringGithub.repository,
             founderLogin: config.engineeringGithub.founderLogin,

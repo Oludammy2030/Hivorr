@@ -16,17 +16,21 @@ Implemented the read-only Phase 4 release-evidence slice:
 
 - Added migration `supabase/migrations/20261229000100_engineering_add_release_evidence.sql` with the
   append-only `engineering.release_evidence` table, forced RLS, capability-gated API select policy,
-  migration-owner-only definer policy, worker select/insert policies, immutability/truncate guard
-  triggers, bounded constraints, dedupe constraint, and the `engineering_release_evidence` job-lease
-  key.
+  migration-owner-only definer policy, worker insert-only policy/grant, immutability/truncate guard
+  triggers, bounded constraints, evidence-type/environment/founder-status consistency constraints,
+  dedupe constraint, and the `engineering_release_evidence` job-lease key.
 - Added the fixed-origin (`https://api.github.com`) read-only GitHub adapter with GET-only methods,
   bearer auth, redirect refusal, timeout, 2 MB response bound, validated repositories/workflows and
   stable sanitised errors. No GitHub write method exists.
 - Added the release-evidence repository and polling worker. It claims the evidence job lease, reads
-  recent staging/production workflow runs, release-candidate issues and founder
-  `/approve-release <sha>` comments, creates fingerprinted evidence drafts for the four evidence
-  categories and appends them with dedupe conflict handling. It never writes to GitHub and never logs
-  the token.
+  recent staging/production workflow runs, release-candidate issues (newest 100 comments) and
+  latest canonical founder `/approve-release <sha>` comments (mirroring the founder gate), creates
+  fingerprinted evidence drafts for the four evidence categories and appends them with dedupe
+  handling. It never writes to GitHub and never logs the token. Evidence environments are `staging`
+  (staging verification), `production` (production workflow runs) and `release` (release-candidate
+  and founder-approval snapshots). Production runs are truthfully keyed to the observed workflow
+  ref commit with `shaBasis: "workflow_ref_head"`/`releaseShaVerified: false` because GitHub REST
+  does not expose `workflow_dispatch` inputs.
 - Added optional worker-only configuration (`ENGINEERING_GITHUB_REPOSITORY`,
   `ENGINEERING_GITHUB_TOKEN`, `ENGINEERING_GITHUB_FOUNDER_LOGIN`,
   `ENGINEERING_GITHUB_POLL_INTERVAL_MS`, `ENGINEERING_GITHUB_REQUEST_TIMEOUT_MS`,
@@ -122,13 +126,57 @@ Branch `feat/ep-upd-006-release-evidence`, based on `staging` at `a3b5b1e`. Init
 commit subject: `feat(engineering): add read-only GitHub release evidence`. Reviews and remediation
 to follow on this branch; not yet pushed or merged.
 
-## 8. Initial independent specialist reports
+## 8. Initial independent specialist reports on `34ee728`
 
-Pending initial commit.
+All six selected specialists returned **CHANGES REQUIRED** with no BLOCKING/CRITICAL findings:
+
+| Specialist | Key findings on `34ee728` |
+|---|---|
+| `code-reviewer` | HIGH: production evidence attributed to workflow ref `head_sha` rather than dispatch `release_sha`; loose founder approval parsing/supersession. MEDIUM: rate-limit hint ignored/docs mismatch; misleading empty-state and release environment wording. LOW: tone for in-progress runs, malformed record handling, weak token test. |
+| `architecture-reviewer` | HIGH: comments read oldest first (first 100 only); rate-limit backoff not implemented. MEDIUM: worker SELECT broader than needed; release/approval environment mislabel; loose approval snapshot/supersession; staging activation not wired by workflow; lease sizing/lease-loss detection. LOW/INFO: unused option, clock/partial failure, schema hardenings. |
+| `security-auditor` | MEDIUM: founder approval parser diverges from authoritative gate; repo dot-segment validation; semantic evidence constraints; rate-limit hint; malformed record batch failure; token permission docs. LOW: traversal, semantic constraints, docs. Confirmed token custody, fixed origin/redirect refusal/bounds, RLS/grants, no GitHub write path. |
+| `database-reviewer` | MEDIUM: evidence type/environment not cross-constrained; missing DB assertions for oversized object payload, field bounds, API RLS probes and trigger function EXECUTE revocations. LOW: test cleanup transaction, worker trigger-vs-grant test naming, changed-content snapshot semantics. |
+| `test-reviewer` | HIGH: repository dot-segment traversal unvalidated/untested. MEDIUM: 16 KB payload bound untested, bounded-list not asserted, vacuous token assertion, secret classification not explicitly asserted, production failure path untested. LOW: lease expiry takeover, weak negative UI assertions, token rejection assertions, dead option, timer lifecycle, list clamping. |
+| `devops-platform-engineer` | HIGH: production evidence SHA misattribution. MEDIUM: runbook activation path requires undisclosed workflow change; rate-limit docs mismatch; comment 100-comment gap. LOW: shutdown/lease recovery, malformed tuning diagnostics, duplicated validation patterns, clock skew. Confirmed no production activation/workflow edits in commit. |
 
 ## 9. Findings and remediation
 
-Pending.
+Remediation implemented after first review:
+
+- **Production evidence SHA (HIGH):** production rows now clearly describe a workflow run on the
+  observed ref commit, include `shaBasis: "workflow_ref_head"` and `releaseShaVerified: false`, and
+  documentation explicitly states GitHub REST does not expose `workflow_dispatch` inputs; exact
+  release-SHA correlation would need a separately authorised workflow change. Added regression
+  tests and UI disclosure.
+- **Founder approval semantics (HIGH/MEDIUM):** copied the canonical first-line exact
+  `/approve-release <sha>` parser, restricted SHA correlation to issue body references, captured
+  only the latest founder command per issue, marked edited comment snapshots, and documented rows
+  as point-in-time snapshots. Added tests for later-line/extra-word/quoted/uppercase/title-only
+  commands and superseding approvals.
+- **Comment pagination (HIGH/MEDIUM):** adapter requests newest 100 comments (`sort=created&direction=desc`)
+  and documents the bounded newest-100 limitation; added >100 response + URL tests.
+- **Rate-limit backoff (MEDIUM):** worker now honours bounded `retryAfterSeconds` in the failed-job
+  `next_run_at`; docs updated; regression test added.
+- **Environment model (MEDIUM):** added `release` environment for release-candidate/founder-approval
+  evidence, DB consistency constraint coupling evidence type to environment, founder approval
+  status check, and API/OpenAPI/client/UI updates.
+- **Least privilege (MEDIUM):** removed worker SELECT policy/grant on `release_evidence`; repository
+  uses insert-only with duplicate-conflict fallback; DB assertions updated. Added lease-expiry
+  takeover and changed-snapshot append tests; cleanup runs in one transaction.
+- **Repository validation (HIGH/MEDIUM):** stricter owner/repo pattern shared by config and adapter
+  rejecting dot traversal/trailing dots; DB check aligned; negative tests added.
+- **DB assertions (MEDIUM):** added oversized 16 KB object payload, summary/source/status/fingerprint/URL
+  bounds, consistency constraints, repository traversal, function EXECUTE revocations and API RLS
+  role probes.
+- **Robustness/ops (LOW/MEDIUM):** URL over-length now becomes null; malformed records skipped;
+  lease sized from worst-case request budget (`releaseEvidenceLeaseMs`); lease-loss and completion
+  failure logged; unused option removed; next-run uses completion clock; runbook accurately states
+  workflow activation boundary, exact token permissions, snapshot semantics and production SHA
+  caveat.
+- **Tests/contracts (MEDIUM/LOW):** added non-vacuous token-leak error case, explicit
+  `ENGINEERING_GITHUB_*` contract/secret-placeholder assertions, bounded list/order assertions,
+  `max(200)` schema bound, production failure/in-progress capture, UI tone/release/empty-state
+  tests, active lease-loss logging and claim-failure tests.
 
 ## 10. Second independent review and final confirmation
 

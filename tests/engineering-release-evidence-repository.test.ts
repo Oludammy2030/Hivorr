@@ -37,29 +37,36 @@ suite("EngineeringReleaseEvidenceRepository database integration", () => {
 
   async function cleanup(): Promise<void> {
     if (!adminPool) return
-    await adminPool.query(
-      `alter table engineering.release_evidence
-         disable trigger engineering_release_evidence_immutable`,
-    )
-    await adminPool.query(
-      "alter table engineering.release_evidence disable trigger engineering_release_evidence_no_truncate",
-    )
+    const client = await adminPool.connect()
     try {
-      await adminPool.query("delete from engineering.release_evidence")
-    } finally {
-      await adminPool.query(
+      await client.query("begin")
+      await client.query(
+        `alter table engineering.release_evidence
+           disable trigger engineering_release_evidence_immutable`,
+      )
+      await client.query(
+        "alter table engineering.release_evidence disable trigger engineering_release_evidence_no_truncate",
+      )
+      await client.query("delete from engineering.release_evidence")
+      await client.query(
         "alter table engineering.release_evidence enable trigger engineering_release_evidence_immutable",
       )
-      await adminPool.query(
+      await client.query(
         "alter table engineering.release_evidence enable trigger engineering_release_evidence_no_truncate",
       )
+      await client.query(
+        `update engineering.job_leases
+            set lease_owner = null, lease_until = null,
+                next_run_at = now() + interval '1 day', updated_at = now()
+          where job_key = 'engineering_release_evidence'`,
+      )
+      await client.query("commit")
+    } catch (error) {
+      await client.query("rollback").catch(() => undefined)
+      throw error
+    } finally {
+      client.release()
     }
-    await adminPool.query(
-      `update engineering.job_leases
-          set lease_owner = null, lease_until = null,
-              next_run_at = now() + interval '1 day', updated_at = now()
-        where job_key = 'engineering_release_evidence'`,
-    )
   }
 
   afterEach(async () => {
@@ -83,6 +90,18 @@ suite("EngineeringReleaseEvidenceRepository database integration", () => {
     expect(await repoA.claimJob()).toBe(false)
   })
 
+  it("allows a second worker to take over an expired release-evidence lease", async () => {
+    if (!repoA || !repoB || !adminPool) throw new Error("database not configured")
+    await adminPool.query(
+      `update engineering.job_leases
+          set lease_owner = 'worker-a', lease_until = now() - interval '1 minute',
+              next_run_at = now() - interval '1 minute', updated_at = now()
+        where job_key = 'engineering_release_evidence'`,
+    )
+    expect(await repoB.claimJob()).toBe(true)
+    expect(await repoA.claimJob()).toBe(false)
+  })
+
   it("appends deduped evidence and leaves existing rows unchanged on conflict", async () => {
     if (!repoA || !adminPool) throw new Error("database not configured")
     expect(await repoA.insertEvidence([draft()])).toBe(1)
@@ -91,6 +110,7 @@ suite("EngineeringReleaseEvidenceRepository database integration", () => {
       await repoA.insertEvidence([
         draft({
           evidenceType: "founder_approval",
+          environment: "release",
           sourceId: "issue:12:comment:456",
           fingerprint: "e".repeat(64),
           status: "approved",
@@ -109,13 +129,34 @@ suite("EngineeringReleaseEvidenceRepository database integration", () => {
         order by evidence_type`,
     )
     expect(rows.rows).toEqual([
-      { evidence_type: "founder_approval", environment: "staging", status: "approved" },
+      { evidence_type: "founder_approval", environment: "release", status: "approved" },
       { evidence_type: "production_deployment", environment: "production", status: "success" },
       { evidence_type: "staging_verification", environment: "staging", status: "success" },
     ])
   })
 
-  it("rejects worker updates, deletes and truncates on immutable evidence", async () => {
+  it("appends a new immutable snapshot when the observed state changes", async () => {
+    if (!repoA || !adminPool) throw new Error("database not configured")
+    expect(await repoA.insertEvidence([draft()])).toBe(1)
+    expect(
+      await repoA.insertEvidence([
+        draft({
+          fingerprint: "9".repeat(64),
+          status: "failure",
+          occurredAt: "2026-12-28T00:10:00.000Z",
+        }),
+      ]),
+    ).toBe(1)
+    const rows = await adminPool.query(
+      `select status
+         from engineering.release_evidence
+        where source_id = 'run:123'
+        order by occurred_at`,
+    )
+    expect(rows.rows.map((row) => row.status)).toEqual(["success", "failure"])
+  })
+
+  it("denies worker updates, deletes and truncates through least-privilege grants", async () => {
     if (!repoA || !pool || !adminPool) throw new Error("database not configured")
     await repoA.insertEvidence([draft()])
     await expect(

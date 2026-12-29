@@ -105,7 +105,7 @@ interface ReleaseEvidenceRow {
   id: string
   repository: string
   release_sha: string
-  environment: "staging" | "production"
+  environment: "staging" | "production" | "release"
   evidence_type: EngineeringReleaseEvidenceView["evidenceType"]
   source_id: string
   fingerprint: string
@@ -226,7 +226,7 @@ function toReleaseEvidenceView(row: ReleaseEvidenceRow): EngineeringReleaseEvide
     id: row.id,
     repository: row.repository,
     releaseSha: row.release_sha,
-    environment: row.environment === "production" ? "production" : "staging",
+    environment: row.environment,
     evidenceType: row.evidence_type,
     sourceId: row.source_id,
     fingerprint: row.fingerprint,
