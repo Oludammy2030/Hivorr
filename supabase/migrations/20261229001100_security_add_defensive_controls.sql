@@ -7,8 +7,10 @@
 -- containment, no AI/agents, no notification/UI/GitHub-write and no retention
 -- deletion are added by this migration.
 --
--- destructive-approved: adds guard triggers that reject TRUNCATE on append-only
--- defensive-rule and defensive-action tables; this migration truncates no data.
+-- destructive-approved: atomically widens the existing security.events
+-- defensive action check constraint (no rows are deleted), and adds guard
+-- triggers that reject TRUNCATE on append-only defensive-rule/action tables;
+-- this migration truncates no data.
 
 set local lock_timeout = '5s';
 
@@ -20,6 +22,19 @@ alter table security.events
   check (defensive_action in (
     'none', 'observed', 'rejected', 'rate_limited', 'blocked', 'quarantined'
   ));
+
+alter table security.events
+  drop constraint if exists events_defensive_action_result_check;
+
+alter table security.events
+  add constraint events_defensive_action_result_check
+  check (
+    (defensive_action in ('none', 'observed')
+      and (defensive_result is null or defensive_result = 'not_applicable'))
+    or
+    (defensive_action in ('rejected', 'rate_limited', 'blocked', 'quarantined')
+      and defensive_result = 'unknown')
+  );
 
 create table security.defensive_rules (
   id uuid primary key default platform.uuidv7(),
@@ -54,6 +69,11 @@ create table security.defensive_rules (
   created_at timestamptz not null default now()
 );
 
+comment on column security.defensive_rules.requires_approval is
+  'True means a deterministic directive may not be executed automatically; it is recorded for human approval. Phase 3 has no enforcement adapter, so every action result remains unknown/not_applicable.';
+comment on column security.defensive_rules.priority is
+  'Lower number activates earlier; rule_key breaks equal-priority ties deterministically.';
+
 comment on table security.defensive_rules is
   'Append-only approved deterministic defensive rule catalogue seeded by migration. Rules match category, optional event type and minimum severity, and select a bounded action directive; no AI or external side effects occur here.';
 
@@ -79,9 +99,21 @@ create table security.defensive_actions (
   recorded_by_service text not null default 'security_service'
     check (length(btrim(recorded_by_service)) between 1 and 120),
   metadata jsonb not null default '{}'::jsonb
-    check (jsonb_typeof(metadata) = 'object' and octet_length(metadata::text) <= 4096),
+    check (
+      jsonb_typeof(metadata) = 'object'
+      and octet_length(metadata::text) <= 4096
+      and lower(metadata::text) !~ '"[^"]*(password|passwd|secret|token|api_?key|apikey|authorization|cookie|private_?key|credential|card_?number|cvv)[^"]*"[[:space:]]*:'
+    ),
   occurred_at timestamptz not null default now(),
-  constraint defensive_actions_dedupe unique (event_id, rule_key, action)
+  constraint defensive_actions_dedupe unique (event_id, rule_key, action),
+  constraint defensive_actions_truthful_result check (
+    (action = 'observed' and result = 'not_applicable')
+    or (action in ('rejected', 'rate_limited', 'blocked', 'quarantined') and result = 'unknown')
+  ),
+  constraint defensive_actions_target_shape check (
+    (target_kind in ('network_identifier', 'actor_user') and target_hash is not null)
+    or (target_kind in ('resource', 'system') and target_hash is null)
+  )
 );
 
 comment on table security.defensive_actions is
@@ -91,6 +123,8 @@ create index security_defensive_actions_recent_idx
   on security.defensive_actions (occurred_at desc, id desc);
 create index security_defensive_actions_event_idx
   on security.defensive_actions (event_id, occurred_at desc);
+create index security_defensive_actions_rule_recent_idx
+  on security.defensive_actions (rule_key, occurred_at desc, id desc);
 
 alter table security.defensive_rules enable row level security;
 alter table security.defensive_rules force row level security;
@@ -226,12 +260,29 @@ as $$
 declare
   v_id uuid;
   v_rule_action text;
+  v_rule_category text;
+  v_rule_event_type text;
+  v_rule_min_severity text;
+  v_rule_conditions jsonb;
+  v_event_category text;
+  v_event_type text;
+  v_event_severity text;
+  v_event_action text;
 begin
   if p_event_id is null then
     raise exception 'security_defensive_action_event_required' using errcode = '22023';
   end if;
 
-  select r.action into v_rule_action
+  select e.category, e.event_type, e.severity, e.defensive_action
+    into v_event_category, v_event_type, v_event_severity, v_event_action
+    from security.events e
+   where e.id = p_event_id;
+  if v_event_category is null then
+    raise exception 'security_defensive_event_not_found' using errcode = 'P0002';
+  end if;
+
+  select r.action, r.category, r.event_type, r.min_severity, r.conditions
+    into v_rule_action, v_rule_category, v_rule_event_type, v_rule_min_severity, v_rule_conditions
     from security.defensive_rules r
    where r.rule_key = p_rule_key;
   if v_rule_action is null then
@@ -240,20 +291,60 @@ begin
   if p_action is distinct from v_rule_action then
     raise exception 'security_defensive_action_rule_mismatch' using errcode = '22023';
   end if;
-  if p_result is null or p_result not in ('not_applicable', 'success', 'failure', 'unknown') then
-    raise exception 'security_defensive_result_invalid' using errcode = '22023';
+  if v_event_action is distinct from p_action then
+    raise exception 'security_defensive_event_action_mismatch' using errcode = '22023';
+  end if;
+  if v_rule_conditions <> '{}'::jsonb then
+    raise exception 'security_defensive_rule_conditions_unsupported' using errcode = '22023';
+  end if;
+  if v_rule_category <> v_event_category
+     or (v_rule_event_type is not null and v_rule_event_type is distinct from v_event_type)
+     or (
+       case v_rule_min_severity
+         when 'critical' then 5 when 'high' then 4 when 'medium' then 3
+         when 'low' then 2 when 'informational' then 1 else 0
+       end
+       >
+       case v_event_severity
+         when 'critical' then 5 when 'high' then 4 when 'medium' then 3
+         when 'low' then 2 when 'informational' then 1 else 0
+       end
+     ) then
+    raise exception 'security_defensive_rule_event_mismatch' using errcode = '22023';
+  end if;
+  if p_action = 'observed' then
+    if p_result is distinct from 'not_applicable' then
+      raise exception 'security_defensive_result_invalid' using errcode = '22023';
+    end if;
+  else
+    if p_result is distinct from 'unknown' then
+      raise exception 'security_defensive_result_invalid' using errcode = '22023';
+    end if;
   end if;
   if p_target_kind is null
      or p_target_kind not in ('network_identifier', 'actor_user', 'resource', 'system') then
     raise exception 'security_defensive_target_kind_invalid' using errcode = '22023';
   end if;
+  if p_target_kind in ('network_identifier', 'actor_user') and p_target_hash is null then
+    raise exception 'security_defensive_target_hash_required' using errcode = '22023';
+  end if;
+  if p_target_kind in ('resource', 'system') and p_target_hash is not null then
+    raise exception 'security_defensive_target_hash_invalid' using errcode = '22023';
+  end if;
   if p_target_hash is not null and p_target_hash !~ '^[0-9a-f]{64}$' then
     raise exception 'security_defensive_target_hash_invalid' using errcode = '22023';
   end if;
-  if p_reason is null or length(btrim(p_reason)) < 5 then
+  if p_reason is null or length(btrim(p_reason)) not between 5 and 500 then
     raise exception 'security_defensive_reason_required' using errcode = '22023';
   end if;
-  if p_metadata is not null and jsonb_typeof(p_metadata) <> 'object' then
+  if p_correlation_id is not null and length(btrim(p_correlation_id)) not between 1 and 120 then
+    raise exception 'security_defensive_correlation_invalid' using errcode = '22023';
+  end if;
+  if p_metadata is not null and (
+    jsonb_typeof(p_metadata) <> 'object'
+    or octet_length(p_metadata::text) > 4096
+    or lower(p_metadata::text) ~ '"[^"]*(password|passwd|secret|token|api_?key|apikey|authorization|cookie|private_?key|credential|card_?number|cvv)[^"]*"[[:space:]]*:'
+  ) then
     raise exception 'security_defensive_metadata_invalid' using errcode = '22023';
   end if;
 
@@ -298,20 +389,20 @@ values
   (
     'malware.detected.quarantined',
     'Quarantine detected malware',
-    'Deterministically directive quarantine for medium or higher malware events; evidence scanning already quarantines infected objects',
-    'malware', null, 'medium', 'quarantined', false, 10
+    'Deterministically directive quarantine for medium or higher malware events; evidence scanning already quarantines infected objects and any future enforcement requires explicit approval',
+    'malware', null, 'medium', 'quarantined', true, 10
   ),
   (
     'api_abuse.high.rate_limited',
     'Rate-limit high-severity API abuse',
-    'Deterministically directive rate limiting for high or critical API abuse events; external enforcement requires an approved adapter',
-    'api_abuse', null, 'high', 'rate_limited', false, 20
+    'Deterministically directive rate limiting for high or critical API abuse events; external enforcement requires explicit approval and an approved adapter',
+    'api_abuse', null, 'high', 'rate_limited', true, 20
   ),
   (
     'authorization.high.rejected',
     'Reject high-severity unauthorized access',
-    'Deterministically directive rejection for high or critical authorization events; existing capability checks already reject unauthorized requests',
-    'authorization', null, 'high', 'rejected', false, 30
+    'Deterministically directive rejection for high or critical authorization events; existing capability checks already reject unauthorized requests and any future enforcement requires explicit approval',
+    'authorization', null, 'high', 'rejected', true, 30
   ),
   (
     'infrastructure.critical.observed',

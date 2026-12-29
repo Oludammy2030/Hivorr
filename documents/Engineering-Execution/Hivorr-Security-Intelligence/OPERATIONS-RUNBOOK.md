@@ -188,26 +188,45 @@ by migration; managed only by approved forward migrations) and is readable at
 
 `SecurityService.recordEvent` evaluates the rules deterministically by exact category, optional
 exact event type, minimum severity and activation priority; rules with unimplemented non-empty
-conditions fail closed. A matched directive updates the event's `defensive_action` and appends one
-deduplicated row to `security.defensive_actions` (unique per event/rule/action). The action target is
-the hashed network identifier when present, otherwise a SHA-256 hash of the actor id, otherwise
-`system`; raw network identifiers and secrets are never stored.
+conditions fail closed. When no rule matches, the event is recorded as default-deny
+`defensive_action = none` / `defensive_result = not_applicable`; caller-supplied non-observed
+actions/results are ignored. A matched directive updates the event's `defensive_action` and appends
+one deduplicated row to `security.defensive_actions` (unique per event/rule/action), including
+`observed` matches so approval-required rules are durably visible in `/defense/actions`. Event dedupe
+fingerprints are based on the observation fields and intentionally exclude the rule-derived
+action/result so a future catalogue change cannot create a duplicate event for the same observation.
+The action target is the hashed network identifier when present, otherwise a SHA-256 hash of the
+actor id, otherwise `system`; raw network identifiers and secrets are never stored. Internal
+evidence-lifecycle events use the same evaluation/append helper.
 
-**Truthfulness:** non-observed actions (`rejected`, `rate_limited`, `blocked`, `quarantined`) are
-recorded with `result = unknown` because Phase 3 has no approved external/edge enforcement adapter;
-`observed` actions record `not_applicable`. Reading actions at
-`GET /v1/control/security/defense/actions` (bounded `limit`/`cursor`/`ruleKey`, audited, capability-
-gated) reports these truthful states and never implies that an external block occurred. Existing
-capability checks and evidence quarantine remain their own independently enforced controls.
+**Truthfulness and approval semantics:** all seeded rules are `requires_approval = true` because
+Phase 3 has no approved enforcement adapter. Non-observed directives (`rejected`, `rate_limited`,
+`blocked`, `quarantined`) are recorded with `result = unknown` (never `success`/`failure`);
+`observed` directives record `not_applicable`. Database constraints and
+`security.record_defensive_action` enforce the same action/result pairing, verify the rule matches
+the referenced event's category/event type/minimum severity with empty conditions, require hashed
+targets for network/actor targets, reject secret-like metadata keys and bound reason/correlation/
+metadata lengths. Reading actions at `GET /v1/control/security/defense/actions` (bounded
+`limit`/`cursor`/`ruleKey`, audited, capability-gated) reports these truthful states and never
+implies that an external block occurred. Existing capability checks and evidence quarantine remain
+their own independently enforced controls.
 
 Operational notes: `security.defensive_rules` and `security.defensive_actions` are append-only
-(update/delete/truncate guards); `hivorr_api` has select-only table access plus approved definer
-functions `security.get_defensive_rules()` and `security.record_defensive_action(...)`; the worker
-has execute-only on those functions and no table access; `hivorr_readonly` has no access. No new
-configuration or secret is required. Future external enforcement (for example Cloudflare/WAF or a
-shared rate-limit store) requires a separate founder/vendor/credential decision, approved adapter,
-staging verification and update to this runbook; do not represent the current `unknown` results as
-enforced blocks.
+(update/delete/truncate guards); the catalogue is migration-managed (max 100 rules read by the API)
+and future rule changes require a new forward migration (for example a higher-priority replacement
+rule; no in-place edits because the catalogue is append-only). `hivorr_api` has select-only table
+access plus approved definer functions `security.get_defensive_rules()` and
+`security.record_defensive_action(...)`; the worker has execute-only on those same internal
+ingestion functions and no table access (retained for the approved internal ingestion trust model,
+same as `security.append_event`); `hivorr_readonly` has no access. These internal definer functions
+are intentionally callable by the trusted server/worker roles without actor capability because
+`recordEvent` runs inside ingestion transactions; the user-facing API still enforces
+`admin.security.read` and table RLS. No new configuration or secret is required. Apply migration
+`20261229001100_security_add_defensive_controls.sql` before deploying API/worker code that calls the
+new functions; the new read endpoints return errors if the tables/functions are absent. Future
+external enforcement (for example Cloudflare/WAF or a shared rate-limit store) requires a separate
+founder/vendor/credential decision, approved adapter, staging verification and update to this
+runbook; do not represent the current `unknown` results as enforced blocks.
 
 ## Limitations and open items
 

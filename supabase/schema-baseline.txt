@@ -1786,7 +1786,7 @@ services | service_listings | published_at | timestamp with time zone | timestam
 services | service_listings | created_at | timestamp with time zone | timestamptz | NO | now()
 services | service_listings | updated_at | timestamp with time zone | timestamptz | NO | now()
 
-## constraints (1215)
+## constraints (1218)
 admin | access_denials | access_denials_created_by_fkey | f | FOREIGN KEY (created_by) REFERENCES identity.users(id) ON DELETE SET NULL
 admin | access_denials | access_denials_expiry_after_creation | c | CHECK (expires_at IS NULL OR expires_at > created_at)
 admin | access_denials | access_denials_permission_key_fkey | f | FOREIGN KEY (permission_key) REFERENCES admin.permissions(key) ON DELETE CASCADE
@@ -2783,7 +2783,7 @@ security | defensive_actions | defensive_actions_action_check | c | CHECK (actio
 security | defensive_actions | defensive_actions_correlation_id_check | c | CHECK (correlation_id IS NULL OR length(btrim(correlation_id)) >= 1 AND length(btrim(correlation_id)) <= 120)
 security | defensive_actions | defensive_actions_dedupe | u | UNIQUE (event_id, rule_key, action)
 security | defensive_actions | defensive_actions_event_id_fkey | f | FOREIGN KEY (event_id) REFERENCES security.events(id) ON DELETE RESTRICT
-security | defensive_actions | defensive_actions_metadata_check | c | CHECK (jsonb_typeof(metadata) = 'object'::text AND octet_length(metadata::text) <= 4096)
+security | defensive_actions | defensive_actions_metadata_check | c | CHECK (jsonb_typeof(metadata) = 'object'::text AND octet_length(metadata::text) <= 4096 AND lower(metadata::text) !~ '"[^"]*(password|passwd|secret|token|api_?key|apikey|authorization|cookie|private_?key|credential|card_?number|cvv)[^"]*"[[:space:]]*:'::text)
 security | defensive_actions | defensive_actions_pkey | p | PRIMARY KEY (id)
 security | defensive_actions | defensive_actions_reason_check | c | CHECK (length(btrim(reason)) >= 5 AND length(btrim(reason)) <= 500)
 security | defensive_actions | defensive_actions_recorded_by_service_check | c | CHECK (length(btrim(recorded_by_service)) >= 1 AND length(btrim(recorded_by_service)) <= 120)
@@ -2791,6 +2791,8 @@ security | defensive_actions | defensive_actions_result_check | c | CHECK (resul
 security | defensive_actions | defensive_actions_rule_key_fkey | f | FOREIGN KEY (rule_key) REFERENCES security.defensive_rules(rule_key) ON DELETE RESTRICT
 security | defensive_actions | defensive_actions_target_hash_check | c | CHECK (target_hash IS NULL OR target_hash ~ '^[0-9a-f]{64}$'::text)
 security | defensive_actions | defensive_actions_target_kind_check | c | CHECK (target_kind = ANY (ARRAY['network_identifier'::text, 'actor_user'::text, 'resource'::text, 'system'::text]))
+security | defensive_actions | defensive_actions_target_shape | c | CHECK ((target_kind = ANY (ARRAY['network_identifier'::text, 'actor_user'::text])) AND target_hash IS NOT NULL OR (target_kind = ANY (ARRAY['resource'::text, 'system'::text])) AND target_hash IS NULL)
+security | defensive_actions | defensive_actions_truthful_result | c | CHECK (action = 'observed'::text AND result = 'not_applicable'::text OR (action = ANY (ARRAY['rejected'::text, 'rate_limited'::text, 'blocked'::text, 'quarantined'::text])) AND result = 'unknown'::text)
 security | defensive_rules | defensive_rules_action_check | c | CHECK (action = ANY (ARRAY['observed'::text, 'rejected'::text, 'rate_limited'::text, 'blocked'::text, 'quarantined'::text]))
 security | defensive_rules | defensive_rules_category_check | c | CHECK (category = ANY (ARRAY['authentication'::text, 'authorization'::text, 'api_abuse'::text, 'malware'::text, 'data_access'::text, 'configuration'::text, 'infrastructure'::text, 'other'::text]))
 security | defensive_rules | defensive_rules_conditions_check | c | CHECK (jsonb_typeof(conditions) = 'object'::text AND octet_length(conditions::text) <= 4096)
@@ -2810,6 +2812,7 @@ security | events | events_country_code_check | c | CHECK (country_code IS NULL 
 security | events | events_dedupe_fingerprint_check | c | CHECK (dedupe_fingerprint ~ '^[0-9a-f]{64}$'::text)
 security | events | events_dedupe_fingerprint_key | u | UNIQUE (dedupe_fingerprint)
 security | events | events_defensive_action_check | c | CHECK (defensive_action = ANY (ARRAY['none'::text, 'observed'::text, 'rejected'::text, 'rate_limited'::text, 'blocked'::text, 'quarantined'::text]))
+security | events | events_defensive_action_result_check | c | CHECK ((defensive_action = ANY (ARRAY['none'::text, 'observed'::text])) AND (defensive_result IS NULL OR defensive_result = 'not_applicable'::text) OR (defensive_action = ANY (ARRAY['rejected'::text, 'rate_limited'::text, 'blocked'::text, 'quarantined'::text])) AND defensive_result = 'unknown'::text)
 security | events | events_defensive_result_check | c | CHECK (defensive_result IS NULL OR (defensive_result = ANY (ARRAY['not_applicable'::text, 'success'::text, 'failure'::text, 'unknown'::text])))
 security | events | events_event_source_check | c | CHECK (event_source = ANY (ARRAY['api'::text, 'worker'::text, 'security_service'::text, 'admin_audit'::text, 'identity_auth'::text]))
 security | events | events_event_type_check | c | CHECK (length(event_type) >= 3 AND length(event_type) <= 120 AND event_type ~ '^[a-z][a-z0-9_]{0,39}\.[a-z][a-z0-9_]{0,79}$'::text)
@@ -3003,7 +3006,7 @@ services | service_listings | service_listings_skills_check | c | CHECK (cardina
 services | service_listings | service_listings_status_check | c | CHECK (status = ANY (ARRAY['DRAFT'::text, 'PUBLISHED'::text, 'PAUSED'::text, 'ARCHIVED'::text]))
 services | service_listings | service_listings_title_check | c | CHECK (length(btrim(title)) >= 3 AND length(btrim(title)) <= 160)
 
-## indexes (506)
+## indexes (507)
 admin | access_denials | access_denials_active_unique | CREATE UNIQUE INDEX access_denials_active_unique ON admin.access_denials USING btree (user_id, permission_key, COALESCE(scope_type, ''::text), COALESCE(scope_id, '00000000-0000-0000-0000-000000000000'::uuid)) WHERE (revoked_at IS NULL)
 admin | access_denials | access_denials_pkey | CREATE UNIQUE INDEX access_denials_pkey ON admin.access_denials USING btree (id)
 admin | access_denials | access_denials_user_active_idx | CREATE INDEX access_denials_user_active_idx ON admin.access_denials USING btree (user_id, permission_key) WHERE (revoked_at IS NULL)
@@ -3431,6 +3434,7 @@ security | defensive_actions | defensive_actions_dedupe | CREATE UNIQUE INDEX de
 security | defensive_actions | defensive_actions_pkey | CREATE UNIQUE INDEX defensive_actions_pkey ON security.defensive_actions USING btree (id)
 security | defensive_actions | security_defensive_actions_event_idx | CREATE INDEX security_defensive_actions_event_idx ON security.defensive_actions USING btree (event_id, occurred_at DESC)
 security | defensive_actions | security_defensive_actions_recent_idx | CREATE INDEX security_defensive_actions_recent_idx ON security.defensive_actions USING btree (occurred_at DESC, id DESC)
+security | defensive_actions | security_defensive_actions_rule_recent_idx | CREATE INDEX security_defensive_actions_rule_recent_idx ON security.defensive_actions USING btree (rule_key, occurred_at DESC, id DESC)
 security | defensive_rules | defensive_rules_pkey | CREATE UNIQUE INDEX defensive_rules_pkey ON security.defensive_rules USING btree (id)
 security | defensive_rules | defensive_rules_rule_key_key | CREATE UNIQUE INDEX defensive_rules_rule_key_key ON security.defensive_rules USING btree (rule_key)
 security | defensive_rules | security_defensive_rules_priority_idx | CREATE INDEX security_defensive_rules_priority_idx ON security.defensive_rules USING btree (priority, rule_key)

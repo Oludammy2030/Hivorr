@@ -17325,7 +17325,7 @@ try {
       authResult: "denied",
       ruleSource: "deterministic_guard",
       defensiveAction: "observed",
-      defensiveResult: "success",
+      defensiveResult: "not_applicable",
       networkIdentifierHash: "a".repeat(64),
       countryCode: "NG",
       actorUserId: securityManagerId,
@@ -17982,23 +17982,106 @@ try {
     )
 
     // ---- HSI Phase 3 deterministic defensive controls ----
+    const expectedDefensiveRules = [
+      {
+        rule_key: "malware.detected.quarantined",
+        category: "malware",
+        event_type: null,
+        min_severity: "medium",
+        action: "quarantined",
+        requires_approval: true,
+        priority: 10,
+        conditions: "{}",
+      },
+      {
+        rule_key: "api_abuse.high.rate_limited",
+        category: "api_abuse",
+        event_type: null,
+        min_severity: "high",
+        action: "rate_limited",
+        requires_approval: true,
+        priority: 20,
+        conditions: "{}",
+      },
+      {
+        rule_key: "authorization.high.rejected",
+        category: "authorization",
+        event_type: null,
+        min_severity: "high",
+        action: "rejected",
+        requires_approval: true,
+        priority: 30,
+        conditions: "{}",
+      },
+      {
+        rule_key: "infrastructure.critical.observed",
+        category: "infrastructure",
+        event_type: null,
+        min_severity: "critical",
+        action: "observed",
+        requires_approval: true,
+        priority: 40,
+        conditions: "{}",
+      },
+      {
+        rule_key: "configuration.high.observed",
+        category: "configuration",
+        event_type: null,
+        min_severity: "high",
+        action: "observed",
+        requires_approval: true,
+        priority: 50,
+        conditions: "{}",
+      },
+    ]
     const seededRules = await testClient.query(
-      "select rule_key, action, priority from security.defensive_rules order by priority, rule_key",
+      `select rule_key, category, event_type, min_severity, action,
+              requires_approval, priority, conditions::text as conditions
+         from security.defensive_rules
+        order by priority, rule_key`,
     )
     assert(
-      seededRules.rowCount >= 5 &&
-        seededRules.rows[0]?.rule_key === "malware.detected.quarantined" &&
-        seededRules.rows.some((row) => row.rule_key === "api_abuse.high.rate_limited"),
-      "approved deterministic defensive rules are seeded in priority order",
+      seededRules.rowCount === expectedDefensiveRules.length &&
+        JSON.stringify(seededRules.rows) === JSON.stringify(expectedDefensiveRules),
+      "exactly the five approved deterministic defensive rules are seeded in priority order",
     )
     const rulesFunction = await testClient.query("select * from security.get_defensive_rules()")
     assert(
-      rulesFunction.rowCount >= 5 &&
-        rulesFunction.rows[0]?.action === "quarantined" &&
-        rulesFunction.rows.some(
-          (row) => row.rule_key === "infrastructure.critical.observed" && row.requires_approval,
-        ),
-      "get_defensive_rules returns the approved catalogue with approval flags",
+      rulesFunction.rowCount === expectedDefensiveRules.length &&
+        rulesFunction.rows.every(
+          (row) =>
+            row.requires_approval === true &&
+            row.conditions &&
+            Object.keys(row.conditions).length === 0,
+        ) &&
+        rulesFunction.rows[0]?.action === "quarantined",
+      "get_defensive_rules returns the approved catalogue with approval flags and empty conditions",
+    )
+    await expectDbSqlState(
+      "select * from security.append_event($1::jsonb)",
+      [
+        JSON.stringify({
+          ...securityEventPayload,
+          dedupeFingerprint: "7".repeat(64),
+          defensiveAction: "observed",
+          defensiveResult: "success",
+        }),
+      ],
+      "23514",
+      "event defensive action/result truthfulness constraint rejects observed success",
+    )
+    await expectDbSqlState(
+      "select * from security.append_event($1::jsonb)",
+      [
+        JSON.stringify({
+          ...securityEventPayload,
+          dedupeFingerprint: "7".repeat(64),
+          defensiveAction: "rate_limited",
+          defensiveResult: "success",
+        }),
+      ],
+      "23514",
+      "event defensive action/result truthfulness constraint rejects non-observed success",
     )
     await expectDbSqlState(
       "update security.defensive_rules set name = 'changed' where rule_key = 'malware.detected.quarantined'",
@@ -18046,11 +18129,51 @@ try {
       "select count(*)::int as count from security.defensive_rules",
     )
     assert(
-      readerRules.rows[0].count >= 5,
+      readerRules.rows[0].count === expectedDefensiveRules.length,
       "API reader with admin.security.read sees the defensive rule catalogue",
     )
+
+    const defenseMatchEvent = await testClient.query(
+      "select event_id, inserted from security.append_event($1::jsonb)",
+      [
+        JSON.stringify({
+          ...securityEventPayload,
+          eventType: "api.rate_limited",
+          category: "api_abuse",
+          severity: "high",
+          defensiveAction: "rate_limited",
+          defensiveResult: "unknown",
+          dedupeFingerprint: "9".repeat(64),
+        }),
+      ],
+    )
+    const defenseEventId = defenseMatchEvent.rows[0]?.event_id
+    assert(
+      defenseMatchEvent.rows[0]?.inserted === true && typeof defenseEventId === "string",
+      "security event accepts Phase 3 deterministic defensive action values",
+    )
+    const observedMatchEvent = await testClient.query(
+      "select event_id, inserted from security.append_event($1::jsonb)",
+      [
+        JSON.stringify({
+          ...securityEventPayload,
+          eventType: "infra.power_loss",
+          category: "infrastructure",
+          severity: "critical",
+          defensiveAction: "observed",
+          defensiveResult: "not_applicable",
+          dedupeFingerprint: "8".repeat(64),
+        }),
+      ],
+    )
+    const observedEventId = observedMatchEvent.rows[0]?.event_id
+    assert(
+      observedMatchEvent.rows[0]?.inserted === true && typeof observedEventId === "string",
+      "security event accepts observed approval-required defensive action",
+    )
+
     const actionParams = [
-      securityEventId,
+      defenseEventId,
       "api_abuse.high.rate_limited",
       "rate_limited",
       "unknown",
@@ -18058,7 +18181,7 @@ try {
       "a".repeat(64),
       "Deterministic defensive decision for database test",
       "security-db-correlation-1",
-      JSON.stringify({ requiresApproval: false }),
+      JSON.stringify({ requiresApproval: true }),
     ]
     const defenseAction = await testClient.query(
       "select security.record_defensive_action($1, $2, $3, $4, $5, $6, $7, $8, $9) as id",
@@ -18074,11 +18197,29 @@ try {
       duplicateDefenseAction.rows[0]?.id === defenseActionId,
       "defensive action dedupe returns the existing action id",
     )
+    const observedAction = await testClient.query(
+      "select security.record_defensive_action($1, $2, $3, $4, $5, $6, $7, $8, $9) as id",
+      [
+        observedEventId,
+        "infrastructure.critical.observed",
+        "observed",
+        "not_applicable",
+        "system",
+        null,
+        "Approval-required observed rule decision for database test",
+        null,
+        JSON.stringify({ requiresApproval: true }),
+      ],
+    )
+    assert(
+      typeof observedAction.rows[0]?.id === "string",
+      "observed approval-required defensive action audit row is created",
+    )
     const readerActions = await testClient.query(
       "select count(*)::int as count from security.defensive_actions",
     )
     assert(
-      readerActions.rows[0].count === 1,
+      readerActions.rows[0].count === 2,
       "API reader with admin.security.read sees defensive action rows",
     )
     await expectDbSqlState(
@@ -18090,7 +18231,7 @@ try {
     await expectDbSqlState(
       "select security.record_defensive_action($1, $2, $3, $4, $5, $6, $7, $8, $9)",
       [
-        securityEventId,
+        defenseEventId,
         "api_abuse.high.rate_limited",
         "rejected",
         "unknown",
@@ -18106,7 +18247,7 @@ try {
     await expectDbSqlState(
       "select security.record_defensive_action($1, $2, $3, $4, $5, $6, $7, $8, $9)",
       [
-        securityEventId,
+        defenseEventId,
         "no.such_rule",
         "observed",
         "not_applicable",
@@ -18127,6 +18268,54 @@ try {
         "rate_limited",
         "unknown",
         "network_identifier",
+        "a".repeat(64),
+        "Rule event category mismatch probe",
+        null,
+        "{}",
+      ],
+      "22023",
+      "defensive action rule must match the event category/type/severity",
+    )
+    await expectDbSqlState(
+      "select security.record_defensive_action($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+      [
+        defenseEventId,
+        "api_abuse.high.rate_limited",
+        "rate_limited",
+        "success",
+        "network_identifier",
+        "a".repeat(64),
+        "Untruthful success result probe",
+        null,
+        "{}",
+      ],
+      "22023",
+      "non-observed defensive action cannot record success or failure in Phase 3",
+    )
+    await expectDbSqlState(
+      "select security.record_defensive_action($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+      [
+        observedEventId,
+        "infrastructure.critical.observed",
+        "observed",
+        "unknown",
+        "system",
+        null,
+        "Observed result must be not_applicable",
+        null,
+        "{}",
+      ],
+      "22023",
+      "observed defensive action must record not_applicable",
+    )
+    await expectDbSqlState(
+      "select security.record_defensive_action($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+      [
+        defenseEventId,
+        "api_abuse.high.rate_limited",
+        "rate_limited",
+        "unknown",
+        "network_identifier",
         "bad-hash",
         "Invalid target hash defensive action probe",
         null,
@@ -18138,7 +18327,23 @@ try {
     await expectDbSqlState(
       "select security.record_defensive_action($1, $2, $3, $4, $5, $6, $7, $8, $9)",
       [
-        securityEventId,
+        defenseEventId,
+        "api_abuse.high.rate_limited",
+        "rate_limited",
+        "unknown",
+        "network_identifier",
+        null,
+        "Network target requires a hashed reference",
+        null,
+        "{}",
+      ],
+      "22023",
+      "network target requires a hashed reference",
+    )
+    await expectDbSqlState(
+      "select security.record_defensive_action($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+      [
+        defenseEventId,
         "api_abuse.high.rate_limited",
         "rate_limited",
         "unknown",
@@ -18150,6 +18355,38 @@ try {
       ],
       "22023",
       "defensive action reason is bounded",
+    )
+    await expectDbSqlState(
+      "select security.record_defensive_action($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+      [
+        defenseEventId,
+        "api_abuse.high.rate_limited",
+        "rate_limited",
+        "unknown",
+        "system",
+        null,
+        "Metadata secret probe",
+        null,
+        JSON.stringify({ client_secret: "x" }),
+      ],
+      "22023",
+      "defensive action metadata rejects secret keys",
+    )
+    await expectDbSqlState(
+      "select security.record_defensive_action($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+      [
+        "00000000-0000-7000-8000-000000000099",
+        "api_abuse.high.rate_limited",
+        "rate_limited",
+        "unknown",
+        "system",
+        null,
+        "Missing event defensive action probe",
+        null,
+        "{}",
+      ],
+      "P0002",
+      "defensive action requires an existing event",
     )
     await testClient.query("select platform.set_identity_context($1, $2)", [
       securityOutsiderAccountId,
@@ -18182,24 +18419,6 @@ try {
       "truncate security.defensive_actions",
       "security.defensive_actions is append-only and cannot be truncated",
       "defensive actions reject truncate",
-    )
-    const defenseEvent = await testClient.query(
-      "select event_id, inserted from security.append_event($1::jsonb)",
-      [
-        JSON.stringify({
-          ...securityEventPayload,
-          eventType: "api.rate_limited",
-          category: "api_abuse",
-          severity: "high",
-          defensiveAction: "rate_limited",
-          defensiveResult: "unknown",
-          dedupeFingerprint: "9".repeat(64),
-        }),
-      ],
-    )
-    assert(
-      defenseEvent.rows[0]?.inserted === true,
-      "security event accepts Phase 3 deterministic defensive action values",
     )
     await testClient.query("rollback")
   } catch (error) {

@@ -253,6 +253,14 @@ function metadataObject(value: unknown): Record<string, unknown> {
     : {}
 }
 
+function defensiveConditions(value: unknown): Readonly<Record<string, unknown>> {
+  if (typeof value === "object" && value !== null && !Array.isArray(value)) {
+    return value as Record<string, unknown>
+  }
+  // Malformed or non-object conditions must fail closed rather than become {}.
+  return { __invalidConditions: true }
+}
+
 function toDefensiveRule(row: DefensiveRuleRow): DefensiveRule {
   return {
     ruleKey: row.rule_key,
@@ -264,7 +272,7 @@ function toDefensiveRule(row: DefensiveRuleRow): DefensiveRule {
     action: row.action as DefensiveRule["action"],
     requiresApproval: row.requires_approval,
     priority: row.priority,
-    conditions: metadataObject(row.conditions),
+    conditions: defensiveConditions(row.conditions),
   }
 }
 
@@ -743,76 +751,42 @@ export class SecurityService {
    * this method; server components and workers call it directly.
    */
   async recordEvent(input: SecurityEventInput): Promise<SecurityEventAppendResult> {
-    const candidate = prepareEvent(input)
     try {
       return await this.database.withTransaction({}, async (transaction) => {
-        const rulesResult = await transaction.query<DefensiveRuleRow>(
-          `select rule_key, name, description, category, event_type, min_severity,
-                  action, requires_approval, priority, conditions
-             from security.get_defensive_rules()`,
+        const { row, prepared, decision } = await this.evaluateAndAppendEvent(
+          transaction.client,
+          input,
         )
-        const decision = evaluateSecurityDefense(
-          {
-            category: candidate.category as SecurityEventCategory,
-            eventType: candidate.eventType as string,
-            severity: candidate.severity as SecuritySeverity,
-          },
-          rulesResult.rows.map(toDefensiveRule),
-        )
-        const prepared = decision
-          ? prepareEvent(input, {
-              defensiveAction: decision.action,
-              defensiveResult: defensiveResultForAction(decision.action),
-            })
-          : candidate
-        const result = await transaction.query<{ event_id: string; inserted: boolean }>(
-          "select event_id, inserted from security.append_event($1::jsonb)",
-          [JSON.stringify(prepared)],
-        )
-        const row = result.rows[0]
-        if (!row) throw new Error("The security event was not returned by the database.")
-
-        if (decision && decision.action !== "observed") {
-          const networkHash =
-            typeof prepared.networkIdentifierHash === "string"
-              ? prepared.networkIdentifierHash
-              : null
-          const actorId = typeof prepared.actorUserId === "string" ? prepared.actorUserId : null
-          const targetKind = networkHash ? "network_identifier" : actorId ? "actor_user" : "system"
-          const targetHash = networkHash
-            ? networkHash
-            : actorId
-              ? createHash("sha256").update(actorId, "utf8").digest("hex")
-              : null
-          await transaction.query(
-            `select security.record_defensive_action(
-               $1, $2, $3, $4, $5, $6, $7, $8, $9
-             )`,
-            [
-              row.event_id,
-              decision.ruleKey,
-              decision.action,
-              defensiveResultForAction(decision.action),
-              targetKind,
-              targetHash,
-              decision.description.slice(0, 500),
-              typeof prepared.correlationId === "string" ? prepared.correlationId : null,
-              JSON.stringify({
-                category: prepared.category,
-                severity: prepared.severity,
-                eventType: prepared.eventType,
-                requiresApproval: decision.requiresApproval,
-              }),
-            ],
+        let defensiveAction = prepared.defensiveAction as SecurityDefensiveAction
+        let defensiveResult = prepared.defensiveResult as SecurityDefensiveResult | null
+        let ruleKey = row.inserted ? (decision?.ruleKey ?? null) : null
+        if (!row.inserted) {
+          const stored = await transaction.query<{
+            defensive_action: string
+            defensive_result: string | null
+          }>("select defensive_action, defensive_result from security.events where id = $1", [
+            row.event_id,
+          ])
+          if (stored.rows[0]) {
+            defensiveAction = stored.rows[0].defensive_action as SecurityDefensiveAction
+            defensiveResult = stored.rows[0].defensive_result as SecurityDefensiveResult | null
+          }
+          const priorRule = await transaction.query<{ rule_key: string }>(
+            `select rule_key
+               from security.defensive_actions
+              where event_id = $1
+              order by occurred_at, id
+              limit 1`,
+            [row.event_id],
           )
+          ruleKey = priorRule.rows[0]?.rule_key ?? null
         }
-
         return {
           eventId: row.event_id,
           inserted: row.inserted,
-          defensiveAction: prepared.defensiveAction as SecurityDefensiveAction,
-          defensiveResult: prepared.defensiveResult as SecurityDefensiveResult | null,
-          ruleKey: decision?.ruleKey ?? null,
+          defensiveAction,
+          defensiveResult,
+          ruleKey,
         }
       })
     } catch (error) {
@@ -820,14 +794,84 @@ export class SecurityService {
     }
   }
 
+  private async evaluateAndAppendEvent(
+    client: PoolClient,
+    input: SecurityEventInput,
+  ): Promise<{
+    readonly row: { event_id: string; inserted: boolean }
+    readonly prepared: Record<string, unknown>
+    readonly decision: ReturnType<typeof evaluateSecurityDefense>
+  }> {
+    const candidate = prepareEvent(input)
+    const rulesResult = await client.query<DefensiveRuleRow>(
+      `select rule_key, name, description, category, event_type, min_severity,
+              action, requires_approval, priority, conditions
+         from security.get_defensive_rules()`,
+    )
+    const decision = evaluateSecurityDefense(
+      {
+        category: candidate.category as SecurityEventCategory,
+        eventType: candidate.eventType as string,
+        severity: candidate.severity as SecuritySeverity,
+      },
+      rulesResult.rows.map(toDefensiveRule),
+    )
+    const prepared = decision
+      ? prepareEvent(input, {
+          defensiveAction: decision.action,
+          defensiveResult: defensiveResultForAction(decision.action),
+        })
+      : prepareEvent(input, {
+          defensiveAction: "none",
+          defensiveResult: "not_applicable",
+        })
+    const result = await client.query<{ event_id: string; inserted: boolean }>(
+      "select event_id, inserted from security.append_event($1::jsonb)",
+      [JSON.stringify(prepared)],
+    )
+    const row = result.rows[0]
+    if (!row) throw new Error("The security event was not returned by the database.")
+
+    if (decision && row.inserted) {
+      const networkHash =
+        typeof prepared.networkIdentifierHash === "string" ? prepared.networkIdentifierHash : null
+      const actorId = typeof prepared.actorUserId === "string" ? prepared.actorUserId : null
+      const targetKind = networkHash ? "network_identifier" : actorId ? "actor_user" : "system"
+      const targetHash = networkHash
+        ? networkHash
+        : actorId
+          ? createHash("sha256").update(actorId, "utf8").digest("hex")
+          : null
+      await client.query(
+        `select security.record_defensive_action(
+           $1, $2, $3, $4, $5, $6, $7, $8, $9
+         )`,
+        [
+          row.event_id,
+          decision.ruleKey,
+          decision.action,
+          defensiveResultForAction(decision.action),
+          targetKind,
+          targetHash,
+          decision.description.slice(0, 500),
+          typeof prepared.correlationId === "string" ? prepared.correlationId : null,
+          JSON.stringify({
+            category: prepared.category,
+            severity: prepared.severity,
+            eventType: prepared.eventType,
+            requiresApproval: decision.requiresApproval,
+          }),
+        ],
+      )
+    }
+    return { row, prepared, decision }
+  }
+
   private async appendEventInTransaction(
     client: PoolClient,
     input: SecurityEventInput,
   ): Promise<void> {
-    const prepared = prepareEvent(input)
-    await client.query("select event_id, inserted from security.append_event($1::jsonb)", [
-      JSON.stringify(prepared),
-    ])
+    await this.evaluateAndAppendEvent(client, input)
   }
 
   async listEvents(
@@ -1302,7 +1346,8 @@ export class SecurityService {
             `select rule_key, name, description, category, event_type, min_severity,
                     action, requires_approval, priority, conditions
                from security.defensive_rules
-              order by priority, rule_key`,
+              order by priority, rule_key
+              limit 100`,
           )
           const rules = result.rows.map(toDefensiveRuleView)
           await appendAudit(transaction.client, {

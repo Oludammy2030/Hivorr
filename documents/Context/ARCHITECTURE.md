@@ -1246,10 +1246,14 @@ internal deterministic controls extend the `security` schema with an append-only
 priority, bounded action directive and approval flag) and append-only `security.defensive_actions`
 decision/audit records. A pure deterministic evaluator matches rules by exact category, optional
 event type, severity threshold and priority (failing closed on unimplemented non-empty conditions);
-`SecurityService.recordEvent` applies the matched directive to the event and deduplicates the action
-record. Non-observed actions record `result = unknown` truthfully because no external enforcement
-adapter exists in Phase 3; the table never claims a block/rate-limit/rejection was externally
-executed. Internal reads (`GET /v1/control/security/defense/rules` and
+`SecurityService.recordEvent` (and the shared internal evidence-lifecycle append path) applies the
+matched directive to the event and deduplicates the action record; unmatched events are default-deny
+`none`/`not_applicable`, event dedupe fingerprints exclude rule-derived actions, and every matched
+rule including `observed` is recorded. All seeded rules require approval; non-observed actions
+record `result = unknown` truthfully (never success/failure) because no external enforcement adapter
+exists in Phase 3, and the database/functions enforce the same truthfulness, rule/event matching,
+hashed-target and metadata-safety invariants. The table never claims a block/rate-limit/rejection
+was externally executed. Internal reads (`GET /v1/control/security/defense/rules` and
 `/defense/actions`) are control-only, capability-gated by `admin.security.read`, rate-limited,
 audited and cursor-bounded; no public ingestion, action-execution endpoint, external
 Cloudflare/WAF/provider call or credential, production change, automated external containment,
