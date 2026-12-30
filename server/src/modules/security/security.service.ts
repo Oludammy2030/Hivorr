@@ -5,10 +5,27 @@ import type { PoolClient } from "pg"
 
 import { ApiError } from "../../common/errors"
 import { DatabaseService } from "../../db/database.service"
+import { AI_PROVIDER, type AiProvider } from "../../integrations/ai"
 import { OBJECT_STORAGE, type ObjectStorage } from "../../integrations/storage"
 import type { RequestContext } from "../identity"
 import { appendAudit } from "../platform"
 import { defensiveResultForAction, evaluateSecurityDefense, type DefensiveRule } from "./defense"
+import {
+  OGBON_AGENT_IDENTITY,
+  OGBON_TOOL_POLICY,
+  collectReportEvidenceRefs,
+  investigationReportDigest,
+  investigationReportSemanticError,
+  type InvestigationProviderState,
+  type InvestigationReportContent,
+  type InvestigationReportListResult,
+  type InvestigationReportView,
+  type InvestigationRunListFilters,
+  type InvestigationRunListResult,
+  type InvestigationRunStatus,
+  type InvestigationRunView,
+  type RegisterInvestigationInput,
+} from "./investigation"
 import {
   SECURITY_EVIDENCE_STATUSES,
   createSecurityEventFingerprint,
@@ -178,6 +195,34 @@ interface SecurityEventRow {
   metadata: unknown
 }
 
+interface InvestigationRunRow {
+  id: string
+  agent_identity: string
+  status: string
+  provider_state: string
+  event_ids: unknown
+  evidence_ids: unknown
+  source_case_id: string | null
+  reason: string
+  registered_by: string
+  registered_at: string | Date
+  status_updated_at: string | Date
+  latest_report_version?: number | null
+}
+
+interface InvestigationReportRow {
+  id: string
+  run_id: string
+  version: number
+  report: unknown
+  evidence_refs: unknown
+  report_digest: string
+  validation_status: string
+  supersedes_id: string | null
+  submitted_by: string
+  submitted_at: string | Date
+}
+
 interface DefensiveRuleRow {
   rule_key: string
   name: string
@@ -259,6 +304,47 @@ function defensiveConditions(value: unknown): Readonly<Record<string, unknown>> 
   }
   // Malformed or non-object conditions must fail closed rather than become {}.
   return { __invalidConditions: true }
+}
+
+function stringArray(value: unknown): readonly string[] {
+  if (!Array.isArray(value)) return []
+  return value.filter((entry): entry is string => typeof entry === "string")
+}
+
+function toInvestigationRunView(row: InvestigationRunRow): InvestigationRunView {
+  return {
+    id: row.id,
+    agentIdentity: OGBON_AGENT_IDENTITY,
+    status: row.status as InvestigationRunStatus,
+    providerState: row.provider_state as InvestigationProviderState,
+    eventIds: stringArray(row.event_ids),
+    evidenceIds: stringArray(row.evidence_ids),
+    sourceCaseId: row.source_case_id,
+    reason: row.reason,
+    registeredBy: row.registered_by,
+    registeredAt: iso(row.registered_at),
+    statusUpdatedAt: iso(row.status_updated_at),
+    latestReportVersion:
+      row.latest_report_version === null || row.latest_report_version === undefined
+        ? null
+        : Number(row.latest_report_version),
+    toolPolicy: OGBON_TOOL_POLICY.map((tool) => ({ ...tool })),
+  }
+}
+
+function toInvestigationReportView(row: InvestigationReportRow): InvestigationReportView {
+  return {
+    id: row.id,
+    runId: row.run_id,
+    version: row.version,
+    report: row.report as InvestigationReportContent,
+    evidenceRefs: stringArray(row.evidence_refs),
+    reportDigest: row.report_digest,
+    validationStatus: "validated",
+    supersedesId: row.supersedes_id,
+    submittedBy: row.submitted_by,
+    submittedAt: iso(row.submitted_at),
+  }
 }
 
 function toDefensiveRule(row: DefensiveRuleRow): DefensiveRule {
@@ -744,6 +830,7 @@ export class SecurityService {
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
+    @Inject(AI_PROVIDER) private readonly aiProvider: AiProvider,
   ) {}
 
   /**
@@ -1433,6 +1520,384 @@ export class SecurityService {
             correlationId: context.correlationId,
           })
           return { generatedAt: new Date().toISOString(), limit, nextCursor, actions }
+        },
+      )
+    } catch (error) {
+      mapSecurityError(error)
+    }
+  }
+
+  async registerInvestigation(
+    identity: IdentityInput,
+    input: RegisterInvestigationInput,
+    context: RequestContext,
+  ): Promise<InvestigationRunView> {
+    const eventIds = [...new Set(input.eventIds)].sort()
+    const evidenceIds = [...new Set(input.evidenceIds)].sort()
+    if (eventIds.length < 1 || eventIds.length > 20 || !eventIds.every(isUuid)) {
+      throw validation("Investigation event refs must be 1 to 20 valid identifiers.")
+    }
+    if (evidenceIds.length < 1 || evidenceIds.length > 100 || !evidenceIds.every(isUuid)) {
+      throw validation("Investigation evidence refs must be 1 to 100 valid identifiers.")
+    }
+    const reason = input.reason.trim()
+    if (reason.length < 5 || reason.length > 2000) {
+      throw validation("An investigation reason of between 5 and 2000 characters is required.")
+    }
+    const caseId = input.caseId?.trim() || null
+    if (caseId !== null && !isUuid(caseId)) {
+      throw validation("The investigation case id is not valid.")
+    }
+    const providerState: InvestigationProviderState = this.aiProvider.configured
+      ? "configured"
+      : "not_configured"
+
+    try {
+      return await this.database.withTransaction(
+        { identity: { accountId: identity.accountId, userId: identity.userId } },
+        async (transaction) => {
+          const eventsResult = await transaction.query<{ id: string }>(
+            "select id from security.events where id = any($1::uuid[])",
+            [eventIds],
+          )
+          if (eventsResult.rows.length !== eventIds.length) {
+            throw validation("One or more investigation events were not found.")
+          }
+          const evidenceResult = await transaction.query<{ id: string }>(
+            `select id from security.evidence
+              where id = any($1::uuid[])
+                and status = 'active'
+                and scan_state = 'CLEAN'`,
+            [evidenceIds],
+          )
+          if (evidenceResult.rows.length !== evidenceIds.length) {
+            throw validation("Investigation evidence must exist and be active and clean.")
+          }
+          const result = await transaction.query<InvestigationRunRow>(
+            `select * from security.register_investigation_run(
+               $1, $2::jsonb, $3::jsonb, $4, $5, $6
+             )`,
+            [
+              identity.userId,
+              JSON.stringify(eventIds),
+              JSON.stringify(evidenceIds),
+              caseId,
+              reason,
+              providerState,
+            ],
+          )
+          const row = result.rows[0]
+          if (!row) throw new Error("The investigation run was not returned by the database.")
+          await appendAudit(transaction.client, {
+            actorType: "admin",
+            actorId: identity.userId,
+            actorAudience: context.audience,
+            environment: context.environment,
+            action: "security.investigation_registered",
+            targetType: "security_investigation",
+            targetId: row.id,
+            afterSummary: {
+              investigationId: row.id,
+              agentIdentity: OGBON_AGENT_IDENTITY,
+              status: row.status,
+              providerState: row.provider_state,
+              eventCount: eventIds.length,
+              evidenceCount: evidenceIds.length,
+              caseId,
+            },
+            reason,
+            capability: "admin.security.investigate",
+            ip: context.ip,
+            userAgent: context.userAgent,
+            correlationId: context.correlationId,
+          })
+          await this.appendEventInTransaction(transaction.client, {
+            eventSource: "security_service",
+            eventType: "security.investigation_registered",
+            category: "data_access",
+            severity: "informational",
+            classification: "internal",
+            authResult: "authenticated",
+            defensiveAction: "none",
+            defensiveResult: "not_applicable",
+            actorUserId: identity.userId,
+            correlationId: context.correlationId ?? null,
+            evidenceRef: row.id,
+            metadata: {
+              investigationId: row.id,
+              agentIdentity: OGBON_AGENT_IDENTITY,
+              providerState: row.provider_state,
+              eventCount: eventIds.length,
+              evidenceCount: evidenceIds.length,
+            },
+          })
+          return toInvestigationRunView({ ...row, latest_report_version: null })
+        },
+      )
+    } catch (error) {
+      mapSecurityError(error)
+    }
+  }
+
+  async listInvestigations(
+    identity: IdentityInput,
+    filters: InvestigationRunListFilters,
+    context: RequestContext,
+  ): Promise<InvestigationRunListResult> {
+    const limit = limitFrom(filters.limit)
+    const cursor = parseListCursor(filters.cursor)
+    if (
+      filters.status !== undefined &&
+      filters.status !== "registered" &&
+      filters.status !== "report_submitted"
+    ) {
+      throw validation("The investigation status filter is not valid.")
+    }
+    try {
+      return await this.database.withTransaction(
+        { identity: { accountId: identity.accountId, userId: identity.userId } },
+        async (transaction) => {
+          const parameters: unknown[] = []
+          const clauses: string[] = []
+          if (filters.status !== undefined) {
+            parameters.push(filters.status)
+            clauses.push(`r.status = $${parameters.length}`)
+          }
+          if (cursor) {
+            parameters.push(cursor.at)
+            const atParam = parameters.length
+            parameters.push(cursor.id)
+            const idParam = parameters.length
+            clauses.push(`(r.registered_at, r.id) < ($${atParam}::timestamptz, $${idParam}::uuid)`)
+          }
+          parameters.push(limit + 1)
+          const where = clauses.length > 0 ? `where ${clauses.join(" and ")}` : ""
+          const result = await transaction.query<InvestigationRunRow>(
+            `select r.*,
+                    (select max(p.version)
+                       from security.investigation_reports p
+                      where p.run_id = r.id) as latest_report_version
+               from security.investigation_runs r
+               ${where}
+              order by r.registered_at desc, r.id desc
+              limit $${parameters.length}`,
+            parameters,
+          )
+          const hasMore = result.rows.length > limit
+          const page = result.rows.slice(0, limit)
+          const investigations = page.map(toInvestigationRunView)
+          const nextCursor = cursorFor(
+            hasMore,
+            page.map((row) => ({ at: row.registered_at, id: row.id })),
+          )
+          await appendAudit(transaction.client, {
+            actorType: "admin",
+            actorId: identity.userId,
+            actorAudience: context.audience,
+            environment: context.environment,
+            action: "security.investigations_read",
+            targetType: "security_investigation",
+            targetId: "recent",
+            afterSummary: {
+              limit,
+              cursor: filters.cursor ?? null,
+              nextCursor,
+              status: filters.status ?? null,
+              count: investigations.length,
+            },
+            capability: "admin.security.read",
+            ip: context.ip,
+            userAgent: context.userAgent,
+            correlationId: context.correlationId,
+          })
+          return { generatedAt: new Date().toISOString(), limit, nextCursor, investigations }
+        },
+      )
+    } catch (error) {
+      mapSecurityError(error)
+    }
+  }
+
+  async getInvestigation(
+    identity: IdentityInput,
+    investigationId: string,
+    context: RequestContext,
+  ): Promise<InvestigationRunView> {
+    if (!isUuid(investigationId)) throw validation("The investigation id is not valid.")
+    try {
+      return await this.database.withTransaction(
+        { identity: { accountId: identity.accountId, userId: identity.userId } },
+        async (transaction) => {
+          const result = await transaction.query<InvestigationRunRow>(
+            `select r.*,
+                    (select max(p.version)
+                       from security.investigation_reports p
+                      where p.run_id = r.id) as latest_report_version
+               from security.investigation_runs r
+              where r.id = $1`,
+            [investigationId],
+          )
+          const row = result.rows[0]
+          if (!row) throw new ApiError("NOT_FOUND", "The investigation was not found.", 404)
+          await appendAudit(transaction.client, {
+            actorType: "admin",
+            actorId: identity.userId,
+            actorAudience: context.audience,
+            environment: context.environment,
+            action: "security.investigation_read",
+            targetType: "security_investigation",
+            targetId: investigationId,
+            afterSummary: {
+              investigationId,
+              status: row.status,
+              providerState: row.provider_state,
+            },
+            capability: "admin.security.read",
+            ip: context.ip,
+            userAgent: context.userAgent,
+            correlationId: context.correlationId,
+          })
+          return toInvestigationRunView(row)
+        },
+      )
+    } catch (error) {
+      mapSecurityError(error)
+    }
+  }
+
+  async listInvestigationReports(
+    identity: IdentityInput,
+    investigationId: string,
+    context: RequestContext,
+  ): Promise<InvestigationReportListResult> {
+    if (!isUuid(investigationId)) throw validation("The investigation id is not valid.")
+    try {
+      return await this.database.withTransaction(
+        { identity: { accountId: identity.accountId, userId: identity.userId } },
+        async (transaction) => {
+          const run = await transaction.query<{ id: string }>(
+            "select id from security.investigation_runs where id = $1",
+            [investigationId],
+          )
+          if (!run.rows[0]) throw new ApiError("NOT_FOUND", "The investigation was not found.", 404)
+          const result = await transaction.query<InvestigationReportRow>(
+            `select * from security.investigation_reports
+              where run_id = $1
+              order by version desc
+              limit 100`,
+            [investigationId],
+          )
+          const reports = result.rows.map(toInvestigationReportView)
+          await appendAudit(transaction.client, {
+            actorType: "admin",
+            actorId: identity.userId,
+            actorAudience: context.audience,
+            environment: context.environment,
+            action: "security.investigation_reports_read",
+            targetType: "security_investigation",
+            targetId: investigationId,
+            afterSummary: { investigationId, count: reports.length },
+            capability: "admin.security.read",
+            ip: context.ip,
+            userAgent: context.userAgent,
+            correlationId: context.correlationId,
+          })
+          return { generatedAt: new Date().toISOString(), investigationId, reports }
+        },
+      )
+    } catch (error) {
+      mapSecurityError(error)
+    }
+  }
+
+  async submitInvestigationReport(
+    identity: IdentityInput,
+    investigationId: string,
+    input: { readonly report: InvestigationReportContent },
+    context: RequestContext,
+  ): Promise<InvestigationReportView> {
+    if (!isUuid(investigationId)) throw validation("The investigation id is not valid.")
+    const semanticError = investigationReportSemanticError(input.report)
+    if (semanticError) throw validation(semanticError)
+    const evidenceRefs = collectReportEvidenceRefs(input.report)
+    const digest = investigationReportDigest(input.report)
+    try {
+      return await this.database.withTransaction(
+        { identity: { accountId: identity.accountId, userId: identity.userId } },
+        async (transaction) => {
+          const run = await transaction.query<{ evidence_ids: unknown }>(
+            "select evidence_ids from security.investigation_runs where id = $1",
+            [investigationId],
+          )
+          if (!run.rows[0]) throw new ApiError("NOT_FOUND", "The investigation was not found.", 404)
+          const runEvidenceIds = new Set(stringArray(run.rows[0].evidence_ids))
+          if (evidenceRefs.some((id) => !runEvidenceIds.has(id))) {
+            throw validation("Report evidence must be linked to the investigation run.")
+          }
+          const evidenceResult = await transaction.query<{ id: string }>(
+            `select id from security.evidence
+              where id = any($1::uuid[])
+                and status = 'active'
+                and scan_state = 'CLEAN'`,
+            [evidenceRefs],
+          )
+          if (evidenceResult.rows.length !== evidenceRefs.length) {
+            throw validation("Report evidence must exist and be active and clean.")
+          }
+          const result = await transaction.query<InvestigationReportRow>(
+            `select * from security.submit_investigation_report(
+               $1, $2, $3::jsonb, $4::jsonb, $5
+             )`,
+            [
+              identity.userId,
+              investigationId,
+              JSON.stringify(input.report),
+              JSON.stringify(evidenceRefs),
+              digest,
+            ],
+          )
+          const row = result.rows[0]
+          if (!row) throw new Error("The investigation report was not returned by the database.")
+          await appendAudit(transaction.client, {
+            actorType: "admin",
+            actorId: identity.userId,
+            actorAudience: context.audience,
+            environment: context.environment,
+            action: "security.investigation_report_submitted",
+            targetType: "security_investigation_report",
+            targetId: row.id,
+            afterSummary: {
+              reportId: row.id,
+              investigationId,
+              version: row.version,
+              reportDigest: row.report_digest,
+              evidenceCount: evidenceRefs.length,
+            },
+            capability: "admin.security.investigate",
+            ip: context.ip,
+            userAgent: context.userAgent,
+            correlationId: context.correlationId,
+          })
+          await this.appendEventInTransaction(transaction.client, {
+            eventSource: "security_service",
+            eventType: "security.investigation_report_submitted",
+            category: "data_access",
+            severity: "informational",
+            classification: "internal",
+            authResult: "authenticated",
+            defensiveAction: "none",
+            defensiveResult: "not_applicable",
+            actorUserId: identity.userId,
+            correlationId: context.correlationId ?? null,
+            evidenceRef: row.id,
+            metadata: {
+              investigationId,
+              reportId: row.id,
+              version: row.version,
+              reportDigest: row.report_digest,
+            },
+          })
+          return toInvestigationReportView(row)
         },
       )
     } catch (error) {

@@ -21,6 +21,7 @@ import {
   VfdSha512TransferSigner,
 } from "./integrations/vfd"
 import { HealthController } from "./api/health.controller"
+import { AI_PROVIDER, UnconfiguredAiProvider } from "./integrations/ai"
 import {
   OBJECT_STORAGE,
   R2ObjectStorage,
@@ -286,6 +287,10 @@ export class AppModule {
         {
           provide: SMS_ADAPTER,
           useFactory: () => new UnconfiguredSmsAdapter(),
+        },
+        {
+          provide: AI_PROVIDER,
+          useClass: UnconfiguredAiProvider,
         },
         {
           provide: OBJECT_STORAGE,

@@ -17372,9 +17372,9 @@ try {
       order by c.relname`,
   )
   assert(
-    securityTables.rowCount === 5 &&
+    securityTables.rowCount === 7 &&
       securityTables.rows.every((row) => row.relrowsecurity && row.relforcerowsecurity),
-    "five security tables exist and all force RLS",
+    "seven security tables exist and all force RLS",
   )
   const securityApiPolicies = await testClient.query(
     `select count(*)::int as count
@@ -17382,13 +17382,14 @@ try {
       where schemaname = 'security'
         and policyname in (
           'events_select_api', 'evidence_select_api', 'evidence_access_select_api',
-          'defensive_rules_select_api', 'defensive_actions_select_api'
+          'defensive_rules_select_api', 'defensive_actions_select_api',
+          'investigation_runs_select_api', 'investigation_reports_select_api'
         )
         and qual like '%admin.security.read%'`,
   )
   assert(
-    securityApiPolicies.rows[0].count === 5,
-    "all five security tables have capability-gated API select policies",
+    securityApiPolicies.rows[0].count === 7,
+    "all seven security tables have capability-gated API select policies",
   )
   const securityDefinerPolicies = await testClient.query(
     `select policyname, cmd, roles
@@ -17398,7 +17399,7 @@ try {
       order by policyname`,
   )
   assert(
-    securityDefinerPolicies.rowCount === 5 &&
+    securityDefinerPolicies.rowCount === 7 &&
       securityDefinerPolicies.rows.every(
         (row) =>
           row.cmd === "ALL" &&
@@ -17408,7 +17409,7 @@ try {
           !row.roles.includes("hivorr_worker") &&
           !row.roles.includes("hivorr_readonly"),
       ),
-    "all five security tables have migration-owner-only definer policies under forced RLS",
+    "all seven security tables have migration-owner-only definer policies under forced RLS",
   )
   const securityTriggerRows = await testClient.query(
     `select c.relname, t.tgname
@@ -17430,6 +17431,10 @@ try {
     "security_defensive_rules_no_truncate",
     "security_defensive_actions_immutable",
     "security_defensive_actions_no_truncate",
+    "security_investigation_runs_guard",
+    "security_investigation_runs_no_truncate",
+    "security_investigation_reports_immutable",
+    "security_investigation_reports_no_truncate",
   ]) {
     assert(securityTriggerNames.has(triggerName), `security trigger ${triggerName} exists`)
   }
@@ -17447,6 +17452,17 @@ try {
     securityPermissionMap.get("admin.security.read") === 3 &&
       securityPermissionMap.get("admin.security.manage") === 2,
     "security read/manage permissions map to least-privilege governance roles",
+  )
+  const securityInvestigatePermission = await testClient.query(
+    `select count(*)::int as count
+       from admin.role_permissions rp
+       join admin.roles r on r.id = rp.role_id
+      where rp.permission_key = 'admin.security.investigate'
+        and r.key in ('founder', 'governance_admin')`,
+  )
+  assert(
+    securityInvestigatePermission.rows[0].count === 2,
+    "security investigate permission maps to founder and governance_admin only",
   )
   const securityGrants = await testClient.query(
     `select
@@ -17478,6 +17494,13 @@ try {
        has_function_privilege('public', 'security.record_defensive_action(uuid,text,text,text,text,text,text,text,jsonb)', 'execute') as public_defense_action,
        has_function_privilege('hivorr_api', 'security.record_defensive_action(uuid,text,text,text,text,text,text,text,jsonb)', 'execute') as api_defense_action,
        has_function_privilege('hivorr_worker', 'security.record_defensive_action(uuid,text,text,text,text,text,text,text,jsonb)', 'execute') as worker_defense_action,
+       has_function_privilege('public', 'security.register_investigation_run(uuid,jsonb,jsonb,uuid,text,text)', 'execute') as public_investigate_register,
+       has_function_privilege('hivorr_api', 'security.register_investigation_run(uuid,jsonb,jsonb,uuid,text,text)', 'execute') as api_investigate_register,
+       has_function_privilege('hivorr_worker', 'security.register_investigation_run(uuid,jsonb,jsonb,uuid,text,text)', 'execute') as worker_investigate_register,
+       has_function_privilege('public', 'security.submit_investigation_report(uuid,uuid,jsonb,jsonb,text)', 'execute') as public_investigate_report,
+       has_function_privilege('hivorr_api', 'security.submit_investigation_report(uuid,uuid,jsonb,jsonb,text)', 'execute') as api_investigate_report,
+       has_function_privilege('hivorr_worker', 'security.submit_investigation_report(uuid,uuid,jsonb,jsonb,text)', 'execute') as worker_investigate_report,
+       has_function_privilege('hivorr_readonly', 'security.register_investigation_run(uuid,jsonb,jsonb,uuid,text,text)', 'execute') as readonly_investigate_register,
        has_function_privilege('hivorr_readonly', 'security.get_defensive_rules()', 'execute') as readonly_rules,
        has_schema_privilege('hivorr_readonly', 'security', 'usage') as readonly_schema,
        has_table_privilege('hivorr_api', 'security.events', 'select') as api_events_select,
@@ -17499,7 +17522,15 @@ try {
        has_table_privilege('hivorr_api', 'security.defensive_actions', 'select') as api_def_actions_select,
        has_table_privilege('hivorr_api', 'security.defensive_actions', 'insert') as api_def_actions_insert,
        has_table_privilege('hivorr_worker', 'security.defensive_rules', 'select') as worker_def_rules_select,
-       has_table_privilege('hivorr_worker', 'security.defensive_actions', 'select') as worker_def_actions_select`,
+       has_table_privilege('hivorr_worker', 'security.defensive_actions', 'select') as worker_def_actions_select,
+       has_table_privilege('hivorr_api', 'security.investigation_runs', 'select') as api_runs_select,
+       has_table_privilege('hivorr_api', 'security.investigation_runs', 'insert') as api_runs_insert,
+       has_table_privilege('hivorr_api', 'security.investigation_runs', 'update') as api_runs_update,
+       has_table_privilege('hivorr_api', 'security.investigation_reports', 'select') as api_reports_select,
+       has_table_privilege('hivorr_api', 'security.investigation_reports', 'insert') as api_reports_insert,
+       has_table_privilege('hivorr_api', 'security.investigation_reports', 'update') as api_reports_update,
+       has_table_privilege('hivorr_worker', 'security.investigation_runs', 'select') as worker_runs_select,
+       has_table_privilege('hivorr_worker', 'security.investigation_reports', 'select') as worker_reports_select`,
   )
   const securityGrantRow = securityGrants.rows[0]
   assert(
@@ -17531,6 +17562,13 @@ try {
       securityGrantRow.public_defense_action === false &&
       securityGrantRow.api_defense_action === true &&
       securityGrantRow.worker_defense_action === true &&
+      securityGrantRow.public_investigate_register === false &&
+      securityGrantRow.api_investigate_register === true &&
+      securityGrantRow.worker_investigate_register === false &&
+      securityGrantRow.public_investigate_report === false &&
+      securityGrantRow.api_investigate_report === true &&
+      securityGrantRow.worker_investigate_report === false &&
+      securityGrantRow.readonly_investigate_register === false &&
       securityGrantRow.readonly_rules === false &&
       securityGrantRow.readonly_schema === false &&
       securityGrantRow.api_def_rules_select === true &&
@@ -17539,6 +17577,14 @@ try {
       securityGrantRow.api_def_actions_insert === false &&
       securityGrantRow.worker_def_rules_select === false &&
       securityGrantRow.worker_def_actions_select === false &&
+      securityGrantRow.api_runs_select === true &&
+      securityGrantRow.api_runs_insert === false &&
+      securityGrantRow.api_runs_update === false &&
+      securityGrantRow.api_reports_select === true &&
+      securityGrantRow.api_reports_insert === false &&
+      securityGrantRow.api_reports_update === false &&
+      securityGrantRow.worker_runs_select === false &&
+      securityGrantRow.worker_reports_select === false &&
       securityGrantRow.api_events_select === true &&
       securityGrantRow.api_events_insert === false &&
       securityGrantRow.api_events_update === false &&
@@ -17566,6 +17612,8 @@ try {
     "security.get_defensive_rules()",
     "security.get_event_defense_state(uuid)",
     "security.record_defensive_action(uuid,text,text,text,text,text,text,text,jsonb)",
+    "security.register_investigation_run(uuid,jsonb,jsonb,uuid,text,text)",
+    "security.submit_investigation_report(uuid,uuid,jsonb,jsonb,text)",
   ]) {
     const metadata = await testClient.query(
       `select p.prosecdef as secdef,
@@ -18890,6 +18938,351 @@ try {
       "truncate security.defensive_actions",
       "security.defensive_actions is append-only and cannot be truncated",
       "defensive actions reject truncate",
+    )
+    // ---- HSI Phase 4 ỌGBỌ́N investigation foundation ----
+    await testClient.query(
+      `insert into admin.permission_grants (user_id, permission_key, scope_type, reason)
+       values ($1, 'admin.security.investigate', 'platform', 'Security Phase 4 DB test')
+       on conflict do nothing`,
+      [securityManagerId],
+    )
+    await testClient.query("set local role hivorr_api")
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityManagerAccountId,
+      securityManagerId,
+    ])
+    const phase4EventIds = JSON.stringify([securityEventId])
+    const phase4EvidenceIds = JSON.stringify([fourthEvidenceId])
+    const investigationRun = await testClient.query(
+      `select * from security.register_investigation_run(
+         $1, $2::jsonb, $3::jsonb, null, $4, 'not_configured'
+       )`,
+      [
+        securityManagerId,
+        phase4EventIds,
+        phase4EvidenceIds,
+        "Investigate Phase 4 evidence linkage",
+      ],
+    )
+    const investigationRunId = investigationRun.rows[0]?.id
+    assert(
+      typeof investigationRunId === "string" &&
+        investigationRun.rows[0]?.agent_identity === "ogbon" &&
+        investigationRun.rows[0]?.status === "registered" &&
+        investigationRun.rows[0]?.provider_state === "not_configured",
+      "Phase 4 registers a truthful ogbon investigation run",
+    )
+    await expectDbSqlState(
+      "select * from security.register_investigation_run($1, $2::jsonb, $3::jsonb, null, $4, 'not_configured')",
+      [securityReaderId, phase4EventIds, phase4EvidenceIds, "Reader lacks investigate permission"],
+      "42501",
+      "investigation run registration requires admin.security.investigate and matching actor",
+    )
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityReaderAccountId,
+      securityReaderId,
+    ])
+    await expectDbSqlState(
+      "select * from security.register_investigation_run($1, $2::jsonb, $3::jsonb, null, $4, 'not_configured')",
+      [securityReaderId, phase4EventIds, phase4EvidenceIds, "Reader lacks investigate permission"],
+      "42501",
+      "reader without admin.security.investigate cannot register investigation runs",
+    )
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityManagerAccountId,
+      securityManagerId,
+    ])
+    await expectDbSqlState(
+      "select * from security.register_investigation_run($1, $2::jsonb, $3::jsonb, null, $4, 'not_configured')",
+      [
+        securityManagerId,
+        JSON.stringify(["00000000-0000-7000-8000-000000000099"]),
+        phase4EvidenceIds,
+        "Unknown event investigation run probe",
+      ],
+      "22023",
+      "investigation run requires existing events",
+    )
+    await expectDbSqlState(
+      "select * from security.register_investigation_run($1, $2::jsonb, $3::jsonb, null, $4, 'not_configured')",
+      [
+        securityManagerId,
+        phase4EventIds,
+        JSON.stringify([securityEvidenceId]),
+        "Superseded evidence investigation run probe",
+      ],
+      "22023",
+      "investigation run requires active clean evidence",
+    )
+    await expectDbSqlState(
+      "select * from security.register_investigation_run($1, $2::jsonb, $3::jsonb, $4, $5, 'not_configured')",
+      [
+        securityManagerId,
+        phase4EventIds,
+        phase4EvidenceIds,
+        "00000000-0000-7000-8000-000000000099",
+        "Unknown case investigation run probe",
+      ],
+      "P0002",
+      "investigation run requires an existing case when supplied",
+    )
+    await expectDbSqlState(
+      "select * from security.register_investigation_run($1, '[]'::jsonb, $2::jsonb, null, $3, 'not_configured')",
+      [securityManagerId, phase4EvidenceIds, "Missing event refs investigation probe"],
+      "22023",
+      "investigation run requires at least one event reference",
+    )
+    await expectDbSqlState(
+      "insert into security.investigation_runs (event_ids, evidence_ids, reason, registered_by) values ($1::jsonb, $2::jsonb, 'Direct API investigation insert probe', $3)",
+      [phase4EventIds, phase4EvidenceIds, securityManagerId],
+      "42501",
+      "API cannot insert investigation runs directly",
+    )
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityReaderAccountId,
+      securityReaderId,
+    ])
+    const readerRuns = await testClient.query(
+      "select count(*)::int as count from security.investigation_runs",
+    )
+    assert(readerRuns.rows[0].count === 1, "reader sees the registered investigation run")
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityOutsiderAccountId,
+      securityOutsiderId,
+    ])
+    const outsiderRuns = await testClient.query(
+      "select count(*)::int as count from security.investigation_runs",
+    )
+    assert(outsiderRuns.rows[0].count === 0, "outsider sees no investigation runs")
+    await testClient.query("reset role")
+    await testClient.query("set local role hivorr_api")
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityManagerAccountId,
+      securityManagerId,
+    ])
+
+    const phase4Report = {
+      executiveSummary: "Evidence supports denied API probing without confirmed compromise.",
+      facts: [
+        {
+          statement: "A denied request was recorded and preserved as active evidence.",
+          evidenceRefs: [fourthEvidenceId],
+        },
+      ],
+      hypotheses: [
+        {
+          statement: "The requests may be automated probing.",
+          confidence: "medium",
+          evidenceRefs: [fourthEvidenceId],
+        },
+      ],
+      unknowns: ["The initiating actor is not established."],
+      attackerAssessment: {
+        assessedObjective: "Attempted to probe protected functionality.",
+        assessedTarget: "/v1/example",
+        likelyTechnique: "Automated request probing",
+        accessOrDataRetrievalSupported: "not_supported",
+        confidence: "medium",
+        unknowns: ["No access or data retrieval is supported."],
+      },
+      defensiveAssessment: "Existing authorization guards rejected the request.",
+      impactAssessment: "No confirmed impact is supported.",
+      rootCause: { status: "unknown", description: "Actor identity unknown." },
+      remediationRecommendations: ["Continue monitoring related events."],
+      outstandingQuestions: ["Were related events observed from the same hashed source?"],
+      conclusion: "Denied probing is supported; successful access is not.",
+      evidenceRefs: [fourthEvidenceId],
+    }
+    const reportOne = await testClient.query(
+      "select * from security.submit_investigation_report($1, $2, $3::jsonb, $4::jsonb, $5)",
+      [
+        securityManagerId,
+        investigationRunId,
+        JSON.stringify(phase4Report),
+        phase4EvidenceIds,
+        "a".repeat(64),
+      ],
+    )
+    const reportOneId = reportOne.rows[0]?.id
+    assert(
+      typeof reportOneId === "string" &&
+        reportOne.rows[0]?.version === 1 &&
+        reportOne.rows[0]?.supersedes_id === null &&
+        reportOne.rows[0]?.validation_status === "validated",
+      "Phase 4 stores validated immutable report version 1",
+    )
+    const reportTwo = await testClient.query(
+      "select * from security.submit_investigation_report($1, $2, $3::jsonb, $4::jsonb, $5)",
+      [
+        securityManagerId,
+        investigationRunId,
+        JSON.stringify(phase4Report),
+        phase4EvidenceIds,
+        "b".repeat(64),
+      ],
+    )
+    const reportTwoId = reportTwo.rows[0]?.id
+    assert(
+      typeof reportTwoId === "string" &&
+        reportTwo.rows[0]?.version === 2 &&
+        reportTwo.rows[0]?.supersedes_id === reportOneId,
+      "Phase 4 report correction creates version 2 with supersede history",
+    )
+    const runSubmitted = await testClient.query(
+      "select status from security.investigation_runs where id = $1",
+      [investigationRunId],
+    )
+    assert(
+      runSubmitted.rows[0]?.status === "report_submitted",
+      "report submission marks the investigation run report_submitted",
+    )
+    await expectDbSqlState(
+      "select * from security.submit_investigation_report($1, $2, $3::jsonb, $4::jsonb, $5)",
+      [
+        securityManagerId,
+        investigationRunId,
+        JSON.stringify({
+          ...phase4Report,
+          evidenceRefs: [replacementEvidenceId],
+          facts: [
+            { statement: "Unlinked evidence fact probe", evidenceRefs: [replacementEvidenceId] },
+          ],
+          hypotheses: [],
+        }),
+        JSON.stringify([replacementEvidenceId]),
+        "c".repeat(64),
+      ],
+      "22023",
+      "report evidence must be linked to the investigation run",
+    )
+    await expectDbSqlState(
+      "select * from security.submit_investigation_report($1, $2, $3::jsonb, $4::jsonb, $5)",
+      [
+        securityManagerId,
+        investigationRunId,
+        JSON.stringify({ ...phase4Report, password: "x" }),
+        phase4EvidenceIds,
+        "c".repeat(64),
+      ],
+      "22023",
+      "report JSON rejects secret-like keys",
+    )
+    await expectDbSqlState(
+      "select * from security.submit_investigation_report($1, $2, $3::jsonb, $4::jsonb, $5)",
+      [
+        securityManagerId,
+        investigationRunId,
+        JSON.stringify({ ...phase4Report, evidenceRefs: [] }),
+        phase4EvidenceIds,
+        "c".repeat(64),
+      ],
+      "22023",
+      "report requires an evidenceRefs array",
+    )
+    await expectDbSqlState(
+      "select * from security.submit_investigation_report($1, $2, $3::jsonb, $4::jsonb, $5)",
+      [
+        securityManagerId,
+        investigationRunId,
+        JSON.stringify(phase4Report),
+        phase4EvidenceIds,
+        "not-a-digest",
+      ],
+      "22023",
+      "report digest must be a SHA-256 hex value",
+    )
+    await expectDbSqlState(
+      "select * from security.submit_investigation_report($1, $2, $3::jsonb, $4::jsonb, $5)",
+      [
+        securityManagerId,
+        "00000000-0000-7000-8000-000000000099",
+        JSON.stringify(phase4Report),
+        phase4EvidenceIds,
+        "c".repeat(64),
+      ],
+      "P0002",
+      "report submission requires an existing investigation run",
+    )
+    await expectDbSqlState(
+      "select * from security.submit_investigation_report($1, $2, $3::jsonb, $4::jsonb, $5)",
+      [
+        securityReaderId,
+        investigationRunId,
+        JSON.stringify(phase4Report),
+        phase4EvidenceIds,
+        "c".repeat(64),
+      ],
+      "42501",
+      "report submission requires admin.security.investigate and matching actor",
+    )
+    await expectDbSqlState(
+      "insert into security.investigation_reports (run_id, version, report, evidence_refs, report_digest, submitted_by) values ($1, 1, $2::jsonb, $3::jsonb, $4, $5)",
+      [
+        investigationRunId,
+        JSON.stringify(phase4Report),
+        phase4EvidenceIds,
+        "c".repeat(64),
+        securityManagerId,
+      ],
+      "42501",
+      "API cannot insert investigation reports directly",
+    )
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityReaderAccountId,
+      securityReaderId,
+    ])
+    const readerReports = await testClient.query(
+      "select count(*)::int as count from security.investigation_reports",
+    )
+    assert(readerReports.rows[0].count === 2, "reader sees investigation report versions")
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityOutsiderAccountId,
+      securityOutsiderId,
+    ])
+    const outsiderReports = await testClient.query(
+      "select count(*)::int as count from security.investigation_reports",
+    )
+    assert(outsiderReports.rows[0].count === 0, "outsider sees no investigation reports")
+    await testClient.query("reset role")
+    await expectDbSqlState(
+      "update security.investigation_runs set reason = 'changed' where id = $1",
+      [investigationRunId],
+      "42501",
+      "investigation run registration fields are immutable",
+    )
+    await expectDbSqlState(
+      "update security.investigation_runs set status = 'registered' where id = $1",
+      [investigationRunId],
+      "23514",
+      "investigation run submitted status cannot revert",
+    )
+    await expectDbSqlState(
+      "delete from security.investigation_runs where id = $1",
+      [investigationRunId],
+      "42501",
+      "investigation runs cannot be deleted",
+    )
+    await expectDbSqlState(
+      "update security.investigation_reports set report = '{}'::jsonb where id = $1",
+      [reportOneId],
+      "42501",
+      "investigation reports reject update",
+    )
+    await expectDbSqlState(
+      "delete from security.investigation_reports where id = $1",
+      [reportOneId],
+      "42501",
+      "investigation reports reject delete",
+    )
+    await expectSecurityGuardError(
+      "truncate security.investigation_reports",
+      "security.investigation_reports is append-only and cannot be truncated",
+      "investigation reports reject truncate",
+    )
+    await expectSecurityGuardError(
+      "truncate security.investigation_runs cascade",
+      "security.investigation_runs cannot be truncated",
+      "investigation runs reject truncate",
     )
     await testClient.query("rollback")
   } catch (error) {

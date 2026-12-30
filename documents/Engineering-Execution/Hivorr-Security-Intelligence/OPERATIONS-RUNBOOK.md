@@ -253,6 +253,48 @@ Cloudflare/WAF or a shared rate-limit store) requires a separate founder/vendor/
 approved adapter, staging verification and update to this runbook; do not represent the current
 `unknown` results as enforced blocks.
 
+## Phase 4 ỌGBỌ́N investigation capability foundation (HSI-004)
+
+Phase 4 establishes the deterministic foundation for the `ỌGBỌ́N` (`ogbon`) primary security
+investigator. **No external AI provider/model, credential, prompt execution or live investigation
+execution is enabled.** The `server/src/integrations/ai` seam injects `UnconfiguredAiProvider`,
+which truthfully reports `configured=false`/`executionAvailable=false` and fails closed with
+`AiProviderUnavailableError`; no new configuration keys or secrets are required or added.
+
+- `security.investigation_runs` registers `ogbon` runs linked to existing `security.events`, active
+  `CLEAN` `security.evidence` and optional `admin.cases` using `POST
+  /v1/control/security/investigations` (`admin.security.investigate`, founder/governance_admin).
+  Provider state is recorded truthfully as `not_configured` until a separately approved provider
+  adapter exists. Run registration fields are immutable; status moves to `report_submitted` only
+  through validated report submission.
+- `security.investigation_reports` stores immutable validated report versions submitted through
+  `POST /v1/control/security/investigations/{id}/reports` (`admin.security.investigate`). Reports
+  require top-level evidence references from the run's active clean evidence and separated fields:
+  executive summary, facts (each citing evidence), hypotheses (confidence + evidence refs),
+  unknowns, attacker assessment (assessed objective/target, likely technique, access/data-retrieval
+  support, confidence, unknowns), defensive assessment, impact, root cause, remediation
+  recommendations, outstanding questions and conclusion. Secret-like keys, credential values, raw
+  IPv4 addresses and email addresses are rejected. Corrections create a new version with
+  `supersedes_id`; earlier versions are retained append-only. Each report stores a canonical SHA-256
+  `report_digest`.
+- `admin.security.read` permits bounded, audited reads: `GET /v1/control/security/investigations`
+  (`limit`/`cursor`/`status`), `GET .../{id}`, `GET .../{id}/reports`. Run views include the
+  read-only tool policy: `security.events.read`, `security.evidence.metadata.read`,
+  `security.defense.read`. Registration/report request schemas are strict and reject tool overrides
+  or extra fields.
+- Definer functions `security.register_investigation_run` and `security.submit_investigation_report`
+  enforce actor identity (`platform.current_user_id()`), `admin.security.investigate`, evidence/event
+  existence and active-clean state, report evidence subset/linkage, truthfulness and append-only
+  audit. `hivorr_api` has select-only table grants plus execute on these functions; `hivorr_worker`
+  and `hivorr_readonly` have no table/function access; forced RLS and guard triggers apply.
+- Apply migration `20261230000100_security_add_investigation_foundation.sql` before deploying code
+  using the new endpoints. The provider seam remains fail-closed; any future live provider adapter,
+  model/data-processing approval, quota/cost controls, agent orchestration, OYE review (Phase 5),
+  ORACLE notification (Phase 8), GitHub remediation writes (Phase 7) or Control Room UI (Phase 9)
+  requires separate founder approval and implementation. Untrusted AI output must always pass the
+  structured report validation and deterministic workflow before storage/action; no AI output may
+  execute tools or change permissions.
+
 ## Limitations and open items
 
 - Retention values, deletion policy, legal-hold release procedure and
