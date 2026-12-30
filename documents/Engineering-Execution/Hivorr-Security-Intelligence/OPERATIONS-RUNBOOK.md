@@ -279,8 +279,11 @@ which truthfully reports `configured=false`/`executionAvailable=false` and fails
   create a new version with `supersedes_id`; earlier versions are retained append-only. Each report
   stores a canonical SHA-256 `report_digest`; the DB recomputes/compares the canonical digest and
   rejects mismatch. Re-submitting an identical report digest returns the existing version
-  idempotently without creating a duplicate version. `admin.security.investigate` must be granted
-  together with `admin.security.read` (seeded together for founder/governance_admin).
+  idempotently without creating a duplicate version. Operational convention: grant
+  `admin.security.investigate` together with `admin.security.read` (seeded together for
+  founder/governance_admin); the service pre-checks and read RLS policies require
+  `admin.security.read`, so a custom investigate-only grant can write but cannot list/read through
+  the service.
 - `admin.security.read` permits bounded, audited reads: `GET /v1/control/security/investigations`
   (`limit`/`cursor`/`status`), `GET .../{id}`, `GET .../{id}/reports`. Run views include the
   read-only tool policy: `security.events.read`, `security.evidence.metadata.read`,
@@ -292,8 +295,13 @@ which truthfully reports `configured=false`/`executionAvailable=false` and fails
   digest recomputation/comparison, secret-key/value/raw-IPv4/email backstops, provider-state
   truthfulness (`not_configured` only in Phase 4) and idempotent duplicate report digest handling;
   the API service writes `platform.audit_log` audit entries and security events. `hivorr_api` has
-  select-only table grants plus execute on these functions; `hivorr_worker` and `hivorr_readonly`
-  have no table/function access; forced RLS and guard triggers apply.
+  select-only table grants plus execute on these functions and on the pure
+  `security.investigation_report_digest(jsonb)` helper; `hivorr_worker` and `hivorr_readonly` have
+  no table/function access to investigation objects (the internal `security.canonical_jsonb(jsonb)`
+  helper is revoked from public and reached only through the digest helper); forced RLS and guard
+  triggers apply. Report corrections (new versions with `supersedes_id`) work across separate
+  transactions; the run status transitions once to `report_submitted` and later versions leave the
+  run row unchanged.
 - Apply migration `20261230000100_security_add_investigation_foundation.sql` before deploying code
   using the new endpoints. The provider seam remains fail-closed; before live provider use the seam
   must accept bounded/minimised evidence context (not raw identifiers or database access) and keep

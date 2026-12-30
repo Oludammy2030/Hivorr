@@ -1279,8 +1279,10 @@ event/evidence existence and active-clean evidence subset linkage, core report s
 digest recomputation/comparison, secret-key/value/raw-IPv4/email guards, duplicate-report-digest
 idempotency and append-only/immutability/truncate guards. Phase 4 registration accepts only truthful
 `provider_state = not_configured`; widening it requires a separately approved provider migration.
-`admin.security.investigate` is used with `admin.security.read` (seeded together for founder and
-governance_admin). The `OGBON_TOOL_POLICY` is exactly read-only (events read, evidence metadata read,
+Operationally `admin.security.investigate` is assigned together with `admin.security.read` (seeded
+together for founder and governance_admin); the service pre-checks and read RLS policies require
+`admin.security.read`, so a custom investigate-only grant can call writes but cannot list/read
+through the service. The `OGBON_TOOL_POLICY` is exactly read-only (events read, evidence metadata read,
 defensive read) and request schemas reject tool overrides. A provider-neutral `integrations/ai` seam
 (`AI_PROVIDER`, `UnconfiguredAiProvider`) fails closed; before live provider use the seam must accept
 a bounded minimised context payload (not raw identifiers/database access) and keep `report` as

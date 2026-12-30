@@ -267,7 +267,7 @@ comment on function security.investigation_report_digest(jsonb) is
   'Canonical SHA-256 hex digest of a structured investigation report; key order is sorted lexicographically to match the service canonical JSON contract.';
 
 revoke all on function security.investigation_report_digest(jsonb) from public;
-grant execute on function security.investigation_report_digest(jsonb) to hivorr_api, hivorr_worker;
+grant execute on function security.investigation_report_digest(jsonb) to hivorr_api;
 
 create function security.register_investigation_run(
   p_actor_user_id uuid,
@@ -295,7 +295,7 @@ begin
   if p_reason is null or length(btrim(p_reason)) not between 5 and 2000 then
     raise exception 'security_investigation_reason_invalid' using errcode = '22023';
   end if;
-  if p_reason ~* '([0-9]{1,3}\.){3}[0-9]{1,3}|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|bearer[[:space:]]+[^[:space:]]+|basic[[:space:]]+[^[:space:]]+|sk_(live|test)_[a-z0-9]+|ghp_[a-z0-9]+|github_pat_[a-z0-9_]+|-----BEGIN [A-Z ]*PRIVATE KEY-----' then
+  if p_reason ~* '([0-9]{1,3}\.){3}[0-9]{1,3}|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|bearer[[:space:]]+[^[:space:]]+|basic[[:space:]]+[^[:space:]]+|sk_(live|test)_[a-z0-9]+|ghp_[a-z0-9]+|github_pat_[a-z0-9_]+|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+|-----BEGIN [A-Z ]*PRIVATE KEY-----|(token|password|passwd|secret|api[_-]?key)[[:space:]]*[=:][[:space:]]*[^[:space:]]+' then
     raise exception 'security_investigation_reason_sensitive' using errcode = '22023';
   end if;
   if p_provider_state is null or p_provider_state <> 'not_configured' then
@@ -489,7 +489,7 @@ begin
     raise exception 'security_investigation_report_digest_mismatch' using errcode = '22023';
   end if;
   if lower(p_report::text) ~ '"[^"]*(password|passwd|secret|token|api_?key|apikey|authorization|cookie|private_?key|credential|card_?number|cvv)[^"]*"[[:space:]]*:'
-     or p_report::text ~* '([0-9]{1,3}\.){3}[0-9]{1,3}|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|bearer[[:space:]]+[^[:space:]]+|basic[[:space:]]+[^[:space:]]+|sk_(live|test)_[a-z0-9]+|ghp_[a-z0-9]+|github_pat_[a-z0-9_]+|-----BEGIN [A-Z ]*PRIVATE KEY-----|(token|password|passwd|secret|api_?key)[[:space:]]*[=:][[:space:]]*[^[:space:]]+' then
+     or p_report::text ~* '([0-9]{1,3}\.){3}[0-9]{1,3}|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|bearer[[:space:]]+[^[:space:]]+|basic[[:space:]]+[^[:space:]]+|sk_(live|test)_[a-z0-9]+|ghp_[a-z0-9]+|github_pat_[a-z0-9_]+|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+|-----BEGIN [A-Z ]*PRIVATE KEY-----|(token|password|passwd|secret|api[_-]?key)[[:space:]]*[=:][[:space:]]*[^[:space:]]+' then
     raise exception 'security_investigation_report_sensitive' using errcode = '22023';
   end if;
 
@@ -578,7 +578,8 @@ begin
   update security.investigation_runs
      set status = 'report_submitted',
          status_updated_at = now()
-   where id = p_run_id;
+   where id = p_run_id
+     and status = 'registered';
 
   return query select * from security.investigation_reports r where r.id = v_id;
 end;

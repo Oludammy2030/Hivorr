@@ -1552,9 +1552,10 @@ export class SecurityService {
     if (caseId !== null && !isUuid(caseId)) {
       throw validation("The investigation case id is not valid.")
     }
-    const providerState: InvestigationProviderState = this.aiProvider.configured
-      ? "configured"
-      : "not_configured"
+    if (this.aiProvider.configured) {
+      throw validation("No approved AI provider migration is active for HSI investigations.")
+    }
+    const providerState: InvestigationProviderState = "not_configured"
 
     try {
       return await this.database.withTransaction(
