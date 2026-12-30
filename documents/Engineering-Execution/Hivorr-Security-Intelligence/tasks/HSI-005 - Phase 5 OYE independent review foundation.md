@@ -5,7 +5,7 @@
 | **Task ID** | `HSI-005` |
 | **Task title** | Phase 5 - ÒYE (`oye`) independent review capability foundation (deterministic review records, decisions, bounded cycles and escalation; provider invocation deferred) |
 | **Programme** | Hivorr Security Intelligence (HSI) |
-| **Status** | **REQUIRES_REVIEW — internal deterministic OYE review foundation implemented, verified and all specialist final reviews PASS; awaiting founder completion approval; no external AI provider calls/credentials or production changes** |
+| **Status** | **COMPLETED — internal deterministic OYE review foundation implemented, verified, all specialist final reviews PASS and founder completion approval `FOUNDER-HSI-005-2026-12-30` recorded 30 December 2026; merged to `staging` after required checks (merge evidence recorded separately); no external AI provider calls/credentials or production changes** |
 | **Date** | 30 December 2026 |
 | **Priority** | High |
 | **GOV-09 class** | `[REVIEW]` — forward migration, independent review records/schema, new capability, decision/cycle enforcement, read-only evidence on the run |
