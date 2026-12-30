@@ -26,6 +26,7 @@ import {
   ServicesFeesService,
 } from "../server/src/modules/services"
 import { ServicesReleaseRepository } from "../server/src/worker/services-release-repository"
+import { ServicesReleaseWorker } from "../server/src/worker/services-release-worker"
 
 /**
  * Services escrow funding/release against a real PostgreSQL with every
@@ -679,6 +680,158 @@ describeIntegration("services escrow funding and release integration", () => {
       fee_amount: "800.0000",
       net_amount: "15200.0000",
     })
+  })
+
+  it("persists auto-release backoff so persistently failing milestones cannot starve an eligible row", async () => {
+    const starveClient = await seedAccount(`escrow-starve-client-${RUN}@example.test`)
+    const failingProfessional = await seedAccount(`escrow-starve-pro-${RUN}@example.test`)
+    await db.query(
+      `insert into profile.activity_activations (account_id, activity_id, state)
+       values ($1, 'services.hire', 'ACTIVE')`,
+      [starveClient.accountId],
+    )
+    await db.query("update identity.accounts set kyc_tier = 'tier_1' where id = $1", [
+      starveClient.accountId,
+    ])
+    await seedDeposit(starveClient.accountId, "10000.0000")
+
+    const failingMilestones: string[] = []
+    for (let index = 0; index < 3; index += 1) {
+      const seed = await seedEngagement(
+        starveClient,
+        failingProfessional,
+        "1000.0000",
+        `starve-fail-${index}-${RUN}`,
+      )
+      await serviceFor("hivorr_api").fundEngagement({
+        accountId: starveClient.accountId,
+        userId: starveClient.userId,
+        context,
+        engagementId: seed.engagementId,
+        idempotencyKey: `starve-fund-${index}-0001`,
+        requestHash: `starve-fund-${index}`,
+      })
+      await db.query(
+        `update services.milestones
+            set status = 'SUBMITTED',
+                submitted_at = now() - make_interval(days => $2)
+          where id = $1`,
+        [seed.milestoneId, 32 - index],
+      )
+      await db.query(
+        `update services.milestones
+            set status = 'APPROVED', approved_at = now() - interval '1 day'
+          where id = $1`,
+        [seed.milestoneId],
+      )
+      failingMilestones.push(seed.milestoneId)
+    }
+
+    const eligibleProfessional = await seedAccount(`escrow-starve-okpro-${RUN}@example.test`)
+    await db.query(
+      `insert into profile.activity_activations (account_id, activity_id, state)
+       values ($1, 'services.offer', 'ACTIVE')`,
+      [eligibleProfessional.accountId],
+    )
+    await db.query(
+      `insert into profile.verification_cases (account_id, lane, state)
+       values ($1, 'identity', 'APPROVED'), ($1, 'trade', 'APPROVED')`,
+      [eligibleProfessional.accountId],
+    )
+    await db.query("update identity.accounts set kyc_tier = 'tier_1' where id = $1", [
+      eligibleProfessional.accountId,
+    ])
+    const eligible = await seedEngagement(
+      starveClient,
+      eligibleProfessional,
+      "1000.0000",
+      `starve-ok-${RUN}`,
+    )
+    await serviceFor("hivorr_api").fundEngagement({
+      accountId: starveClient.accountId,
+      userId: starveClient.userId,
+      context,
+      engagementId: eligible.engagementId,
+      idempotencyKey: "starve-fund-ok-0001",
+      requestHash: "starve-fund-ok",
+    })
+    await db.query(
+      `update services.milestones
+          set status = 'SUBMITTED', submitted_at = now() - interval '8 days'
+        where id = $1`,
+      [eligible.milestoneId],
+    )
+
+    const workerPool = {
+      query: async (text: string, values?: readonly unknown[]) => {
+        const connection = await pool.connect()
+        try {
+          await connection.query("set role hivorr_worker")
+          return await connection.query(text, values as unknown[] | undefined)
+        } finally {
+          await connection.query("reset role").catch(() => undefined)
+          connection.release()
+        }
+      },
+    } as unknown as Pool
+    const silentLogger = {
+      info: () => undefined,
+      warn: () => undefined,
+      error: () => undefined,
+    }
+    const worker = new ServicesReleaseWorker(
+      new ServicesReleaseRepository(workerPool),
+      {
+        releaseDue: (input) => serviceFor("hivorr_worker").releaseDueMilestoneAsSystem(input),
+      },
+      {
+        intervalMs: 60_000,
+        batchSize: 2,
+        retryBaseMs: 60_000,
+        environment: "test",
+        logger: silentLogger as never,
+      },
+    )
+
+    const tickOne = await worker.runOnce()
+    expect(tickOne).toEqual({ due: 2, released: 0, skipped: 0, failed: 2 })
+    expect(await countLedgerEntries(`SVC-REL-${eligible.milestoneId}`)).toBe(0)
+    const backoffAfterOne = await db.query<{
+      attempts: number
+      next_attempt_at: Date | null
+      last_reason: string | null
+    }>(
+      `select auto_release_attempts as attempts,
+              auto_release_next_attempt_at as next_attempt_at,
+              auto_release_last_reason as last_reason
+         from services.milestones
+        where id = any($1::uuid[])`,
+      [failingMilestones],
+    )
+    expect(backoffAfterOne.rows.filter((row) => row.attempts === 1)).toHaveLength(2)
+    expect(backoffAfterOne.rows.filter((row) => row.attempts === 0)).toHaveLength(1)
+    for (const row of backoffAfterOne.rows.filter((entry) => entry.attempts === 1)) {
+      expect(row.next_attempt_at).toBeInstanceOf(Date)
+      expect(row.next_attempt_at!.getTime()).toBeGreaterThan(Date.now())
+      expect(row.last_reason).toBe("RELEASE_ERROR")
+    }
+
+    const tickTwo = await worker.runOnce()
+    expect(tickTwo).toEqual({ due: 2, released: 1, skipped: 0, failed: 1 })
+    expect(await countLedgerEntries(`SVC-REL-${eligible.milestoneId}`)).toBe(1)
+    const released = await db.query<{ status: string }>(
+      "select status from services.milestones where id = $1",
+      [eligible.milestoneId],
+    )
+    expect(released.rows[0]!.status).toBe("RELEASED")
+    const backoffAfterTwo = await db.query<{ attempts: number }>(
+      `select auto_release_attempts as attempts
+         from services.milestones
+        where id = any($1::uuid[])
+        order by auto_release_attempts asc`,
+      [failingMilestones],
+    )
+    expect(backoffAfterTwo.rows.map((row) => row.attempts)).toEqual([1, 1, 1])
   })
 
   it("denies release to a tier_0 professional so no earnings are recorded", async () => {

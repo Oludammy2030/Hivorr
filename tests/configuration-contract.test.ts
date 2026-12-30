@@ -115,6 +115,27 @@ describe("configuration contract", () => {
     }
   })
 
+  it("requires transactional email settings in production but not staging", () => {
+    const byName = new Map(contract.keys.map((entry) => [entry.name, entry]))
+    expect(byName.get("ZEPTOMAIL_TOKEN")).toMatchObject({
+      source: "config",
+      classification: "secret",
+      requiredIn: ["production"],
+    })
+    expect(byName.get("MAIL_FROM_ADDRESS")).toMatchObject({
+      source: "config",
+      classification: "public",
+      requiredIn: ["production"],
+    })
+    const production = (
+      environments as {
+        environments: { production: { requiredSecrets: string[] } }
+      }
+    ).environments.production
+    expect(production.requiredSecrets).toContain("ZEPTOMAIL_TOKEN")
+    expect(() => parseConfig(validStaging)).not.toThrow()
+  })
+
   it("starts up with a complete staging configuration", () => {
     expect(() => parseConfig(validStaging)).not.toThrow()
   })

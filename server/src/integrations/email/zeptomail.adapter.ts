@@ -1,4 +1,4 @@
-import type { MailConfig } from "../../config"
+import type { DeploymentEnvironment, MailConfig } from "../../config"
 import { CaptureEmailAdapter, type EmailAdapter, type EmailMessage } from "./email.adapter"
 
 interface ZeptoMailSettings {
@@ -71,10 +71,21 @@ export class ZeptoMailAdapter implements EmailAdapter {
 
 /**
  * Uses ZeptoMail when a token and sender are configured, and the capture
- * adapter otherwise so local and test runs never reach the network.
+ * adapter otherwise so local and test runs never reach the network. In
+ * production an incomplete mail configuration fails closed rather than
+ * silently capturing messages. Boot configuration validation normally rejects
+ * that case earlier; this guard keeps any direct construction honest too.
  */
-export function createEmailAdapter(config: MailConfig | undefined): EmailAdapter {
+export function createEmailAdapter(
+  config: MailConfig | undefined,
+  environment?: DeploymentEnvironment,
+): EmailAdapter {
   if (!config?.token || !config.fromAddress) {
+    if (environment === "production") {
+      throw new Error(
+        "Transactional email is not configured in production: ZEPTOMAIL_TOKEN and MAIL_FROM_ADDRESS are required.",
+      )
+    }
     return new CaptureEmailAdapter()
   }
 

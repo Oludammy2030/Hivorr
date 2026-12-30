@@ -55,4 +55,19 @@ export class ServicesReleaseRepository {
       submittedAt: toIso(row.submitted_at),
     }))
   }
+
+  async finish(input: {
+    readonly milestoneId: string
+    readonly succeeded: boolean
+    readonly reasonCode: string
+    readonly retryBaseMs: number
+  }): Promise<boolean> {
+    const result = await this.pool.query<{ finished: boolean }>(
+      `select services.record_milestone_auto_release_attempt(
+         $1::uuid, $2, $3, $4
+       ) as finished`,
+      [input.milestoneId, input.succeeded, input.reasonCode, input.retryBaseMs],
+    )
+    return result.rows[0]?.finished === true
+  }
 }

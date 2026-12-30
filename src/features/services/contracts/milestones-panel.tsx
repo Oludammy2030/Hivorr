@@ -24,18 +24,12 @@ import {
   formatDateTime,
   moneyLabel,
 } from "@hivorr/design"
+import { applyEvidenceScanCheck, type UploadedEvidence } from "./evidence-scan"
 import { AccentButton, releaseReasonLabel, sha256Hex, type ContractRole } from "./ui"
 
 type DecisionForm = {
   readonly milestone: MilestoneWorkflow
   readonly decision: "reject" | "request_revision"
-}
-
-type UploadedEvidence = {
-  readonly evidenceId: string
-  readonly fileName: string
-  readonly contentType: string
-  readonly scanState: "PENDING" | "CLEAN" | "INFECTED" | "FAILED"
 }
 
 export function MilestonesPanel({
@@ -163,15 +157,14 @@ export function MilestonesPanel({
     setEvidenceDenial(undefined)
     try {
       expectResult(await apiClient.readServiceEvidence({ id: engagement.id, evidenceId }))
-      setEvidenceItems((items) =>
-        items.map((item) =>
-          item.evidenceId === evidenceId ? { ...item, scanState: "CLEAN" } : item,
-        ),
-      )
-      setEvidenceNotice("Evidence is clean and can be attached to the submission.")
+      const checked = applyEvidenceScanCheck(evidenceItems, evidenceId, "clean")
+      setEvidenceItems(checked.items)
+      setEvidenceNotice(checked.notice)
     } catch (error) {
       if (error instanceof Error && "code" in error && error.code === "CONFLICT") {
-        setEvidenceNotice("Evidence is still awaiting its scan. Check again shortly.")
+        const checked = applyEvidenceScanCheck(evidenceItems, evidenceId, "pending")
+        setEvidenceItems(checked.items)
+        setEvidenceNotice(checked.notice)
       } else {
         setEvidenceDenial(denialFrom(error))
       }

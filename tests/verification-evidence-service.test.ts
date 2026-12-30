@@ -41,6 +41,7 @@ function harness(options: Options = {}) {
   const queries: { text: string; values?: readonly unknown[] }[] = []
   const audits: unknown[][] = []
   const storageCalls: string[] = []
+  const downloadCalls: unknown[] = []
 
   const transaction = {
     client: {
@@ -88,6 +89,7 @@ function harness(options: Options = {}) {
     },
     presignDownload: (value: { key: string }) => {
       storageCalls.push(`download:${value.key}`)
+      downloadCalls.push(value)
       return {
         url: "https://example.test/get",
         expiresAt: "2026-11-29T10:05:00.000Z",
@@ -102,6 +104,7 @@ function harness(options: Options = {}) {
     queries,
     audits,
     storageCalls,
+    downloadCalls,
   }
 }
 
@@ -190,11 +193,12 @@ describe("verification evidence — upload", () => {
 })
 
 describe("verification evidence — signed read", () => {
-  it("returns a signed read and audits the grant", async () => {
-    const { service, audits, storageCalls } = harness({
+  it("returns a signed attachment read with the stored media type and audits the grant", async () => {
+    const { service, audits, storageCalls, downloadCalls } = harness({
       readRow: {
         id: EVIDENCE_ID,
         object_key: "verification/a/b/c.pdf",
+        content_type: "Application/PDF",
         scan_state: "CLEAN",
       },
     })
@@ -212,6 +216,12 @@ describe("verification evidence — signed read", () => {
       expiresAt: "2026-11-29T10:05:00.000Z",
     })
     expect(storageCalls).toEqual(["download:verification/a/b/c.pdf"])
+    expect(downloadCalls[0]).toEqual({
+      key: "verification/a/b/c.pdf",
+      expiresIn: 300,
+      contentType: "application/pdf",
+      contentDisposition: "attachment",
+    })
     expect(audits[0]).toContain("verification.evidence_read_granted")
   })
 

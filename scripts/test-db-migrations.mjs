@@ -4636,6 +4636,7 @@ try {
     "services.claim_evidence_for_scan(text, integer, bigint)",
     "services.record_evidence_scan(uuid, text, text, text)",
     "services.release_evidence_scan(uuid, text, text)",
+    "services.record_milestone_auto_release_attempt(uuid, boolean, text, integer)",
   ]) {
     const apiGrant = await testClient.query(
       "select has_function_privilege('hivorr_api', $1, 'execute') as allowed",
@@ -6530,6 +6531,61 @@ try {
     "an authorised control operator may apply a terminal escrow transition",
   )
   await testClient.query("reset role")
+  await testClient.query("rollback")
+
+  // ---- G4-009 Wave C probes: milestone auto-release backoff ----
+  await testClient.query("begin")
+  await testClient.query("set local role hivorr_api")
+  await expectDbSqlState(
+    "select services.record_milestone_auto_release_attempt($1::uuid, false, 'RELEASE_ERROR', 60000)",
+    [svcMilestoneId],
+    "42501",
+    "the api role cannot record milestone auto-release attempts",
+  )
+  await testClient.query("reset role")
+  await testClient.query("set local role hivorr_worker")
+  const waveCAttempt = await testClient.query(
+    "select services.record_milestone_auto_release_attempt($1::uuid, false, 'RELEASE_ERROR', 60000) as recorded",
+    [svcMilestoneId],
+  )
+  assert(
+    waveCAttempt.rows[0]?.recorded === true,
+    "worker records a failed milestone auto-release attempt",
+  )
+  await testClient.query("reset role")
+  const waveCBackoff = await testClient.query(
+    `select auto_release_attempts as attempts,
+            auto_release_next_attempt_at as next_attempt_at,
+            auto_release_last_reason as reason
+       from services.milestones where id = $1`,
+    [svcMilestoneId],
+  )
+  assert(
+    waveCBackoff.rows[0]?.attempts === 1 &&
+      waveCBackoff.rows[0]?.next_attempt_at !== null &&
+      waveCBackoff.rows[0]?.reason === "RELEASE_ERROR",
+    "failed auto-release attempt persists attempts, future backoff and reason",
+  )
+  await testClient.query("set local role hivorr_worker")
+  const waveCCleared = await testClient.query(
+    "select services.record_milestone_auto_release_attempt($1::uuid, true, 'AUTO_RELEASE_WINDOW_ELAPSED', 60000) as recorded",
+    [svcMilestoneId],
+  )
+  await testClient.query("reset role")
+  const waveCClearedRow = await testClient.query(
+    `select auto_release_attempts as attempts,
+            auto_release_next_attempt_at as next_attempt_at,
+            auto_release_last_reason as reason
+       from services.milestones where id = $1`,
+    [svcMilestoneId],
+  )
+  assert(
+    waveCCleared.rows[0]?.recorded === true &&
+      waveCClearedRow.rows[0]?.attempts === 0 &&
+      waveCClearedRow.rows[0]?.next_attempt_at === null &&
+      waveCClearedRow.rows[0]?.reason === "AUTO_RELEASE_WINDOW_ELAPSED",
+    "successful auto-release attempt clears attempts and backoff",
+  )
   await testClient.query("rollback")
 
   // ---- Messaging schema, RLS, constraints and attachment scanning (EP-03-040) ----

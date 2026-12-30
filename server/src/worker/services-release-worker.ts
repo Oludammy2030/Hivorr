@@ -21,6 +21,8 @@ export interface ServicesReleaseRunner {
 export interface ServicesReleaseWorkerOptions {
   readonly intervalMs: number
   readonly batchSize: number
+  /** Base delay for persisted exponential retry backoff; defaults to five seconds. */
+  readonly retryBaseMs?: number
   readonly environment: string
   readonly logger: OutboxLogger
 }
@@ -30,6 +32,39 @@ export interface ServicesReleaseTickResult {
   readonly released: number
   readonly skipped: number
   readonly failed: number
+}
+
+export const SERVICES_RELEASE_SKIP_REASON_CODES = [
+  "ALREADY_TERMINAL",
+  "ENGAGEMENT_NOT_FOUND",
+  "MILESTONE_NOT_FOUND",
+] as const
+
+export type ServicesReleaseOutcome = "released" | "skip" | "retry"
+
+const REASON_PATTERN = /^[A-Z][A-Z0-9_]{0,63}$/
+
+function normaliseReasonCode(reasonCode: string | null | undefined, fallback: string): string {
+  const candidate = (reasonCode ?? "")
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_]/g, "_")
+  if (REASON_PATTERN.test(candidate)) return candidate
+  const safeFallback = fallback
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_]/g, "_")
+  return REASON_PATTERN.test(safeFallback) ? safeFallback : "UNKNOWN"
+}
+
+export function classifyServicesReleaseResult(result: {
+  readonly released: boolean
+  readonly reasonCode: string | null
+}): ServicesReleaseOutcome {
+  if (result.released) return "released"
+  const reason = (result.reasonCode ?? "").trim().toUpperCase()
+  if ((SERVICES_RELEASE_SKIP_REASON_CODES as readonly string[]).includes(reason)) return "skip"
+  return "retry"
 }
 
 function messageOf(error: unknown): string {
@@ -61,6 +96,16 @@ export class ServicesReleaseWorker {
           clientAccountId: milestone.clientAccountId,
           environment: this.options.environment,
         })
+        const outcome = classifyServicesReleaseResult(result)
+        await this.recordAttempt({
+          milestoneId: milestone.milestoneId,
+          engagementId: milestone.engagementId,
+          succeeded: outcome !== "retry",
+          reasonCode: normaliseReasonCode(
+            result.reasonCode,
+            outcome === "released" ? "RELEASED" : outcome === "skip" ? "SKIPPED" : "RELEASE_DENIED",
+          ),
+        })
         if (result.released) {
           released += 1
           this.options.logger.info({
@@ -71,9 +116,23 @@ export class ServicesReleaseWorker {
           })
         } else {
           skipped += 1
+          if (outcome === "retry") {
+            this.options.logger.warn({
+              message: "services milestone auto-release deferred after denial",
+              milestoneId: milestone.milestoneId,
+              engagementId: milestone.engagementId,
+              reasonCode: result.reasonCode,
+            })
+          }
         }
       } catch (error) {
         failed += 1
+        await this.recordAttempt({
+          milestoneId: milestone.milestoneId,
+          engagementId: milestone.engagementId,
+          succeeded: false,
+          reasonCode: "RELEASE_ERROR",
+        })
         this.options.logger.error({
           message: "services milestone auto-release failed",
           milestoneId: milestone.milestoneId,
@@ -84,6 +143,36 @@ export class ServicesReleaseWorker {
     }
 
     return { due: due.length, released, skipped, failed }
+  }
+
+  private async recordAttempt(input: {
+    readonly milestoneId: string
+    readonly engagementId: string
+    readonly succeeded: boolean
+    readonly reasonCode: string
+  }): Promise<void> {
+    try {
+      const finished = await this.repository.finish({
+        milestoneId: input.milestoneId,
+        succeeded: input.succeeded,
+        reasonCode: input.reasonCode,
+        retryBaseMs: this.options.retryBaseMs ?? 5_000,
+      })
+      if (!finished) {
+        this.options.logger.warn({
+          message: "services release attempt was not recorded",
+          milestoneId: input.milestoneId,
+          engagementId: input.engagementId,
+        })
+      }
+    } catch (error) {
+      this.options.logger.error({
+        message: "services release attempt could not be recorded",
+        milestoneId: input.milestoneId,
+        engagementId: input.engagementId,
+        error: messageOf(error),
+      })
+    }
   }
 
   start(): void {

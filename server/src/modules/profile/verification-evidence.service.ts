@@ -182,9 +182,10 @@ export class VerificationEvidenceService {
         const result = await transaction.query<{
           id: string
           object_key: string
+          content_type: string
           scan_state: string
         }>(
-          `select e.id, e.object_key, e.scan_state
+          `select e.id, e.object_key, e.content_type, e.scan_state
              from profile.verification_evidence e
              join profile.verification_submissions s on s.id = e.submission_id
             where e.id = $1 and e.account_id = $2 and s.lane = $3`,
@@ -198,6 +199,8 @@ export class VerificationEvidenceService {
         const download = this.storage.presignDownload({
           key: row.object_key,
           expiresIn: DOWNLOAD_URL_TTL_SECONDS,
+          contentType: row.content_type.trim().toLowerCase(),
+          contentDisposition: "attachment",
         })
 
         await appendAudit(transaction.client, {

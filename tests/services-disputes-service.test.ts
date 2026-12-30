@@ -151,6 +151,7 @@ interface Options {
   readonly evidenceRead?: {
     readonly owner_account_id: string
     readonly object_key: string
+    readonly content_type: string
     readonly scan_state: "PENDING" | "CLEAN" | "INFECTED" | "FAILED"
   } | null
   readonly feeRateBps?: number
@@ -166,6 +167,7 @@ function harness(options: Options = {}) {
   const escrowCalls: { method: string; input: unknown }[] = []
   const feesCalls: { method: string; input: unknown }[] = []
   const queryCalls: { text: string; values?: readonly unknown[] }[] = []
+  const downloadCalls: unknown[] = []
 
   const milestones = (
     options.milestones ?? [
@@ -464,10 +466,13 @@ function harness(options: Options = {}) {
       expiresAt: AT_LATER,
       headers: { "content-type": "application/pdf" },
     }),
-    presignDownload: () => ({
-      url: "https://storage.test/read",
-      expiresAt: AT_LATER,
-    }),
+    presignDownload: (input: unknown) => {
+      downloadCalls.push(input)
+      return {
+        url: "https://storage.test/read",
+        expiresAt: AT_LATER,
+      }
+    },
   } as unknown as ObjectStorage
 
   const service = new ServicesDisputesService(
@@ -489,6 +494,7 @@ function harness(options: Options = {}) {
     escrowCalls,
     feesCalls,
     queryCalls,
+    downloadCalls,
     milestones,
     engagement,
   }
@@ -840,6 +846,7 @@ describe("services disputes service — private evidence", () => {
       evidenceRead: {
         owner_account_id: CLIENT_ACCOUNT_ID,
         object_key: "services/disputes/x/y/z",
+        content_type: "application/pdf",
         scan_state: "CLEAN",
       },
     })
@@ -851,11 +858,17 @@ describe("services disputes service — private evidence", () => {
       }),
     ).resolves.toMatchObject({ url: "https://storage.test/read" })
     expect(clean.audits.map((row) => row[4])).toEqual(["services.dispute_evidence_read_granted"])
+    expect(clean.downloadCalls[0]).toMatchObject({
+      key: "services/disputes/x/y/z",
+      contentType: "application/pdf",
+      contentDisposition: "attachment",
+    })
 
     const pending = harness({
       evidenceRead: {
         owner_account_id: CLIENT_ACCOUNT_ID,
         object_key: "services/disputes/x/y/z",
+        content_type: "application/pdf",
         scan_state: "PENDING",
       },
     })
@@ -866,6 +879,7 @@ describe("services disputes service — private evidence", () => {
         evidenceId: EVIDENCE_ID,
       }),
     ).rejects.toMatchObject({ code: "CONFLICT", statusCode: 409 })
+    expect(pending.downloadCalls).toHaveLength(0)
 
     const nonParty = harness({ partyView: null })
     await expect(

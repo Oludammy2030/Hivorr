@@ -171,7 +171,7 @@ services | review_responses
 services | reviews
 services | service_listings
 
-## columns (1643)
+## columns (1647)
 admin | access_denials | id | uuid | uuid | NO | platform.uuidv7()
 admin | access_denials | user_id | uuid | uuid | NO | -
 admin | access_denials | permission_key | text | text | NO | -
@@ -1738,6 +1738,10 @@ services | milestones | approved_at | timestamp with time zone | timestamptz | Y
 services | milestones | released_at | timestamp with time zone | timestamptz | YES | -
 services | milestones | created_at | timestamp with time zone | timestamptz | NO | now()
 services | milestones | updated_at | timestamp with time zone | timestamptz | NO | now()
+services | milestones | auto_release_attempts | integer | int4 | NO | 0
+services | milestones | auto_release_next_attempt_at | timestamp with time zone | timestamptz | YES | -
+services | milestones | auto_release_last_attempt_at | timestamp with time zone | timestamptz | YES | -
+services | milestones | auto_release_last_reason | text | text | YES | -
 services | portfolio_items | id | uuid | uuid | NO | platform.uuidv7()
 services | portfolio_items | professional_account_id | uuid | uuid | NO | -
 services | portfolio_items | title | text | text | NO | -
@@ -1816,7 +1820,7 @@ services | service_listings | published_at | timestamp with time zone | timestam
 services | service_listings | created_at | timestamp with time zone | timestamptz | NO | now()
 services | service_listings | updated_at | timestamp with time zone | timestamptz | NO | now()
 
-## constraints (1218)
+## constraints (1220)
 admin | access_denials | access_denials_created_by_fkey | f | FOREIGN KEY (created_by) REFERENCES identity.users(id) ON DELETE SET NULL
 admin | access_denials | access_denials_expiry_after_creation | c | CHECK (expires_at IS NULL OR expires_at > created_at)
 admin | access_denials | access_denials_permission_key_fkey | f | FOREIGN KEY (permission_key) REFERENCES admin.permissions(key) ON DELETE CASCADE
@@ -2984,6 +2988,8 @@ services | jobs | jobs_pkey | p | PRIMARY KEY (id)
 services | jobs | jobs_status_check | c | CHECK (status = ANY (ARRAY['DRAFT'::text, 'OPEN'::text, 'PAUSED'::text, 'CLOSED'::text, 'CANCELLED'::text]))
 services | jobs | jobs_title_check | c | CHECK (length(btrim(title)) >= 3 AND length(btrim(title)) <= 160)
 services | milestones | milestones_amount_check | c | CHECK (amount > 0::numeric)
+services | milestones | milestones_auto_release_attempts_non_negative | c | CHECK (auto_release_attempts >= 0)
+services | milestones | milestones_auto_release_reason_shape | c | CHECK (auto_release_last_reason IS NULL OR length(btrim(auto_release_last_reason)) >= 1 AND length(btrim(auto_release_last_reason)) <= 64 AND auto_release_last_reason ~ '^[A-Z][A-Z0-9_]*$'::text)
 services | milestones | milestones_check | c | CHECK ((status <> ALL (ARRAY['SUBMITTED'::text, 'REVISION_REQUESTED'::text, 'APPROVED'::text, 'REJECTED'::text])) OR submitted_at IS NOT NULL)
 services | milestones | milestones_check1 | c | CHECK (status <> 'APPROVED'::text OR approved_at IS NOT NULL)
 services | milestones | milestones_check2 | c | CHECK ((status <> ALL (ARRAY['RELEASED'::text, 'PARTIALLY_RELEASED'::text])) OR released_at IS NOT NULL)
@@ -5494,7 +5500,7 @@ services | service_listings | postgres | TRIGGER | YES
 services | service_listings | postgres | TRUNCATE | YES
 services | service_listings | postgres | UPDATE | YES
 
-## functions (352)
+## functions (353)
 admin | accept_staff_invite | p_token_hash text, p_password_hash text, p_display_name text | true | v | search_path=""
 admin | activity_has_open_dispute | p_activity_id text, p_activity_ref uuid | true | s | search_path=""
 admin | actor_has_platform_permission | p_permission text | true | s | search_path=""
@@ -5845,6 +5851,7 @@ services | public_completed_engagement_count | p_professional_account_id uuid | 
 services | public_rating_summary | p_reviewee_account_ids uuid[] | true | s | search_path=""
 services | record_earnings_entry | p_ledger_entry_id uuid, p_engagement_id uuid, p_milestone_id uuid, p_professional_account_id uuid, p_currency text, p_gross numeric, p_fee numeric, p_net numeric | true | v | search_path=""
 services | record_evidence_scan | p_id uuid, p_worker text, p_state text, p_detail text | true | v | search_path=""
+services | record_milestone_auto_release_attempt | p_milestone_id uuid, p_succeeded boolean, p_reason text, p_retry_base_ms integer | true | v | search_path=""
 services | release_evidence_scan | p_id uuid, p_worker text, p_detail text | true | v | search_path=""
 services | reveal_due_reviews | p_engagement_id uuid | true | v | search_path=""
 

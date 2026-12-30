@@ -2,8 +2,15 @@ import { Controller, HttpCode, Inject, Post, Req } from "@nestjs/common"
 import type { FastifyRequest } from "fastify"
 
 import { Audience } from "../common/audience"
-import { ApiError } from "../common/errors"
+import { ApiError, rateLimited } from "../common/errors"
+import { FixedWindowRateLimiter } from "../common/rate-limiter"
 import { DepositPostingService } from "../modules/finance"
+
+/**
+ * Public webhook intake limit (G4-009 Wave C, EP-02 M-03). Applied per caller
+ * IP before signature verification or provider work.
+ */
+export const PAYSTACK_WEBHOOK_RATE_LIMIT = { windowMs: 60_000, max: 120 } as const
 
 /**
  * Paystack webhook intake (EP-02-044).
@@ -15,6 +22,8 @@ import { DepositPostingService } from "../modules/finance"
 @Controller("webhooks")
 @Audience("public")
 export class PaystackWebhookController {
+  private readonly limiter = new FixedWindowRateLimiter()
+
   constructor(
     @Inject(DepositPostingService)
     private readonly deposits: DepositPostingService,
@@ -23,6 +32,14 @@ export class PaystackWebhookController {
   @Post("paystack")
   @HttpCode(200)
   async handle(@Req() request: FastifyRequest) {
+    const caller = request.ip || request.socket?.remoteAddress || "unknown"
+    const limit = this.limiter.check(`paystack-webhook:${caller}`, PAYSTACK_WEBHOOK_RATE_LIMIT)
+    if (!limit.allowed) {
+      throw rateLimited(
+        limit.retryAfterSeconds,
+        "Too many Paystack webhook requests. Try again later.",
+      )
+    }
     const rawBody = (request as FastifyRequest & { rawBody?: Buffer }).rawBody
     if (!rawBody) {
       throw new ApiError("VALIDATION_FAILED", "The webhook body is missing.", 400)
