@@ -132,11 +132,23 @@ describe("ZeptoMail adapter", () => {
     expect(header).toBe("Zoho-enczapikey copied-token")
   })
 
-  it("stays on the capture adapter until a token and sender exist", () => {
+  it("stays on the capture adapter until a token and sender exist outside production", () => {
     expect(createEmailAdapter(mailConfig({ token: undefined }))).toBeInstanceOf(CaptureEmailAdapter)
     expect(createEmailAdapter(mailConfig({ fromAddress: undefined }))).toBeInstanceOf(
       CaptureEmailAdapter,
     )
-    expect(createEmailAdapter(mailConfig())).toBeInstanceOf(ZeptoMailAdapter)
+    expect(createEmailAdapter(mailConfig({ token: undefined }), "staging")).toBeInstanceOf(
+      CaptureEmailAdapter,
+    )
+    expect(createEmailAdapter(mailConfig(), "production")).toBeInstanceOf(ZeptoMailAdapter)
+  })
+
+  it("fails closed in production when the mail token or sender is missing", () => {
+    expect(() => createEmailAdapter(mailConfig({ token: undefined }), "production")).toThrow(
+      /ZEPTOMAIL_TOKEN and MAIL_FROM_ADDRESS/,
+    )
+    expect(() => createEmailAdapter(mailConfig({ fromAddress: undefined }), "production")).toThrow(
+      /ZEPTOMAIL_TOKEN and MAIL_FROM_ADDRESS/,
+    )
   })
 })

@@ -139,7 +139,7 @@ async function bootstrap(): Promise<void> {
     maxAttempts: config.worker.maxAttempts,
     retryBaseMs: config.worker.retryBaseMs,
   })
-  const emailAdapter = createEmailAdapter(config.mail)
+  const emailAdapter = createEmailAdapter(config.mail, config.environment)
   const smsAdapter = new UnconfiguredSmsAdapter()
   const notifications = new NotificationDispatcher({
     pool,
@@ -328,6 +328,7 @@ async function bootstrap(): Promise<void> {
     {
       intervalMs: config.worker.pollIntervalMs,
       batchSize: config.worker.batchSize,
+      retryBaseMs: config.worker.retryBaseMs,
       environment: config.environment,
       logger: outboxLogger,
     },

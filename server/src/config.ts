@@ -519,6 +519,25 @@ function refineConfig(
       message: "DATABASE_SSL_CA is required in production: the API must verify database TLS",
     })
   }
+  // Production must not silently fall back to the in-memory capture adapter:
+  // password resets and invitations would be dropped. Staging may keep the
+  // documented copy-link fallback while mail is not configured.
+  if (value.HIVORR_ENV === "production" && !value.ZEPTOMAIL_TOKEN) {
+    context.addIssue({
+      code: "custom",
+      path: ["ZEPTOMAIL_TOKEN"],
+      message:
+        "ZEPTOMAIL_TOKEN is required in production: transactional email must not fall back to capture",
+    })
+  }
+  if (value.HIVORR_ENV === "production" && !value.MAIL_FROM_ADDRESS) {
+    context.addIssue({
+      code: "custom",
+      path: ["MAIL_FROM_ADDRESS"],
+      message:
+        "MAIL_FROM_ADDRESS is required in production: transactional email must not fall back to capture",
+    })
+  }
   if (
     value.WORKER_DATABASE_URL &&
     value.SUPABASE_PROJECT_REF &&

@@ -281,7 +281,8 @@ export class AppModule {
         },
         {
           provide: EMAIL_ADAPTER,
-          useFactory: (apiConfig: ApiConfig) => createEmailAdapter(apiConfig.mail),
+          useFactory: (apiConfig: ApiConfig) =>
+            createEmailAdapter(apiConfig.mail, apiConfig.environment),
           inject: [API_CONFIG],
         },
         {

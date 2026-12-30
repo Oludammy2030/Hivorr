@@ -210,8 +210,8 @@
       "name": "ZEPTOMAIL_TOKEN",
       "source": "config",
       "classification": "secret",
-      "requiredIn": [],
-      "description": "ZeptoMail send-mail token. Unset keeps email delivery off and the capture adapter active."
+      "requiredIn": ["production"],
+      "description": "ZeptoMail send-mail token. Required in production so transactional email fails closed; unset keeps email delivery off and the capture adapter active in development, test and staging."
     },
     {
       "name": "ZEPTOMAIL_API_URL",
@@ -224,8 +224,8 @@
       "name": "MAIL_FROM_ADDRESS",
       "source": "config",
       "classification": "public",
-      "requiredIn": [],
-      "description": "Verified sender address for transactional email, for example no-reply@mail.hivorr.com."
+      "requiredIn": ["production"],
+      "description": "Verified sender address for transactional email, for example no-reply@mail.hivorr.com; required in production."
     },
     {
       "name": "MAIL_FROM_NAME",

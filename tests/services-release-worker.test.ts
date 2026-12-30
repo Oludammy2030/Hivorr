@@ -6,6 +6,7 @@ import type {
 } from "../server/src/worker/services-release-repository"
 import {
   ServicesReleaseWorker,
+  classifyServicesReleaseResult,
   type ServicesReleaseRunner,
 } from "../server/src/worker/services-release-worker"
 
@@ -23,14 +24,23 @@ function due(overrides: Partial<DueMilestoneRelease> = {}): DueMilestoneRelease 
   }
 }
 
-function harness(rows: readonly DueMilestoneRelease[], results: Record<string, boolean | Error>) {
+function harness(
+  rows: readonly DueMilestoneRelease[],
+  results: Record<string, boolean | Error | { released: boolean; reasonCode: string | null }>,
+) {
   const calls: Record<string, unknown>[] = []
+  const finishes: Record<string, unknown>[] = []
   const errors: Record<string, unknown>[] = []
   const infos: Record<string, unknown>[] = []
+  const warnings: Record<string, unknown>[] = []
   const repository = {
     async listDue(limit: number) {
       expect(limit).toBe(20)
       return rows
+    },
+    async finish(input: Record<string, unknown>) {
+      finishes.push(input)
+      return true
     },
   } as unknown as ServicesReleaseRepository
   const runner = {
@@ -38,6 +48,7 @@ function harness(rows: readonly DueMilestoneRelease[], results: Record<string, b
       calls.push(input)
       const result = results[String(input.milestoneId)]
       if (result instanceof Error) throw result
+      if (typeof result === "object" && result !== null) return result
       return {
         released: result === true,
         reasonCode: result === true ? "AUTO_RELEASE_WINDOW_ELAPSED" : "ALREADY_TERMINAL",
@@ -46,16 +57,17 @@ function harness(rows: readonly DueMilestoneRelease[], results: Record<string, b
   } as unknown as ServicesReleaseRunner
   const logger = {
     info: (entry: Record<string, unknown>) => infos.push(entry),
-    warn: () => undefined,
+    warn: (entry: Record<string, unknown>) => warnings.push(entry),
     error: (entry: Record<string, unknown>) => errors.push(entry),
   }
   const worker = new ServicesReleaseWorker(repository, runner, {
     intervalMs: 1000,
     batchSize: 20,
+    retryBaseMs: 60_000,
     environment: "staging",
     logger,
   })
-  return { worker, calls, errors, infos }
+  return { worker, calls, finishes, errors, infos, warnings }
 }
 
 describe("services release worker", () => {
@@ -63,7 +75,7 @@ describe("services release worker", () => {
     const first = due()
     const second = due({ milestoneId: "01900000-0000-7000-8000-000000000042" })
     const third = due({ milestoneId: "01900000-0000-7000-8000-000000000043" })
-    const { worker, calls, errors, infos } = harness([first, second, third], {
+    const { worker, calls, finishes, errors, infos } = harness([first, second, third], {
       [first.milestoneId]: true,
       [second.milestoneId]: false,
       [third.milestoneId]: new Error("escrow reservation missing"),
@@ -79,12 +91,96 @@ describe("services release worker", () => {
       clientAccountId: first.clientAccountId,
       environment: "staging",
     })
+    expect(finishes).toEqual([
+      {
+        milestoneId: first.milestoneId,
+        succeeded: true,
+        reasonCode: "AUTO_RELEASE_WINDOW_ELAPSED",
+        retryBaseMs: 60_000,
+      },
+      {
+        milestoneId: second.milestoneId,
+        succeeded: true,
+        reasonCode: "ALREADY_TERMINAL",
+        retryBaseMs: 60_000,
+      },
+      {
+        milestoneId: third.milestoneId,
+        succeeded: false,
+        reasonCode: "RELEASE_ERROR",
+        retryBaseMs: 60_000,
+      },
+    ])
     expect(infos).toHaveLength(1)
     expect(infos[0]).toMatchObject({ message: "services milestone auto-released" })
     expect(errors).toHaveLength(1)
     expect(errors[0]).toMatchObject({
       message: "services milestone auto-release failed",
       milestoneId: third.milestoneId,
+    })
+  })
+
+  it("records persistent denials with retry backoff instead of treating them as terminal", async () => {
+    const denied = due()
+    const { worker, finishes, warnings } = harness([denied], {
+      [denied.milestoneId]: { released: false, reasonCode: "DISPUTED" },
+    })
+
+    const result = await worker.runOnce()
+
+    expect(result).toEqual({ due: 1, released: 0, skipped: 1, failed: 0 })
+    expect(finishes).toEqual([
+      {
+        milestoneId: denied.milestoneId,
+        succeeded: false,
+        reasonCode: "DISPUTED",
+        retryBaseMs: 60_000,
+      },
+    ])
+    expect(warnings[0]).toMatchObject({
+      message: "services milestone auto-release deferred after denial",
+      milestoneId: denied.milestoneId,
+    })
+  })
+
+  it("keeps processing the batch when recording one attempt fails", async () => {
+    const first = due()
+    const second = due({ milestoneId: "01900000-0000-7000-8000-000000000042" })
+    const finishes: Record<string, unknown>[] = []
+    const errors: Record<string, unknown>[] = []
+    const repository = {
+      async listDue() {
+        return [first, second]
+      },
+      async finish(input: Record<string, unknown>) {
+        finishes.push(input)
+        if (input.milestoneId === first.milestoneId) throw new Error("write failed")
+        return true
+      },
+    } as unknown as ServicesReleaseRepository
+    const runner = {
+      async releaseDue() {
+        return { released: true, reasonCode: "CLIENT_ACCEPTED" }
+      },
+    } as unknown as ServicesReleaseRunner
+    const worker = new ServicesReleaseWorker(repository, runner, {
+      intervalMs: 1000,
+      batchSize: 20,
+      environment: "staging",
+      logger: {
+        info: () => undefined,
+        warn: () => undefined,
+        error: (entry) => errors.push(entry as Record<string, unknown>),
+      },
+    })
+
+    const result = await worker.runOnce()
+
+    expect(result).toEqual({ due: 2, released: 2, skipped: 0, failed: 0 })
+    expect(finishes).toHaveLength(2)
+    expect(errors[0]).toMatchObject({
+      message: "services release attempt could not be recorded",
+      milestoneId: first.milestoneId,
     })
   })
 
@@ -97,5 +193,14 @@ describe("services release worker", () => {
       failed: 0,
     })
     expect(calls).toHaveLength(0)
+  })
+
+  it("classifies release outcomes into released, terminal skip and retry", () => {
+    expect(classifyServicesReleaseResult({ released: true, reasonCode: null })).toBe("released")
+    expect(classifyServicesReleaseResult({ released: false, reasonCode: "ALREADY_TERMINAL" })).toBe(
+      "skip",
+    )
+    expect(classifyServicesReleaseResult({ released: false, reasonCode: "DISPUTED" })).toBe("retry")
+    expect(classifyServicesReleaseResult({ released: false, reasonCode: null })).toBe("retry")
   })
 })

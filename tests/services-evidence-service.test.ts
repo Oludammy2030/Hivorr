@@ -281,15 +281,31 @@ describe("services evidence service — private upload and signed read", () => {
     expect(evidenceInserts).toHaveLength(0)
   })
 
-  it("issues signed audited reads for the provider and only clean linked evidence for the client", async () => {
-    const provider = harness({
+  it("issues signed audited attachment reads only for clean evidence to both participants", async () => {
+    const providerPending = harness({
       evidenceReadRow: {
         owner_account_id: PRO_ACCOUNT_ID,
         object_key: "services/e/evidence.pdf",
+        content_type: "application/pdf",
         scan_state: "PENDING",
       },
     })
-    const providerView = await provider.service.signedRead({
+    await expect(
+      providerPending.service.signedRead({
+        ...proActor(),
+        evidenceId: EVIDENCE_ID,
+      }),
+    ).rejects.toMatchObject({ code: "CONFLICT", statusCode: 409 })
+
+    const providerClean = harness({
+      evidenceReadRow: {
+        owner_account_id: PRO_ACCOUNT_ID,
+        object_key: "services/e/evidence.pdf",
+        content_type: " Application/PDF ",
+        scan_state: "CLEAN",
+      },
+    })
+    const providerView = await providerClean.service.signedRead({
       ...proActor(),
       evidenceId: EVIDENCE_ID,
     })
@@ -297,13 +313,20 @@ describe("services evidence service — private upload and signed read", () => {
       url: "https://storage.test/read",
       expiresAt: "2026-12-20T00:05:00.000Z",
     })
-    expect(provider.audits[0]?.[4]).toBe("services.evidence_read_granted")
-    expect(provider.audits[0]?.[5]).toBe("service_evidence")
+    expect(providerClean.downloadCalls[0]).toEqual({
+      key: "services/e/evidence.pdf",
+      expiresIn: 300,
+      contentType: "application/pdf",
+      contentDisposition: "attachment",
+    })
+    expect(providerClean.audits[0]?.[4]).toBe("services.evidence_read_granted")
+    expect(providerClean.audits[0]?.[5]).toBe("service_evidence")
 
     const clientClean = harness({
       evidenceReadRow: {
         owner_account_id: PRO_ACCOUNT_ID,
         object_key: "services/e/evidence.pdf",
+        content_type: "image/png",
         scan_state: "CLEAN",
       },
     })
@@ -316,11 +339,16 @@ describe("services evidence service — private upload and signed read", () => {
         evidenceId: EVIDENCE_ID,
       }),
     ).resolves.toMatchObject({ url: "https://storage.test/read" })
+    expect(clientClean.downloadCalls[0]).toMatchObject({
+      contentType: "image/png",
+      contentDisposition: "attachment",
+    })
 
     const clientPending = harness({
       evidenceReadRow: {
         owner_account_id: PRO_ACCOUNT_ID,
         object_key: "services/e/evidence.pdf",
+        content_type: "application/pdf",
         scan_state: "PENDING",
       },
     })
@@ -333,6 +361,7 @@ describe("services evidence service — private upload and signed read", () => {
         evidenceId: EVIDENCE_ID,
       }),
     ).rejects.toMatchObject({ code: "CONFLICT", statusCode: 409 })
+    expect(clientPending.downloadCalls).toHaveLength(0)
 
     const hidden = harness({ evidenceReadRow: null })
     await expect(

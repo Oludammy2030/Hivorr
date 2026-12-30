@@ -107,6 +107,7 @@ interface EngagementRow {
 interface EvidenceReadRow {
   owner_account_id: string
   object_key: string
+  content_type: string
   scan_state: EvidenceScanState
 }
 
@@ -221,7 +222,7 @@ export class ServicesEvidenceService {
         { identity: { accountId: input.accountId, userId: input.userId } },
         async (transaction) => {
           const result = await transaction.query<EvidenceReadRow>(
-            `select owner_account_id, object_key, scan_state
+            `select owner_account_id, object_key, content_type, scan_state
                from services.evidence_read_for_participant($1, $2)`,
             [input.engagementId, input.evidenceId],
           )
@@ -229,7 +230,7 @@ export class ServicesEvidenceService {
           if (!row) {
             throw new ApiError("NOT_FOUND", "That evidence reference was not found.", 404)
           }
-          if (row.owner_account_id !== input.accountId && row.scan_state !== "CLEAN") {
+          if (row.scan_state !== "CLEAN") {
             throw new ApiError(
               "CONFLICT",
               "Evidence is not available until its scan is clean.",
@@ -240,6 +241,8 @@ export class ServicesEvidenceService {
           const download = this.storage.presignDownload({
             key: row.object_key,
             expiresIn: SERVICE_EVIDENCE_READ_TTL_SECONDS,
+            contentType: row.content_type.trim().toLowerCase(),
+            contentDisposition: "attachment",
           })
 
           await appendAudit(transaction.client, {

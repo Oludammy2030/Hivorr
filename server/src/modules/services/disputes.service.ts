@@ -154,6 +154,7 @@ interface DisputeEvidenceRow {
 interface DisputeEvidenceReadRow {
   owner_account_id: string
   object_key: string
+  content_type: string
   scan_state: EvidenceScanState
 }
 
@@ -639,7 +640,7 @@ export class ServicesDisputesService {
           )
           if (!dispute) throw new ApiError("NOT_FOUND", "The dispute was not found.", 404)
           const result = await transaction.query<DisputeEvidenceReadRow>(
-            `select owner_account_id, object_key, scan_state
+            `select owner_account_id, object_key, content_type, scan_state
                from services.dispute_evidence_read($1, $2)`,
             [disputeId, evidenceId],
           )
@@ -658,6 +659,8 @@ export class ServicesDisputesService {
           const download = this.storage.presignDownload({
             key: row.object_key,
             expiresIn: SERVICE_EVIDENCE_READ_TTL_SECONDS,
+            contentType: row.content_type.trim().toLowerCase(),
+            contentDisposition: "attachment",
           })
 
           await this.audit(transaction, input, {

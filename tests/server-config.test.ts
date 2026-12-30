@@ -91,6 +91,8 @@ describe("API configuration", () => {
       PAYOUT_ENCRYPTION_KEY: PAYOUT_KEY,
       PAYOUT_FINGERPRINT_KEY: PAYOUT_FINGERPRINT_KEY,
       LOGISTICS_POD_CONFIRMATION_KEY: POD_CONFIRMATION_KEY,
+      ZEPTOMAIL_TOKEN: "send-mail-token",
+      MAIL_FROM_ADDRESS: "no-reply@mail.hivorr.com",
       API_PORT: "8080",
       CORS_ALLOWED_ORIGINS: "https://hivorr.com, https://control.hivorr.com",
     })
@@ -98,6 +100,30 @@ describe("API configuration", () => {
     expect(config.backendEnvironment).toBe("production")
     expect(config.supabaseProjectRef).toBe("abcdefghijklmnopqrst")
     expect(config.corsAllowedOrigins).toEqual(["https://hivorr.com", "https://control.hivorr.com"])
+  })
+
+  it("refuses a production configuration without transactional email settings", () => {
+    const base = {
+      HIVORR_ENV: "production",
+      BACKEND_ENVIRONMENT: "production",
+      SUPABASE_PROJECT_REF: "abcdefghijklmnopqrst",
+      DATABASE_URL: "postgresql://postgres:fake@db.abcdefghijklmnopqrst.supabase.co:5432/postgres",
+      DATABASE_SSL_CA: "-----BEGIN CERTIFICATE-----fake-----END CERTIFICATE-----",
+      SESSION_ISSUER: "hivorr-production",
+      MFA_ENCRYPTION_KEY: MFA_KEY,
+      PAYOUT_ENCRYPTION_KEY: PAYOUT_KEY,
+      PAYOUT_FINGERPRINT_KEY: PAYOUT_FINGERPRINT_KEY,
+      LOGISTICS_POD_CONFIRMATION_KEY: POD_CONFIRMATION_KEY,
+    }
+    expect(() => parseConfig(base)).toThrow(/ZEPTOMAIL_TOKEN/)
+    expect(() => parseConfig(base)).toThrow(/MAIL_FROM_ADDRESS/)
+    expect(() =>
+      parseConfig({
+        ...base,
+        ZEPTOMAIL_TOKEN: "send-mail-token",
+        MAIL_FROM_ADDRESS: "no-reply@mail.hivorr.com",
+      }),
+    ).not.toThrow()
   })
 
   it("refuses a production configuration without a database CA", () => {
