@@ -171,7 +171,7 @@ services | review_responses
 services | reviews
 services | service_listings
 
-## columns (1613)
+## columns (1643)
 admin | access_denials | id | uuid | uuid | NO | platform.uuidv7()
 admin | access_denials | user_id | uuid | uuid | NO | -
 admin | access_denials | permission_key | text | text | NO | -
@@ -1756,6 +1756,36 @@ services | portfolio_media_uploads | created_at | timestamp with time zone | tim
 services | rating_summary | reviewee_account_id | uuid | uuid | YES | -
 services | rating_summary | review_count | integer | int4 | YES | -
 services | rating_summary | rating_average | numeric | numeric | YES | -
+services | readonly_public_fee_configurations | id | uuid | uuid | YES | -
+services | readonly_public_fee_configurations | rate_bps | integer | int4 | YES | -
+services | readonly_public_fee_configurations | currency | text | text | YES | -
+services | readonly_public_fee_configurations | effective_from | timestamp with time zone | timestamptz | YES | -
+services | readonly_public_fee_configurations | effective_to | timestamp with time zone | timestamptz | YES | -
+services | readonly_public_fee_configurations | created_at | timestamp with time zone | timestamptz | YES | -
+services | readonly_public_jobs | id | uuid | uuid | YES | -
+services | readonly_public_jobs | client_account_id | uuid | uuid | YES | -
+services | readonly_public_jobs | title | text | text | YES | -
+services | readonly_public_jobs | description | text | text | YES | -
+services | readonly_public_jobs | profession_id | uuid | uuid | YES | -
+services | readonly_public_jobs | budget_amount | numeric | numeric | YES | -
+services | readonly_public_jobs | currency | text | text | YES | -
+services | readonly_public_jobs | location_text | text | text | YES | -
+services | readonly_public_jobs | status | text | text | YES | -
+services | readonly_public_jobs | published_at | timestamp with time zone | timestamptz | YES | -
+services | readonly_public_jobs | created_at | timestamp with time zone | timestamptz | YES | -
+services | readonly_public_jobs | updated_at | timestamp with time zone | timestamptz | YES | -
+services | readonly_public_service_listings | id | uuid | uuid | YES | -
+services | readonly_public_service_listings | professional_account_id | uuid | uuid | YES | -
+services | readonly_public_service_listings | title | text | text | YES | -
+services | readonly_public_service_listings | description | text | text | YES | -
+services | readonly_public_service_listings | profession_id | uuid | uuid | YES | -
+services | readonly_public_service_listings | skills | ARRAY | _text | YES | -
+services | readonly_public_service_listings | rate_amount | numeric | numeric | YES | -
+services | readonly_public_service_listings | currency | text | text | YES | -
+services | readonly_public_service_listings | status | text | text | YES | -
+services | readonly_public_service_listings | published_at | timestamp with time zone | timestamptz | YES | -
+services | readonly_public_service_listings | created_at | timestamp with time zone | timestamptz | YES | -
+services | readonly_public_service_listings | updated_at | timestamp with time zone | timestamptz | YES | -
 services | review_responses | id | uuid | uuid | NO | platform.uuidv7()
 services | review_responses | review_id | uuid | uuid | NO | -
 services | review_responses | responder_account_id | uuid | uuid | NO | -
@@ -4070,7 +4100,7 @@ services | service_listings | service_listings_insert | PERMISSIVE | {public} | 
 services | service_listings | service_listings_select | PERMISSIVE | {public} | SELECT | ((platform.current_account_id() IS NOT NULL) AND ((status = 'PUBLISHED'::text) OR (professional_account_id = platform.current_account_id()))) | -
 services | service_listings | service_listings_update | PERMISSIVE | {public} | UPDATE | (professional_account_id = platform.current_account_id()) | (professional_account_id = platform.current_account_id())
 
-## table-grants (1387)
+## table-grants (1392)
 admin | access_denials | hivorr_api | SELECT | NO
 admin | access_denials | postgres | DELETE | YES
 admin | access_denials | postgres | INSERT | YES
@@ -5271,7 +5301,6 @@ security | evidence_access | postgres | TRUNCATE | YES
 security | evidence_access | postgres | UPDATE | YES
 services | applications | hivorr_api | INSERT | NO
 services | applications | hivorr_api | SELECT | NO
-services | applications | hivorr_readonly | SELECT | NO
 services | applications | postgres | DELETE | YES
 services | applications | postgres | INSERT | YES
 services | applications | postgres | REFERENCES | YES
@@ -5281,7 +5310,6 @@ services | applications | postgres | TRUNCATE | YES
 services | applications | postgres | UPDATE | YES
 services | appointments | hivorr_api | INSERT | NO
 services | appointments | hivorr_api | SELECT | NO
-services | appointments | hivorr_readonly | SELECT | NO
 services | appointments | postgres | DELETE | YES
 services | appointments | postgres | INSERT | YES
 services | appointments | postgres | REFERENCES | YES
@@ -5291,7 +5319,6 @@ services | appointments | postgres | TRUNCATE | YES
 services | appointments | postgres | UPDATE | YES
 services | availability_windows | hivorr_api | INSERT | NO
 services | availability_windows | hivorr_api | SELECT | NO
-services | availability_windows | hivorr_readonly | SELECT | NO
 services | availability_windows | postgres | DELETE | YES
 services | availability_windows | postgres | INSERT | YES
 services | availability_windows | postgres | REFERENCES | YES
@@ -5301,7 +5328,6 @@ services | availability_windows | postgres | TRUNCATE | YES
 services | availability_windows | postgres | UPDATE | YES
 services | deliverable_evidence | hivorr_api | INSERT | NO
 services | deliverable_evidence | hivorr_api | SELECT | NO
-services | deliverable_evidence | hivorr_readonly | SELECT | NO
 services | deliverable_evidence | postgres | DELETE | YES
 services | deliverable_evidence | postgres | INSERT | YES
 services | deliverable_evidence | postgres | REFERENCES | YES
@@ -5311,7 +5337,6 @@ services | deliverable_evidence | postgres | TRUNCATE | YES
 services | deliverable_evidence | postgres | UPDATE | YES
 services | deliverables | hivorr_api | INSERT | NO
 services | deliverables | hivorr_api | SELECT | NO
-services | deliverables | hivorr_readonly | SELECT | NO
 services | deliverables | postgres | DELETE | YES
 services | deliverables | postgres | INSERT | YES
 services | deliverables | postgres | REFERENCES | YES
@@ -5321,7 +5346,6 @@ services | deliverables | postgres | TRUNCATE | YES
 services | deliverables | postgres | UPDATE | YES
 services | dispute_evidence | hivorr_api | INSERT | NO
 services | dispute_evidence | hivorr_api | SELECT | NO
-services | dispute_evidence | hivorr_readonly | SELECT | NO
 services | dispute_evidence | postgres | DELETE | YES
 services | dispute_evidence | postgres | INSERT | YES
 services | dispute_evidence | postgres | REFERENCES | YES
@@ -5330,7 +5354,6 @@ services | dispute_evidence | postgres | TRIGGER | YES
 services | dispute_evidence | postgres | TRUNCATE | YES
 services | dispute_evidence | postgres | UPDATE | YES
 services | earnings_entries | hivorr_api | SELECT | NO
-services | earnings_entries | hivorr_readonly | SELECT | NO
 services | earnings_entries | postgres | DELETE | YES
 services | earnings_entries | postgres | INSERT | YES
 services | earnings_entries | postgres | REFERENCES | YES
@@ -5339,7 +5362,6 @@ services | earnings_entries | postgres | TRIGGER | YES
 services | earnings_entries | postgres | TRUNCATE | YES
 services | earnings_entries | postgres | UPDATE | YES
 services | earnings_summary | hivorr_api | SELECT | NO
-services | earnings_summary | hivorr_readonly | SELECT | NO
 services | earnings_summary | postgres | DELETE | YES
 services | earnings_summary | postgres | INSERT | YES
 services | earnings_summary | postgres | REFERENCES | YES
@@ -5349,7 +5371,6 @@ services | earnings_summary | postgres | TRUNCATE | YES
 services | earnings_summary | postgres | UPDATE | YES
 services | engagements | hivorr_api | INSERT | NO
 services | engagements | hivorr_api | SELECT | NO
-services | engagements | hivorr_readonly | SELECT | NO
 services | engagements | hivorr_worker | SELECT | NO
 services | engagements | postgres | DELETE | YES
 services | engagements | postgres | INSERT | YES
@@ -5360,7 +5381,6 @@ services | engagements | postgres | TRUNCATE | YES
 services | engagements | postgres | UPDATE | YES
 services | evidence_references | hivorr_api | INSERT | NO
 services | evidence_references | hivorr_api | SELECT | NO
-services | evidence_references | hivorr_readonly | SELECT | NO
 services | evidence_references | postgres | DELETE | YES
 services | evidence_references | postgres | INSERT | YES
 services | evidence_references | postgres | REFERENCES | YES
@@ -5369,7 +5389,6 @@ services | evidence_references | postgres | TRIGGER | YES
 services | evidence_references | postgres | TRUNCATE | YES
 services | evidence_references | postgres | UPDATE | YES
 services | fee_configurations | hivorr_api | SELECT | NO
-services | fee_configurations | hivorr_readonly | SELECT | NO
 services | fee_configurations | hivorr_worker | SELECT | NO
 services | fee_configurations | postgres | DELETE | YES
 services | fee_configurations | postgres | INSERT | YES
@@ -5380,7 +5399,6 @@ services | fee_configurations | postgres | TRUNCATE | YES
 services | fee_configurations | postgres | UPDATE | YES
 services | jobs | hivorr_api | INSERT | NO
 services | jobs | hivorr_api | SELECT | NO
-services | jobs | hivorr_readonly | SELECT | NO
 services | jobs | postgres | DELETE | YES
 services | jobs | postgres | INSERT | YES
 services | jobs | postgres | REFERENCES | YES
@@ -5390,7 +5408,6 @@ services | jobs | postgres | TRUNCATE | YES
 services | jobs | postgres | UPDATE | YES
 services | milestones | hivorr_api | INSERT | NO
 services | milestones | hivorr_api | SELECT | NO
-services | milestones | hivorr_readonly | SELECT | NO
 services | milestones | hivorr_worker | SELECT | NO
 services | milestones | postgres | DELETE | YES
 services | milestones | postgres | INSERT | YES
@@ -5401,7 +5418,6 @@ services | milestones | postgres | TRUNCATE | YES
 services | milestones | postgres | UPDATE | YES
 services | portfolio_items | hivorr_api | INSERT | NO
 services | portfolio_items | hivorr_api | SELECT | NO
-services | portfolio_items | hivorr_readonly | SELECT | NO
 services | portfolio_items | postgres | DELETE | YES
 services | portfolio_items | postgres | INSERT | YES
 services | portfolio_items | postgres | REFERENCES | YES
@@ -5411,7 +5427,6 @@ services | portfolio_items | postgres | TRUNCATE | YES
 services | portfolio_items | postgres | UPDATE | YES
 services | portfolio_media_uploads | hivorr_api | INSERT | NO
 services | portfolio_media_uploads | hivorr_api | SELECT | NO
-services | portfolio_media_uploads | hivorr_readonly | SELECT | NO
 services | portfolio_media_uploads | postgres | DELETE | YES
 services | portfolio_media_uploads | postgres | INSERT | YES
 services | portfolio_media_uploads | postgres | REFERENCES | YES
@@ -5420,7 +5435,6 @@ services | portfolio_media_uploads | postgres | TRIGGER | YES
 services | portfolio_media_uploads | postgres | TRUNCATE | YES
 services | portfolio_media_uploads | postgres | UPDATE | YES
 services | rating_summary | hivorr_api | SELECT | NO
-services | rating_summary | hivorr_readonly | SELECT | NO
 services | rating_summary | postgres | DELETE | YES
 services | rating_summary | postgres | INSERT | YES
 services | rating_summary | postgres | REFERENCES | YES
@@ -5428,9 +5442,32 @@ services | rating_summary | postgres | SELECT | YES
 services | rating_summary | postgres | TRIGGER | YES
 services | rating_summary | postgres | TRUNCATE | YES
 services | rating_summary | postgres | UPDATE | YES
+services | readonly_public_fee_configurations | hivorr_readonly | SELECT | NO
+services | readonly_public_fee_configurations | postgres | DELETE | YES
+services | readonly_public_fee_configurations | postgres | INSERT | YES
+services | readonly_public_fee_configurations | postgres | REFERENCES | YES
+services | readonly_public_fee_configurations | postgres | SELECT | YES
+services | readonly_public_fee_configurations | postgres | TRIGGER | YES
+services | readonly_public_fee_configurations | postgres | TRUNCATE | YES
+services | readonly_public_fee_configurations | postgres | UPDATE | YES
+services | readonly_public_jobs | hivorr_readonly | SELECT | NO
+services | readonly_public_jobs | postgres | DELETE | YES
+services | readonly_public_jobs | postgres | INSERT | YES
+services | readonly_public_jobs | postgres | REFERENCES | YES
+services | readonly_public_jobs | postgres | SELECT | YES
+services | readonly_public_jobs | postgres | TRIGGER | YES
+services | readonly_public_jobs | postgres | TRUNCATE | YES
+services | readonly_public_jobs | postgres | UPDATE | YES
+services | readonly_public_service_listings | hivorr_readonly | SELECT | NO
+services | readonly_public_service_listings | postgres | DELETE | YES
+services | readonly_public_service_listings | postgres | INSERT | YES
+services | readonly_public_service_listings | postgres | REFERENCES | YES
+services | readonly_public_service_listings | postgres | SELECT | YES
+services | readonly_public_service_listings | postgres | TRIGGER | YES
+services | readonly_public_service_listings | postgres | TRUNCATE | YES
+services | readonly_public_service_listings | postgres | UPDATE | YES
 services | review_responses | hivorr_api | INSERT | NO
 services | review_responses | hivorr_api | SELECT | NO
-services | review_responses | hivorr_readonly | SELECT | NO
 services | review_responses | postgres | DELETE | YES
 services | review_responses | postgres | INSERT | YES
 services | review_responses | postgres | REFERENCES | YES
@@ -5440,7 +5477,6 @@ services | review_responses | postgres | TRUNCATE | YES
 services | review_responses | postgres | UPDATE | YES
 services | reviews | hivorr_api | INSERT | NO
 services | reviews | hivorr_api | SELECT | NO
-services | reviews | hivorr_readonly | SELECT | NO
 services | reviews | postgres | DELETE | YES
 services | reviews | postgres | INSERT | YES
 services | reviews | postgres | REFERENCES | YES
@@ -5450,7 +5486,6 @@ services | reviews | postgres | TRUNCATE | YES
 services | reviews | postgres | UPDATE | YES
 services | service_listings | hivorr_api | INSERT | NO
 services | service_listings | hivorr_api | SELECT | NO
-services | service_listings | hivorr_readonly | SELECT | NO
 services | service_listings | postgres | DELETE | YES
 services | service_listings | postgres | INSERT | YES
 services | service_listings | postgres | REFERENCES | YES

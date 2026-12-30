@@ -820,7 +820,7 @@ describeIntegration("delivery legs, stops, tracking and proof-of-delivery integr
     // Append-only and retained evidence: no delete path; decided evidence cannot be re-decided.
     let redecideRejected = false
     try {
-      await adapterFor("hivorr_api").withTransaction(
+      await adapterFor("hivorr_worker").withTransaction(
         { identity: { accountId: rider.accountId, userId: rider.userId } },
         async (transaction) => {
           await transaction.query("select logistics.record_evidence_scan($1, $2, $3, $4)", [
