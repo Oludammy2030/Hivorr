@@ -4,9 +4,10 @@
 -- Forward-only replacement of profile.public_account_service_eligibility with
 -- the same signature/return columns. The flags now require an active account
 -- and at least one active user on that account in addition to the activity and
--- verification checks. Adds a definer select policy on identity.users so the
--- owning definer can evaluate user status without exposing user rows (the
--- users_definer_select policy already exists from identity RLS hardening).
+-- verification checks. Evaluation relies on the existing definer select
+-- policies on identity.accounts and identity.users (accounts_definer_select
+-- and users_definer_select) so the owning definer can read status without
+-- exposing user rows.
 
 set local lock_timeout = '5s';
 

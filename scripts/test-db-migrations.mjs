@@ -850,12 +850,24 @@ try {
   assert(accountGovernDenied, "account governance requires admin.user.manage")
 
   await testClient.query("begin")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    snapshotAccount.rows[0].id,
+    actorId,
+  ])
+  const matchedActorPermission = await testClient.query(
+    "select admin.actor_holds_platform_permission($1, 'admin.user.manage') as allowed",
+    [actorId],
+  )
   await testClient.query("select platform.set_identity_context($1, $2)", [accountId, userId])
   const mismatchedActorPermission = await testClient.query(
     "select admin.actor_holds_platform_permission($1, 'admin.user.manage') as allowed",
     [actorId],
   )
   await testClient.query("rollback")
+  assert(
+    matchedActorPermission.rows[0]?.allowed === true,
+    "actor-bound admin helpers allow the matching session actor with permission",
+  )
   assert(
     mismatchedActorPermission.rows[0]?.allowed === false,
     "actor-bound admin helpers reject an actor parameter that differs from the session user",
@@ -6365,6 +6377,158 @@ try {
     await testClient.query("rollback to savepoint services_delete_guard")
   }
   assert(deleteListingDenied, "the api role cannot delete a service listing")
+  await testClient.query("reset role")
+  await testClient.query("rollback")
+
+  // ---- G4-009 Wave B probes: scan roles, readonly projections, dispute escrow boundary ----
+  await testClient.query("begin")
+  const waveBPendingEvidence = await testClient.query(
+    `insert into services.evidence_references
+       (owner_account_id, object_key, content_type, size_bytes, sha256)
+     values ($1, $2, 'application/pdf', 1024, $3)
+     returning id`,
+    [
+      svcProfessionalId,
+      `services/${svcEngagementId2}/${svcProfessionalId}/wave-b-probe.pdf`,
+      "b".repeat(64),
+    ],
+  )
+  const waveBEvidenceId = waveBPendingEvidence.rows[0].id
+  await testClient.query("set local role hivorr_api")
+  await expectDbSqlState(
+    "select * from services.claim_evidence_for_scan('wave-b-api', 10, 60000)",
+    [],
+    "42501",
+    "the api role cannot claim services delivery evidence for scanning",
+  )
+  await testClient.query("reset role")
+  await testClient.query("set local role hivorr_worker")
+  const waveBClaimed = await testClient.query(
+    "select id from services.claim_evidence_for_scan('wave-b-worker', 10, 60000)",
+  )
+  assert(
+    waveBClaimed.rows.some((row) => row.id === waveBEvidenceId),
+    "worker role claims services delivery evidence for scanning",
+  )
+  const waveBRecorded = await testClient.query(
+    "select services.record_evidence_scan($1, $2, 'CLEAN', 'probe') as state",
+    [waveBEvidenceId, "wave-b-worker"],
+  )
+  assert(
+    waveBRecorded.rows[0]?.state === "CLEAN",
+    "worker role records services delivery evidence scan verdict",
+  )
+  await testClient.query("reset role")
+  await testClient.query("rollback")
+
+  await testClient.query("begin")
+  const waveBPublicListing = await testClient.query(
+    `insert into services.service_listings
+       (professional_account_id, title, description, rate_amount, currency)
+     values ($1, 'Public probe listing', 'Visible public listing', 1234.0000, 'NGN')
+     returning id`,
+    [svcProfessionalId],
+  )
+  const waveBPublicListingId = waveBPublicListing.rows[0].id
+  await testClient.query(
+    `update services.service_listings
+        set status = 'PUBLISHED', published_at = now()
+      where id = $1`,
+    [waveBPublicListingId],
+  )
+  const waveBDraftListing = await testClient.query(
+    `insert into services.service_listings
+       (professional_account_id, title, description, rate_amount, currency)
+     values ($1, 'Draft probe listing', 'Hidden draft listing', 1234.0000, 'NGN')
+     returning id`,
+    [svcProfessionalId],
+  )
+  const waveBOpenJob = await testClient.query(
+    `insert into services.jobs
+       (client_account_id, title, description, budget_amount, currency)
+     values ($1, 'Open probe job', 'Visible open job', 4321.0000, 'NGN')
+     returning id`,
+    [svcClientId],
+  )
+  const waveBOpenJobId = waveBOpenJob.rows[0].id
+  await testClient.query("update services.jobs set status = 'OPEN' where id = $1", [waveBOpenJobId])
+  const waveBDraftJob = await testClient.query(
+    `insert into services.jobs
+       (client_account_id, title, description, budget_amount, currency)
+     values ($1, 'Draft probe job', 'Hidden draft job', 4321.0000, 'NGN')
+     returning id`,
+    [svcClientId],
+  )
+  await testClient.query("set local role hivorr_readonly")
+  const waveBReadonlyListings = await testClient.query(
+    "select id from services.readonly_public_service_listings where id = any($1::uuid[])",
+    [[waveBPublicListingId, waveBDraftListing.rows[0].id]],
+  )
+  const waveBReadonlyJobs = await testClient.query(
+    "select id from services.readonly_public_jobs where id = any($1::uuid[])",
+    [[waveBOpenJobId, waveBDraftJob.rows[0].id]],
+  )
+  await testClient.query("reset role")
+  await testClient.query("rollback")
+  assert(
+    waveBReadonlyListings.rows.length === 1 &&
+      waveBReadonlyListings.rows[0].id === waveBPublicListingId,
+    "readonly public listing projection exposes only PUBLISHED listings",
+  )
+  assert(
+    waveBReadonlyJobs.rows.length === 1 && waveBReadonlyJobs.rows[0].id === waveBOpenJobId,
+    "readonly public jobs projection exposes only OPEN jobs",
+  )
+
+  await testClient.query("begin")
+  const waveBEscrowLedger = await testClient.query(
+    `insert into finance.ledger_accounts (kind, owner_type, owner_id, currency)
+     values ('escrow', 'activity', $1::uuid, 'NGN')
+     returning id`,
+    [svcMilestoneId],
+  )
+  const waveBEscrow = await testClient.query(
+    `insert into finance.escrow_accounts
+       (ledger_account_id, payer_account_id, activity_id, activity_ref, currency)
+     values ($1::uuid, $2::uuid, 'services.hire', $3::uuid, 'NGN')
+     returning id`,
+    [waveBEscrowLedger.rows[0].id, svcClientId, svcMilestoneId],
+  )
+  const waveBEscrowId = waveBEscrow.rows[0].id
+  await testClient.query("set local role hivorr_api")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    svcClientId,
+    svcClientUserId,
+  ])
+  const waveBDisputed = await testClient.query(
+    `select state from finance.apply_dispute_escrow_transition(
+       $1::uuid, 'services.hire', $2::uuid, 'disputed', 'wave b probe'
+     )`,
+    [waveBEscrowId, svcMilestoneId],
+  )
+  assert(waveBDisputed.rows[0]?.state === "disputed", "a party may open the disputed escrow state")
+  await expectDbSqlState(
+    `select * from finance.apply_dispute_escrow_transition(
+       $1::uuid, 'services.hire', $2::uuid, 'released', 'party release attempt'
+     )`,
+    [waveBEscrowId, svcMilestoneId],
+    "42501",
+    "a party cannot apply a terminal release escrow transition",
+  )
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    snapshotAccount.rows[0].id,
+    actorId,
+  ])
+  const waveBReleased = await testClient.query(
+    `select state from finance.apply_dispute_escrow_transition(
+       $1::uuid, 'services.hire', $2::uuid, 'released', 'control release probe'
+     )`,
+    [waveBEscrowId, svcMilestoneId],
+  )
+  assert(
+    waveBReleased.rows[0]?.state === "released",
+    "an authorised control operator may apply a terminal escrow transition",
+  )
   await testClient.query("reset role")
   await testClient.query("rollback")
 

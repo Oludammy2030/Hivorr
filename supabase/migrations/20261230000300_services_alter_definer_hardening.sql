@@ -65,7 +65,7 @@ comment on function admin.actor_holds_platform_permission(uuid, text) is
   'True when the actor holds a permission at platform scope, no platform denial removes it, and an established session user matches the supplied actor id.';
 
 revoke all on function admin.actor_holds_platform_permission(uuid, text) from public;
-grant execute on function admin.actor_holds_platform_permission(uuid, text) to hivorr_api, hivorr_readonly, hivorr_worker;
+grant execute on function admin.actor_holds_platform_permission(uuid, text) to hivorr_api;
 
 create or replace function services.record_earnings_entry(
   p_ledger_entry_id uuid,
