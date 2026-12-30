@@ -6,7 +6,7 @@
 | **Task** | `G4-009` Wave B - EP-03 `M-02`, `M-03`, `L-07`, `L-06` database hardening |
 | **Execution date** | 2026-12-30 |
 | **Executed by** | AI implementation agent under founder written instruction **`Execute G4-009 Wave B`** (2026-12-29/30) |
-| **Current status** | `EVIDENCE PENDING` - Wave B implemented, reviewed, CI/staging verified; explicit founder acceptance/closure disposition pending; `G4-009` remains `OPEN` for Wave C and founder policy decisions |
+| **Current status** | **Wave B `CLOSED — VERIFIED` (2026-12-30)** - founder explicit disposition **`Accept/close G4-009 Wave B`** recorded 2026-12-30 accepted/closes Wave B items; `G4-009` remains `OPEN` for Wave C and founder policy decisions |
 | **Implementation revision** | Branch `fix/g4-009-wave-b` from staging `33a3884`; PR #475; commits `653af2c` (initial Wave B migrations/probes/baseline), `867aa4e` (restored `ad.revoked_at is null`, `security_barrier` views), `7a46746` (behavioural probes, least-privilege grant, comment), `99bf8a0` (worker-role logistics re-decision probe); PR merged to staging as `1c0b147bba9dc12a9b3aae7438106dc811869b59` |
 | **Merge and staging deploy** | PR #475 merged to `staging` as `1c0b147bba9dc12a9b3aae7438106dc811869b59`; merged-staging CI `52795230319` passed all jobs; deployment gate `52795230053` and Staging Fly deployment `52795230055` succeeded; staging API `health/live` returned `status: ok` with `releaseSha=1c0b147...` |
 | **Specialist reviews** | `database-reviewer` APPROVE WITH MINOR; `security-auditor` APPROVE WITH MINOR after F-01 `revoked_at` blocker fix; `code-reviewer` APPROVE WITH MINOR; `test-reviewer` APPROVE WITH MINOR after behavioural probes added. No blocking findings remain. |
@@ -35,6 +35,6 @@
 - CI run `52793942214` on `99bf8a0` passed all jobs (including database migrations + probes/integration suites and visual regression).
 - Staging: PR #475 merged `1c0b147...`; merged CI `52795230319`, deployment gate `52795230053`, Staging Fly deployment `52795230055` succeeded; API health `releaseSha=1c0b147...`; `migrations:verify`/deploy applied new migrations on staging (as recorded by deployment run).
 
-## 4. Founder disposition
+## 4. Founder disposition (accepted/closed 2026-12-30)
 
-Wave B is implemented, reviewed, CI-test-merged and staged; explicit founder acceptance/closure instruction is requested. `G4-009` remains `OPEN` for remaining Wave C and founder policy decisions (`M-01`, `M-04`, `M-05`, `L-13`, EP-02 `M-03`, EP-02 `H-01`, EP-02 `M-02`, `M-08`, `M-10`, `EP-02-044`, EP-02 `L-02`, EP-03 `C19`/`G4-013`, naira caps/vendor). No production/G4 approval; EP-05 not opened; EP-04 tally remains 24 Met / 0 Partial / 0 N/A / 0 Unmet.
+Explicit founder disposition **`Accept/close G4-009 Wave B`** recorded 2026-12-30: Wave B items (`M-02`, `M-03`, `L-07`, `L-06`) accepted as **`CLOSED — VERIFIED`** with merge/staging evidence above. `G4-009` remains `OPEN` for remaining Wave C and founder policy decisions (`M-01`, `M-04`, `M-05`, `L-13`, EP-02 `M-03`, EP-02 `H-01`, EP-02 `M-02`, `M-08`, `M-10`, `EP-02-044`, EP-02 `L-02`, EP-03 `C19`/`G4-013`, naira caps/vendor). No production/G4 approval; EP-05 not opened; EP-04 tally remains 24 Met / 0 Partial / 0 N/A / 0 Unmet.
