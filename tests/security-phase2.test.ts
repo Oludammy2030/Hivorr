@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest"
 import { SecurityController } from "../server/src/api/security.controller"
 import type { ApiConfig } from "../server/src/config"
 import type { DatabaseService } from "../server/src/db/database.service"
+import { UnconfiguredAiProvider } from "../server/src/integrations/ai"
 import { can } from "../server/src/domain/capabilities"
 import type { ObjectStorage } from "../server/src/integrations/storage"
 import type { IdentityService, RequestContext } from "../server/src/modules/identity"
@@ -366,7 +367,7 @@ function serviceHarness(options?: {
       }
     }),
   } as unknown as ObjectStorage
-  const service = new SecurityService(database, storage)
+  const service = new SecurityService(database, storage, new UnconfiguredAiProvider())
   return {
     service,
     query,

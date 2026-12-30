@@ -8,11 +8,14 @@ import { FixedWindowRateLimiter } from "../common/rate-limiter"
 import { parseBody, parseQuery } from "../common/validation"
 import { API_CONFIG, type ApiConfig } from "../config"
 import {
+  investigationListQuerySchema,
+  registerInvestigationRequest,
   registerSecurityEvidenceRequest,
   securityDefenseActionListQuerySchema,
   securityEventListQuerySchema,
   securityEvidenceListQuerySchema,
   securityEvidenceUploadRequest,
+  submitInvestigationReportRequest,
   supersedeSecurityEvidenceRequest,
 } from "../contracts/schemas"
 import { DatabaseService } from "../db/database.service"
@@ -26,6 +29,7 @@ import {
 } from "../modules/identity"
 import { SecurityService } from "../modules/security"
 import type {
+  InvestigationRunStatus,
   SecurityEventCategory,
   SecurityEventSource,
   SecurityEvidenceStatus,
@@ -134,6 +138,58 @@ export class SecurityController {
       },
       context,
     )
+  }
+
+  @Get("investigations")
+  async listInvestigations(@Req() request: FastifyRequest) {
+    const { context, identity } = await this.authorize(request, "admin.security.read")
+    this.limit(identity.userId, "read")
+    const query = parseQuery(investigationListQuerySchema, request.query)
+    return this.security.listInvestigations(
+      identity,
+      {
+        limit: query.limit === undefined ? undefined : Number(query.limit),
+        cursor: query.cursor,
+        status: query.status as InvestigationRunStatus | undefined,
+      },
+      context,
+    )
+  }
+
+  @Post("investigations")
+  @HttpCode(201)
+  async registerInvestigation(@Body() body: unknown, @Req() request: FastifyRequest) {
+    const { context, identity } = await this.authorize(request, "admin.security.investigate")
+    this.limit(identity.userId, "write")
+    const input = parseBody(registerInvestigationRequest, body)
+    return this.security.registerInvestigation(identity, input, context)
+  }
+
+  @Get("investigations/:id")
+  async getInvestigation(@Param("id") id: string, @Req() request: FastifyRequest) {
+    const { context, identity } = await this.authorize(request, "admin.security.read")
+    this.limit(identity.userId, "read")
+    return this.security.getInvestigation(identity, id, context)
+  }
+
+  @Get("investigations/:id/reports")
+  async listInvestigationReports(@Param("id") id: string, @Req() request: FastifyRequest) {
+    const { context, identity } = await this.authorize(request, "admin.security.read")
+    this.limit(identity.userId, "read")
+    return this.security.listInvestigationReports(identity, id, context)
+  }
+
+  @Post("investigations/:id/reports")
+  @HttpCode(201)
+  async submitInvestigationReport(
+    @Param("id") id: string,
+    @Body() body: unknown,
+    @Req() request: FastifyRequest,
+  ) {
+    const { context, identity } = await this.authorize(request, "admin.security.investigate")
+    this.limit(identity.userId, "write")
+    const input = parseBody(submitInvestigationReportRequest, body)
+    return this.security.submitInvestigationReport(identity, id, { report: input.report }, context)
   }
 
   @Get("evidence/:id")

@@ -115,6 +115,8 @@ import {
 } from "@hivorr/shared"
 import { z } from "zod"
 
+import { ogbonInvestigationReportSchema } from "../modules/security/investigation"
+
 /**
  * The HTTP contract, expressed once in zod.
  *
@@ -2371,4 +2373,77 @@ export const securityDefenseActionListResponse = z.object({
   limit: z.number().int().min(1).max(100),
   nextCursor: z.string().nullable(),
   actions: z.array(securityDefensiveActionViewResponse).max(100),
+})
+
+// --- HSI Phase 4 ỌGBỌ́N investigation foundation contracts ----------------
+
+const investigationAgentIdentitySchema = z.literal("ogbon")
+const investigationRunStatusSchema = z.enum(["registered", "report_submitted"])
+const investigationProviderStateSchema = z.enum(["not_configured", "configured"])
+
+export { ogbonInvestigationReportSchema }
+
+export const ogbonToolPolicySchema = z.object({
+  toolKey: z.string(),
+  description: z.string(),
+  accessMode: z.literal("read_only"),
+})
+
+export const registerInvestigationRequest = z.strictObject({
+  eventIds: z.array(z.string().uuid()).min(1).max(20),
+  evidenceIds: z.array(z.string().uuid()).min(1).max(100),
+  caseId: z.string().uuid().nullable().optional(),
+  reason: z.string().min(5).max(2000),
+})
+
+export const investigationListQuerySchema = z.strictObject({
+  limit: securityListLimitSchema.optional(),
+  cursor: z.string().min(3).max(200).optional(),
+  status: investigationRunStatusSchema.optional(),
+})
+
+export const submitInvestigationReportRequest = z.strictObject({
+  report: ogbonInvestigationReportSchema,
+})
+
+export const investigationRunViewResponse = z.object({
+  id: z.string(),
+  agentIdentity: investigationAgentIdentitySchema,
+  status: investigationRunStatusSchema,
+  providerState: investigationProviderStateSchema,
+  eventIds: z.array(z.string()).max(20),
+  evidenceIds: z.array(z.string()).max(100),
+  sourceCaseId: z.string().nullable(),
+  reason: z.string(),
+  registeredBy: z.string(),
+  registeredAt: z.string(),
+  statusUpdatedAt: z.string(),
+  latestReportVersion: z.number().int().positive().nullable(),
+  toolPolicy: z.array(ogbonToolPolicySchema).max(20),
+})
+
+export const investigationRunListResponse = z.object({
+  generatedAt: z.string(),
+  limit: z.number().int().min(1).max(100),
+  nextCursor: z.string().nullable(),
+  investigations: z.array(investigationRunViewResponse).max(100),
+})
+
+export const investigationReportViewResponse = z.object({
+  id: z.string(),
+  runId: z.string(),
+  version: z.number().int().min(1).max(100),
+  report: ogbonInvestigationReportSchema,
+  evidenceRefs: z.array(z.string()).max(100),
+  reportDigest: z.string(),
+  validationStatus: z.literal("validated"),
+  supersedesId: z.string().nullable(),
+  submittedBy: z.string(),
+  submittedAt: z.string(),
+})
+
+export const investigationReportListResponse = z.object({
+  generatedAt: z.string(),
+  investigationId: z.string(),
+  reports: z.array(investigationReportViewResponse).max(100),
 })

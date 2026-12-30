@@ -415,6 +415,43 @@ export function securityMetadataError(value: unknown): string | null {
   return null
 }
 
+/**
+ * Recursively rejects obvious secret, raw network identifier and email values
+ * in free-text report fields. Bounded depth/length; callers apply their own
+ * structural/size schema.
+ */
+export function securitySensitiveValueError(value: unknown, depth = 0): string | null {
+  if (depth > 6) return "Value is nested too deeply."
+  if (value === null || typeof value === "boolean" || typeof value === "number") return null
+  if (typeof value === "string") {
+    if (value.length > 2000) return "Value is overlong."
+    if (OBVIOUS_SECRET_VALUE.test(value)) {
+      return "Value must not contain credentials or secrets."
+    }
+    if (RAW_IPV4_VALUE.test(value)) {
+      return "Value must not contain raw network identifiers."
+    }
+    if (EMAIL_VALUE.test(value)) return "Value must not contain email addresses."
+    return null
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const problem = securitySensitiveValueError(item, depth + 1)
+      if (problem) return problem
+    }
+    return null
+  }
+  if (typeof value === "object") {
+    for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+      if (key.length > 80) return "Object contains an overlong key."
+      const problem = securitySensitiveValueError(entry, depth + 1)
+      if (problem) return problem
+    }
+    return null
+  }
+  return "Value is not a supported JSON value."
+}
+
 export function isValidRequestResource(value: string): boolean {
   const trimmed = value.trim()
   return (

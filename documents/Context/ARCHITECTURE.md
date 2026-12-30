@@ -1138,7 +1138,7 @@ public interface. A module never reads another module's tables directly.
 | 9 | **Administration & Governance** | `admin` | admin roles, review queues, moderation, configuration, audit access, disputes, staff scopes, partner programme, typed approval requests/decisions (including engineering decision action branches) | all (read models only); Engineering Update Management approval-decision synchronisation |
 | 10 | **Shared Platform Services** | `platform` | taxonomy registry, feature flags, media, search, audit log, reference numbers, geo | — |
 | 11 | **Engineering Update Management** | `engineering` | software inventory, SBOM imports, advisory observations, registry release observations, source health, monitor and alert job leases, engineering update-decision and risk-acceptance records, founder Telegram alert and daily-digest delivery state (`engineering.telegram_alerts`), read-only GitHub release/deployment evidence snapshots (`engineering.release_evidence`) | Admin approval engine (`admin.approval_requests`/`admin.decide_approval`, typed engineering actions), Identity (actor display snapshots), Telegram Bot API (fixed-origin outbound founder operational alerts only), GitHub REST API (fixed-origin read-only GET release/deployment evidence only), and read-only/decision Control Portal surfaces |
-| 12 | **Hivorr Security Intelligence (HSI)** | `security` | bounded append-only security events (`security.events`), private R2 security evidence metadata with SHA-256 and scan state (`security.evidence`), append-only evidence access audit (`security.evidence_access`), approved deterministic defensive rule catalogue (`security.defensive_rules`) and append-only defensive action decisions (`security.defensive_actions`); Phases 2–3 foundation only | Identity and governance authority (`admin.security.read`/`admin.security.manage`), platform audit log, existing private R2 storage and ClamAV scanner worker patterns, and read-only Control Portal API/client surface |
+| 12 | **Hivorr Security Intelligence (HSI)** | `security` | bounded append-only security events (`security.events`), private R2 security evidence metadata with SHA-256 and scan state (`security.evidence`), append-only evidence access audit (`security.evidence_access`), approved deterministic defensive rule catalogue (`security.defensive_rules`) and append-only defensive action decisions (`security.defensive_actions`), registered ỌGBỌ́N investigation runs (`security.investigation_runs`) and immutable validated report versions (`security.investigation_reports`); Phases 2–4 foundation only | Identity and governance authority (`admin.security.read`/`admin.security.manage`/`admin.security.investigate`), platform audit log, existing private R2 storage and ClamAV scanner worker patterns, fail-closed AI provider adapter seam, and read-only Control Portal API/client surface |
 
 **Two additions to the previous list**, both consequences of §4: staff scopes and partner programme
 records live in module 9 (governance), and **geo** is named explicitly in module 10 rather than
@@ -1261,6 +1261,40 @@ AI/agent, ORACLE/Telegram, GitHub write, Control Room UI or retention deletion e
 API-19 / DAT-33 integration record: Phase 3 adds no external service or data transfer; all rules,
 decisions and audit remain internal to PostgreSQL and the existing API/module audit path. Retention
 periods and external enforcement/provider approvals remain `[OPEN]`.
+
+**HSI Phase 4 ỌGBỌ́N investigation capability foundation (HSI-004, 30 December 2026).** Founder-directed
+internal deterministic foundation: `security.investigation_runs` registers `ogbon` runs linked to
+existing security events, active clean security evidence and optional `admin.cases`; provider state
+is truthfully `not_configured` in this foundation. `security.investigation_reports` stores immutable
+validated structured report versions with evidence references, canonical SHA-256 report digest,
+version/supersede history and truthful `validated` status; corrections create a new version. Report
+contract separates executive summary, facts (each with evidence refs), hypotheses (confidence and
+at least one evidence ref), unknowns, attacker assessment (assessed objective/target, likely
+technique, access/data-retrieval support, confidence and unknowns), defensive assessment, impact,
+root cause, remediation recommendations, outstanding questions, conclusion and top-level evidence
+refs. The API service applies strict Zod report structure/semantic validation, reason screening,
+canonical SHA-256 digest computation, platform audit/event emission and rate limiting; the database
+tables/functions enforce forced RLS, least-privilege grants, actor-bound `admin.security.investigate`,
+event/evidence existence and active-clean evidence subset linkage, core report structure, canonical
+digest recomputation/comparison, secret-key/value/raw-IPv4/email guards, duplicate-report-digest
+idempotency and append-only/immutability/truncate guards. Phase 4 registration accepts only truthful
+`provider_state = not_configured`; widening it requires a separately approved provider migration.
+Operationally `admin.security.investigate` is assigned together with `admin.security.read` (seeded
+together for founder and governance_admin); the service pre-checks and read RLS policies require
+`admin.security.read`, so a custom investigate-only grant can call writes but cannot list/read
+through the service. The `OGBON_TOOL_POLICY` is exactly read-only (events read, evidence metadata read,
+defensive read) and request schemas reject tool overrides. A provider-neutral `integrations/ai` seam
+(`AI_PROVIDER`, `UnconfiguredAiProvider`) fails closed; before live provider use the seam must accept
+a bounded minimised context payload (not raw identifiers/database access) and keep `report` as
+untrusted output passing the same deterministic validation; **no external AI provider/model call,
+credential, prompt execution, model routing/cost runtime, agent orchestration or live ỌGBỌ́N/OYE
+invocation, Phase 5 review, ORACLE/Telegram, GitHub write, UI/Attack Watch or retention deletion is
+implemented**. Internal reads use control-only `admin.security.read`; registration/report submission
+use `admin.security.investigate` (founder/governance_admin only), rate-limited and audited; no public
+endpoint. API-19 / DAT-33: Phase 4 adds no external service or data transfer; all runs, reports,
+validation and audit remain internal to PostgreSQL and the existing API/audit path. Provider
+selection, model/data-processing/residency/retention, quota/cost and live invocation remain
+separately founder-approved/`[OPEN]`.
 
 ### 9.3 How modules communicate
 

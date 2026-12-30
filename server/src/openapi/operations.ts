@@ -314,6 +314,12 @@ import {
   securityEvidenceViewResponse,
   securityDefenseRuleListResponse,
   securityDefenseActionListResponse,
+  registerInvestigationRequest,
+  submitInvestigationReportRequest,
+  investigationRunViewResponse,
+  investigationRunListResponse,
+  investigationReportViewResponse,
+  investigationReportListResponse,
   registerSecurityEvidenceRequest,
   securityEvidenceUploadRequest,
   securityEvidenceUploadResponse,
@@ -6368,6 +6374,104 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
       },
     ],
     expected: [400, 403, 429],
+  },
+  {
+    id: "listSecurityInvestigations",
+    method: "get",
+    path: "/v1/control/security/investigations",
+    summary: "Read bounded registered ỌGBỌ́N investigation runs",
+    tag: "security",
+    audience: ["control"],
+    optionalQueryParams: ["limit", "cursor", "status"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Bounded newest-first registered deterministic ỌGBỌ́N (ogbon) investigation runs with opaque cursor continuation for a caller holding admin.security.read; provider state is truthfully reported and no AI execution is performed",
+        schema: investigationRunListResponse,
+      },
+    ],
+    expected: [400, 403, 429],
+  },
+  {
+    id: "registerSecurityInvestigation",
+    method: "post",
+    path: "/v1/control/security/investigations",
+    summary: "Register an evidence-linked ỌGBỌ́N investigation run",
+    tag: "security",
+    audience: ["control"],
+    request: {
+      schema: registerInvestigationRequest,
+      description: "Existing event ids, active clean evidence ids, optional case id and reason",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "A registered ogbon investigation run linked to validated existing events/active clean evidence; requires admin.security.investigate; provider is truthfully not_configured when no approved AI provider is configured and no external AI call is made",
+        schema: investigationRunViewResponse,
+      },
+    ],
+    expected: [400, 403, 404, 429],
+  },
+  {
+    id: "getSecurityInvestigation",
+    method: "get",
+    path: "/v1/control/security/investigations/{id}",
+    summary: "Read one registered ỌGBỌ́N investigation run",
+    tag: "security",
+    audience: ["control"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "One registered ogbon investigation run with read-only tool policy, truthful provider state and latest report version; requires admin.security.read and is audited",
+        schema: investigationRunViewResponse,
+      },
+    ],
+    expected: [400, 403, 404, 429],
+  },
+  {
+    id: "listSecurityInvestigationReports",
+    method: "get",
+    path: "/v1/control/security/investigations/{id}/reports",
+    summary: "Read immutable validated report versions for an investigation",
+    tag: "security",
+    audience: ["control"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Bounded newest-first validated ỌGBỌ́N investigation report versions with evidence references, report digest and supersede history; requires admin.security.read and is audited",
+        schema: investigationReportListResponse,
+      },
+    ],
+    expected: [400, 403, 404, 429],
+  },
+  {
+    id: "submitSecurityInvestigationReport",
+    method: "post",
+    path: "/v1/control/security/investigations/{id}/reports",
+    summary: "Validate and store an immutable ỌGBỌ́N investigation report version",
+    tag: "security",
+    audience: ["control"],
+    pathParams: ["id"],
+    request: {
+      schema: submitInvestigationReportRequest,
+      description:
+        "Structured investigation report separating facts, hypotheses, unknowns and attacker-objective assessment with evidence references",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "A new immutable validated report version linked to active clean evidence already registered on the run, with canonical SHA-256 digest and supersede history; requires admin.security.investigate and never executes AI or actions",
+        schema: investigationReportViewResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
   },
   {
     id: "listSecurityEvidence",
