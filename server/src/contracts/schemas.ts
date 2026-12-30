@@ -115,6 +115,8 @@ import {
 } from "@hivorr/shared"
 import { z } from "zod"
 
+import { ogbonInvestigationReportSchema } from "../modules/security/investigation"
+
 /**
  * The HTTP contract, expressed once in zod.
  *
@@ -2378,55 +2380,13 @@ export const securityDefenseActionListResponse = z.object({
 const investigationAgentIdentitySchema = z.literal("ogbon")
 const investigationRunStatusSchema = z.enum(["registered", "report_submitted"])
 const investigationProviderStateSchema = z.enum(["not_configured", "configured"])
-const reportConfidenceSchema = z.enum(["low", "medium", "high", "unknown"])
-const reportAccessSupportSchema = z.enum(["confirmed", "suspected", "not_supported", "unknown"])
-const reportRootCauseStatusSchema = z.enum(["confirmed", "suspected", "unknown"])
+
+export { ogbonInvestigationReportSchema }
 
 export const ogbonToolPolicySchema = z.object({
   toolKey: z.string(),
   description: z.string(),
   accessMode: z.literal("read_only"),
-})
-
-export const ogbonInvestigationReportSchema = z.strictObject({
-  executiveSummary: z.string().min(5).max(2000),
-  facts: z
-    .array(
-      z.strictObject({
-        statement: z.string().min(5).max(1000),
-        evidenceRefs: z.array(z.string().uuid()).min(1).max(20),
-      }),
-    )
-    .min(1)
-    .max(50),
-  hypotheses: z
-    .array(
-      z.strictObject({
-        statement: z.string().min(5).max(1000),
-        confidence: reportConfidenceSchema,
-        evidenceRefs: z.array(z.string().uuid()).max(20),
-      }),
-    )
-    .max(50),
-  unknowns: z.array(z.string().min(1).max(1000)).max(50),
-  attackerAssessment: z.strictObject({
-    assessedObjective: z.string().min(5).max(1000),
-    assessedTarget: z.string().min(1).max(1000),
-    likelyTechnique: z.string().min(1).max(1000),
-    accessOrDataRetrievalSupported: reportAccessSupportSchema,
-    confidence: reportConfidenceSchema,
-    unknowns: z.array(z.string().min(1).max(1000)).max(20),
-  }),
-  defensiveAssessment: z.string().min(5).max(2000),
-  impactAssessment: z.string().min(5).max(2000),
-  rootCause: z.strictObject({
-    status: reportRootCauseStatusSchema,
-    description: z.string().min(1).max(1000),
-  }),
-  remediationRecommendations: z.array(z.string().min(1).max(1000)).max(50),
-  outstandingQuestions: z.array(z.string().min(1).max(1000)).max(30),
-  conclusion: z.string().min(5).max(2000),
-  evidenceRefs: z.array(z.string().uuid()).min(1).max(100),
 })
 
 export const registerInvestigationRequest = z.strictObject({

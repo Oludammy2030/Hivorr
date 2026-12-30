@@ -270,13 +270,17 @@ which truthfully reports `configured=false`/`executionAvailable=false` and fails
 - `security.investigation_reports` stores immutable validated report versions submitted through
   `POST /v1/control/security/investigations/{id}/reports` (`admin.security.investigate`). Reports
   require top-level evidence references from the run's active clean evidence and separated fields:
-  executive summary, facts (each citing evidence), hypotheses (confidence + evidence refs),
-  unknowns, attacker assessment (assessed objective/target, likely technique, access/data-retrieval
-  support, confidence, unknowns), defensive assessment, impact, root cause, remediation
-  recommendations, outstanding questions and conclusion. Secret-like keys, credential values, raw
-  IPv4 addresses and email addresses are rejected. Corrections create a new version with
-  `supersedes_id`; earlier versions are retained append-only. Each report stores a canonical SHA-256
-  `report_digest`.
+  executive summary, facts (each citing evidence), hypotheses (confidence + at least one evidence
+  ref), unknowns, attacker assessment (assessed objective/target, likely technique,
+  access/data-retrieval support, confidence, unknowns), defensive assessment, impact, root cause,
+  remediation recommendations, outstanding questions and conclusion. Secret-like keys, credential
+  values, raw IPv4 addresses and email addresses are rejected at the service and DB boundaries
+  (best-effort pattern backstop; IPv6/other PII patterns are not exhaustively detected). Corrections
+  create a new version with `supersedes_id`; earlier versions are retained append-only. Each report
+  stores a canonical SHA-256 `report_digest`; the DB recomputes/compares the canonical digest and
+  rejects mismatch. Re-submitting an identical report digest returns the existing version
+  idempotently without creating a duplicate version. `admin.security.investigate` must be granted
+  together with `admin.security.read` (seeded together for founder/governance_admin).
 - `admin.security.read` permits bounded, audited reads: `GET /v1/control/security/investigations`
   (`limit`/`cursor`/`status`), `GET .../{id}`, `GET .../{id}/reports`. Run views include the
   read-only tool policy: `security.events.read`, `security.evidence.metadata.read`,
@@ -284,16 +288,21 @@ which truthfully reports `configured=false`/`executionAvailable=false` and fails
   or extra fields.
 - Definer functions `security.register_investigation_run` and `security.submit_investigation_report`
   enforce actor identity (`platform.current_user_id()`), `admin.security.investigate`, evidence/event
-  existence and active-clean state, report evidence subset/linkage, truthfulness and append-only
-  audit. `hivorr_api` has select-only table grants plus execute on these functions; `hivorr_worker`
-  and `hivorr_readonly` have no table/function access; forced RLS and guard triggers apply.
+  existence and active-clean state, core report structure, report evidence subset/linkage, canonical
+  digest recomputation/comparison, secret-key/value/raw-IPv4/email backstops, provider-state
+  truthfulness (`not_configured` only in Phase 4) and idempotent duplicate report digest handling;
+  the API service writes `platform.audit_log` audit entries and security events. `hivorr_api` has
+  select-only table grants plus execute on these functions; `hivorr_worker` and `hivorr_readonly`
+  have no table/function access; forced RLS and guard triggers apply.
 - Apply migration `20261230000100_security_add_investigation_foundation.sql` before deploying code
-  using the new endpoints. The provider seam remains fail-closed; any future live provider adapter,
-  model/data-processing approval, quota/cost controls, agent orchestration, OYE review (Phase 5),
-  ORACLE notification (Phase 8), GitHub remediation writes (Phase 7) or Control Room UI (Phase 9)
-  requires separate founder approval and implementation. Untrusted AI output must always pass the
-  structured report validation and deterministic workflow before storage/action; no AI output may
-  execute tools or change permissions.
+  using the new endpoints. The provider seam remains fail-closed; before live provider use the seam
+  must accept bounded/minimised evidence context (not raw identifiers or database access) and keep
+  output as untrusted data through the same deterministic validation. Any future live provider
+  adapter, model/data-processing approval, quota/cost controls, agent orchestration, OYE review
+  (Phase 5), ORACLE notification (Phase 8), GitHub remediation writes (Phase 7) or Control Room UI
+  (Phase 9) requires separate founder approval and implementation. Untrusted AI output must always
+  pass the structured report validation and deterministic workflow before storage/action; no AI
+  output may execute tools or change permissions.
 
 ## Limitations and open items
 

@@ -223493,6 +223493,7 @@
                                       ]
                                     },
                                     "evidenceRefs": {
+                                      "minItems": 1,
                                       "maxItems": 20,
                                       "type": "array",
                                       "items": {
@@ -224339,6 +224340,7 @@
                               ]
                             },
                             "evidenceRefs": {
+                              "minItems": 1,
                               "maxItems": 20,
                               "type": "array",
                               "items": {
@@ -224591,6 +224593,7 @@
                                 ]
                               },
                               "evidenceRefs": {
+                                "minItems": 1,
                                 "maxItems": 20,
                                 "type": "array",
                                 "items": {

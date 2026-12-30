@@ -17667,7 +17667,7 @@ try {
               ($2, 'admin.security.read', 'platform', 'Security Phase 2 DB test')`,
       [securityManagerId, securityReaderId],
     )
-    const expectSecurityGuardError = async (sql, expectedMessage, label) => {
+    const expectSecurityGuardError = async (sql, expectedMessage, label, alternateMessage) => {
       await testClient.query("savepoint security_guard_probe")
       let failure
       try {
@@ -17676,8 +17676,11 @@ try {
         failure = error
       }
       await testClient.query("rollback to savepoint security_guard_probe")
+      const message = String(failure?.message ?? "")
       assert(
-        failure?.code === "P0001" && String(failure?.message).includes(expectedMessage),
+        failure?.code === "P0001" &&
+          (message.includes(expectedMessage) ||
+            (alternateMessage !== undefined && message.includes(alternateMessage))),
         `${label}: expected P0001 containing "${expectedMessage}", got ${
           failure?.code ?? "no error"
         } (${failure?.message ?? "no message"})`,
@@ -18973,6 +18976,23 @@ try {
       "Phase 4 registers a truthful ogbon investigation run",
     )
     await expectDbSqlState(
+      "select * from security.register_investigation_run($1, $2::jsonb, $3::jsonb, null, $4, 'configured')",
+      [securityManagerId, phase4EventIds, phase4EvidenceIds, "Configured provider spoof probe"],
+      "22023",
+      "Phase 4 registration rejects unapproved configured provider state",
+    )
+    await expectDbSqlState(
+      "select * from security.register_investigation_run($1, $2::jsonb, $3::jsonb, null, $4, 'not_configured')",
+      [
+        securityManagerId,
+        phase4EventIds,
+        phase4EvidenceIds,
+        "Investigate requests from 203.0.113.10",
+      ],
+      "22023",
+      "investigation reason rejects raw network identifiers",
+    )
+    await expectDbSqlState(
       "select * from security.register_investigation_run($1, $2::jsonb, $3::jsonb, null, $4, 'not_configured')",
       [securityReaderId, phase4EventIds, phase4EvidenceIds, "Reader lacks investigate permission"],
       "42501",
@@ -19093,6 +19113,15 @@ try {
       conclusion: "Denied probing is supported; successful access is not.",
       evidenceRefs: [fourthEvidenceId],
     }
+    const phase4DigestOne = (
+      await testClient.query("select security.investigation_report_digest($1::jsonb) as digest", [
+        JSON.stringify(phase4Report),
+      ])
+    ).rows[0]?.digest
+    assert(
+      typeof phase4DigestOne === "string" && /^[0-9a-f]{64}$/.test(phase4DigestOne),
+      "Phase 4 report digest helper returns canonical SHA-256 hex",
+    )
     const reportOne = await testClient.query(
       "select * from security.submit_investigation_report($1, $2, $3::jsonb, $4::jsonb, $5)",
       [
@@ -19100,7 +19129,7 @@ try {
         investigationRunId,
         JSON.stringify(phase4Report),
         phase4EvidenceIds,
-        "a".repeat(64),
+        phase4DigestOne,
       ],
     )
     const reportOneId = reportOne.rows[0]?.id
@@ -19108,25 +19137,50 @@ try {
       typeof reportOneId === "string" &&
         reportOne.rows[0]?.version === 1 &&
         reportOne.rows[0]?.supersedes_id === null &&
-        reportOne.rows[0]?.validation_status === "validated",
-      "Phase 4 stores validated immutable report version 1",
+        reportOne.rows[0]?.validation_status === "validated" &&
+        reportOne.rows[0]?.report_digest === phase4DigestOne,
+      "Phase 4 stores validated immutable report version 1 with canonical digest",
     )
-    const reportTwo = await testClient.query(
+    const duplicateReport = await testClient.query(
       "select * from security.submit_investigation_report($1, $2, $3::jsonb, $4::jsonb, $5)",
       [
         securityManagerId,
         investigationRunId,
         JSON.stringify(phase4Report),
         phase4EvidenceIds,
-        "b".repeat(64),
+        phase4DigestOne,
+      ],
+    )
+    assert(
+      duplicateReport.rows[0]?.id === reportOneId && duplicateReport.rows[0]?.version === 1,
+      "identical report submission is idempotent and returns the existing version",
+    )
+    const phase4ChangedReport = {
+      ...phase4Report,
+      conclusion: "Revised conclusion: denied probing is supported and no access occurred.",
+    }
+    const phase4DigestTwo = (
+      await testClient.query("select security.investigation_report_digest($1::jsonb) as digest", [
+        JSON.stringify(phase4ChangedReport),
+      ])
+    ).rows[0]?.digest
+    const reportTwo = await testClient.query(
+      "select * from security.submit_investigation_report($1, $2, $3::jsonb, $4::jsonb, $5)",
+      [
+        securityManagerId,
+        investigationRunId,
+        JSON.stringify(phase4ChangedReport),
+        phase4EvidenceIds,
+        phase4DigestTwo,
       ],
     )
     const reportTwoId = reportTwo.rows[0]?.id
     assert(
       typeof reportTwoId === "string" &&
         reportTwo.rows[0]?.version === 2 &&
-        reportTwo.rows[0]?.supersedes_id === reportOneId,
-      "Phase 4 report correction creates version 2 with supersede history",
+        reportTwo.rows[0]?.supersedes_id === reportOneId &&
+        reportTwo.rows[0]?.report_digest === phase4DigestTwo,
+      "Phase 4 report correction creates version 2 with supersede history and digest",
     )
     const runSubmitted = await testClient.query(
       "select status from security.investigation_runs where id = $1",
@@ -19141,31 +19195,93 @@ try {
       [
         securityManagerId,
         investigationRunId,
-        JSON.stringify({
-          ...phase4Report,
-          evidenceRefs: [replacementEvidenceId],
-          facts: [
-            { statement: "Unlinked evidence fact probe", evidenceRefs: [replacementEvidenceId] },
-          ],
-          hypotheses: [],
-        }),
-        JSON.stringify([replacementEvidenceId]),
-        "c".repeat(64),
+        JSON.stringify(phase4Report),
+        phase4EvidenceIds,
+        "b".repeat(64),
       ],
       "22023",
-      "report evidence must be linked to the investigation run",
+      "report digest must match canonical report content",
     )
+    const unlinkedReport = {
+      ...phase4Report,
+      evidenceRefs: [replacementEvidenceId],
+      facts: [{ statement: "Unlinked evidence fact probe", evidenceRefs: [replacementEvidenceId] }],
+      hypotheses: [],
+    }
     await expectDbSqlState(
       "select * from security.submit_investigation_report($1, $2, $3::jsonb, $4::jsonb, $5)",
       [
         securityManagerId,
         investigationRunId,
-        JSON.stringify({ ...phase4Report, password: "x" }),
+        JSON.stringify(unlinkedReport),
+        JSON.stringify([replacementEvidenceId]),
+        (
+          await testClient.query(
+            "select security.investigation_report_digest($1::jsonb) as digest",
+            [JSON.stringify(unlinkedReport)],
+          )
+        ).rows[0]?.digest,
+      ],
+      "22023",
+      "report evidence must be linked to the investigation run",
+    )
+    const secretKeyReport = { ...phase4Report, password: "x" }
+    await expectDbSqlState(
+      "select * from security.submit_investigation_report($1, $2, $3::jsonb, $4::jsonb, $5)",
+      [
+        securityManagerId,
+        investigationRunId,
+        JSON.stringify(secretKeyReport),
         phase4EvidenceIds,
-        "c".repeat(64),
+        (
+          await testClient.query(
+            "select security.investigation_report_digest($1::jsonb) as digest",
+            [JSON.stringify(secretKeyReport)],
+          )
+        ).rows[0]?.digest,
       ],
       "22023",
       "report JSON rejects secret-like keys",
+    )
+    const sensitiveReport = {
+      ...phase4Report,
+      conclusion: "Observed connection from 203.0.113.10 to the endpoint.",
+    }
+    await expectDbSqlState(
+      "select * from security.submit_investigation_report($1, $2, $3::jsonb, $4::jsonb, $5)",
+      [
+        securityManagerId,
+        investigationRunId,
+        JSON.stringify(sensitiveReport),
+        phase4EvidenceIds,
+        (
+          await testClient.query(
+            "select security.investigation_report_digest($1::jsonb) as digest",
+            [JSON.stringify(sensitiveReport)],
+          )
+        ).rows[0]?.digest,
+      ],
+      "22023",
+      "report value-level raw network identifier is rejected",
+    )
+    const missingStructureReport = { ...phase4Report }
+    delete missingStructureReport.attackerAssessment
+    await expectDbSqlState(
+      "select * from security.submit_investigation_report($1, $2, $3::jsonb, $4::jsonb, $5)",
+      [
+        securityManagerId,
+        investigationRunId,
+        JSON.stringify(missingStructureReport),
+        phase4EvidenceIds,
+        (
+          await testClient.query(
+            "select security.investigation_report_digest($1::jsonb) as digest",
+            [JSON.stringify(missingStructureReport)],
+          )
+        ).rows[0]?.digest,
+      ],
+      "22023",
+      "report structural contract is required at DB boundary",
     )
     await expectDbSqlState(
       "select * from security.submit_investigation_report($1, $2, $3::jsonb, $4::jsonb, $5)",
@@ -19174,7 +19290,7 @@ try {
         investigationRunId,
         JSON.stringify({ ...phase4Report, evidenceRefs: [] }),
         phase4EvidenceIds,
-        "c".repeat(64),
+        phase4DigestOne,
       ],
       "22023",
       "report requires an evidenceRefs array",
@@ -19198,7 +19314,7 @@ try {
         "00000000-0000-7000-8000-000000000099",
         JSON.stringify(phase4Report),
         phase4EvidenceIds,
-        "c".repeat(64),
+        phase4DigestOne,
       ],
       "P0002",
       "report submission requires an existing investigation run",
@@ -19210,7 +19326,7 @@ try {
         investigationRunId,
         JSON.stringify(phase4Report),
         phase4EvidenceIds,
-        "c".repeat(64),
+        phase4DigestOne,
       ],
       "42501",
       "report submission requires admin.security.investigate and matching actor",
@@ -19221,7 +19337,7 @@ try {
         investigationRunId,
         JSON.stringify(phase4Report),
         phase4EvidenceIds,
-        "c".repeat(64),
+        phase4DigestOne,
         securityManagerId,
       ],
       "42501",
@@ -19283,6 +19399,13 @@ try {
       "truncate security.investigation_runs cascade",
       "security.investigation_runs cannot be truncated",
       "investigation runs reject truncate",
+      "security.investigation_reports is append-only and cannot be truncated",
+    )
+    await expectDbSqlState(
+      "update security.investigation_runs set status_updated_at = now() - interval '1 day' where id = $1",
+      [investigationRunId],
+      "42501",
+      "investigation run status timestamp cannot be changed without a status transition",
     )
     await testClient.query("rollback")
   } catch (error) {

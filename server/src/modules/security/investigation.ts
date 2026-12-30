@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto"
 
+import { z } from "zod"
+
 import { canonicalSecurityJson, securitySensitiveValueError } from "./security"
 
 /**
@@ -47,6 +49,56 @@ export type ReportAccessSupport = (typeof REPORT_ACCESS_SUPPORT)[number]
 
 export const REPORT_ROOT_CAUSE_STATUSES = ["confirmed", "suspected", "unknown"] as const
 export type ReportRootCauseStatus = (typeof REPORT_ROOT_CAUSE_STATUSES)[number]
+
+const confidenceSchema = z.enum(REPORT_CONFIDENCE_LEVELS)
+const accessSupportSchema = z.enum(REPORT_ACCESS_SUPPORT)
+const rootCauseStatusSchema = z.enum(REPORT_ROOT_CAUSE_STATUSES)
+
+/**
+ * Strict structured ỌGBỌ́N report contract. Any future model/provider output
+ * is untrusted data and must parse through this schema (and the semantic
+ * checks below) before it can be stored as a validated report.
+ */
+export const ogbonInvestigationReportSchema = z.strictObject({
+  executiveSummary: z.string().min(5).max(2000),
+  facts: z
+    .array(
+      z.strictObject({
+        statement: z.string().min(5).max(1000),
+        evidenceRefs: z.array(z.string().uuid()).min(1).max(20),
+      }),
+    )
+    .min(1)
+    .max(50),
+  hypotheses: z
+    .array(
+      z.strictObject({
+        statement: z.string().min(5).max(1000),
+        confidence: confidenceSchema,
+        evidenceRefs: z.array(z.string().uuid()).min(1).max(20),
+      }),
+    )
+    .max(50),
+  unknowns: z.array(z.string().min(1).max(1000)).max(50),
+  attackerAssessment: z.strictObject({
+    assessedObjective: z.string().min(5).max(1000),
+    assessedTarget: z.string().min(1).max(1000),
+    likelyTechnique: z.string().min(1).max(1000),
+    accessOrDataRetrievalSupported: accessSupportSchema,
+    confidence: confidenceSchema,
+    unknowns: z.array(z.string().min(1).max(1000)).max(20),
+  }),
+  defensiveAssessment: z.string().min(5).max(2000),
+  impactAssessment: z.string().min(5).max(2000),
+  rootCause: z.strictObject({
+    status: rootCauseStatusSchema,
+    description: z.string().min(1).max(1000),
+  }),
+  remediationRecommendations: z.array(z.string().min(1).max(1000)).max(50),
+  outstandingQuestions: z.array(z.string().min(1).max(1000)).max(30),
+  conclusion: z.string().min(5).max(2000),
+  evidenceRefs: z.array(z.string().uuid()).min(1).max(100),
+})
 
 export interface InvestigationReportFact {
   readonly statement: string
@@ -172,6 +224,9 @@ export function investigationReportSemanticError(
     }
   }
   for (const hypothesis of report.hypotheses) {
+    if (hypothesis.evidenceRefs.length < 1) {
+      return "Every hypothesis must cite at least one preserved evidence reference."
+    }
     for (const id of hypothesis.evidenceRefs) {
       if (!allowed.has(id)) {
         return "Hypothesis evidence references must be included in the report evidenceRefs."

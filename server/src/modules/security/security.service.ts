@@ -16,6 +16,7 @@ import {
   collectReportEvidenceRefs,
   investigationReportDigest,
   investigationReportSemanticError,
+  ogbonInvestigationReportSchema,
   type InvestigationProviderState,
   type InvestigationReportContent,
   type InvestigationReportListResult,
@@ -47,6 +48,7 @@ import {
   isValidSecurityStorageKey,
   normalizeSecurityEvidenceContentType,
   securityMetadataError,
+  securitySensitiveValueError,
   type SecurityAuthResult,
   type SecurityClassification,
   type SecurityDefensiveAction,
@@ -1544,6 +1546,8 @@ export class SecurityService {
     if (reason.length < 5 || reason.length > 2000) {
       throw validation("An investigation reason of between 5 and 2000 characters is required.")
     }
+    const reasonSensitive = securitySensitiveValueError(reason)
+    if (reasonSensitive) throw validation(reasonSensitive)
     const caseId = input.caseId?.trim() || null
     if (caseId !== null && !isUuid(caseId)) {
       throw validation("The investigation case id is not valid.")
@@ -1622,7 +1626,7 @@ export class SecurityService {
             defensiveResult: "not_applicable",
             actorUserId: identity.userId,
             correlationId: context.correlationId ?? null,
-            evidenceRef: row.id,
+            evidenceRef: null,
             metadata: {
               investigationId: row.id,
               agentIdentity: OGBON_AGENT_IDENTITY,
@@ -1813,14 +1817,19 @@ export class SecurityService {
   async submitInvestigationReport(
     identity: IdentityInput,
     investigationId: string,
-    input: { readonly report: InvestigationReportContent },
+    input: { readonly report: unknown },
     context: RequestContext,
   ): Promise<InvestigationReportView> {
     if (!isUuid(investigationId)) throw validation("The investigation id is not valid.")
-    const semanticError = investigationReportSemanticError(input.report)
+    const parsedReport = ogbonInvestigationReportSchema.safeParse(input.report)
+    if (!parsedReport.success) {
+      throw validation("The investigation report does not match the structured report contract.")
+    }
+    const report = parsedReport.data as InvestigationReportContent
+    const semanticError = investigationReportSemanticError(report)
     if (semanticError) throw validation(semanticError)
-    const evidenceRefs = collectReportEvidenceRefs(input.report)
-    const digest = investigationReportDigest(input.report)
+    const evidenceRefs = collectReportEvidenceRefs(report)
+    const digest = investigationReportDigest(report)
     try {
       return await this.database.withTransaction(
         { identity: { accountId: identity.accountId, userId: identity.userId } },
@@ -1851,7 +1860,7 @@ export class SecurityService {
             [
               identity.userId,
               investigationId,
-              JSON.stringify(input.report),
+              JSON.stringify(report),
               JSON.stringify(evidenceRefs),
               digest,
             ],
@@ -1889,7 +1898,7 @@ export class SecurityService {
             defensiveResult: "not_applicable",
             actorUserId: identity.userId,
             correlationId: context.correlationId ?? null,
-            evidenceRef: row.id,
+            evidenceRef: null,
             metadata: {
               investigationId,
               reportId: row.id,

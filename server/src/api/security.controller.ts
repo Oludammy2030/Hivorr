@@ -29,7 +29,6 @@ import {
 } from "../modules/identity"
 import { SecurityService } from "../modules/security"
 import type {
-  InvestigationReportContent,
   InvestigationRunStatus,
   SecurityEventCategory,
   SecurityEventSource,
@@ -190,12 +189,7 @@ export class SecurityController {
     const { context, identity } = await this.authorize(request, "admin.security.investigate")
     this.limit(identity.userId, "write")
     const input = parseBody(submitInvestigationReportRequest, body)
-    return this.security.submitInvestigationReport(
-      identity,
-      id,
-      { report: input.report as InvestigationReportContent },
-      context,
-    )
+    return this.security.submitInvestigationReport(identity, id, { report: input.report }, context)
   }
 
   @Get("evidence/:id")

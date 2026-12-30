@@ -20,18 +20,24 @@ create table security.investigation_runs (
   status text not null default 'registered'
     check (status in ('registered', 'report_submitted')),
   provider_state text not null default 'not_configured'
-    check (provider_state in ('not_configured', 'configured')),
+    check (provider_state = 'not_configured'),
   event_ids jsonb not null
     check (
-      jsonb_typeof(event_ids) = 'array'
-      and jsonb_array_length(event_ids) between 1 and 20
-      and octet_length(event_ids::text) <= 2048
+      case
+        when jsonb_typeof(event_ids) = 'array' then
+          jsonb_array_length(event_ids) between 1 and 20
+          and octet_length(event_ids::text) <= 2048
+        else false
+      end
     ),
   evidence_ids jsonb not null
     check (
-      jsonb_typeof(evidence_ids) = 'array'
-      and jsonb_array_length(evidence_ids) between 1 and 100
-      and octet_length(evidence_ids::text) <= 8192
+      case
+        when jsonb_typeof(evidence_ids) = 'array' then
+          jsonb_array_length(evidence_ids) between 1 and 100
+          and octet_length(evidence_ids::text) <= 8192
+        else false
+      end
     ),
   source_case_id uuid references admin.cases (id) on delete restrict,
   reason text not null
@@ -47,7 +53,7 @@ comment on table security.investigation_runs is
 create index security_investigation_runs_recent_idx
   on security.investigation_runs (registered_at desc, id desc);
 create index security_investigation_runs_status_idx
-  on security.investigation_runs (status, registered_at desc);
+  on security.investigation_runs (status, registered_at desc, id desc);
 create index security_investigation_runs_case_idx
   on security.investigation_runs (source_case_id)
   where source_case_id is not null;
@@ -59,15 +65,21 @@ create table security.investigation_reports (
     check (version between 1 and 100),
   report jsonb not null
     check (
-      jsonb_typeof(report) = 'object'
-      and octet_length(report::text) <= 32768
-      and lower(report::text) !~ '"[^"]*(password|passwd|secret|token|api_?key|apikey|authorization|cookie|private_?key|credential|card_?number|cvv)[^"]*"[[:space:]]*:'
+      case
+        when jsonb_typeof(report) = 'object' then
+          octet_length(report::text) <= 32768
+          and lower(report::text) !~ '"[^"]*(password|passwd|secret|token|api_?key|apikey|authorization|cookie|private_?key|credential|card_?number|cvv)[^"]*"[[:space:]]*:'
+        else false
+      end
     ),
   evidence_refs jsonb not null
     check (
-      jsonb_typeof(evidence_refs) = 'array'
-      and jsonb_array_length(evidence_refs) between 1 and 100
-      and octet_length(evidence_refs::text) <= 8192
+      case
+        when jsonb_typeof(evidence_refs) = 'array' then
+          jsonb_array_length(evidence_refs) between 1 and 100
+          and octet_length(evidence_refs::text) <= 8192
+        else false
+      end
     ),
   report_digest text not null
     check (report_digest ~ '^[0-9a-f]{64}$'),
@@ -84,8 +96,9 @@ create table security.investigation_reports (
 comment on table security.investigation_reports is
   'Append-only immutable validated ỌGBỌ́N investigation report versions linked to active security evidence references with SHA-256 report digest. Corrections create a new version; earlier versions are preserved. No AI output is stored as reliable until deterministic validation succeeds.';
 
-create index security_investigation_reports_run_idx
-  on security.investigation_reports (run_id, version desc);
+create index security_investigation_reports_supersedes_idx
+  on security.investigation_reports (supersedes_id)
+  where supersedes_id is not null;
 create index security_investigation_reports_recent_idx
   on security.investigation_reports (submitted_at desc, id desc);
 
@@ -136,8 +149,17 @@ begin
       using errcode = '42501';
   end if;
 
-  if old.status = 'report_submitted' and new.status is distinct from old.status then
-    raise exception 'security.investigation_run_status_invalid' using errcode = '23514';
+  if new.status is distinct from old.status then
+    if old.status <> 'registered' or new.status <> 'report_submitted' then
+      raise exception 'security_investigation_run_status_invalid' using errcode = '23514';
+    end if;
+    if not exists (
+      select 1 from security.investigation_reports r where r.run_id = new.id
+    ) then
+      raise exception 'security_investigation_run_report_required' using errcode = '23514';
+    end if;
+  elsif new.status_updated_at is distinct from old.status_updated_at then
+    raise exception 'security_investigation_run_timestamp_immutable' using errcode = '42501';
   end if;
 
   return new;
@@ -199,6 +221,54 @@ create trigger security_investigation_reports_no_truncate
   before truncate on security.investigation_reports
   for each statement execute function security.reject_investigation_reports_truncate();
 
+create function security.canonical_jsonb(p_value jsonb)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select case jsonb_typeof(p_value)
+    when 'object' then
+      '{' || coalesce((
+        select string_agg(
+                 to_json(k)::text || ':' || security.canonical_jsonb(v),
+                 ',' order by k collate "C"
+               )
+          from jsonb_each(p_value) as x(k, v)
+      ), '') || '}'
+    when 'array' then
+      '[' || coalesce((
+        select string_agg(
+                 security.canonical_jsonb(e),
+                 ',' order by ordinality
+               )
+          from jsonb_array_elements(p_value) with ordinality as x(e, ordinality)
+      ), '') || ']'
+    else p_value::text
+  end;
+$$;
+
+revoke all on function security.canonical_jsonb(jsonb) from public;
+
+create function security.investigation_report_digest(p_report jsonb)
+returns text
+language sql
+immutable
+security definer
+set search_path = ''
+as $$
+  select encode(
+    sha256(convert_to(security.canonical_jsonb(p_report), 'UTF8')),
+    'hex'
+  );
+$$;
+
+comment on function security.investigation_report_digest(jsonb) is
+  'Canonical SHA-256 hex digest of a structured investigation report; key order is sorted lexicographically to match the service canonical JSON contract.';
+
+revoke all on function security.investigation_report_digest(jsonb) from public;
+grant execute on function security.investigation_report_digest(jsonb) to hivorr_api, hivorr_worker;
+
 create function security.register_investigation_run(
   p_actor_user_id uuid,
   p_event_ids jsonb,
@@ -225,8 +295,11 @@ begin
   if p_reason is null or length(btrim(p_reason)) not between 5 and 2000 then
     raise exception 'security_investigation_reason_invalid' using errcode = '22023';
   end if;
-  if p_provider_state is null or p_provider_state not in ('not_configured', 'configured') then
-    raise exception 'security_investigation_provider_invalid' using errcode = '22023';
+  if p_reason ~* '([0-9]{1,3}\.){3}[0-9]{1,3}|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|bearer[[:space:]]+[^[:space:]]+|basic[[:space:]]+[^[:space:]]+|sk_(live|test)_[a-z0-9]+|ghp_[a-z0-9]+|github_pat_[a-z0-9_]+|-----BEGIN [A-Z ]*PRIVATE KEY-----' then
+    raise exception 'security_investigation_reason_sensitive' using errcode = '22023';
+  end if;
+  if p_provider_state is null or p_provider_state <> 'not_configured' then
+    raise exception 'security_investigation_provider_not_available' using errcode = '22023';
   end if;
   if p_event_ids is null or jsonb_typeof(p_event_ids) <> 'array'
      or jsonb_array_length(p_event_ids) not between 1 and 20
@@ -241,19 +314,27 @@ begin
   if exists (
     select 1 from jsonb_array_elements_text(p_event_ids) j(id)
      where j.id !~ v_uuid_pattern
-  ) then
+  ) or (
+    select count(distinct j.id)
+      from jsonb_array_elements_text(p_event_ids) j(id)
+  ) <> jsonb_array_length(p_event_ids) then
     raise exception 'security_investigation_event_ids_invalid' using errcode = '22023';
   end if;
   if exists (
     select 1 from jsonb_array_elements_text(p_evidence_ids) j(id)
      where j.id !~ v_uuid_pattern
-  ) then
+  ) or (
+    select count(distinct j.id)
+      from jsonb_array_elements_text(p_evidence_ids) j(id)
+  ) <> jsonb_array_length(p_evidence_ids) then
     raise exception 'security_investigation_evidence_ids_invalid' using errcode = '22023';
   end if;
   if (
     select count(distinct e.id)
       from security.events e
-     where e.id::text in (select jsonb_array_elements_text(p_event_ids))
+     where e.id in (
+       select u.id::uuid from jsonb_array_elements_text(p_event_ids) as u(id)
+     )
   ) <> jsonb_array_length(p_event_ids) then
     raise exception 'security_investigation_event_not_found' using errcode = '22023';
   end if;
@@ -261,7 +342,7 @@ begin
     select 1 from jsonb_array_elements_text(p_evidence_ids) j(id)
      where not exists (
        select 1 from security.evidence e
-        where e.id::text = j.id
+        where e.id = j.id::uuid
           and e.status = 'active'
           and e.scan_state = 'CLEAN'
      )
@@ -308,6 +389,7 @@ declare
   v_id uuid;
   v_run_evidence_ids jsonb;
   v_previous_id uuid;
+  v_previous_digest text;
   v_next_version integer;
   v_uuid_pattern constant text := '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
 begin
@@ -337,8 +419,78 @@ begin
   if p_digest is null or p_digest !~ '^[0-9a-f]{64}$' then
     raise exception 'security_investigation_report_digest_invalid' using errcode = '22023';
   end if;
-  if lower(p_report::text) ~ '"[^"]*(password|passwd|secret|token|api_?key|apikey|authorization|cookie|private_?key|credential|card_?number|cvv)[^"]*"[[:space:]]*:' then
-    raise exception 'security_investigation_report_secret_key' using errcode = '22023';
+  if p_report->>'executiveSummary' is null
+     or length(btrim(p_report->>'executiveSummary')) not between 5 and 2000
+     or p_report->>'defensiveAssessment' is null
+     or length(btrim(p_report->>'defensiveAssessment')) not between 5 and 2000
+     or p_report->>'impactAssessment' is null
+     or length(btrim(p_report->>'impactAssessment')) not between 5 and 2000
+     or p_report->>'conclusion' is null
+     or length(btrim(p_report->>'conclusion')) not between 5 and 2000
+     or p_report->'facts' is null or jsonb_typeof(p_report->'facts') <> 'array'
+     or jsonb_array_length(p_report->'facts') not between 1 and 50
+     or p_report->'hypotheses' is null or jsonb_typeof(p_report->'hypotheses') <> 'array'
+     or jsonb_array_length(p_report->'hypotheses') > 50
+     or p_report->'unknowns' is null or jsonb_typeof(p_report->'unknowns') <> 'array'
+     or jsonb_array_length(p_report->'unknowns') > 50
+     or p_report->'attackerAssessment' is null
+     or jsonb_typeof(p_report->'attackerAssessment') <> 'object'
+     or p_report->'rootCause' is null
+     or jsonb_typeof(p_report->'rootCause') <> 'object'
+     or p_report->'remediationRecommendations' is null
+     or jsonb_typeof(p_report->'remediationRecommendations') <> 'array'
+     or jsonb_array_length(p_report->'remediationRecommendations') > 50
+     or p_report->'outstandingQuestions' is null
+     or jsonb_typeof(p_report->'outstandingQuestions') <> 'array'
+     or jsonb_array_length(p_report->'outstandingQuestions') > 30 then
+    raise exception 'security_investigation_report_invalid' using errcode = '22023';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(p_report->'facts') f
+     where jsonb_typeof(f) <> 'object'
+        or f->>'statement' is null
+        or length(btrim(f->>'statement')) not between 5 and 1000
+        or f->'evidenceRefs' is null
+        or jsonb_typeof(f->'evidenceRefs') <> 'array'
+        or jsonb_array_length(f->'evidenceRefs') not between 1 and 20
+  ) then
+    raise exception 'security_investigation_report_invalid' using errcode = '22023';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(p_report->'hypotheses') h
+     where jsonb_typeof(h) <> 'object'
+        or h->>'statement' is null
+        or length(btrim(h->>'statement')) not between 5 and 1000
+        or h->>'confidence' is null
+        or h->>'confidence' not in ('low', 'medium', 'high', 'unknown')
+        or h->'evidenceRefs' is null
+        or jsonb_typeof(h->'evidenceRefs') <> 'array'
+        or jsonb_array_length(h->'evidenceRefs') not between 1 and 20
+  ) then
+    raise exception 'security_investigation_report_invalid' using errcode = '22023';
+  end if;
+  if p_report->'attackerAssessment'->>'assessedObjective' is null
+     or length(btrim(p_report->'attackerAssessment'->>'assessedObjective')) < 5
+     or p_report->'attackerAssessment'->>'assessedTarget' is null
+     or p_report->'attackerAssessment'->>'likelyTechnique' is null
+     or p_report->'attackerAssessment'->>'accessOrDataRetrievalSupported' is null
+     or p_report->'attackerAssessment'->>'accessOrDataRetrievalSupported' not in
+        ('confirmed', 'suspected', 'not_supported', 'unknown')
+     or p_report->'attackerAssessment'->>'confidence' is null
+     or p_report->'attackerAssessment'->>'confidence' not in ('low', 'medium', 'high', 'unknown')
+     or p_report->'attackerAssessment'->'unknowns' is null
+     or jsonb_typeof(p_report->'attackerAssessment'->'unknowns') <> 'array'
+     or p_report->'rootCause'->>'status' is null
+     or p_report->'rootCause'->>'status' not in ('confirmed', 'suspected', 'unknown')
+     or p_report->'rootCause'->>'description' is null then
+    raise exception 'security_investigation_report_invalid' using errcode = '22023';
+  end if;
+  if p_digest <> security.investigation_report_digest(p_report) then
+    raise exception 'security_investigation_report_digest_mismatch' using errcode = '22023';
+  end if;
+  if lower(p_report::text) ~ '"[^"]*(password|passwd|secret|token|api_?key|apikey|authorization|cookie|private_?key|credential|card_?number|cvv)[^"]*"[[:space:]]*:'
+     or p_report::text ~* '([0-9]{1,3}\.){3}[0-9]{1,3}|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|bearer[[:space:]]+[^[:space:]]+|basic[[:space:]]+[^[:space:]]+|sk_(live|test)_[a-z0-9]+|ghp_[a-z0-9]+|github_pat_[a-z0-9_]+|-----BEGIN [A-Z ]*PRIVATE KEY-----|(token|password|passwd|secret|api_?key)[[:space:]]*[=:][[:space:]]*[^[:space:]]+' then
+    raise exception 'security_investigation_report_sensitive' using errcode = '22023';
   end if;
 
   select r.evidence_ids into v_run_evidence_ids
@@ -354,7 +506,7 @@ begin
      where j.id !~ v_uuid_pattern
         or not exists (
           select 1 from security.evidence e
-           where e.id::text = j.id
+           where e.id = j.id::uuid
              and e.status = 'active'
              and e.scan_state = 'CLEAN'
         )
@@ -399,18 +551,22 @@ begin
       using errcode = '22023';
   end if;
 
-  select coalesce(max(version), 0) into v_next_version
-    from security.investigation_reports where run_id = p_run_id;
-  v_next_version := v_next_version + 1;
-  if v_next_version > 100 then
-    raise exception 'security_investigation_report_version_limit' using errcode = '23514';
-  end if;
-
-  select r.id into v_previous_id
+  select r.id, r.version, r.report_digest
+    into v_previous_id, v_next_version, v_previous_digest
     from security.investigation_reports r
    where r.run_id = p_run_id
    order by r.version desc
    limit 1;
+
+  if v_previous_id is not null and v_previous_digest = p_digest then
+    return query select * from security.investigation_reports r where r.id = v_previous_id;
+    return;
+  end if;
+
+  v_next_version := coalesce(v_next_version, 0) + 1;
+  if v_next_version > 100 then
+    raise exception 'security_investigation_report_version_limit' using errcode = '23514';
+  end if;
 
   insert into security.investigation_reports
     (run_id, version, report, evidence_refs, report_digest, supersedes_id, submitted_by)

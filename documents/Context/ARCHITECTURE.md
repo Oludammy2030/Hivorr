@@ -1269,14 +1269,22 @@ is truthfully `not_configured` in this foundation. `security.investigation_repor
 validated structured report versions with evidence references, canonical SHA-256 report digest,
 version/supersede history and truthful `validated` status; corrections create a new version. Report
 contract separates executive summary, facts (each with evidence refs), hypotheses (confidence and
-evidence refs), unknowns, attacker assessment (assessed objective/target, likely technique,
-access/data-retrieval support, confidence and unknowns), defensive assessment, impact, root cause,
-remediation recommendations, outstanding questions, conclusion and top-level evidence refs. Service
-and database functions enforce actor-bound `admin.security.investigate`, active clean evidence
-subset linkage, strict validation, secret/raw-network/email rejection and append-only/immutability/
-truncate guards. The `OGBON_TOOL_POLICY` is read-only (events read, evidence metadata read, defensive
-read) and request schemas reject tool overrides. A provider-neutral `integrations/ai` seam
-(`AI_PROVIDER`, `UnconfiguredAiProvider`) fails closed; **no external AI provider/model call,
+at least one evidence ref), unknowns, attacker assessment (assessed objective/target, likely
+technique, access/data-retrieval support, confidence and unknowns), defensive assessment, impact,
+root cause, remediation recommendations, outstanding questions, conclusion and top-level evidence
+refs. The API service applies strict Zod report structure/semantic validation, reason screening,
+canonical SHA-256 digest computation, platform audit/event emission and rate limiting; the database
+tables/functions enforce forced RLS, least-privilege grants, actor-bound `admin.security.investigate`,
+event/evidence existence and active-clean evidence subset linkage, core report structure, canonical
+digest recomputation/comparison, secret-key/value/raw-IPv4/email guards, duplicate-report-digest
+idempotency and append-only/immutability/truncate guards. Phase 4 registration accepts only truthful
+`provider_state = not_configured`; widening it requires a separately approved provider migration.
+`admin.security.investigate` is used with `admin.security.read` (seeded together for founder and
+governance_admin). The `OGBON_TOOL_POLICY` is exactly read-only (events read, evidence metadata read,
+defensive read) and request schemas reject tool overrides. A provider-neutral `integrations/ai` seam
+(`AI_PROVIDER`, `UnconfiguredAiProvider`) fails closed; before live provider use the seam must accept
+a bounded minimised context payload (not raw identifiers/database access) and keep `report` as
+untrusted output passing the same deterministic validation; **no external AI provider/model call,
 credential, prompt execution, model routing/cost runtime, agent orchestration or live ỌGBỌ́N/OYE
 invocation, Phase 5 review, ORACLE/Telegram, GitHub write, UI/Attack Watch or retention deletion is
 implemented**. Internal reads use control-only `admin.security.read`; registration/report submission

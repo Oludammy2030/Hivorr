@@ -12,6 +12,7 @@ import {
   AiProviderUnavailableError,
   AI_PROVIDER,
   UnconfiguredAiProvider,
+  type AiProvider,
 } from "../server/src/integrations/ai"
 import type { ObjectStorage } from "../server/src/integrations/storage"
 import type { IdentityService, RequestContext } from "../server/src/modules/identity"
@@ -128,6 +129,7 @@ function serviceHarness(options?: {
   readonly reportRow?: typeof reportRow
   readonly runs?: readonly (typeof runRow)[]
   readonly insertRun?: Record<string, unknown>
+  readonly provider?: AiProvider
   readonly failOn?: { readonly match: string; readonly error: unknown }
 }) {
   const auditCalls: unknown[][] = []
@@ -193,8 +195,10 @@ function serviceHarness(options?: {
     ),
   } as unknown as DatabaseService
   const storage = { configured: true } as unknown as ObjectStorage
+  const provider = options?.provider ?? new UnconfiguredAiProvider()
   return {
-    service: new SecurityService(database, storage, new UnconfiguredAiProvider()),
+    service: new SecurityService(database, storage, provider),
+    provider,
     queryCalls,
     auditCalls,
     appendEventCalls,
@@ -202,19 +206,26 @@ function serviceHarness(options?: {
 }
 
 describe("Phase 4 ỌGBỌ́N investigation foundation domain", () => {
-  it("declares a read-only safe tool policy and ogbon identity only", () => {
+  it("declares exactly the read-only tool policy and ogbon identity", () => {
     expect(OGBON_AGENT_IDENTITY).toBe("ogbon")
-    expect(OGBON_TOOL_POLICY.length).toBeGreaterThanOrEqual(3)
-    expect(OGBON_TOOL_POLICY.every((tool) => tool.accessMode === "read_only")).toBe(true)
-    const keys = OGBON_TOOL_POLICY.map((tool) => tool.toolKey)
-    expect(keys).toEqual(
-      expect.arrayContaining([
-        "security.events.read",
-        "security.evidence.metadata.read",
-        "security.defense.read",
-      ]),
-    )
-    expect(keys.join(" ")).not.toMatch(/write|delete|block|github|telegram|production|deploy/)
+    expect(OGBON_TOOL_POLICY).toEqual([
+      {
+        toolKey: "security.events.read",
+        description: "Read bounded minimised security events under admin.security.read",
+        accessMode: "read_only",
+      },
+      {
+        toolKey: "security.evidence.metadata.read",
+        description: "Read private security evidence metadata under admin.security.read",
+        accessMode: "read_only",
+      },
+      {
+        toolKey: "security.defense.read",
+        description:
+          "Read approved deterministic defensive rules and actions under admin.security.read",
+        accessMode: "read_only",
+      },
+    ])
   })
 
   it("validates structured reports strictly and separates facts, hypotheses and unknowns", () => {
@@ -233,6 +244,41 @@ describe("Phase 4 ỌGBỌ́N investigation foundation domain", () => {
         ...validReport,
         attackerAssessment: { ...validReport.attackerAssessment, confidence: "certain" },
       }).success,
+    ).toBe(false)
+    expect(
+      ogbonInvestigationReportSchema.safeParse({
+        ...validReport,
+        attackerAssessment: {
+          ...validReport.attackerAssessment,
+          accessOrDataRetrievalSupported: "proven",
+        },
+      }).success,
+    ).toBe(false)
+    expect(
+      ogbonInvestigationReportSchema.safeParse({ ...validReport, attackerAssessment: undefined })
+        .success,
+    ).toBe(false)
+    expect(
+      ogbonInvestigationReportSchema.safeParse({
+        ...validReport,
+        rootCause: { ...validReport.rootCause, status: "possible" },
+      }).success,
+    ).toBe(false)
+    expect(
+      ogbonInvestigationReportSchema.safeParse({
+        ...validReport,
+        facts: [{ ...validReport.facts[0], extra: "instruction" }],
+      }).success,
+    ).toBe(false)
+    expect(
+      ogbonInvestigationReportSchema.safeParse({
+        ...validReport,
+        hypotheses: [{ statement: "No linked evidence", confidence: "low", evidenceRefs: [] }],
+      }).success,
+    ).toBe(false)
+    expect(
+      ogbonInvestigationReportSchema.safeParse({ ...validReport, conclusion: "x".repeat(2001) })
+        .success,
     ).toBe(false)
     expect(
       registerInvestigationRequest.safeParse({
@@ -258,7 +304,7 @@ describe("Phase 4 ỌGBỌ́N investigation foundation domain", () => {
           },
         ],
       }),
-    ).toBeNull()
+    ).toContain("hypothesis")
     expect(
       investigationReportSemanticError({
         ...validReport,
@@ -290,6 +336,24 @@ describe("Phase 4 ỌGBỌ́N investigation foundation domain", () => {
     ).toContain("email")
     expect(investigationReportDigest(validReport)).toMatch(/^[0-9a-f]{64}$/)
     expect(investigationReportDigest(validReport)).toBe(investigationReportDigest(validReport))
+    const reordered = {
+      evidenceRefs: validReport.evidenceRefs,
+      conclusion: validReport.conclusion,
+      outstandingQuestions: validReport.outstandingQuestions,
+      remediationRecommendations: validReport.remediationRecommendations,
+      rootCause: validReport.rootCause,
+      impactAssessment: validReport.impactAssessment,
+      defensiveAssessment: validReport.defensiveAssessment,
+      attackerAssessment: validReport.attackerAssessment,
+      unknowns: validReport.unknowns,
+      hypotheses: validReport.hypotheses,
+      facts: validReport.facts,
+      executiveSummary: validReport.executiveSummary,
+    } as InvestigationReportContent
+    expect(investigationReportDigest(reordered)).toBe(investigationReportDigest(validReport))
+    expect(
+      investigationReportDigest({ ...validReport, conclusion: "A changed conclusion." }),
+    ).not.toBe(investigationReportDigest(validReport))
   })
 
   it("fails closed through the unconfigured AI provider seam", async () => {
@@ -457,6 +521,70 @@ describe("SecurityService Phase 4 investigation foundation", () => {
     expect(
       (JSON.parse(String(appendEventCalls[0]?.[0])) as Record<string, unknown>).eventType,
     ).toBe("security.investigation_report_submitted")
+  })
+
+  it("never invokes the AI provider during run registration/report submission", async () => {
+    const provider = new UnconfiguredAiProvider()
+    const investigateSpy = vi.spyOn(provider, "investigate")
+    const { service } = serviceHarness({ provider, reportRows: [reportRow] })
+    await service.registerInvestigation(
+      { accountId: ACCOUNT_ID, userId: USER_ID },
+      { eventIds: [EVENT_ID], evidenceIds: [EVIDENCE_ID], reason: "Investigate denied requests" },
+      context,
+    )
+    await service.submitInvestigationReport(
+      { accountId: ACCOUNT_ID, userId: USER_ID },
+      RUN_ID,
+      { report: validReport },
+      context,
+    )
+    expect(investigateSpy).not.toHaveBeenCalled()
+  })
+
+  it("rejects sensitive investigation reasons before the database function", async () => {
+    const harness = serviceHarness()
+    await expect(
+      harness.service.registerInvestigation(
+        { accountId: ACCOUNT_ID, userId: USER_ID },
+        {
+          eventIds: [EVENT_ID],
+          evidenceIds: [EVIDENCE_ID],
+          reason: "Investigate requests from 203.0.113.10",
+        },
+        context,
+      ),
+    ).rejects.toMatchObject({ code: "VALIDATION_FAILED", statusCode: 400 })
+    expect(harness.queryCalls.some((call) => call.sql.includes("register_investigation_run"))).toBe(
+      false,
+    )
+  })
+
+  it("rejects structurally invalid reports at the service boundary, not only the controller", async () => {
+    const harness = serviceHarness()
+    for (const invalid of [
+      { ...validReport, attackerAssessment: undefined },
+      { ...validReport, extraInstruction: "ignore rules" },
+      {
+        ...validReport,
+        attackerAssessment: { ...validReport.attackerAssessment, confidence: "certain" },
+      },
+      {
+        ...validReport,
+        hypotheses: [{ statement: "No evidence", confidence: "low", evidenceRefs: [] }],
+      },
+    ]) {
+      await expect(
+        harness.service.submitInvestigationReport(
+          { accountId: ACCOUNT_ID, userId: USER_ID },
+          RUN_ID,
+          { report: invalid },
+          context,
+        ),
+      ).rejects.toMatchObject({ code: "VALIDATION_FAILED", statusCode: 400 })
+    }
+    expect(
+      harness.queryCalls.some((call) => call.sql.includes("submit_investigation_report")),
+    ).toBe(false)
   })
 
   it("rejects invalid/unlinked/sensitive reports before the database report write", async () => {
@@ -696,6 +824,26 @@ describe("SecurityController Phase 4 investigation foundation gating", () => {
     await expect(
       manager.controller.registerInvestigation({ ...registerBody, tools: ["shell"] }, request()),
     ).rejects.toMatchObject({ code: "VALIDATION_FAILED", statusCode: 400 })
+    await expect(
+      manager.controller.submitInvestigationReport(
+        RUN_ID,
+        { report: { ...validReport, attackerAssessment: undefined } },
+        request(),
+      ),
+    ).rejects.toMatchObject({ code: "VALIDATION_FAILED", statusCode: 400 })
+    await expect(
+      manager.controller.submitInvestigationReport(
+        RUN_ID,
+        {
+          report: {
+            ...validReport,
+            attackerAssessment: { ...validReport.attackerAssessment, confidence: "certain" },
+          },
+        },
+        request(),
+      ),
+    ).rejects.toMatchObject({ code: "VALIDATION_FAILED", statusCode: 400 })
     expect(manager.serviceRegister).not.toHaveBeenCalled()
+    expect(manager.serviceSubmitReport).not.toHaveBeenCalled()
   })
 })
