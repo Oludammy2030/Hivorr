@@ -16,6 +16,7 @@ import {
   securityEvidenceListQuerySchema,
   securityEvidenceUploadRequest,
   submitInvestigationReportRequest,
+  submitOyeReviewRequest,
   supersedeSecurityEvidenceRequest,
 } from "../contracts/schemas"
 import { DatabaseService } from "../db/database.service"
@@ -190,6 +191,31 @@ export class SecurityController {
     this.limit(identity.userId, "write")
     const input = parseBody(submitInvestigationReportRequest, body)
     return this.security.submitInvestigationReport(identity, id, { report: input.report }, context)
+  }
+
+  @Get("investigations/:id/reviews")
+  async listInvestigationReviews(@Param("id") id: string, @Req() request: FastifyRequest) {
+    const { context, identity } = await this.authorize(request, "admin.security.read")
+    this.limit(identity.userId, "read")
+    return this.security.listInvestigationReviews(identity, id, context)
+  }
+
+  @Post("investigations/:id/reviews")
+  @HttpCode(201)
+  async submitOyeReview(
+    @Param("id") id: string,
+    @Body() body: unknown,
+    @Req() request: FastifyRequest,
+  ) {
+    const { context, identity } = await this.authorize(request, "admin.security.review")
+    this.limit(identity.userId, "write")
+    const input = parseBody(submitOyeReviewRequest, body)
+    return this.security.submitOyeReview(
+      identity,
+      id,
+      { reportId: input.reportId, review: input.review },
+      context,
+    )
   }
 
   @Get("evidence/:id")

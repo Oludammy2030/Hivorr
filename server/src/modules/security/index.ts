@@ -52,6 +52,28 @@ export type {
   ReportRootCauseStatus,
 } from "./investigation"
 export {
+  OYE_AGENT_IDENTITY,
+  OYE_ATTACKER_ASSESSMENT_REVIEW_OUTCOMES,
+  OYE_DECISIONS,
+  OYE_MAX_REVIEW_ROUNDS,
+  collectReviewEvidenceRefs,
+  oyeReviewDigest,
+  oyeReviewSemanticError,
+  oyeReviewSchema,
+} from "./review"
+export type {
+  InvestigationReviewListResult,
+  InvestigationReviewView,
+  OyeAgentIdentity,
+  OyeAttackerAssessmentReviewOutcome,
+  OyeDecision,
+  OyeReviewAttackerAssessmentReview,
+  OyeReviewChallengedConclusion,
+  OyeReviewContent,
+  OyeReviewValidatedFinding,
+  SubmitOyeReviewInput,
+} from "./review"
+export {
   SECURITY_ACCESS_RESULTS,
   SECURITY_ACCESS_TYPES,
   SECURITY_AUTH_RESULTS,

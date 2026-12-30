@@ -312,6 +312,53 @@ which truthfully reports `configured=false`/`executionAvailable=false` and fails
   pass the structured report validation and deterministic workflow before storage/action; no AI
   output may execute tools or change permissions.
 
+## Phase 5 ÒYE independent review foundation (HSI-005)
+
+Phase 5 establishes the deterministic independent review foundation for the `ÒYE` (`oye`) reviewer
+identity. **No external AI provider/model, credential, prompt execution or live reviewer execution is
+enabled.** Reviews are appended as immutable records; the primary report and evidence are never
+modified by review.
+
+- `security.investigation_reviews` stores append-only immutable reviews linked to the latest
+  validated `security.investigation_reports` version and the run. Each record has `reviewer_identity
+  = 'oye'`, exact `decision` (`ACCEPTED`, `NEEDS REVISION`, `REJECTED`), structured `review` JSON,
+  `evidence_refs`, canonical SHA-256 `review_digest`, deterministic `escalation_required`, bounded
+  `review_round` 1–3, `submitted_by` and `submitted_at`. Forced RLS, least-privilege grants and
+  update/delete/truncate guards apply.
+- Structured review content: summary, attacker-assessment review
+  (`validated`/`challenged`/`insufficient_evidence`, commentary, evidence refs), validated findings,
+  challenged conclusions, missing evidence, unsupported conclusions, additional risks, remediation
+  assessment, required corrections, residual risks and evidence references. Secret-like keys,
+  credential values, raw IPv4 addresses, email addresses and JWT-like values are rejected at the
+  service and DB boundaries (best-effort pattern backstop; IPv6/other PII patterns are not
+  exhaustively detected).
+- Decision and cycle rules: `ACCEPTED` requires no required corrections; `NEEDS REVISION` requires at
+  least one; `REJECTED` is terminal and sets escalation; `ACCEPTED`/`REJECTED` are terminal for the
+  run; a `NEEDS REVISION` at round 3 sets escalation and no round 4 is accepted; each new round must
+  target a newer report version than the previously reviewed version (stale report versions
+  rejected). The database function sets escalation deterministically and rejects invalid transitions.
+- Separation of duties: the reviewer actor must differ from the report submitter
+  (`security_oye_review_self_approval_forbidden`); the service and DB enforce this. The reviewer has
+  read-only access to original evidence references and cannot edit the primary report/evidence.
+- Definer function `security.submit_oye_review(...)` enforces actor-bound
+  `admin.security.review` (seeded to founder/governance_admin only), active clean run evidence subset,
+  nested evidence linkage, core structure, sensitive-value guards, canonical digest verification via
+  `security.oye_review_digest(jsonb)` (execute granted to `hivorr_api` only) and round/terminal/
+  revision rules. `hivorr_api` has select-only table grants plus execute on these functions;
+  `hivorr_worker` and `hivorr_readonly` have no access to investigation review objects; forced RLS
+  and guard triggers apply.
+- Control-only API: `GET /v1/control/security/investigations/{id}/reviews` (`admin.security.read`,
+  audited) and `POST /v1/control/security/investigations/{id}/reviews` (`admin.security.review`,
+  rate-limited, audited; body contains `reportId` and `review`). Operational convention: grant
+  `admin.security.review` together with `admin.security.read` because service pre-checks/read RLS
+  require the read capability.
+- Apply migration `20261230000500_security_add_oye_review_foundation.sql` before deploying code
+  using the new endpoints. Live reviewer model/provider configuration, workflow/orchestration
+  (Phase 6+), ORACLE notification (Phase 8), GitHub remediation writes (Phase 7) and Control Room UI
+  (Phase 9) require separate founder approval and implementation. No review record authorises
+  automated production action or tool execution; human/founder review remains required for
+  unresolved disagreement, rejection or exhausted cycles.
+
 ## Limitations and open items
 
 - Retention values, deletion policy, legal-hold release procedure and
