@@ -157,14 +157,12 @@ export function MilestonesPanel({
     setEvidenceDenial(undefined)
     try {
       expectResult(await apiClient.readServiceEvidence({ id: engagement.id, evidenceId }))
-      const checked = applyEvidenceScanCheck(evidenceItems, evidenceId, "clean")
-      setEvidenceItems(checked.items)
-      setEvidenceNotice(checked.notice)
+      setEvidenceItems((items) => applyEvidenceScanCheck(items, evidenceId, "clean").items)
+      setEvidenceNotice(applyEvidenceScanCheck(evidenceItems, evidenceId, "clean").notice)
     } catch (error) {
       if (error instanceof Error && "code" in error && error.code === "CONFLICT") {
-        const checked = applyEvidenceScanCheck(evidenceItems, evidenceId, "pending")
-        setEvidenceItems(checked.items)
-        setEvidenceNotice(checked.notice)
+        setEvidenceItems((items) => applyEvidenceScanCheck(items, evidenceId, "pending").items)
+        setEvidenceNotice(applyEvidenceScanCheck(evidenceItems, evidenceId, "pending").notice)
       } else {
         setEvidenceDenial(denialFrom(error))
       }

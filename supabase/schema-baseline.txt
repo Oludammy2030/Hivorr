@@ -3704,7 +3704,7 @@ services | review_responses | true | true
 services | reviews | true | true
 services | service_listings | true | true
 
-## policies (400)
+## policies (401)
 admin | access_denials | access_denials_select_own | PERMISSIVE | {hivorr_api} | SELECT | (user_id = platform.current_user_id()) | -
 admin | approval_decisions | approval_decisions_definer_insert | PERMISSIVE | {hivorr_migrator,postgres} | INSERT | - | true
 admin | approval_decisions | approval_decisions_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
@@ -4087,6 +4087,7 @@ services | jobs | jobs_insert | PERMISSIVE | {public} | INSERT | - | (client_acc
 services | jobs | jobs_select | PERMISSIVE | {public} | SELECT | ((platform.current_account_id() IS NOT NULL) AND ((status = 'OPEN'::text) OR (client_account_id = platform.current_account_id()))) | -
 services | jobs | jobs_update | PERMISSIVE | {public} | UPDATE | (client_account_id = platform.current_account_id()) | (client_account_id = platform.current_account_id())
 services | milestones | milestones_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
+services | milestones | milestones_definer_update | PERMISSIVE | {hivorr_migrator,postgres} | UPDATE | true | true
 services | milestones | milestones_insert | PERMISSIVE | {public} | INSERT | - | (EXISTS ( SELECT 1 FROM services.engagements e WHERE ((e.id = milestones.engagement_id) AND (e.client_account_id = platform.current_account_id()))))
 services | milestones | milestones_select | PERMISSIVE | {public} | SELECT | private.services_engagement_participant(engagement_id) | -
 services | milestones | milestones_update | PERMISSIVE | {public} | UPDATE | private.services_engagement_participant(engagement_id) | private.services_engagement_participant(engagement_id)

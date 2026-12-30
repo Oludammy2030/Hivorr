@@ -659,7 +659,7 @@ export class ServicesDisputesService {
           const download = this.storage.presignDownload({
             key: row.object_key,
             expiresIn: SERVICE_EVIDENCE_READ_TTL_SECONDS,
-            contentType: row.content_type,
+            contentType: row.content_type.trim().toLowerCase(),
             contentDisposition: "attachment",
           })
 

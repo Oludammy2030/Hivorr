@@ -5,6 +5,8 @@
 -- response to the declared media type and an attachment disposition. No row
 -- visibility or participant predicate changes.
 
+set local lock_timeout = '5s';
+
 drop function services.evidence_read_for_participant(uuid, uuid);
 
 create function services.evidence_read_for_participant(

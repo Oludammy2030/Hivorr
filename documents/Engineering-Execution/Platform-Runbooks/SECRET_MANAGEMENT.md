@@ -34,7 +34,7 @@ The contract is authoritative. Re-derive this summary with `pnpm config:check`.
 | Class | Keys | Where stored |
 | --- | --- | --- |
 | Secret, runtime | `DATABASE_URL`, `MFA_ENCRYPTION_KEY`, `PAYOUT_ENCRYPTION_KEY`, `PAYOUT_FINGERPRINT_KEY`, `LOGISTICS_POD_CONFIRMATION_KEY`, `WORKER_DATABASE_URL`, `EDGE_SHARED_SECRET` | GitHub environment secret → Fly secret at deploy |
-| Secret, runtime (optional) | `ZEPTOMAIL_TOKEN` | GitHub environment secret → Fly secret at deploy; unset keeps transactional email off |
+| Secret, runtime (required in production) | `ZEPTOMAIL_TOKEN` | GitHub environment secret → Fly secret at deploy; production refuses to boot without it, while development/test/staging keep the capture/copy-link fallback when unset |
 | Secret, runtime (optional) | `PAYSTACK_SECRET_KEY_TEST`, `PAYSTACK_SECRET_KEY_LIVE` | Fly secret on the app that needs it; the mode in `platform.payment_provider_setting` selects which key is used |
 | Secret, runtime (optional) | `MAPBOX_ACCESS_TOKEN` | Fly secret on the app that needs geo (EP-04-013); unset lets the API/worker boot while every geo call fails closed with `GEO_PROVIDER_UNAVAILABLE`. Staging uses a limited/test token only; CI uses the deterministic fake. |
 | Secret, deployment | `FLY_API_TOKEN` | GitHub environment secret; read only by the deploy workflow |
@@ -55,8 +55,11 @@ Rules:
 - `WORKER_DATABASE_URL` falls back to `DATABASE_URL`; use a dedicated least-privilege role where one
   is provisioned.
 - `EDGE_SHARED_SECRET` is optional but required before the edge proxy may forward a browser host.
-- `ZEPTOMAIL_TOKEN` is optional; when set, it must be a send-only Mail Agent token paired with a
-  verified sender (`MAIL_FROM_ADDRESS`) and `PUBLIC_APP_ORIGIN`.
+- `ZEPTOMAIL_TOKEN` is required in production (together with a verified sender
+  `MAIL_FROM_ADDRESS`) so transactional email fails closed instead of falling back to the
+  capture adapter; in development, test and staging it is optional and unset keeps the
+  copy-link/capture fallback. When set, it must be a send-only Mail Agent token paired
+  with `MAIL_FROM_ADDRESS` and `PUBLIC_APP_ORIGIN`.
 - `MAPBOX_ACCESS_TOKEN` is optional at boot and classified secret. When unset the API/worker start
   normally and every geo call fails closed (`GEO_PROVIDER_UNAVAILABLE`). It is injected only into
   the server runtime secret store, never logged, echoed in errors, placed in client bundles or

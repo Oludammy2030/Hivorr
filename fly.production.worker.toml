@@ -26,6 +26,11 @@ primary_region = "fra"
   WORKER_RETRY_BASE_MS = "5000"
   WORKER_HEALTH_PORT = "3001"
   WORKER_HEALTH_HOST = "0.0.0.0"
+  # Production worker boots with the same mail settings as the API; the
+  # ZEPTOMAIL_TOKEN itself is a Fly secret and production fails closed without it.
+  MAIL_FROM_ADDRESS = "no-reply@mail.hivorr.com"
+  MAIL_FROM_NAME = "Hivorr"
+  ZEPTOMAIL_API_URL = "https://cpaas.zoho.com/v1.1/email"
   # The engine is a separate app on the private network, never the internet.
   CLAMAV_HOST = "hivorr-production-clamav.internal"
   CLAMAV_PORT = "3310"

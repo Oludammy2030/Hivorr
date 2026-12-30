@@ -37,6 +37,12 @@ comment on column services.milestones.auto_release_last_attempt_at is
 comment on column services.milestones.auto_release_last_reason is
   'Normalised reason code for the last scheduled auto-release attempt.';
 
+-- FORCE RLS owner policy for the worker definer below. Without it the
+-- migration owner (hivorr_migrator, which has no BYPASSRLS) would see the
+-- UPDATE match zero rows and return false, silently losing backoff state.
+create policy milestones_definer_update on services.milestones
+  for update to hivorr_migrator, postgres using (true) with check (true);
+
 create or replace function services.due_milestone_releases(p_limit integer)
 returns table (
   milestone_id uuid,
