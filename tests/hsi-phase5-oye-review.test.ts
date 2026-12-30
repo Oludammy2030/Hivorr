@@ -112,17 +112,20 @@ const reviewRow = {
 
 function serviceHarness(options?: {
   readonly report?: { readonly submitted_by: string } | null
+  readonly runRegisteredBy?: string
   readonly evidence?: readonly { id: string; status: string; scan_state: string }[]
   readonly runEvidenceIds?: readonly string[]
   readonly runExists?: boolean
   readonly reviews?: readonly (typeof reviewRow)[]
   readonly reviewRow?: typeof reviewRow
   readonly provider?: AiProvider
+  readonly reviewError?: { readonly code: string; readonly message: string }
 }) {
   const auditCalls: unknown[][] = []
   const appendEventCalls: unknown[][] = []
   const queryCalls: { sql: string; values: readonly unknown[] }[] = []
   const runExists = options?.runExists ?? true
+  const runRegisteredBy = options?.runRegisteredBy ?? "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
   const report =
     options && Object.prototype.hasOwnProperty.call(options, "report")
       ? options.report
@@ -140,11 +143,23 @@ function serviceHarness(options?: {
       return { rows: [] }
     }
     if (sql.includes("from security.submit_oye_review")) {
+      if (options?.reviewError) {
+        const error = new Error(options.reviewError.message) as Error & { code?: string }
+        error.code = options.reviewError.code
+        throw error
+      }
       return { rows: [options?.reviewRow ?? reviewRow] }
     }
-    if (sql.includes("select evidence_ids from security.investigation_runs")) {
+    if (sql.includes("select evidence_ids, registered_by from security.investigation_runs")) {
       return {
-        rows: runExists ? [{ evidence_ids: options?.runEvidenceIds ?? [EVIDENCE_ID] }] : [],
+        rows: runExists
+          ? [
+              {
+                evidence_ids: options?.runEvidenceIds ?? [EVIDENCE_ID],
+                registered_by: runRegisteredBy,
+              },
+            ]
+          : [],
       }
     }
     if (sql.includes("select submitted_by from security.investigation_reports")) {
@@ -406,6 +421,22 @@ describe("SecurityService Phase 5 OYE review foundation", () => {
       false,
     )
 
+    const registrantApproval = serviceHarness({
+      report: { submitted_by: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" },
+      runRegisteredBy: USER_ID,
+    })
+    await expect(
+      registrantApproval.service.submitOyeReview(
+        { accountId: ACCOUNT_ID, userId: USER_ID },
+        RUN_ID,
+        { reportId: REPORT_ID, review: validReview },
+        context,
+      ),
+    ).rejects.toMatchObject({ code: "FORBIDDEN", statusCode: 403 })
+    expect(
+      registrantApproval.queryCalls.some((call) => call.sql.includes("submit_oye_review")),
+    ).toBe(false)
+
     const missingRun = serviceHarness({ runExists: false })
     await expect(
       missingRun.service.submitOyeReview(
@@ -450,6 +481,11 @@ describe("SecurityService Phase 5 OYE review foundation", () => {
         context,
       ),
     ).rejects.toMatchObject({ code: "VALIDATION_FAILED", statusCode: 400 })
+    const evidenceQuery = inactiveEvidence.queryCalls.find((call) =>
+      call.sql.includes("from security.evidence"),
+    )
+    expect(evidenceQuery?.sql).toContain("status = 'active'")
+    expect(evidenceQuery?.sql).toContain("scan_state = 'CLEAN'")
 
     await expect(
       serviceHarness().service.submitOyeReview(
@@ -469,8 +505,48 @@ describe("SecurityService Phase 5 OYE review foundation", () => {
     ).rejects.toMatchObject({ code: "VALIDATION_FAILED" })
   })
 
+  it("maps DB-enforced review state errors to the documented API errors", async () => {
+    const cases = [
+      {
+        error: { code: "22023", message: "security_oye_review_stale_report" },
+        expected: { code: "VALIDATION_FAILED", statusCode: 400 },
+      },
+      {
+        error: { code: "22023", message: "security_oye_review_revision_required" },
+        expected: { code: "VALIDATION_FAILED", statusCode: 400 },
+      },
+      {
+        error: { code: "23514", message: "security_oye_review_terminal" },
+        expected: { code: "CONFLICT", statusCode: 409 },
+      },
+      {
+        error: { code: "23514", message: "security_oye_review_cycle_exhausted" },
+        expected: { code: "CONFLICT", statusCode: 409 },
+      },
+      {
+        error: { code: "42501", message: "security_oye_review_self_approval_forbidden" },
+        expected: { code: "FORBIDDEN", statusCode: 403 },
+      },
+      {
+        error: { code: "42501", message: "security_oye_review_registrant_forbidden" },
+        expected: { code: "FORBIDDEN", statusCode: 403 },
+      },
+    ]
+    for (const entry of cases) {
+      const harness = serviceHarness({ reviewError: entry.error })
+      await expect(
+        harness.service.submitOyeReview(
+          { accountId: ACCOUNT_ID, userId: USER_ID },
+          RUN_ID,
+          { reportId: REPORT_ID, review: validReview },
+          context,
+        ),
+      ).rejects.toMatchObject(entry.expected)
+    }
+  })
+
   it("lists immutable reviews with audit and not-found mapping", async () => {
-    const { service, auditCalls } = serviceHarness({
+    const { service, auditCalls, queryCalls } = serviceHarness({
       reviews: [reviewRow, { ...reviewRow, id: REPORT_ID, review_round: 2, decision: "ACCEPTED" }],
     })
     const result = await service.listInvestigationReviews(
@@ -496,6 +572,10 @@ describe("SecurityService Phase 5 OYE review foundation", () => {
     })
     expect(auditCalls[0]?.[4]).toBe("security.investigation_reviews_read")
     expect(auditCalls[0]?.[15]).toBe("admin.security.read")
+    const listQuery = queryCalls.find((call) =>
+      call.sql.includes("from security.investigation_reviews"),
+    )
+    expect(listQuery?.sql).toContain("order by review_round desc")
 
     const missing = serviceHarness({ runExists: false })
     await expect(
@@ -617,12 +697,24 @@ describe("SecurityController Phase 5 OYE review gating", () => {
     ).rejects.toMatchObject({ code: "FORBIDDEN", statusCode: 403 })
     expect(readOnly.serviceSubmit).not.toHaveBeenCalled()
 
-    const reviewer = controllerHarness({ permissions: ["admin.security.review"] })
+    const reviewerOnly = controllerHarness({ permissions: ["admin.security.review"] })
     await expect(
-      reviewer.controller.listInvestigationReviews(RUN_ID, request()),
+      reviewerOnly.controller.listInvestigationReviews(RUN_ID, request()),
     ).rejects.toMatchObject({
       code: "FORBIDDEN",
       statusCode: 403,
+    })
+    await expect(
+      reviewerOnly.controller.submitOyeReview(
+        RUN_ID,
+        { reportId: REPORT_ID, review: validReview },
+        request(),
+      ),
+    ).rejects.toMatchObject({ code: "FORBIDDEN", statusCode: 403 })
+    expect(reviewerOnly.serviceSubmit).not.toHaveBeenCalled()
+
+    const reviewer = controllerHarness({
+      permissions: ["admin.security.review", "admin.security.read"],
     })
     await expect(
       reviewer.controller.submitOyeReview(
@@ -669,7 +761,9 @@ describe("SecurityController Phase 5 OYE review gating", () => {
     expect(denied.serviceSubmit).not.toHaveBeenCalled()
     expect(denied.serviceList).not.toHaveBeenCalled()
 
-    const reviewer = controllerHarness({ permissions: ["admin.security.review"] })
+    const reviewer = controllerHarness({
+      permissions: ["admin.security.review", "admin.security.read"],
+    })
     await expect(
       reviewer.controller.submitOyeReview(
         RUN_ID,
@@ -692,5 +786,33 @@ describe("SecurityController Phase 5 OYE review gating", () => {
       ),
     ).rejects.toMatchObject({ code: "VALIDATION_FAILED", statusCode: 400 })
     expect(reviewer.serviceSubmit).not.toHaveBeenCalled()
+  })
+
+  it("rate-limits repeated review reads and submissions", async () => {
+    const reader = controllerHarness({ permissions: ["admin.security.read"] })
+    for (let index = 0; index < 60; index += 1) {
+      await reader.controller.listInvestigationReviews(RUN_ID, request())
+    }
+    await expect(
+      reader.controller.listInvestigationReviews(RUN_ID, request()),
+    ).rejects.toMatchObject({ code: "RATE_LIMITED", statusCode: 429 })
+
+    const reviewer = controllerHarness({
+      permissions: ["admin.security.review", "admin.security.read"],
+    })
+    for (let index = 0; index < 30; index += 1) {
+      await reviewer.controller.submitOyeReview(
+        RUN_ID,
+        { reportId: REPORT_ID, review: validReview },
+        request(),
+      )
+    }
+    await expect(
+      reviewer.controller.submitOyeReview(
+        RUN_ID,
+        { reportId: REPORT_ID, review: validReview },
+        request(),
+      ),
+    ).rejects.toMatchObject({ code: "RATE_LIMITED", statusCode: 429 })
   })
 })

@@ -5,7 +5,7 @@
 | **Status** | Founder-approved identity names and responsibilities recorded for architecture/documentation only |
 | **Recorded** | 29 December 2026 |
 | **Authority** | Master Engineering Assignment — Hivorr Security Intelligence (HSI), Section 3 |
-| **Implementation status** | Documentation only. Registration does not authorise implementation, activation, credentials, deployment, permissions or production changes. |
+| **Implementation status** | Registry is the approved identity-name/boundary authority; implementation status per identity: `ỌGBỌ́N` Phase 4 deterministic investigation foundation (merged HSI-004, no live AI), `ÒYE` Phase 5 deterministic independent-review foundation (HSI-005 on feature branch), `ORACLE`/`ÌMỌ̀` not implemented. Registration does not itself authorise implementation, activation, credentials, deployment, permissions or production changes. |
 | **Related** | `documents/Context/ARCHITECTURE.md`, `documents/Context/VISION.md`, `.opencode/agents/`, `documents/Engineering-Execution/Hivorr-Security-Intelligence/PHASE-1-ARCHITECTURE-ASSESSMENT.md` |
 
 ## 1. Purpose of this registry

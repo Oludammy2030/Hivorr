@@ -1138,7 +1138,7 @@ public interface. A module never reads another module's tables directly.
 | 9 | **Administration & Governance** | `admin` | admin roles, review queues, moderation, configuration, audit access, disputes, staff scopes, partner programme, typed approval requests/decisions (including engineering decision action branches) | all (read models only); Engineering Update Management approval-decision synchronisation |
 | 10 | **Shared Platform Services** | `platform` | taxonomy registry, feature flags, media, search, audit log, reference numbers, geo | — |
 | 11 | **Engineering Update Management** | `engineering` | software inventory, SBOM imports, advisory observations, registry release observations, source health, monitor and alert job leases, engineering update-decision and risk-acceptance records, founder Telegram alert and daily-digest delivery state (`engineering.telegram_alerts`), read-only GitHub release/deployment evidence snapshots (`engineering.release_evidence`) | Admin approval engine (`admin.approval_requests`/`admin.decide_approval`, typed engineering actions), Identity (actor display snapshots), Telegram Bot API (fixed-origin outbound founder operational alerts only), GitHub REST API (fixed-origin read-only GET release/deployment evidence only), and read-only/decision Control Portal surfaces |
-| 12 | **Hivorr Security Intelligence (HSI)** | `security` | bounded append-only security events (`security.events`), private R2 security evidence metadata with SHA-256 and scan state (`security.evidence`), append-only evidence access audit (`security.evidence_access`), approved deterministic defensive rule catalogue (`security.defensive_rules`) and append-only defensive action decisions (`security.defensive_actions`), registered ỌGBỌ́N investigation runs (`security.investigation_runs`), immutable validated report versions (`security.investigation_reports`) and immutable ÒYE independent review records (`security.investigation_reviews`); Phases 2–5 foundation only | Identity and governance authority (`admin.security.read`/`admin.security.manage`/`admin.security.investigate`/`admin.security.review`), platform audit log, existing private R2 storage and ClamAV scanner worker patterns, fail-closed AI provider adapter seam, and read-only Control Portal API/client surface |
+| 12 | **Hivorr Security Intelligence (HSI)** | `security` | bounded append-only security events (`security.events`), private R2 security evidence metadata with SHA-256 and scan state (`security.evidence`), append-only evidence access audit (`security.evidence_access`), approved deterministic defensive rule catalogue (`security.defensive_rules`) and append-only defensive action decisions (`security.defensive_actions`), registered ỌGBỌ́N investigation runs (`security.investigation_runs`), immutable validated report versions (`security.investigation_reports`) and immutable ÒYE independent review records (`security.investigation_reviews`); Phases 2–5 foundation only | Identity and governance authority (`admin.security.read`/`admin.security.manage`/`admin.security.investigate`/`admin.security.review`), platform audit log, existing private R2 storage and ClamAV scanner worker patterns, fail-closed AI provider adapter seam, and capability-gated Control Portal API/client surface |
 
 **Two additions to the previous list**, both consequences of §4: staff scopes and partner programme
 records live in module 9 (governance), and **geo** is named explicitly in module 10 rather than
@@ -1307,22 +1307,27 @@ corrections, residual risks and evidence references), canonical SHA-256 `review_
 by the database against `security.oye_review_digest`), deterministic `escalation_required`, bounded
 `review_round` 1–3 and submitter/timestamp. Decision rules: `ACCEPTED` requires no required
 corrections; `NEEDS REVISION` requires at least one; `REJECTED` is terminal and escalates; an
-`ACCEPTED`/`REJECTED` decision is terminal for the run; a round-3 `NEEDS REVISION` sets
-`escalation_required = true` and no round 4 is accepted; each new round must target a newer report
-version than the previous reviewed version (stale report versions rejected). The DB definer function
-`security.submit_oye_review` enforces actor-bound `admin.security.review`, separation from the report
-submitter (no self-approval; `security_oye_review_self_approval_forbidden`), active clean evidence on
-the run, nested evidence linkage, core structure, secret/PII/raw-IPv4/email/JWT guards, canonical
-digest comparison, forced RLS, least-privilege grants and append-only/immutability/truncate guards;
-`security.oye_review_digest(jsonb)` is execute-granted to `hivorr_api` only. The service re-validates
-strict `oyeReviewSchema`, recomputes the digest, requires separate reviewer/submitter actors, and
-emits audit/event records (`evidenceRef: null`, IDs in metadata). Control-only API:
-`GET /v1/control/security/investigations/{id}/reviews` (`admin.security.read`, audited) and
-`POST /v1/control/security/investigations/{id}/reviews` (`admin.security.review` seeded to founder
-and governance_admin only, rate-limited, audited); `admin.security.review` is operationally granted
-with `admin.security.read` because service pre-checks/read RLS require it. The reviewer has read-only
-access to the original evidence references and primary report; it cannot modify the primary report
-or evidence and cannot approve its own review. **No external AI provider/model call, credential,
+`ACCEPTED`/`REJECTED` decision is terminal for the run: no further review is accepted and a trigger
+on `security.investigation_reports` blocks further report versions after a terminal review; a
+round-3 `NEEDS REVISION` sets `escalation_required = true` and no round 4 is accepted; each new round
+must target a newer report version than the previous reviewed version (stale report versions
+rejected). The DB definer function `security.submit_oye_review` enforces actor-bound
+`admin.security.review` and `admin.security.read`, separation from both the report submitter and the
+run registrant (`security_oye_review_self_approval_forbidden` /
+`security_oye_review_registrant_forbidden`), active clean evidence on the run, exact evidence-ref set
+equality between the stored `evidence_refs` and the digest-covered review `evidenceRefs` with nested
+linkage, key-allowlisted strict structure (extra instruction-like keys rejected), secret/PII/raw-IPv4/
+email/JWT guards, canonical digest comparison, forced RLS, least-privilege grants and
+append-only/immutability/truncate guards; `security.oye_review_digest(jsonb)` is execute-granted to
+`hivorr_api` only. The service re-validates strict `oyeReviewSchema`, recomputes the digest, requires
+separate reviewer/submitter/registrant actors, and emits audit/event records (`evidenceRef: null`,
+IDs in metadata). Control-only API: `GET /v1/control/security/investigations/{id}/reviews`
+(`admin.security.read`, audited) and `POST /v1/control/security/investigations/{id}/reviews`
+(`admin.security.review` plus `admin.security.read`, seeded to founder and governance_admin only,
+rate-limited, audited). The reviewer has read-only access to the original evidence references and
+primary report; it cannot modify the primary report or evidence and cannot approve its own review
+or a run it registered. The 3-round bound is the Phase 5 foundation default recorded for founder
+completion approval. **No external AI provider/model call, credential,
 prompt execution, model routing/cost runtime, agent orchestration, live ỌGBỌ́N/ÒYE invocation,
 ORACLE/Telegram, GitHub write, Control Room UI/Attack Watch, blocking action or retention deletion is
 implemented.** API-19 / DAT-33: Phase 5 adds no external service or data transfer; all review records,

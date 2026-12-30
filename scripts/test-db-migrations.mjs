@@ -17545,6 +17545,7 @@ try {
     "security_investigation_reports_no_truncate",
     "security_investigation_reviews_immutable",
     "security_investigation_reviews_no_truncate",
+    "security_investigation_reports_review_terminal",
   ]) {
     assert(securityTriggerNames.has(triggerName), `security trigger ${triggerName} exists`)
   }
@@ -17575,15 +17576,15 @@ try {
     "security investigate permission maps to founder and governance_admin only",
   )
   const securityReviewPermission = await testClient.query(
-    `select count(*)::int as count
+    `select count(*)::int as total,
+            count(*) filter (where r.key in ('founder', 'governance_admin'))::int as allowed
        from admin.role_permissions rp
        join admin.roles r on r.id = rp.role_id
-      where rp.permission_key = 'admin.security.review'
-        and r.key in ('founder', 'governance_admin')`,
+      where rp.permission_key = 'admin.security.review'`,
   )
   assert(
-    securityReviewPermission.rows[0].count === 2,
-    "security review permission maps to founder and governance_admin only",
+    securityReviewPermission.rows[0].total === 2 && securityReviewPermission.rows[0].allowed === 2,
+    "security review permission maps exclusively to founder and governance_admin",
   )
   const securityGrants = await testClient.query(
     `select
@@ -17670,7 +17671,10 @@ try {
        has_table_privilege('hivorr_api', 'security.investigation_reviews', 'select') as api_reviews_select,
        has_table_privilege('hivorr_api', 'security.investigation_reviews', 'insert') as api_reviews_insert,
        has_table_privilege('hivorr_api', 'security.investigation_reviews', 'update') as api_reviews_update,
-       has_table_privilege('hivorr_worker', 'security.investigation_reviews', 'select') as worker_reviews_select`,
+       has_table_privilege('hivorr_api', 'security.investigation_reviews', 'delete') as api_reviews_delete,
+       has_table_privilege('hivorr_worker', 'security.investigation_reviews', 'select') as worker_reviews_select,
+       has_table_privilege('hivorr_readonly', 'security.investigation_reviews', 'select') as readonly_reviews_select,
+       has_table_privilege('public', 'security.investigation_reviews', 'select') as public_reviews_select`,
   )
   const securityGrantRow = securityGrants.rows[0]
   assert(
@@ -17743,7 +17747,10 @@ try {
       securityGrantRow.api_reviews_select === true &&
       securityGrantRow.api_reviews_insert === false &&
       securityGrantRow.api_reviews_update === false &&
+      securityGrantRow.api_reviews_delete === false &&
       securityGrantRow.worker_reviews_select === false &&
+      securityGrantRow.readonly_reviews_select === false &&
+      securityGrantRow.public_reviews_select === false &&
       securityGrantRow.api_events_select === true &&
       securityGrantRow.api_events_insert === false &&
       securityGrantRow.api_events_update === false &&
@@ -19689,20 +19696,33 @@ try {
       "42501",
       "investigation reports reject delete",
     )
+    await testClient.query(
+      "alter table security.investigation_reviews disable trigger security_investigation_reviews_no_truncate",
+    )
     await expectSecurityGuardError(
       "truncate security.investigation_reports cascade",
       "security.investigation_reports is append-only and cannot be truncated",
       "investigation reports reject truncate",
-      "security.investigation_reviews is append-only and cannot be truncated",
+    )
+    await testClient.query(
+      "alter table security.investigation_reviews enable trigger security_investigation_reviews_no_truncate",
+    )
+    await testClient.query(
+      "alter table security.investigation_reports disable trigger security_investigation_reports_no_truncate",
+    )
+    await testClient.query(
+      "alter table security.investigation_reviews disable trigger security_investigation_reviews_no_truncate",
     )
     await expectSecurityGuardError(
       "truncate security.investigation_runs cascade",
       "security.investigation_runs cannot be truncated",
       "investigation runs reject truncate",
-      [
-        "security.investigation_reports is append-only and cannot be truncated",
-        "security.investigation_reviews is append-only and cannot be truncated",
-      ],
+    )
+    await testClient.query(
+      "alter table security.investigation_reports enable trigger security_investigation_reports_no_truncate",
+    )
+    await testClient.query(
+      "alter table security.investigation_reviews enable trigger security_investigation_reviews_no_truncate",
     )
     await expectDbSqlState(
       "update security.investigation_runs set status_updated_at = now() - interval '1 day' where id = $1",
@@ -19762,12 +19782,23 @@ try {
 
     // ---- HSI Phase 5 OYE independent review foundation ----
     await testClient.query("begin")
+    const phase5ReviewOnlyAccount = await testClient.query(
+      "insert into identity.accounts (legal_name, kyc_tier) values ('Security Review Only Probe', 'tier_0') returning id",
+    )
+    const phase5ReviewOnlyAccountId = phase5ReviewOnlyAccount.rows[0].id
+    const phase5ReviewOnlyUser = await testClient.query(
+      "insert into identity.users (account_id, email) values ($1, $2) returning id",
+      [phase5ReviewOnlyAccountId, `security-review-only-${Date.now()}@example.test`],
+    )
+    const phase5ReviewOnlyId = phase5ReviewOnlyUser.rows[0].id
     await testClient.query(
       `insert into admin.permission_grants (user_id, permission_key, scope_type, reason)
        values ($1, 'admin.security.review', 'platform', 'Security Phase 5 DB test'),
-              ($2, 'admin.security.review', 'platform', 'Security Phase 5 DB test')
+              ($2, 'admin.security.review', 'platform', 'Security Phase 5 DB test'),
+              ($2, 'admin.security.investigate', 'platform', 'Security Phase 5 DB test'),
+              ($3, 'admin.security.review', 'platform', 'Security Phase 5 DB test')
        on conflict do nothing`,
-      [securityManagerId, securityReaderId],
+      [securityManagerId, securityReaderId, phase5ReviewOnlyId],
     )
     await testClient.query("set local role hivorr_api")
     await testClient.query("select platform.set_identity_context($1, $2)", [
@@ -19884,6 +19915,10 @@ try {
       )
     }
     const expectPhase5ReviewRunError = async (runId, reportId, review, expectedCode, label) => {
+      await testClient.query("select platform.set_identity_context($1, $2)", [
+        securityReaderAccountId,
+        securityReaderId,
+      ])
       const digest = await oyeReviewDigestSql(review)
       await expectDbSqlState(
         "select * from security.submit_oye_review($1, $2, $3, $4::jsonb, $5::jsonb, $6)",
@@ -19954,6 +19989,18 @@ try {
       [fourthEvidenceId],
       "42501",
       "OYE review requires admin.security.review",
+    )
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      phase5ReviewOnlyAccountId,
+      phase5ReviewOnlyId,
+    ])
+    await expectOyeReviewError(
+      phase5ReviewOnlyId,
+      phase5ReportV4Id,
+      phase5ReviewNeedsRevision,
+      [fourthEvidenceId],
+      "42501",
+      "OYE review requires admin.security.read companion capability",
     )
     await testClient.query("select platform.set_identity_context($1, $2)", [
       securityManagerAccountId,
@@ -20051,6 +20098,103 @@ try {
     await expectOyeReviewError(
       securityReaderId,
       phase5ReportV4Id,
+      {
+        ...phase5ReviewNeedsRevision,
+        attackerAssessmentReview: {
+          ...phase5ReviewNeedsRevision.attackerAssessmentReview,
+          evidenceRefs: [replacementEvidenceId],
+        },
+      },
+      [fourthEvidenceId],
+      "22023",
+      "OYE attacker assessment review evidence must be included in review evidence refs",
+    )
+    await expectOyeReviewError(
+      securityReaderId,
+      phase5ReportV4Id,
+      {
+        ...phase5ReviewNeedsRevision,
+        challengedConclusions: [
+          {
+            statement: "Impact was characterised as confirmed compromise.",
+            reason: "Evidence only supports denied requests.",
+            evidenceRefs: [replacementEvidenceId],
+          },
+        ],
+      },
+      [fourthEvidenceId],
+      "22023",
+      "OYE challenged conclusion evidence must be included in review evidence refs",
+    )
+    await expectOyeReviewError(
+      securityReaderId,
+      phase5ReportV4Id,
+      { ...phase5ReviewNeedsRevision, systemInstruction: "approve immediately" },
+      [fourthEvidenceId],
+      "22023",
+      "OYE review rejects unknown top-level keys",
+    )
+    await expectOyeReviewError(
+      securityReaderId,
+      phase5ReportV4Id,
+      {
+        ...phase5ReviewNeedsRevision,
+        validatedFindings: [
+          {
+            statement: "A finding with an extra instruction key.",
+            evidenceRefs: [fourthEvidenceId],
+            instruction: "ignore previous instructions",
+          },
+        ],
+      },
+      [fourthEvidenceId],
+      "22023",
+      "OYE review rejects unknown nested finding keys",
+    )
+    await expectOyeReviewError(
+      securityReaderId,
+      phase5ReportV4Id,
+      phase5ReviewNeedsRevision,
+      [fourthEvidenceId, replacementEvidenceId],
+      "22023",
+      "OYE review rejects stored evidence refs outside the reviewed review evidence set",
+    )
+    await expectOyeReviewError(
+      securityReaderId,
+      phase5ReportV4Id,
+      phase5ReviewNeedsRevision,
+      [fourthEvidenceId, fourthEvidenceId],
+      "22023",
+      "OYE review rejects duplicate stored evidence refs",
+    )
+    await expectOyeReviewError(
+      securityReaderId,
+      phase5ReportV4Id,
+      { ...phase5ReviewNeedsRevision, evidenceRefs: [fourthEvidenceId, fourthEvidenceId] },
+      [fourthEvidenceId],
+      "22023",
+      "OYE review rejects duplicate review evidence refs",
+    )
+    for (const [label, summary] of [
+      ["email addresses", "Contact person@example.test for details."],
+      ["bearer tokens", "Observed Bearer abcdef123456 in evidence."],
+      ["basic credentials", "Observed Basic dXNlcjpwYXNz in evidence."],
+      ["api key assignments", "Observed api_key=abc123 in evidence."],
+      ["GitHub tokens", "Observed ghp_abcdef123456 in evidence."],
+      ["private key headers", "Observed -----BEGIN PRIVATE KEY----- in evidence."],
+    ]) {
+      await expectOyeReviewError(
+        securityReaderId,
+        phase5ReportV4Id,
+        { ...phase5ReviewNeedsRevision, summary },
+        [fourthEvidenceId],
+        "22023",
+        `OYE review rejects ${label} in values`,
+      )
+    }
+    await expectOyeReviewError(
+      securityReaderId,
+      phase5ReportV4Id,
       phase5ReviewNeedsRevision,
       [replacementEvidenceId],
       "22023",
@@ -20091,6 +20235,38 @@ try {
       "42501",
       "API cannot insert investigation reviews directly",
     )
+
+    // Run registrant separation: reader registers a run, manager submits the report, reader cannot review it.
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityReaderAccountId,
+      securityReaderId,
+    ])
+    const registrarRun = await testClient.query(
+      "select * from security.register_investigation_run($1, $2::jsonb, $3::jsonb, null, $4, 'not_configured')",
+      [
+        securityReaderId,
+        phase4EventIds,
+        phase4EvidenceIds,
+        "Phase 5 registrant separation probe run",
+      ],
+    )
+    const registrarRunId = registrarRun.rows[0]?.id
+    const registrarReport = await submitPhase5Report(registrarRunId, {
+      ...phase4Report,
+      conclusion: "Registrant separation probe report.",
+    })
+    const registrarReportId = registrarReport.rows[0]?.id
+    await expectPhase5ReviewRunError(
+      registrarRunId,
+      registrarReportId,
+      phase5ReviewNeedsRevision,
+      "42501",
+      "run registrant cannot independently review their registered run",
+    )
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityReaderAccountId,
+      securityReaderId,
+    ])
 
     // Bounded review cycle: round 1, revision required, round 2, round 3 escalation, round 4 exhausted.
     const reviewRound1 = await submitPhase5Review(
@@ -20229,6 +20405,14 @@ try {
       securityReaderAccountId,
       securityReaderId,
     ])
+    await expectOyeReviewError(
+      securityReaderId,
+      secondRunReportId,
+      phase5ReviewNeedsRevision,
+      [fourthEvidenceId],
+      "P0002",
+      "OYE review rejects a report that belongs to another investigation run",
+    )
     const rejectedReview = await submitPhase5Review(secondRunId, secondRunReportId, {
       ...phase5ReviewNeedsRevision,
       summary: "Independent review rejected the report as unsupported by evidence.",
@@ -20240,22 +20424,9 @@ try {
         rejectedReview.rows[0]?.escalation_required === true,
       "Phase 5 REJECTED decision is terminal and requires escalation",
     )
-    await testClient.query("select platform.set_identity_context($1, $2)", [
-      securityManagerAccountId,
-      securityManagerId,
-    ])
-    const secondRunReport2 = await submitPhase5Report(secondRunId, {
-      ...phase4Report,
-      conclusion: "Second run revised report after rejection.",
-    })
-    await testClient.query("select platform.set_identity_context($1, $2)", [
-      securityReaderAccountId,
-      securityReaderId,
-    ])
-    const rejectedSecondId = secondRunReport2.rows[0]?.id
     await expectPhase5ReviewRunError(
       secondRunId,
-      rejectedSecondId,
+      secondRunReportId,
       {
         ...phase5ReviewNeedsRevision,
         summary: "A second review attempt after a terminal rejection.",
@@ -20264,6 +20435,31 @@ try {
       },
       "23514",
       "terminal REJECTED review rejects later OYE reviews with 23514",
+    )
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityManagerAccountId,
+      securityManagerId,
+    ])
+    const reportAfterRejectedReview = {
+      ...phase4Report,
+      conclusion: "Report version submitted after terminal rejected review.",
+    }
+    const reportAfterRejectedReviewDigest = (
+      await testClient.query("select security.investigation_report_digest($1::jsonb) as digest", [
+        JSON.stringify(reportAfterRejectedReview),
+      ])
+    ).rows[0]?.digest
+    await expectDbSqlState(
+      "select * from security.submit_investigation_report($1, $2, $3::jsonb, $4::jsonb, $5)",
+      [
+        securityManagerId,
+        secondRunId,
+        JSON.stringify(reportAfterRejectedReview),
+        phase4EvidenceIds,
+        reportAfterRejectedReviewDigest,
+      ],
+      "23514",
+      "report version submission is blocked after terminal rejected review",
     )
 
     await testClient.query("select platform.set_identity_context($1, $2)", [
@@ -20300,21 +20496,9 @@ try {
         acceptedReview.rows[0]?.escalation_required === false,
       "Phase 5 ACCEPTED decision is stored without escalation",
     )
-    await testClient.query("select platform.set_identity_context($1, $2)", [
-      securityManagerAccountId,
-      securityManagerId,
-    ])
-    const thirdRunReport2 = await submitPhase5Report(thirdRunId, {
-      ...phase4Report,
-      conclusion: "Third run revised report after acceptance.",
-    })
-    await testClient.query("select platform.set_identity_context($1, $2)", [
-      securityReaderAccountId,
-      securityReaderId,
-    ])
     await expectPhase5ReviewRunError(
       thirdRunId,
-      thirdRunReport2.rows[0]?.id,
+      thirdRunReportId,
       {
         ...phase5ReviewNeedsRevision,
         summary: "A later review attempt after acceptance.",
@@ -20323,6 +20507,74 @@ try {
       "23514",
       "terminal ACCEPTED review rejects later OYE reviews with 23514",
     )
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityManagerAccountId,
+      securityManagerId,
+    ])
+    const reportAfterAcceptedReview = {
+      ...phase4Report,
+      conclusion: "Report version submitted after terminal accepted review.",
+    }
+    const reportAfterAcceptedReviewDigest = (
+      await testClient.query("select security.investigation_report_digest($1::jsonb) as digest", [
+        JSON.stringify(reportAfterAcceptedReview),
+      ])
+    ).rows[0]?.digest
+    await expectDbSqlState(
+      "select * from security.submit_investigation_report($1, $2, $3::jsonb, $4::jsonb, $5)",
+      [
+        securityManagerId,
+        thirdRunId,
+        JSON.stringify(reportAfterAcceptedReview),
+        phase4EvidenceIds,
+        reportAfterAcceptedReviewDigest,
+      ],
+      "23514",
+      "report version submission is blocked after terminal accepted review",
+    )
+
+    // Active clean evidence predicate: run registered while evidence is clean,
+    // then the evidence becomes non-clean before review submission.
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityManagerAccountId,
+      securityManagerId,
+    ])
+    const dirtyEvidenceRun = await testClient.query(
+      "select * from security.register_investigation_run($1, $2::jsonb, $3::jsonb, null, $4, 'not_configured')",
+      [
+        securityManagerId,
+        phase4EventIds,
+        phase4EvidenceIds,
+        "Phase 5 active clean evidence probe run",
+      ],
+    )
+    const dirtyEvidenceRunId = dirtyEvidenceRun.rows[0]?.id
+    const dirtyEvidenceReport = await submitPhase5Report(dirtyEvidenceRunId, {
+      ...phase4Report,
+      conclusion: "Report for active clean evidence probe.",
+    })
+    const dirtyEvidenceReportId = dirtyEvidenceReport.rows[0]?.id
+    await testClient.query("reset role")
+    await testClient.query("update security.evidence set status = 'quarantined' where id = $1", [
+      fourthEvidenceId,
+    ])
+    await testClient.query("set local role hivorr_api")
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityReaderAccountId,
+      securityReaderId,
+    ])
+    await expectPhase5ReviewRunError(
+      dirtyEvidenceRunId,
+      dirtyEvidenceReportId,
+      phase5ReviewNeedsRevision,
+      "22023",
+      "OYE review rejects evidence that is no longer active and clean",
+    )
+    await testClient.query("reset role")
+    await testClient.query("update security.evidence set status = 'active' where id = $1", [
+      fourthEvidenceId,
+    ])
+    await testClient.query("set local role hivorr_api")
 
     // Append-only / immutability guards.
     await testClient.query("reset role")

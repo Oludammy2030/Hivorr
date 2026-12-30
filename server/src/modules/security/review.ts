@@ -130,17 +130,14 @@ export interface SubmitOyeReviewInput {
   readonly review: unknown
 }
 
-/** Sorted, deduplicated evidence references cited anywhere in a review. */
+/**
+ * Sorted, deduplicated top-level evidence references for a review. Semantic
+ * validation requires every nested reference to be included in this set, so
+ * the stored evidence_refs column and the canonical review digest cover the
+ * same evidence set.
+ */
 export function collectReviewEvidenceRefs(review: OyeReviewContent): readonly string[] {
-  const refs = new Set<string>(review.evidenceRefs)
-  for (const id of review.attackerAssessmentReview.evidenceRefs) refs.add(id)
-  for (const finding of review.validatedFindings) {
-    for (const id of finding.evidenceRefs) refs.add(id)
-  }
-  for (const challenge of review.challengedConclusions) {
-    for (const id of challenge.evidenceRefs) refs.add(id)
-  }
-  return [...refs].sort()
+  return [...new Set(review.evidenceRefs)].sort()
 }
 
 /**

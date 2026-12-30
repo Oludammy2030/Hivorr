@@ -62,7 +62,11 @@ export class SecurityController {
     @Inject(API_CONFIG) private readonly config: ApiConfig,
   ) {}
 
-  private async authorize(request: FastifyRequest, capability: CapabilityId) {
+  private async authorize(
+    request: FastifyRequest,
+    capability: CapabilityId,
+    companion?: CapabilityId,
+  ) {
     const context = requestContext(this.config, request)
     const session = await this.identity.getSession(accessToken(request, context), context)
     const identity = { accountId: session.accountId, userId: session.userId }
@@ -73,7 +77,9 @@ export class SecurityController {
         environment: context.environment,
       })
       const authority = await loadAdminAuthority(transaction.client, session.userId)
-      requireCapability(computeCapabilities(withPlatformAuthority(access, authority)), capability)
+      const capabilities = computeCapabilities(withPlatformAuthority(access, authority))
+      requireCapability(capabilities, capability)
+      if (companion) requireCapability(capabilities, companion)
     })
     return { context, identity }
   }
@@ -207,7 +213,11 @@ export class SecurityController {
     @Body() body: unknown,
     @Req() request: FastifyRequest,
   ) {
-    const { context, identity } = await this.authorize(request, "admin.security.review")
+    const { context, identity } = await this.authorize(
+      request,
+      "admin.security.review",
+      "admin.security.read",
+    )
     this.limit(identity.userId, "write")
     const input = parseBody(submitOyeReviewRequest, body)
     return this.security.submitOyeReview(

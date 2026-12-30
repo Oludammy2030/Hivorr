@@ -30,21 +30,27 @@ blocking action, retention deletion or production change is included.**
 
 - Reviewer identity: fixed `oye` (`reviewer_identity = 'oye'`).
 - New capability: `admin.security.review` seeded to founder and governance_admin only; writes
-  require it together with read access operationally (`admin.security.read` for reads/run
-  pre-checks). The service pre-check and read RLS require `admin.security.read`.
+  require both `admin.security.review` and `admin.security.read` (enforced at controller, DB
+  definer function and service pre-check/read RLS).
 - Separation of duties: the actor submitting a review must not be the actor who submitted the
-  reviewed report version (and must not be the run registrant); the database definer function
-  enforces this (`security_oye_review_self_approval_forbidden`).
+  reviewed report version and must not be the run registrant; the service and database definer
+  function enforce both (`security_oye_review_self_approval_forbidden` and
+  `security_oye_review_registrant_forbidden`).
 - Decisions: exactly `ACCEPTED`, `NEEDS REVISION`, `REJECTED`.
   - `ACCEPTED` requires no `requiredCorrections`.
   - `NEEDS REVISION` requires at least one `requiredCorrections` entry.
   - `REJECTED` is terminal and requires human escalation.
 - Bounded cycles: maximum 3 review rounds per investigation run; a `NEEDS REVISION` decision at
   round 3 sets `escalation_required = true` and no round 4 is accepted; `ACCEPTED`/`REJECTED` are
-  terminal for the run.
-- Reviews only target the latest report version for the run (stale report version is rejected).
-- Review evidence references must be a subset of the run's active clean security evidence; nested
-  review evidence references must be included in the review's top-level `evidenceRefs`.
+  terminal for the run and block further review records and further report versions.
+- Reviews only target the latest report version for the run (stale report version is rejected);
+  each new round must target a newer report version than the previously reviewed version.
+- Review evidence references must be a subset of the run's active clean security evidence; the
+  stored `evidence_refs` equals the review's top-level `evidenceRefs` set exactly (no duplicates or
+  extras, covered by the canonical digest) and nested review evidence references must be included
+  in that top-level set.
+- Review JSON is strict/key-allowlisted at the service and DB boundaries (unknown instruction-like
+  keys rejected); secrets/credentials/raw-IPv4/email/JWT patterns are rejected best-effort.
 - No AI provider is configured or invoked; `UnconfiguredAiProvider` remains fail-closed and Phase 5
   services never call it.
 

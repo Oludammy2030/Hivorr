@@ -103,6 +103,29 @@ create trigger security_investigation_reviews_no_truncate
   before truncate on security.investigation_reviews
   for each statement execute function security.reject_investigation_reviews_truncate();
 
+create function security.reject_investigation_report_after_terminal_review()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if exists (
+    select 1 from security.investigation_reviews r
+     where r.run_id = new.run_id
+       and r.decision in ('ACCEPTED', 'REJECTED')
+  ) then
+    raise exception 'security_investigation_report_review_terminal' using errcode = '23514';
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function security.reject_investigation_report_after_terminal_review() from public;
+
+create trigger security_investigation_reports_review_terminal
+  before insert on security.investigation_reports
+  for each row execute function security.reject_investigation_report_after_terminal_review();
+
 create function security.oye_review_digest(p_review jsonb)
 returns text
 language sql
@@ -138,6 +161,7 @@ as $$
 declare
   v_id uuid;
   v_run_evidence_ids jsonb;
+  v_run_registered_by uuid;
   v_report_submitter uuid;
   v_report_version integer;
   v_latest_version integer;
@@ -148,7 +172,8 @@ declare
 begin
   if p_actor_user_id is null
      or platform.current_user_id() is distinct from p_actor_user_id
-     or not admin.actor_holds_platform_permission(p_actor_user_id, 'admin.security.review') then
+     or not admin.actor_holds_platform_permission(p_actor_user_id, 'admin.security.review')
+     or not admin.actor_holds_platform_permission(p_actor_user_id, 'admin.security.read') then
     raise exception 'security_oye_review_forbidden' using errcode = '42501';
   end if;
 
@@ -166,6 +191,20 @@ begin
   end if;
   if p_digest is null or p_digest !~ '^[0-9a-f]{64}$' then
     raise exception 'security_oye_review_digest_invalid' using errcode = '22023';
+  end if;
+  if (p_review - array[
+       'summary', 'decision', 'attackerAssessmentReview', 'validatedFindings',
+       'challengedConclusions', 'missingEvidence', 'unsupportedConclusions',
+       'additionalRisks', 'remediationAssessment', 'requiredCorrections',
+       'residualRisks', 'evidenceRefs'
+     ]) <> '{}'::jsonb then
+    raise exception 'security_oye_review_invalid' using errcode = '22023';
+  end if;
+  if p_review->'attackerAssessmentReview' is not null
+     and jsonb_typeof(p_review->'attackerAssessmentReview') = 'object'
+     and ((p_review->'attackerAssessmentReview')
+          - array['assessment', 'commentary', 'evidenceRefs']) <> '{}'::jsonb then
+    raise exception 'security_oye_review_invalid' using errcode = '22023';
   end if;
 
   v_decision := p_review->>'decision';
@@ -224,6 +263,7 @@ begin
         or f->'evidenceRefs' is null
         or jsonb_typeof(f->'evidenceRefs') <> 'array'
         or jsonb_array_length(f->'evidenceRefs') not between 1 and 20
+        or (f - array['statement', 'evidenceRefs']) <> '{}'::jsonb
   ) or exists (
     select 1 from jsonb_array_elements(p_review->'challengedConclusions') f
      where jsonb_typeof(f) <> 'object'
@@ -234,6 +274,7 @@ begin
         or f->'evidenceRefs' is null
         or jsonb_typeof(f->'evidenceRefs') <> 'array'
         or jsonb_array_length(f->'evidenceRefs') not between 1 and 20
+        or (f - array['statement', 'reason', 'evidenceRefs']) <> '{}'::jsonb
   ) then
     raise exception 'security_oye_review_invalid' using errcode = '22023';
   end if;
@@ -264,7 +305,8 @@ begin
     raise exception 'security_oye_review_sensitive' using errcode = '22023';
   end if;
 
-  select r.evidence_ids into v_run_evidence_ids
+  select r.evidence_ids, r.registered_by
+    into v_run_evidence_ids, v_run_registered_by
     from security.investigation_runs r
    where r.id = p_run_id
    for update;
@@ -283,6 +325,9 @@ begin
 
   if p_actor_user_id = v_report_submitter then
     raise exception 'security_oye_review_self_approval_forbidden' using errcode = '42501';
+  end if;
+  if p_actor_user_id = v_run_registered_by then
+    raise exception 'security_oye_review_registrant_forbidden' using errcode = '42501';
   end if;
 
   select max(p.version) into v_latest_version
@@ -334,16 +379,32 @@ begin
     raise exception 'security_oye_review_evidence_invalid' using errcode = '22023';
   end if;
 
-  if exists (
-    select 1 from jsonb_array_elements_text(p_review->'evidenceRefs') r(id)
-     where not exists (
-       select 1 from jsonb_array_elements_text(p_evidence_refs) e(id)
-        where e.id = r.id
+  if (select count(distinct j.id)
+        from jsonb_array_elements_text(p_evidence_refs) j(id))
+       <> jsonb_array_length(p_evidence_refs)
+     or (select count(distinct r.id)
+           from jsonb_array_elements_text(p_review->'evidenceRefs') r(id))
+       <> jsonb_array_length(p_review->'evidenceRefs')
+     or exists (
+       select 1 from jsonb_array_elements_text(p_evidence_refs) j(id)
+        where not exists (
+          select 1 from jsonb_array_elements_text(p_review->'evidenceRefs') r(id)
+           where r.id = j.id
+        )
      )
-  ) or exists (
+     or exists (
+       select 1 from jsonb_array_elements_text(p_review->'evidenceRefs') r(id)
+        where not exists (
+          select 1 from jsonb_array_elements_text(p_evidence_refs) e(id)
+           where e.id = r.id
+        )
+     ) then
+    raise exception 'security_oye_review_evidence_invalid' using errcode = '22023';
+  end if;
+  if exists (
     select 1 from jsonb_array_elements_text(p_review->'attackerAssessmentReview'->'evidenceRefs') r(id)
      where not exists (
-       select 1 from jsonb_array_elements_text(p_evidence_refs) e(id)
+       select 1 from jsonb_array_elements_text(p_review->'evidenceRefs') e(id)
         where e.id = r.id
      )
   ) then
@@ -354,7 +415,7 @@ begin
       from jsonb_array_elements(p_review->'validatedFindings') f,
            jsonb_array_elements_text(f->'evidenceRefs') r(id)
      where not exists (
-       select 1 from jsonb_array_elements_text(p_evidence_refs) e(id)
+       select 1 from jsonb_array_elements_text(p_review->'evidenceRefs') e(id)
         where e.id = r.id
      )
   ) then
@@ -365,7 +426,7 @@ begin
       from jsonb_array_elements(p_review->'challengedConclusions') f,
            jsonb_array_elements_text(f->'evidenceRefs') r(id)
      where not exists (
-       select 1 from jsonb_array_elements_text(p_evidence_refs) e(id)
+       select 1 from jsonb_array_elements_text(p_review->'evidenceRefs') e(id)
         where e.id = r.id
      )
   ) then
@@ -387,7 +448,7 @@ end;
 $$;
 
 comment on function security.submit_oye_review(uuid, uuid, uuid, jsonb, jsonb, text) is
-  'Appends one immutable validated ÒYE (oye) independent review linked to the latest validated ỌGBỌ́N report version. Requires actor-bound admin.security.review, separation from the report submitter, active clean evidence on the run, bounded review cycles and canonical digest verification; no AI provider call occurs.';
+  'Appends one immutable validated ÒYE (oye) independent review linked to the latest validated ỌGBỌ́N report version. Requires actor-bound admin.security.review and admin.security.read, separation from the report submitter and run registrant, active clean evidence on the run, bounded review cycles and canonical digest verification; no AI provider call occurs.';
 
 revoke all on function security.submit_oye_review(uuid, uuid, uuid, jsonb, jsonb, text) from public;
 grant execute on function security.submit_oye_review(uuid, uuid, uuid, jsonb, jsonb, text) to hivorr_api;

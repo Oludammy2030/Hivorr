@@ -511,6 +511,13 @@ function mapSecurityError(error: unknown): never {
           403,
         )
       }
+      if (message.includes("security_oye_review_registrant_forbidden")) {
+        throw new ApiError(
+          "FORBIDDEN",
+          "An actor cannot independently review an investigation they registered.",
+          403,
+        )
+      }
       throw new ApiError(
         "FORBIDDEN",
         "You do not have permission to work with security telemetry or evidence.",
@@ -548,7 +555,8 @@ function mapSecurityError(error: unknown): never {
     case "23514":
       throw new ApiError(
         "CONFLICT",
-        message.includes("security_oye_review_terminal")
+        message.includes("security_oye_review_terminal") ||
+          message.includes("security_investigation_report_review_terminal")
           ? "The investigation already has a terminal independent review decision."
           : message.includes("security_oye_review_cycle_exhausted")
             ? "The bounded independent review cycle is exhausted; human escalation is required."
@@ -2041,11 +2049,20 @@ export class SecurityService {
       return await this.database.withTransaction(
         { identity: { accountId: identity.accountId, userId: identity.userId } },
         async (transaction) => {
-          const run = await transaction.query<{ evidence_ids: unknown }>(
-            "select evidence_ids from security.investigation_runs where id = $1",
-            [investigationId],
-          )
+          const run = await transaction.query<{
+            evidence_ids: unknown
+            registered_by: string
+          }>("select evidence_ids, registered_by from security.investigation_runs where id = $1", [
+            investigationId,
+          ])
           if (!run.rows[0]) throw new ApiError("NOT_FOUND", "The investigation was not found.", 404)
+          if (run.rows[0].registered_by === identity.userId) {
+            throw new ApiError(
+              "FORBIDDEN",
+              "An actor cannot independently review an investigation they registered.",
+              403,
+            )
+          }
           const runEvidenceIds = new Set(stringArray(run.rows[0].evidence_ids))
           if (evidenceRefs.some((id) => !runEvidenceIds.has(id))) {
             throw validation("Review evidence must be linked to the investigation run.")

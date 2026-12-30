@@ -324,34 +324,40 @@ modified by review.
   = 'oye'`, exact `decision` (`ACCEPTED`, `NEEDS REVISION`, `REJECTED`), structured `review` JSON,
   `evidence_refs`, canonical SHA-256 `review_digest`, deterministic `escalation_required`, bounded
   `review_round` 1–3, `submitted_by` and `submitted_at`. Forced RLS, least-privilege grants and
-  update/delete/truncate guards apply.
+  update/delete/truncate guards apply. A trigger on `security.investigation_reports` blocks further
+  report versions after a terminal review decision.
 - Structured review content: summary, attacker-assessment review
   (`validated`/`challenged`/`insufficient_evidence`, commentary, evidence refs), validated findings,
   challenged conclusions, missing evidence, unsupported conclusions, additional risks, remediation
-  assessment, required corrections, residual risks and evidence references. Secret-like keys,
-  credential values, raw IPv4 addresses, email addresses and JWT-like values are rejected at the
-  service and DB boundaries (best-effort pattern backstop; IPv6/other PII patterns are not
-  exhaustively detected).
+  assessment, required corrections, residual risks and evidence references. Unknown/extra
+  instruction-like keys are rejected at the service and DB boundaries. Secret-like keys, credential
+  values, raw IPv4 addresses, email addresses and JWT-like values are rejected at the service and DB
+  boundaries (best-effort pattern backstop; IPv6/other PII patterns are not exhaustively detected).
+  The stored `evidence_refs` equals the review's top-level `evidenceRefs` set exactly (no duplicates
+  or extras) and nested references must be included in that set; the canonical digest covers the
+  review JSON including that evidence set.
 - Decision and cycle rules: `ACCEPTED` requires no required corrections; `NEEDS REVISION` requires at
   least one; `REJECTED` is terminal and sets escalation; `ACCEPTED`/`REJECTED` are terminal for the
-  run; a `NEEDS REVISION` at round 3 sets escalation and no round 4 is accepted; each new round must
-  target a newer report version than the previously reviewed version (stale report versions
-  rejected). The database function sets escalation deterministically and rejects invalid transitions.
+  run (no further review and no further report version); a `NEEDS REVISION` at round 3 sets
+  escalation and no round 4 is accepted; each new round must target a newer report version than the
+  previously reviewed version (stale report versions rejected). The database function sets escalation
+  deterministically and rejects invalid transitions. The 3-round bound is the Phase 5 foundation
+  default recorded for founder completion approval.
 - Separation of duties: the reviewer actor must differ from the report submitter
-  (`security_oye_review_self_approval_forbidden`); the service and DB enforce this. The reviewer has
+  (`security_oye_review_self_approval_forbidden`) and from the investigation run registrant
+  (`security_oye_review_registrant_forbidden`); the service and DB enforce both. The reviewer has
   read-only access to original evidence references and cannot edit the primary report/evidence.
 - Definer function `security.submit_oye_review(...)` enforces actor-bound
-  `admin.security.review` (seeded to founder/governance_admin only), active clean run evidence subset,
-  nested evidence linkage, core structure, sensitive-value guards, canonical digest verification via
-  `security.oye_review_digest(jsonb)` (execute granted to `hivorr_api` only) and round/terminal/
-  revision rules. `hivorr_api` has select-only table grants plus execute on these functions;
-  `hivorr_worker` and `hivorr_readonly` have no access to investigation review objects; forced RLS
-  and guard triggers apply.
+  `admin.security.review` and `admin.security.read` (seeded to founder/governance_admin only), active
+  clean run evidence subset, exact evidence set/nested linkage, key-allowlisted strict structure,
+  sensitive-value guards, canonical digest verification via `security.oye_review_digest(jsonb)`
+  (execute granted to `hivorr_api` only) and round/terminal/revision rules. `hivorr_api` has
+  select-only table grants plus execute on these functions; `hivorr_worker` and `hivorr_readonly`
+  have no access to investigation review objects; forced RLS and guard triggers apply.
 - Control-only API: `GET /v1/control/security/investigations/{id}/reviews` (`admin.security.read`,
-  audited) and `POST /v1/control/security/investigations/{id}/reviews` (`admin.security.review`,
-  rate-limited, audited; body contains `reportId` and `review`). Operational convention: grant
-  `admin.security.review` together with `admin.security.read` because service pre-checks/read RLS
-  require the read capability.
+  audited) and `POST /v1/control/security/investigations/{id}/reviews` (requires both
+  `admin.security.review` and `admin.security.read`, rate-limited, audited; body contains `reportId`
+  and `review`).
 - Apply migration `20261230000500_security_add_oye_review_foundation.sql` before deploying code
   using the new endpoints. Live reviewer model/provider configuration, workflow/orchestration
   (Phase 6+), ORACLE notification (Phase 8), GitHub remediation writes (Phase 7) and Control Room UI
