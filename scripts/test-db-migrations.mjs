@@ -6541,6 +6541,8 @@ try {
         and tablename = 'milestones'
         and policyname = 'milestones_definer_update'
         and cmd = 'UPDATE'
+        and qual = 'true'
+        and with_check = 'true'
         and 'hivorr_migrator' = any(roles)
         and 'postgres' = any(roles)`,
   )

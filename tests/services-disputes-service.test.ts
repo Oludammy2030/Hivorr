@@ -846,7 +846,7 @@ describe("services disputes service — private evidence", () => {
       evidenceRead: {
         owner_account_id: CLIENT_ACCOUNT_ID,
         object_key: "services/disputes/x/y/z",
-        content_type: "application/pdf",
+        content_type: " Application/PDF ",
         scan_state: "CLEAN",
       },
     })

@@ -246,13 +246,35 @@ async function requestStatus(id: string): Promise<string> {
   return result.rows[0]!.status
 }
 
-function providerHarness(delayMs = 40) {
+interface ProviderHarnessOptions {
+  readonly delayMs?: number
+  readonly gate?: boolean
+}
+
+function providerHarness(options: ProviderHarnessOptions = {}) {
   const calls: unknown[] = []
+  let releaseGate: (() => void) | undefined
+  const gate = options.gate
+    ? new Promise<void>((resolve) => {
+        releaseGate = resolve
+      })
+    : Promise.resolve()
+  let markStarted: (() => void) | undefined
+  const started = new Promise<void>((resolve) => {
+    markStarted = resolve
+  })
   const provider: PayoutProviderPort = {
     provider: "fake",
     async initiatePayout(input) {
       calls.push(input)
-      await new Promise((resolve) => setTimeout(resolve, delayMs))
+      if (markStarted) {
+        markStarted()
+        markStarted = undefined
+      }
+      await gate
+      if (options.delayMs) {
+        await new Promise((resolve) => setTimeout(resolve, options.delayMs))
+      }
       return {
         provider: "fake",
         reference: input.reference,
@@ -264,7 +286,14 @@ function providerHarness(delayMs = 40) {
       }
     },
   }
-  return { provider, calls }
+  return {
+    provider,
+    calls,
+    started,
+    release: () => {
+      releaseGate?.()
+    },
+  }
 }
 
 function executionService(provider: PayoutProviderPort): PayoutExecutionService {
@@ -331,12 +360,16 @@ describeIntegration("payout execution real-pool concurrency (EP-02 H-01)", () =>
     await seedDeposit(account.accountId, "100.0000")
     const payoutAccountId = await seedPayoutAccount(account, "same-request")
     const request = await seedRequest(account, payoutAccountId, "80.0000", "S1")
-    const { provider, calls } = providerHarness()
+    const { provider, calls, started, release } = providerHarness({ gate: true })
 
-    const [first, second] = await Promise.all([
-      executionService(provider).execute(executeInput(account, request.id)),
-      executionService(provider).execute(executeInput(account, request.id)),
-    ])
+    const firstCall = executionService(provider).execute(executeInput(account, request.id))
+    const secondCall = executionService(provider).execute(executeInput(account, request.id))
+    await started
+    // The winning session is held inside the provider call; the other session
+    // must leave its reserve as PROCESSING (never PAID) before we release it.
+    await Promise.race([firstCall, secondCall])
+    release()
+    const [first, second] = await Promise.all([firstCall, secondCall])
 
     expect(calls).toHaveLength(1)
     expect([first.status, second.status].sort()).toEqual(["PAID", "PROCESSING"])
@@ -351,7 +384,7 @@ describeIntegration("payout execution real-pool concurrency (EP-02 H-01)", () =>
     const payoutAccountId = await seedPayoutAccount(account, "two-requests")
     const firstRequest = await seedRequest(account, payoutAccountId, "80.0000", "R1")
     const secondRequest = await seedRequest(account, payoutAccountId, "80.0000", "R2")
-    const { provider, calls } = providerHarness()
+    const { provider, calls } = providerHarness({ delayMs: 20 })
 
     const results = await Promise.allSettled([
       executionService(provider).execute(executeInput(account, firstRequest.id)),

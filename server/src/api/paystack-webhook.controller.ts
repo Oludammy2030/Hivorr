@@ -8,7 +8,10 @@ import { DepositPostingService } from "../modules/finance"
 
 /**
  * Public webhook intake limit (G4-009 Wave C, EP-02 M-03). Applied per caller
- * IP before signature verification or provider work.
+ * IP before signature verification or provider work. The limiter is per
+ * process and keys on the resolved request peer; a multi-instance deployment or
+ * a proxy chain that exposes X-Forwarded-For must revisit it with the shared
+ * limiter tracked under EP-02 M-02.
  */
 export const PAYSTACK_WEBHOOK_RATE_LIMIT = { windowMs: 60_000, max: 120 } as const
 

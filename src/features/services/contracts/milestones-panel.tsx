@@ -24,7 +24,12 @@ import {
   formatDateTime,
   moneyLabel,
 } from "@hivorr/design"
-import { applyEvidenceScanCheck, type UploadedEvidence } from "./evidence-scan"
+import {
+  EVIDENCE_SCAN_CLEAN_NOTICE,
+  EVIDENCE_SCAN_PENDING_NOTICE,
+  applyEvidenceScanCheck,
+  type UploadedEvidence,
+} from "./evidence-scan"
 import { AccentButton, releaseReasonLabel, sha256Hex, type ContractRole } from "./ui"
 
 type DecisionForm = {
@@ -158,11 +163,11 @@ export function MilestonesPanel({
     try {
       expectResult(await apiClient.readServiceEvidence({ id: engagement.id, evidenceId }))
       setEvidenceItems((items) => applyEvidenceScanCheck(items, evidenceId, "clean").items)
-      setEvidenceNotice(applyEvidenceScanCheck(evidenceItems, evidenceId, "clean").notice)
+      setEvidenceNotice(EVIDENCE_SCAN_CLEAN_NOTICE)
     } catch (error) {
       if (error instanceof Error && "code" in error && error.code === "CONFLICT") {
         setEvidenceItems((items) => applyEvidenceScanCheck(items, evidenceId, "pending").items)
-        setEvidenceNotice(applyEvidenceScanCheck(evidenceItems, evidenceId, "pending").notice)
+        setEvidenceNotice(EVIDENCE_SCAN_PENDING_NOTICE)
       } else {
         setEvidenceDenial(denialFrom(error))
       }

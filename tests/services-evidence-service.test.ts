@@ -301,7 +301,7 @@ describe("services evidence service — private upload and signed read", () => {
       evidenceReadRow: {
         owner_account_id: PRO_ACCOUNT_ID,
         object_key: "services/e/evidence.pdf",
-        content_type: "application/pdf",
+        content_type: " Application/PDF ",
         scan_state: "CLEAN",
       },
     })

@@ -83,7 +83,10 @@ without them.
 3. Set the token with `gh secret set ZEPTOMAIL_TOKEN --env staging` (the workflow stages it on Fly).
 4. The sender and portal origin live in `fly.staging.api.toml` and the production `fly.production.*.toml`
    files as `MAIL_FROM_ADDRESS` and `PUBLIC_APP_ORIGIN`/`MAIL_FROM_NAME`; change them there when the
-   domain changes. Set the production token with `gh secret set ZEPTOMAIL_TOKEN --env production`.
+   domain changes. Set the production token with `gh secret set ZEPTOMAIL_TOKEN --env production`
+   and also stage it on the manually promoted production worker (`fly secrets set
+   ZEPTOMAIL_TOKEN=... -a hivorr-production-worker`) before promoting a worker image; the worker
+   fails closed without it.
 5. Send one invitation to an address you control and confirm delivery before relying on it.
 
 ## 3. Why GitHub environment secrets
