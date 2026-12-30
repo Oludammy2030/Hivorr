@@ -19,6 +19,39 @@ export type {
   DefensiveRuleAction,
 } from "./defense"
 export {
+  INVESTIGATION_PROVIDER_STATES,
+  INVESTIGATION_RUN_STATUSES,
+  OGBON_AGENT_IDENTITY,
+  OGBON_TOOL_POLICY,
+  REPORT_ACCESS_SUPPORT,
+  REPORT_CONFIDENCE_LEVELS,
+  REPORT_ROOT_CAUSE_STATUSES,
+  collectReportEvidenceRefs,
+  investigationReportDigest,
+  investigationReportSemanticError,
+} from "./investigation"
+export type {
+  InvestigationProviderState,
+  InvestigationReportAttackerAssessment,
+  InvestigationReportContent,
+  InvestigationReportFact,
+  InvestigationReportHypothesis,
+  InvestigationReportListResult,
+  InvestigationReportRootCause,
+  InvestigationReportView,
+  InvestigationRunListFilters,
+  InvestigationRunListResult,
+  InvestigationRunStatus,
+  InvestigationRunView,
+  OgBonAgentIdentity,
+  OgBonTool,
+  OgBonToolKey,
+  RegisterInvestigationInput,
+  ReportAccessSupport,
+  ReportConfidence,
+  ReportRootCauseStatus,
+} from "./investigation"
+export {
   SECURITY_ACCESS_RESULTS,
   SECURITY_ACCESS_TYPES,
   SECURITY_AUTH_RESULTS,
@@ -48,6 +81,7 @@ export {
   isValidSecurityStorageKey,
   normalizeSecurityEvidenceContentType,
   securityMetadataError,
+  securitySensitiveValueError,
 } from "./security"
 export type {
   SecurityAccessResult,

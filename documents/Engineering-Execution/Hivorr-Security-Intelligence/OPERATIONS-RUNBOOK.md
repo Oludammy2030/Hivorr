@@ -253,6 +253,65 @@ Cloudflare/WAF or a shared rate-limit store) requires a separate founder/vendor/
 approved adapter, staging verification and update to this runbook; do not represent the current
 `unknown` results as enforced blocks.
 
+## Phase 4 ỌGBỌ́N investigation capability foundation (HSI-004)
+
+Phase 4 establishes the deterministic foundation for the `ỌGBỌ́N` (`ogbon`) primary security
+investigator. **No external AI provider/model, credential, prompt execution or live investigation
+execution is enabled.** The `server/src/integrations/ai` seam injects `UnconfiguredAiProvider`,
+which truthfully reports `configured=false`/`executionAvailable=false` and fails closed with
+`AiProviderUnavailableError`; no new configuration keys or secrets are required or added.
+
+- `security.investigation_runs` registers `ogbon` runs linked to existing `security.events`, active
+  `CLEAN` `security.evidence` and optional `admin.cases` using `POST
+  /v1/control/security/investigations` (`admin.security.investigate`, founder/governance_admin).
+  Provider state is recorded truthfully as `not_configured` until a separately approved provider
+  adapter exists. Run registration fields are immutable; status moves to `report_submitted` only
+  through validated report submission.
+- `security.investigation_reports` stores immutable validated report versions submitted through
+  `POST /v1/control/security/investigations/{id}/reports` (`admin.security.investigate`). Reports
+  require top-level evidence references from the run's active clean evidence and separated fields:
+  executive summary, facts (each citing evidence), hypotheses (confidence + at least one evidence
+  ref), unknowns, attacker assessment (assessed objective/target, likely technique,
+  access/data-retrieval support, confidence, unknowns), defensive assessment, impact, root cause,
+  remediation recommendations, outstanding questions and conclusion. Secret-like keys, credential
+  values, raw IPv4 addresses and email addresses are rejected at the service and DB boundaries
+  (best-effort pattern backstop; IPv6/other PII patterns are not exhaustively detected). Corrections
+  create a new version with `supersedes_id`; earlier versions are retained append-only. Each report
+  stores a canonical SHA-256 `report_digest`; the DB recomputes/compares the canonical digest and
+  rejects mismatch. Re-submitting an identical report digest returns the existing version
+  idempotently without creating a duplicate version. Operational convention: grant
+  `admin.security.investigate` together with `admin.security.read` (seeded together for
+  founder/governance_admin); the service pre-checks and read RLS policies require
+  `admin.security.read`, so a custom investigate-only grant can write but cannot list/read through
+  the service.
+- `admin.security.read` permits bounded, audited reads: `GET /v1/control/security/investigations`
+  (`limit`/`cursor`/`status`), `GET .../{id}`, `GET .../{id}/reports`. Run views include the
+  read-only tool policy: `security.events.read`, `security.evidence.metadata.read`,
+  `security.defense.read`. Registration/report request schemas are strict and reject tool overrides
+  or extra fields.
+- Definer functions `security.register_investigation_run` and `security.submit_investigation_report`
+  enforce actor identity (`platform.current_user_id()`), `admin.security.investigate`, evidence/event
+  existence and active-clean state, core report structure, report evidence subset/linkage, canonical
+  digest recomputation/comparison, secret-key/value/raw-IPv4/email backstops, provider-state
+  truthfulness (`not_configured` only in Phase 4) and idempotent duplicate report digest handling;
+  the API service writes `platform.audit_log` audit entries and security events. `hivorr_api` has
+  select-only table grants plus execute on these functions and on the pure
+  `security.investigation_report_digest(jsonb)` helper; `hivorr_worker` and `hivorr_readonly` have
+  no table/function access to investigation objects (the internal `security.canonical_jsonb(jsonb)`
+  helper is revoked from public and reached only through the digest helper); forced RLS and guard
+  triggers apply. Report corrections (new versions with `supersedes_id`) work across separate
+  transactions; the run status transitions once to `report_submitted` and later versions leave the
+  run row unchanged.
+- Apply migration `20261230000400_security_add_investigation_foundation.sql` before deploying code
+  using the new endpoints. The provider seam remains fail-closed; before live provider use the seam
+  must accept bounded/minimised evidence context (not raw identifiers or database access) and keep
+  output as untrusted data through the same deterministic validation. Any future live provider
+  adapter, model/data-processing approval, quota/cost controls, agent orchestration, OYE review
+  (Phase 5), ORACLE notification (Phase 8), GitHub remediation writes (Phase 7) or Control Room UI
+  (Phase 9) requires separate founder approval and implementation. Untrusted AI output must always
+  pass the structured report validation and deterministic workflow before storage/action; no AI
+  output may execute tools or change permissions.
+
 ## Limitations and open items
 
 - Retention values, deletion policy, legal-hold release procedure and

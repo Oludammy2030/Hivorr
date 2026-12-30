@@ -36,6 +36,7 @@ const CAPABILITY_LABELS: Readonly<Record<string, string>> = {
   "admin.evidence.read": "Read case evidence",
   "admin.security.read": "Read security events and evidence metadata",
   "admin.security.manage": "Register and supersede security evidence",
+  "admin.security.investigate": "Register security investigations and submit validated reports",
   "admin.report.read": "Read governance reports",
   "admin.report.export": "Export governance reports",
   "admin.partner.read": "See partner organisations",
