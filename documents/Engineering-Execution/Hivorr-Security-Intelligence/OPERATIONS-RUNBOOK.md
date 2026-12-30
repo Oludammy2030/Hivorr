@@ -302,7 +302,7 @@ which truthfully reports `configured=false`/`executionAvailable=false` and fails
   triggers apply. Report corrections (new versions with `supersedes_id`) work across separate
   transactions; the run status transitions once to `report_submitted` and later versions leave the
   run row unchanged.
-- Apply migration `20261230000100_security_add_investigation_foundation.sql` before deploying code
+- Apply migration `20261230000400_security_add_investigation_foundation.sql` before deploying code
   using the new endpoints. The provider seam remains fail-closed; before live provider use the seam
   must accept bounded/minimised evidence context (not raw identifiers or database access) and keep
   output as untrusted data through the same deterministic validation. Any future live provider

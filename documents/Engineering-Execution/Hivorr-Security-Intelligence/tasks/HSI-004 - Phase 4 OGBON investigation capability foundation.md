@@ -30,7 +30,7 @@ registered/validated but no AI output is generated.
 
 ## 2. Approved scope
 
-- Forward migration `20261230000100_security_add_investigation_foundation.sql`:
+- Forward migration `20261230000400_security_add_investigation_foundation.sql`:
   - `security.investigation_runs`: registered `ogbon` investigation runs linked to existing
     `security.events`, active `security.evidence` and optional `admin.cases`; fixed agent identity
     `ogbon`; truthful status/provider state; bounded input refs/reason; append-only audit.
