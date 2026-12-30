@@ -6511,7 +6511,7 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
       {
         status: 201,
         description:
-          "A new immutable ÒYE independent review record linked to the latest validated report version and active clean run evidence, with canonical SHA-256 review digest, bounded round and deterministic escalation; requires admin.security.review and separation from the report submitter; never executes AI or actions",
+          "A new immutable ÒYE independent review record linked to the latest validated report version and active clean run evidence, with an exact evidence set covered by the canonical SHA-256 review digest, bounded round and deterministic escalation; requires both admin.security.review and admin.security.read, separation from the report submitter and run registrant, rejects stale reports, blocks further report versions after a terminal ACCEPTED/REJECTED decision and never executes AI or actions",
         schema: investigationReviewViewResponse,
       },
     ],

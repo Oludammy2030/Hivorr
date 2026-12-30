@@ -276,6 +276,12 @@ describe("Phase 5 ÒYE independent review foundation domain", () => {
     expect(
       oyeReviewSemanticError({
         ...validReview,
+        evidenceRefs: [EVIDENCE_ID, EVIDENCE_ID],
+      }),
+    ).toContain("unique")
+    expect(
+      oyeReviewSemanticError({
+        ...validReview,
         validatedFindings: [
           {
             statement: "A finding citing unlisted evidence.",
@@ -394,6 +400,7 @@ describe("SecurityService Phase 5 OYE review foundation", () => {
         validatedFindings: [{ statement: "Unlisted evidence", evidenceRefs: [OTHER_EVIDENCE_ID] }],
       },
       { ...validReview, summary: "Observed connection from 203.0.113.10." },
+      { ...validReview, evidenceRefs: [EVIDENCE_ID, EVIDENCE_ID] },
     ]) {
       await expect(
         harness.service.submitOyeReview(

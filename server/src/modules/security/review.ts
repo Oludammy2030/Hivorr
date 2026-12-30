@@ -148,6 +148,9 @@ export function collectReviewEvidenceRefs(review: OyeReviewContent): readonly st
  */
 export function oyeReviewSemanticError(review: OyeReviewContent): string | null {
   if (review.evidenceRefs.length < 1) return "At least one evidence reference is required."
+  if (new Set(review.evidenceRefs).size !== review.evidenceRefs.length) {
+    return "Review evidence references must be unique."
+  }
   const allowed = new Set(review.evidenceRefs)
   for (const id of review.attackerAssessmentReview.evidenceRefs) {
     if (!allowed.has(id)) {

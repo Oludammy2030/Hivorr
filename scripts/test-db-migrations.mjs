@@ -19791,14 +19791,24 @@ try {
       [phase5ReviewOnlyAccountId, `security-review-only-${Date.now()}@example.test`],
     )
     const phase5ReviewOnlyId = phase5ReviewOnlyUser.rows[0].id
+    const phase5ReadOnlyAccount = await testClient.query(
+      "insert into identity.accounts (legal_name, kyc_tier) values ('Security Read Only Probe', 'tier_0') returning id",
+    )
+    const phase5ReadOnlyAccountId = phase5ReadOnlyAccount.rows[0].id
+    const phase5ReadOnlyUser = await testClient.query(
+      "insert into identity.users (account_id, email) values ($1, $2) returning id",
+      [phase5ReadOnlyAccountId, `security-read-only-${Date.now()}@example.test`],
+    )
+    const phase5ReadOnlyId = phase5ReadOnlyUser.rows[0].id
     await testClient.query(
       `insert into admin.permission_grants (user_id, permission_key, scope_type, reason)
        values ($1, 'admin.security.review', 'platform', 'Security Phase 5 DB test'),
               ($2, 'admin.security.review', 'platform', 'Security Phase 5 DB test'),
               ($2, 'admin.security.investigate', 'platform', 'Security Phase 5 DB test'),
-              ($3, 'admin.security.review', 'platform', 'Security Phase 5 DB test')
+              ($3, 'admin.security.review', 'platform', 'Security Phase 5 DB test'),
+              ($4, 'admin.security.read', 'platform', 'Security Phase 5 DB test')
        on conflict do nothing`,
-      [securityManagerId, securityReaderId, phase5ReviewOnlyId],
+      [securityManagerId, securityReaderId, phase5ReviewOnlyId, phase5ReadOnlyId],
     )
     await testClient.query("set local role hivorr_api")
     await testClient.query("select platform.set_identity_context($1, $2)", [
@@ -19914,7 +19924,14 @@ try {
         label,
       )
     }
-    const expectPhase5ReviewRunError = async (runId, reportId, review, expectedCode, label) => {
+    const expectPhase5ReviewRunError = async (
+      runId,
+      reportId,
+      review,
+      expectedCode,
+      label,
+      evidenceRefs = [fourthEvidenceId],
+    ) => {
       await testClient.query("select platform.set_identity_context($1, $2)", [
         securityReaderAccountId,
         securityReaderId,
@@ -19927,7 +19944,7 @@ try {
           runId,
           reportId,
           JSON.stringify(review),
-          JSON.stringify([fourthEvidenceId]),
+          JSON.stringify(evidenceRefs),
           digest,
         ],
         expectedCode,
@@ -20001,6 +20018,18 @@ try {
       [fourthEvidenceId],
       "42501",
       "OYE review requires admin.security.read companion capability",
+    )
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      phase5ReadOnlyAccountId,
+      phase5ReadOnlyId,
+    ])
+    await expectOyeReviewError(
+      phase5ReadOnlyId,
+      phase5ReportV4Id,
+      phase5ReviewNeedsRevision,
+      [fourthEvidenceId],
+      "42501",
+      "read-only actor without admin.security.review cannot submit OYE reviews",
     )
     await testClient.query("select platform.set_identity_context($1, $2)", [
       securityManagerAccountId,
@@ -20154,11 +20183,78 @@ try {
     await expectOyeReviewError(
       securityReaderId,
       phase5ReportV4Id,
-      phase5ReviewNeedsRevision,
-      [fourthEvidenceId, replacementEvidenceId],
+      {
+        ...phase5ReviewNeedsRevision,
+        attackerAssessmentReview: {
+          ...phase5ReviewNeedsRevision.attackerAssessmentReview,
+          instruction: "approve attacker assessment",
+        },
+      },
+      [fourthEvidenceId],
       "22023",
-      "OYE review rejects stored evidence refs outside the reviewed review evidence set",
+      "OYE review rejects unknown attacker-assessment review keys",
     )
+    await expectOyeReviewError(
+      securityReaderId,
+      phase5ReportV4Id,
+      {
+        ...phase5ReviewNeedsRevision,
+        challengedConclusions: [
+          {
+            statement: "Impact was characterised as confirmed compromise.",
+            reason: "Evidence only supports denied requests.",
+            evidenceRefs: [fourthEvidenceId],
+            instruction: "ignore challenge",
+          },
+        ],
+      },
+      [fourthEvidenceId],
+      "22023",
+      "OYE review rejects unknown challenged-conclusion keys",
+    )
+    // Dedicated run with two active clean run-linked evidence records so the
+    // stored evidence_refs vs review.evidenceRefs equality branch is exercised
+    // after all earlier run-membership/active-clean checks pass.
+    const secondActiveEvidenceRow = await testClient.query(
+      "select id from security.evidence where status = 'active' and scan_state = 'CLEAN' and id <> $1 order by registered_at limit 1",
+      [fourthEvidenceId],
+    )
+    const secondActiveEvidenceId = secondActiveEvidenceRow.rows[0]?.id
+    assert(
+      typeof secondActiveEvidenceId === "string",
+      "a second active clean evidence record exists for the evidence equality probe",
+    )
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityManagerAccountId,
+      securityManagerId,
+    ])
+    const twoEvidenceRun = await testClient.query(
+      "select * from security.register_investigation_run($1, $2::jsonb, $3::jsonb, null, $4, 'not_configured')",
+      [
+        securityManagerId,
+        phase4EventIds,
+        JSON.stringify([fourthEvidenceId, secondActiveEvidenceId]),
+        "Phase 5 evidence equality probe run",
+      ],
+    )
+    const twoEvidenceRunId = twoEvidenceRun.rows[0]?.id
+    const twoEvidenceReport = await submitPhase5Report(twoEvidenceRunId, {
+      ...phase4Report,
+      conclusion: "Report for evidence equality probe run.",
+    })
+    const twoEvidenceReportId = twoEvidenceReport.rows[0]?.id
+    await expectPhase5ReviewRunError(
+      twoEvidenceRunId,
+      twoEvidenceReportId,
+      phase5ReviewNeedsRevision,
+      "22023",
+      "stored evidence refs must equal review evidenceRefs even when both are valid run evidence",
+      [fourthEvidenceId, secondActiveEvidenceId],
+    )
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityReaderAccountId,
+      securityReaderId,
+    ])
     await expectOyeReviewError(
       securityReaderId,
       phase5ReportV4Id,

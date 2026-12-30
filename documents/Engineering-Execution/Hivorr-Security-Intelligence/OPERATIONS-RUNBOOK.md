@@ -348,12 +348,15 @@ modified by review.
   (`security_oye_review_registrant_forbidden`); the service and DB enforce both. The reviewer has
   read-only access to original evidence references and cannot edit the primary report/evidence.
 - Definer function `security.submit_oye_review(...)` enforces actor-bound
-  `admin.security.review` and `admin.security.read` (seeded to founder/governance_admin only), active
-  clean run evidence subset, exact evidence set/nested linkage, key-allowlisted strict structure,
+  `admin.security.review` and `admin.security.read`, active clean run evidence subset, exact
+  evidence set/nested linkage, key-allowlisted strict structure,
   sensitive-value guards, canonical digest verification via `security.oye_review_digest(jsonb)`
-  (execute granted to `hivorr_api` only) and round/terminal/revision rules. `hivorr_api` has
-  select-only table grants plus execute on these functions; `hivorr_worker` and `hivorr_readonly`
-  have no access to investigation review objects; forced RLS and guard triggers apply.
+  (execute granted to `hivorr_api` only) and round/terminal/revision rules. `admin.security.review`
+  is seeded to founder and governance_admin only (`admin.security.read` is also held by auditor);
+  the review endpoints are therefore operationally limited to holder roles with both capabilities.
+  `hivorr_api` has select-only table grants plus execute on these functions; `hivorr_worker` and
+  `hivorr_readonly` have no access to investigation review objects; forced RLS and guard triggers
+  apply.
 - Control-only API: `GET /v1/control/security/investigations/{id}/reviews` (`admin.security.read`,
   audited) and `POST /v1/control/security/investigations/{id}/reviews` (requires both
   `admin.security.review` and `admin.security.read`, rate-limited, audited; body contains `reportId`
