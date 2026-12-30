@@ -5,7 +5,7 @@
 | **Task ID** | `HSI-004` |
 | **Task title** | Phase 4 - ỌGBỌ́N investigation capability foundation (deterministic run/report/validation; provider invocation deferred) |
 | **Programme** | Hivorr Security Intelligence (HSI) |
-| **Status** | **IMPLEMENTED — internal deterministic foundation complete; independent specialist review pending; no external AI provider calls/credentials or production changes** |
+| **Status** | **REQUIRES_REVIEW — internal deterministic foundation implemented, verified and all specialist final reviews PASS; awaiting founder completion approval; no external AI provider calls/credentials or production changes** |
 | **Date** | 30 December 2026 |
 | **Priority** | High |
 | **GOV-09 class** | `[REVIEW]` — forward migration, investigation run/report schema, capability, report validation, AI provider seam |
