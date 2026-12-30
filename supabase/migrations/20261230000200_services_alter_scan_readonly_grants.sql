@@ -62,7 +62,8 @@ revoke all on services.fee_configurations,
   services.rating_summary
   from hivorr_readonly;
 
-create view services.readonly_public_service_listings as
+create view services.readonly_public_service_listings
+with (security_barrier = true) as
   select id,
          professional_account_id,
          title,
@@ -78,7 +79,8 @@ create view services.readonly_public_service_listings as
     from services.service_listings
    where status = 'PUBLISHED';
 
-create view services.readonly_public_jobs as
+create view services.readonly_public_jobs
+with (security_barrier = true) as
   select id,
          client_account_id,
          title,
@@ -94,7 +96,8 @@ create view services.readonly_public_jobs as
     from services.jobs
    where status = 'OPEN';
 
-create view services.readonly_public_fee_configurations as
+create view services.readonly_public_fee_configurations
+with (security_barrier = true) as
   select id,
          rate_bps,
          currency,
@@ -104,11 +107,11 @@ create view services.readonly_public_fee_configurations as
     from services.fee_configurations;
 
 comment on view services.readonly_public_service_listings is
-  'Public published service-listing projection for hivorr_readonly reporting; excludes drafts, paused, archived and private fields.';
+  'Deliberate owner-rights public projection for hivorr_readonly reporting; exposes only PUBLISHED listings and excludes drafts, paused, archived and private fields.';
 comment on view services.readonly_public_jobs is
-  'Public open job projection for hivorr_readonly reporting; excludes drafts, closed jobs and private account fields.';
+  'Deliberate owner-rights public projection for hivorr_readonly reporting; exposes only OPEN jobs and excludes drafts, closed jobs and private account fields.';
 comment on view services.readonly_public_fee_configurations is
-  'Fee configuration projection for hivorr_readonly reporting; excludes creator identity.';
+  'Deliberate owner-rights fee configuration projection for hivorr_readonly reporting; excludes creator identity.';
 
 revoke all on services.readonly_public_service_listings from public;
 revoke all on services.readonly_public_jobs from public;

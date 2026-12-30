@@ -52,6 +52,7 @@ as $$
        where ad.user_id = p_actor_user_id
          and ad.permission_key = p_permission
          and (ad.scope_type is null or ad.scope_type = 'platform')
+         and ad.revoked_at is null
          and (ad.expires_at is null or ad.expires_at > now())
     )
     and (
