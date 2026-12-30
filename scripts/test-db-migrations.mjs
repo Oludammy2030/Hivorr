@@ -849,6 +849,18 @@ try {
     )
   assert(accountGovernDenied, "account governance requires admin.user.manage")
 
+  await testClient.query("begin")
+  await testClient.query("select platform.set_identity_context($1, $2)", [accountId, userId])
+  const mismatchedActorPermission = await testClient.query(
+    "select admin.actor_holds_platform_permission($1, 'admin.user.manage') as allowed",
+    [actorId],
+  )
+  await testClient.query("rollback")
+  assert(
+    mismatchedActorPermission.rows[0]?.allowed === false,
+    "actor-bound admin helpers reject an actor parameter that differs from the session user",
+  )
+
   const notesTable = await testClient.query(
     "select 1 from information_schema.tables where table_schema = 'admin' and table_name = 'user_notes'",
   )
@@ -2950,7 +2962,10 @@ try {
       const held = await testClient.query(
         `select has_function_privilege('${role}', '${fn}', 'execute') as allowed`,
       )
-      assert(held.rows[0].allowed === true, `${role} may execute ${fn}`)
+      assert(
+        held.rows[0].allowed === (role === "hivorr_worker"),
+        `${role} ${role === "hivorr_worker" ? "may" : "cannot"} execute ${fn}`,
+      )
     }
   }
   const publicClaim = await testClient.query(
@@ -2971,6 +2986,15 @@ try {
   const firstScanId = await pendingEvidence("kyc/scan-one.pdf")
   await testClient.query("begin")
   await testClient.query("set local role hivorr_api")
+  await expectDbSqlState(
+    "select * from profile.claim_evidence_for_scan('worker-a', 10, 60000)",
+    [],
+    "42501",
+    "the api role cannot claim profile evidence for scanning",
+  )
+  await testClient.query("rollback")
+  await testClient.query("begin")
+  await testClient.query("set local role hivorr_worker")
   const apiClaim = await testClient.query(
     "select * from profile.claim_evidence_for_scan('worker-a', 10, 60000)",
   )
@@ -4466,7 +4490,20 @@ try {
     const readonlySelect = await testClient.query(
       `select has_table_privilege('hivorr_readonly', 'services.${table}', 'select') as allowed`,
     )
-    assert(readonlySelect.rows[0].allowed === true, `readonly may select services.${table}`)
+    assert(
+      readonlySelect.rows[0].allowed === false,
+      `readonly cannot select services.${table} directly`,
+    )
+  }
+  for (const view of [
+    "readonly_public_service_listings",
+    "readonly_public_jobs",
+    "readonly_public_fee_configurations",
+  ]) {
+    const viewSelect = await testClient.query(
+      `select has_table_privilege('hivorr_readonly', 'services.${view}', 'select') as allowed`,
+    )
+    assert(viewSelect.rows[0].allowed === true, `readonly may select services.${view}`)
   }
   for (const table of ["fee_configurations", "earnings_entries"]) {
     const insert = await testClient.query(
@@ -4552,9 +4589,6 @@ try {
     "identity.public_account_kyc_tier(uuid)",
     "profile.public_account_service_eligibility(uuid[])",
     "services.public_completed_client_engagement_count(uuid)",
-    "services.claim_evidence_for_scan(text, integer, bigint)",
-    "services.record_evidence_scan(uuid, text, text, text)",
-    "services.release_evidence_scan(uuid, text, text)",
     "services.deliverable_evidence_metadata(uuid)",
     "services.evidence_read_for_participant(uuid, uuid)",
     "services.reveal_due_reviews(uuid)",
@@ -4585,6 +4619,22 @@ try {
       [fn],
     )
     assert(grant.rows[0].allowed === true, `api may execute ${fn}`)
+  }
+  for (const fn of [
+    "services.claim_evidence_for_scan(text, integer, bigint)",
+    "services.record_evidence_scan(uuid, text, text, text)",
+    "services.release_evidence_scan(uuid, text, text)",
+  ]) {
+    const apiGrant = await testClient.query(
+      "select has_function_privilege('hivorr_api', $1, 'execute') as allowed",
+      [fn],
+    )
+    const workerGrant = await testClient.query(
+      "select has_function_privilege('hivorr_worker', $1, 'execute') as allowed",
+      [fn],
+    )
+    assert(apiGrant.rows[0].allowed === false, `api cannot execute ${fn}`)
+    assert(workerGrant.rows[0].allowed === true, `worker may execute ${fn}`)
   }
   for (const fn of [
     "services.due_milestone_releases(integer)",
@@ -5555,15 +5605,48 @@ try {
   assert(feeRows.rows[0].count === 0, "no fee configuration row is seeded")
 
   // Earnings projection write path and fee-revenue account provisioning (EP-03-031).
-  const otherLedgerEntry = await testClient.query(
-    "select id from finance.journal_entries where id <> $1 order by id limit 1",
-    [earningsLedgerEntryId],
+  let earningsWallet = await testClient.query(
+    `select id from finance.ledger_accounts
+      where kind = 'user_wallet' and owner_type = 'account'
+        and owner_id = $1 and currency = 'NGN'
+      limit 1`,
+    [svcProfessionalId],
+  )
+  if (earningsWallet.rowCount === 0) {
+    earningsWallet = await testClient.query(
+      `insert into finance.ledger_accounts (kind, owner_type, owner_id, currency)
+       values ('user_wallet', 'account', $1, 'NGN')
+       returning id`,
+      [svcProfessionalId],
+    )
+  }
+  const earningsCounterAccount = await testClient.query(
+    `select id from finance.ledger_accounts
+      where currency = 'NGN' and is_active = true and id <> $1
+      order by id limit 1`,
+    [earningsWallet.rows[0].id],
   )
   assert(
-    otherLedgerEntry.rowCount === 1,
-    "another ledger entry exists for the earnings function probe",
+    earningsCounterAccount.rowCount === 1,
+    "a counter ledger account exists for the earnings probe",
   )
-  const earningsProbeLedgerEntryId = otherLedgerEntry.rows[0].id
+  await testClient.query("begin")
+  const earningsProbeEntry = await testClient.query(
+    `insert into finance.journal_entries
+       (kind, reference, currency, activity_id, idempotency_key)
+     values ('escrow_release', $1, 'NGN', 'services.hire', $2)
+     returning id`,
+    [`SVC-REL-PROBE-${Date.now()}`, `svc-rel-probe-${Date.now()}`],
+  )
+  const earningsProbeLedgerEntryId = earningsProbeEntry.rows[0].id
+  await testClient.query(
+    `insert into finance.postings
+       (entry_id, ledger_account_id, direction, amount, currency, activity_id)
+     values ($1, $2, 'debit', 950.0000, 'NGN', 'services.hire'),
+            ($1, $3, 'credit', 950.0000, 'NGN', 'services.hire')`,
+    [earningsProbeLedgerEntryId, earningsWallet.rows[0].id, earningsCounterAccount.rows[0].id],
+  )
+  await testClient.query("commit")
 
   await testClient.query("begin")
   await testClient.query("set local role hivorr_api")
@@ -5583,13 +5666,25 @@ try {
   await testClient.query("savepoint earnings_function_conflict")
   try {
     await testClient.query(
-      `select services.record_earnings_entry($1, $2, $3, $4, 'NGN', 1000.0000, 100.0000, 900.0000)`,
+      `select services.record_earnings_entry($1, $2, $3, $4, 'NGN', 1050.0000, 100.0000, 950.0000)`,
       [earningsProbeLedgerEntryId, svcEngagementId2, svcMilestoneId, svcProfessionalId],
     )
   } catch (error) {
     conflictingEarningsRejected = error?.code === "23514"
     await testClient.query("rollback to savepoint earnings_function_conflict")
   }
+  await expectDbSqlState(
+    `select services.record_earnings_entry($1, $2, $3, $4, 'NGN', 100.0000, 0.0000, 100.0000)`,
+    [earningsLedgerEntryId, svcEngagementId2, svcMilestoneId, svcProfessionalId],
+    "22023",
+    "record_earnings_entry rejects a non-release ledger entry",
+  )
+  await expectDbSqlState(
+    `select services.record_earnings_entry($1, $2, $3, $4, 'NGN', 100.0000, 0.0000, 100.0000)`,
+    [earningsProbeLedgerEntryId, svcEngagementId2, svcMilestoneId, svcProfessionalId],
+    "22023",
+    "record_earnings_entry rejects a mismatched payee wallet debit",
+  )
   await testClient.query("rollback")
   assert(
     recordedEarnings.rows[0]?.id && recordedEarnings.rows[0].id === replayedEarnings.rows[0]?.id,
@@ -6003,6 +6098,44 @@ try {
       outsiderClientEligibility.rows[0]?.hire_active === true,
     "public profile eligibility reports the client Hire activation",
   )
+  await testClient.query("reset role")
+  await testClient.query("update identity.users set status = 'suspended' where account_id = $1", [
+    svcProfessionalId,
+  ])
+  await testClient.query("set role hivorr_api")
+  const suspendedProfessionalEligibility = await testClient.query(
+    "select offer_active, hire_active, identity_approved, trade_approved from profile.public_account_service_eligibility(array[$1::uuid])",
+    [svcProfessionalId],
+  )
+  await testClient.query("reset role")
+  await testClient.query("update identity.users set status = 'active' where account_id = $1", [
+    svcProfessionalId,
+  ])
+  assert(
+    suspendedProfessionalEligibility.rows[0]?.offer_active === false &&
+      suspendedProfessionalEligibility.rows[0]?.identity_approved === false &&
+      suspendedProfessionalEligibility.rows[0]?.trade_approved === false,
+    "suspended user accounts are ineligible for discovery and release earnings",
+  )
+  await testClient.query("update identity.accounts set status = 'suspended' where id = $1", [
+    svcProfessionalId,
+  ])
+  await testClient.query("set role hivorr_api")
+  const suspendedAccountEligibility = await testClient.query(
+    "select offer_active, identity_approved, trade_approved from profile.public_account_service_eligibility(array[$1::uuid])",
+    [svcProfessionalId],
+  )
+  await testClient.query("reset role")
+  await testClient.query("update identity.accounts set status = 'active' where id = $1", [
+    svcProfessionalId,
+  ])
+  await testClient.query("set role hivorr_api")
+  assert(
+    suspendedAccountEligibility.rows[0]?.offer_active === false &&
+      suspendedAccountEligibility.rows[0]?.identity_approved === false &&
+      suspendedAccountEligibility.rows[0]?.trade_approved === false,
+    "suspended or closed accounts are ineligible for discovery and release earnings",
+  )
   const outsiderClientCompletedCount = await testClient.query(
     "select services.public_completed_client_engagement_count($1::uuid) as count",
     [svcClientId],
@@ -6078,6 +6211,12 @@ try {
     [svcMilestoneId],
   )
   assert(ownMilestone.rows[0].count === 1, "a party reads the engagement milestones")
+  await expectDbSqlState(
+    `select services.appointment_overlap_exists($1::uuid, $2::uuid, now(), now() + interval '1 hour', null)`,
+    [svcProfessionalId, svcOutsiderId],
+    "42501",
+    "appointment overlap rejects account pairs without an engagement",
+  )
   const ownDeliverable = await testClient.query(
     "select count(*)::int as count from services.deliverables where id = $1",
     [svcDeliverableId],
@@ -6362,7 +6501,10 @@ try {
         "select has_function_privilege($1, $2, 'execute') as allowed",
         [role, fn],
       )
-      assert(grant.rows[0].allowed === true, `${role} may execute ${fn}`)
+      assert(
+        grant.rows[0].allowed === (role === "hivorr_worker"),
+        `${role} ${role === "hivorr_worker" ? "may" : "cannot"} execute ${fn}`,
+      )
     }
     const publicGrant = await testClient.query(
       "select has_function_privilege('public', $1, 'execute') as allowed",
@@ -6598,6 +6740,8 @@ try {
   }
   assert(nonSenderAttachmentRejected, "only the message sender can attach files")
 
+  await testClient.query("reset role")
+  await testClient.query("set role hivorr_worker")
   const claimedAttachments = await testClient.query(
     "select id from messaging.claim_attachments_for_scan($1, 10, 60000)",
     ["db-probe"],
@@ -6614,6 +6758,8 @@ try {
     recordedAttachment.rows[0]?.state === "CLEAN",
     "messaging attachment scan records a verdict",
   )
+  await testClient.query("reset role")
+  await testClient.query("set role hivorr_api")
 
   await testClient.query("select platform.set_identity_context($1, $2)", [
     svcOutsiderId,
@@ -11691,10 +11837,14 @@ try {
       [signature],
     )
     const row = metadata.rows[0]
+    const apiAllowed =
+      !signature.includes("claim_evidence_for_scan") &&
+      !signature.includes("record_evidence_scan") &&
+      !signature.includes("release_evidence_scan")
     assert(
       row?.secdef === true &&
         row?.pinned === true &&
-        row?.api_execute === true &&
+        row?.api_execute === apiAllowed &&
         row?.readonly_execute === false &&
         row?.worker_execute === workerAllowed,
       `${signature} is security definer with pinned search_path and least-privilege execute`,
