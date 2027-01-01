@@ -46,6 +46,7 @@ import { IdentityController } from "./modules/identity/identity.controller"
 import { IdentityService } from "./modules/identity/identity.service"
 import { SessionController } from "./api/session.controller"
 import { ActivityController } from "./api/activity.controller"
+import { HubModulesController } from "./api/hub-modules.controller"
 import { AuditController } from "./api/audit.controller"
 import { EngineeringController } from "./api/engineering.controller"
 import { SecurityController } from "./api/security.controller"
@@ -176,6 +177,7 @@ import {
   TRACKING_STREAM_OPTIONS,
 } from "./modules/logistics"
 import { PaymentProviderSettingsService } from "./modules/platform/payment-provider-settings.service"
+import { ModuleRegistryService } from "./modules/platform/module-registry.service"
 import { GEO_PROVIDER, GeoService } from "./modules/platform"
 import type { GeoProvider } from "./modules/platform"
 
@@ -189,6 +191,7 @@ export class AppModule {
         IdentityController,
         SessionController,
         ActivityController,
+        HubModulesController,
         AuditController,
         EngineeringController,
         SecurityController,
@@ -444,6 +447,7 @@ export class AppModule {
         { provide: TRACKING_STREAM_OPTIONS, useValue: TRACKING_STREAM_DEFAULTS },
         { provide: TRACKING_STREAM_NOTIFIER, useExisting: LogisticsTrackingStreamService },
         PaymentProviderSettingsService,
+        ModuleRegistryService,
         LedgerService,
         WalletService,
         EscrowService,

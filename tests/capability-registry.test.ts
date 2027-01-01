@@ -33,6 +33,7 @@ function allowedContextFor(capability: CapabilityId): AccessContext {
     environment: "staging",
     grants: rule.grant ? [rule.grant] : [],
     activities: rule.activity ? [rule.activity] : [],
+    modules: rule.module ? [rule.module] : [],
     verification: approvedLanes(rule),
     kycTier: rule.kyc ? "tier_1" : "tier_0",
     adminPermissions: rule.permission ? [rule.permission] : [],
@@ -68,6 +69,7 @@ function denyVariants(capability: CapabilityId, allowed: AccessContext): AccessC
     variants.push({ ...allowed, businessApproved: true })
   }
   if (rule.activity) variants.push({ ...allowed, activities: [] })
+  if (rule.module) variants.push({ ...allowed, modules: [] })
   const lanes = requiredLanes(rule)
   if (lanes.length > 0) {
     variants.push({ ...allowed, verification: {} })
