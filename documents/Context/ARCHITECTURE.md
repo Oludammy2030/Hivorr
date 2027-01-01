@@ -1120,10 +1120,13 @@ Rules:
 
 ### 9.2 Modules
 
-**[DECIDED]** Twelve modules (Engineering Update Management added by founder decision D-UPD-01,
+**[DECIDED]** Fourteen modules (Engineering Update Management added by founder decision D-UPD-01,
 26 December 2026; Hivorr Security Intelligence `security` module and schema added by founder
-decision HSI-002, 29 December 2026). Each owns its schema, its tables, its domain rules, and its
-public interface. A module never reads another module's tables directly.
+decision HSI-002, 29 December 2026; **Hivorr Lab `lab` and Hivorr Grow `grow` added by founder
+planning approval of 30 December 2026 / EES v2.2 Amendment B — FAR-20**). Each owns its schema, its
+tables, its domain rules, and its public interface. A module never reads another module's tables
+directly. Lab (`EP-09`, `Not started`) and Grow (`EP-10`, `Conditional`) are top-level
+module-capability environments, not additional Explore/Earn activities.
 
 | # | Module | Schema | Owns | Depends on |
 | --- | --- | --- | --- | --- |
@@ -1139,6 +1142,8 @@ public interface. A module never reads another module's tables directly.
 | 10 | **Shared Platform Services** | `platform` | taxonomy registry, feature flags, media, search, audit log, reference numbers, geo | — |
 | 11 | **Engineering Update Management** | `engineering` | software inventory, SBOM imports, advisory observations, registry release observations, source health, monitor and alert job leases, engineering update-decision and risk-acceptance records, founder Telegram alert and daily-digest delivery state (`engineering.telegram_alerts`), read-only GitHub release/deployment evidence snapshots (`engineering.release_evidence`) | Admin approval engine (`admin.approval_requests`/`admin.decide_approval`, typed engineering actions), Identity (actor display snapshots), Telegram Bot API (fixed-origin outbound founder operational alerts only), GitHub REST API (fixed-origin read-only GET release/deployment evidence only), and read-only/decision Control Portal surfaces |
 | 12 | **Hivorr Security Intelligence (HSI)** | `security` | bounded append-only security events (`security.events`), private R2 security evidence metadata with SHA-256 and scan state (`security.evidence`), append-only evidence access audit (`security.evidence_access`), approved deterministic defensive rule catalogue (`security.defensive_rules`) and append-only defensive action decisions (`security.defensive_actions`), registered ỌGBỌ́N investigation runs (`security.investigation_runs`), immutable validated report versions (`security.investigation_reports`) and immutable ÒYE independent review records (`security.investigation_reviews`); Phases 2–5 foundation only | Identity and governance authority (`admin.security.read`/`admin.security.manage`/`admin.security.investigate`/`admin.security.review`), platform audit log, existing private R2 storage and ClamAV scanner worker patterns, fail-closed AI provider adapter seam, and capability-gated Control Portal API/client surface |
+| 13 | **Hivorr Lab** (planning-approved 30 Dec 2026; EP-09 `Not started`) | `lab` | Lab projects, templates, brand kits, generation/export jobs, asset metadata, versioning and provenance records | Identity, Profile, Platform (storage/audit/outbox), Finance (if billed), shared AI foundation and approved provider adapters |
+| 14 | **Hivorr Grow** (planning-approved 30 Dec 2026; EP-10 `Conditional`) | `grow` | business growth context references, research jobs/reports, campaign plans, social connection/token metadata, measurement records | Identity, Profile, Market/Services read contracts, Lab asset contracts, Platform, shared AI foundation, approved social adapters |
 
 **Two additions to the previous list**, both consequences of §4: staff scopes and partner programme
 records live in module 9 (governance), and **geo** is named explicitly in module 10 rather than
@@ -2593,7 +2598,7 @@ so there is one list, not three.
 | 17 | **Hosting platform, DNS provider, TLS issuance** — **DECIDED 7 November 2026:** Cloudflare for DNS, TLS and the edge (Pages for the static bundles), and Fly.io for the API and worker runtime. All eight hostnames sit behind the Cloudflare edge; `/api/*` is proxied same-origin from the edge to the Fly.io origin. TLS is provider-managed at the edge; HSTS without `preload`. The three privileged staging hosts are flattened to first-level names (§16.4 #26). | §4.8, §4.9 | Founder + architect | new; EP-01 entry record §5 |
 | 18 | **Map / geo provider** | Errand and logistics dispatch | Founder | §9.14 |
 | 19 | **Mobile** — PWA first, or React Native | §19 (removed — see changelog) | Founder | old #8 |
-| 20 | **AI scope** — out of launch scope, or a specific surface | Any AI module | Founder | old #9 |
+| 20 | **AI scope** — **APPROVED FOR PLANNING 30 December 2026:** first bounded surface is Hivorr Lab text/image generation (Lab MVP: flyers/graphics, PDF/documents, product-to-creative; promo video/audio deferred); shared AI foundation minimum fail-closed slice approved for planning. **Still OPEN:** specific provider(s)/model, data-processing basis, residency, retention and commercial model — live provider calls and user-facing AI generation remain blocked until resolved (and EP-06 entry gate or founder-approved re-scope). HSI security AI remains separate; ÌMỌ̀ runtime remains Phase 4. | Any AI module/live AI surface | Founder | old #9; founder planning approval 30 Dec 2026 |
 | 21 | **Admin access path** — how Admin and Super Admin are granted; is the prototype entry point removed in all builds | §7.2 | Founder | matrix #11 |
 | 22 | **Team size and ops capacity** | How much managed infrastructure to buy | Founder | old #11 |
 | 23 | **Self-dealing exceptions** | §6.7 | Founder | matrix #14 |

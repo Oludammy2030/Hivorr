@@ -3,9 +3,9 @@
 | Field | Value |
 | --- | --- |
 | **Document** | `documents/Engineering-Execution/Engineering-Execution-Structure/ENGINEERING_EXECUTION_STRUCTURE.md` |
-| **Version** | 2.0 |
-| **Date** | 4 November 2026 |
-| **Status** | **APPROVED — 4 November 2026.** Binding. |
+| **Version** | 2.2 |
+| **Date** | 30 December 2026 |
+| **Status** | **APPROVED — 4 November 2026; Amendment A (v2.1) and Amendment B (v2.2) approved 30 December 2026.** Binding. |
 | **Owner** | Founder (AfriNova) for phase approval, launch approval and production release. Architect for phase content, sequencing and technical gates. |
 | **Applies to** | Every human contributor and every AI coding agent that plans, builds, reviews, tests, releases or reports on Hivorr engineering work. |
 | **Supersedes** | `ENGINEERING_EXECUTION_STRUCTURE.md` version 1.0 (199 lines, supplied as an attachment, never in this repository). The attached original is not modified. |
@@ -49,6 +49,21 @@
 > or their approvers, §8 work-package identifier rules, or §9 status vocabulary. It applies to tasks
 > started after v1.1 approval; tasks already in progress under v1.0 remain governed by v1.0 unless the
 > founder directs otherwise.
+>
+> **Amendment A — version 2.1, approved 30 December 2026.** Introduces the `FND-<nnn>` cross-phase
+> workstream identifier for the Shared Foundations programme with its own founder-approved workstream
+> entry gate (no EP phase entry gate is currently available); recognises the existing `CP`, `HSI` and
+> `EP-UPD` programme exceptions; records the EP-06 `[RESERVED]` boundary for the fail-closed shared AI
+> foundation minimum slice; and reconciles the §6 phase statuses with the recorded G0–G5 evidence.
+> No phase was opened or closed and no `[OPEN]` decision was settled by this amendment.
+>
+> **Amendment B — version 2.2, approved 30 December 2026.** Adds **EP-09 Hivorr Lab** (`Not started`)
+> and **EP-10 Hivorr Grow** (`Conditional`) after EP-08 as top-level module-capability phases
+> (not seventh/eighth activities). Both depend on EP-01–EP-04, not on EP-05–EP-08; EP-10 depends on
+> EP-09. It records that the founder may authorise EP-09/EP-10 before EP-05 while EP-05's entry gate
+> is unmet, preserving the §3.4 one-phase-in-build limit, and that live AI provider calls or
+> user-facing AI generation remain subject to EP-06's entry gate unless explicitly re-scoped by the
+> founder. No phase was opened and no `[OPEN]` decision was settled by this amendment.
 
 ---
 
@@ -408,18 +423,27 @@ EP-00  Execution Readiness            (prerequisite — toolchain, lockfile, fir
               │     └── EP-04  Three-Party Commerce Orchestration Engine
               │           │        (+ Errand, + shared request pool)
               │           │
-              │           └── EP-05  Logistics & Delivery Network Engine
-              │                 │
-              │                 └── EP-06  AI Intelligence & Automation  [RESERVED]
-              │                       │
-              │                       └── EP-07  Platform Ecosystem      [CONDITIONAL]
-              │                             │
-              │                             └── EP-08  Global Scale      [CONDITIONAL]
+              │           ├── EP-05  Logistics & Delivery Network Engine
+              │           │     │
+              │           │     └── EP-06  AI Intelligence & Automation  [RESERVED]
+              │           │           │
+              │           │           └── EP-07  Platform Ecosystem      [CONDITIONAL]
+              │           │                 │
+              │           │                 └── EP-08  Global Scale      [CONDITIONAL]
+              │           │
+              │           ├── EP-09  Hivorr Lab (module capability)      [Not started]
+              │           │     │
+              │           │     └── EP-10  Hivorr Grow (module capability) [CONDITIONAL]
 ```
 
 **[PROPOSED]** `[RESERVED]` means the phase may never be built and nothing is built in advance for
 it. `[CONDITIONAL]` means the phase is a roadmap option with a named precondition; it is not a
 commitment and no work is scheduled for it.
+
+**v2.2 ordering note (Amendment B).** EP-09 and EP-10 depend on EP-01–EP-04, not on EP-05–EP-08.
+The founder may authorise EP-09 (or an approved `FND` workstream task) before EP-05 while EP-05's
+entry gate is unmet. This does not change the EP-01 → EP-08 sequence, EP-05's dependency on EP-04,
+or the §3.4 rule that at most one phase is `In build` at a time.
 
 ### 6.2 EP-00 — Execution Readiness
 
@@ -437,7 +461,7 @@ commitment and no work is scheduled for it.
 | **Exit gate** | A clean clone installs from the frozen lockfile, typechecks, lints and runs the test command green in CI; `main` is protected; the first commit exists and is tagged `v0.0.1-bootstrap`; the pipeline is green on that commit. |
 | **Evidence of completion** | CI run URL on the first commit; lockfile diff reviewed and committed; `pnpm typecheck` output; the protected-branch setting; the tagged commit SHA. |
 | **Priority** | Critical — blocks every phase |
-| **Status** | `Ready` |
+| **Status** | `Closed` — G5 signed 2026-11-07 (`EP-00-011` G5 closure record) |
 
 **Why this phase exists.** v1 assumed the foundation was already in place and reported it as "In
 Progress". It is not in place: there are zero commits, no test runner and a stale lockfile. Starting
@@ -464,6 +488,8 @@ defined by maturity gates. The correct mapping is:
 | EP-06 AI Intelligence & Automation | Phase 2 → 5 | Optional; retention must not depend on it |
 | EP-07 Platform Ecosystem | Phase 5 | A roadmap option requiring API stability and demand |
 | EP-08 Global Scale | Phase 4 → 5 | Requires the multi-currency decision and a durable home market |
+| EP-09 Hivorr Lab | Phase 1 → 2 (business) | Module-capability creative/productivity environment; depends on EP-01–EP-04 and approved shared foundations, not EP-05 |
+| EP-10 Hivorr Grow | Phase 2 (business) | Conditional business-growth environment; depends on EP-09 Lab contracts and separate scope/eligibility approval |
 
 **[PROPOSED]** The mapping is directional, not a schedule. An engineering phase does not entitle the
 business to skip a business gate, and a business gate does not require an engineering phase that the
@@ -485,7 +511,7 @@ gate does not use.
 | **Exit gate** | One vertical slice works end to end on staging: sign in → session issued for the correct audience → a capability check denies and allows correctly → the action writes an audit record. Typecheck, lint and tests are green in CI. The visual regression baseline is approved by the founder. Staging runs the same artifact digest as the candidate release. |
 | **Evidence of completion** | CI run; staging URL and artifact digest; the allow/deny test pair for the capability check; the audit record; the approved visual baseline; the migration that created the schemas, reviewed per §12.4. |
 | **Priority** | Critical — blocks all product phases |
-| **Status** | `Not started` |
+| **Status** | `Closed` — G5 signed 2026-11-15 (`EP-01-072` G5 closure record) |
 
 **Why this phase must occur first.** Every later phase depends on the module boundary, the
 capability check and the audit trail. A defect in any of the three is inherited by every phase above
@@ -508,7 +534,7 @@ regression gate is how visual drift begins — and the prototype is the only UI 
 | **Exit gate** | A test account can register, submit evidence for each lane, be reviewed in `control.`, and reach `APPROVED` or `REJECTED` with an audit trail. The ledger balances under property-based invariant tests. A sandbox deposit is matched by payer name and posted to the ledger; a mismatched payer is rejected. A payout to an unbound or unverified account is refused by the service layer and by RLS independently. The VFD adapter passes its sandbox certification. |
 | **Evidence of completion** | Lane state-machine tests including every deny branch; ledger invariant report; VFD sandbox certification record; reconciliation report; `control.` review-flow E2E test; the RLS test proving the second line of defence. |
 | **Priority** | Critical — blocks all marketplace phases |
-| **Status** | `Not started` |
+| **Status** | `Closed` — G5 signed 2026-12-20 (`EP-02-073` G5 closure record) |
 
 **Why this phase must occur at this stage.** Trust infrastructure must exist before the first
 transaction, not alongside it. A verification lane that is retrofitted after money moves cannot
@@ -540,7 +566,7 @@ same: their invariants are cheap to prove on an empty system and expensive to pr
 | **Exit gate** | A complete cycle runs on staging with the sandbox provider: professional publishes → requester discovers → contract → milestone → escrow → release → review. Every deny path is proven by test: unverified professional cannot publish; `tier_0` cannot withdraw; a non-party cannot read the contract. No financial calculation exists in client code. |
 | **Evidence of completion** | E2E run of the full cycle on staging; the deny-path test set; the OpenAPI contract for the services module; a reconciliation statement showing escrow in, release out and platform fee; the visual regression pass for every touched screen. |
 | **Priority** | High — first revenue-capable flow |
-| **Status** | `Not started` |
+| **Status** | `Closed` — G5 signed 2026-12-21 (`EP-03-063` G5 closure record) |
 
 **Why this phase must occur at this stage.** It is the lowest-complexity marketplace flow: no
 physical fulfilment, no third party, no split arithmetic. It proves the trust and ledger work of
@@ -568,7 +594,7 @@ belongs in EP-04, not here.
 | **Exit gate** | Buy: order → payment → dispatch → delivery → split → settlement reconciles to the ledger, with the platform fee, seller payout and rider payout each proven by invariant tests. Errand: create → match → complete → settle, with the same evidence. Cancellation and refund paths return the ledger to balance. A rider without an `APPROVED` logistics lane cannot see or accept a dispatch. |
 | **Evidence of completion** | E2E runs for buy and errand on staging; the split invariant report; the reconciliation statement for a multi-payee order; deny-path tests for seller and logistics lanes; the dispatch eligibility test; the visual regression pass. |
 | **Priority** | High — increases transaction frequency and addressable market |
-| **Status** | `Not started` |
+| **Status** | `Closed` — G5 signed 2026-12-26 (`EP-04-063` G5 closure record) |
 
 **Why this phase must occur at this stage.** Multi-party settlement is the point where financial
 defects become expensive: three payees, one payment, and a refund path that must unwind all three.
@@ -683,15 +709,24 @@ architecture before it is settled would encode an assumption into the schema.
 
 | Phase | Name | Roadmap phase | Priority | Depends on | Status |
 | --- | --- | --- | --- | --- | --- |
-| EP-00 | Execution Readiness | 0 | Critical | — | `Ready` |
-| EP-01 | Core Platform Foundation & Infrastructure | 0 → 1 | Critical | EP-00 | `Not started` |
-| EP-02 | Trust, Identity & Financial Integrity Engine | 0 → 1 | Critical | EP-01 | `Not started` |
-| EP-03 | Two-Party Transaction Engine & Professional Services | 1 | High | EP-01, EP-02 | `Not started` |
-| EP-04 | Three-Party Commerce Orchestration Engine | 1 → 2 | High | EP-01, EP-02, EP-03 | `Not started` |
+| EP-00 | Execution Readiness | 0 | Critical | — | `Closed` — G5 2026-11-07 (`EP-00-011`) |
+| EP-01 | Core Platform Foundation & Infrastructure | 0 → 1 | Critical | EP-00 | `Closed` — G5 2026-11-15 (`EP-01-072`) |
+| EP-02 | Trust, Identity & Financial Integrity Engine | 0 → 1 | Critical | EP-01 | `Closed` — G5 2026-12-20 (`EP-02-073`) |
+| EP-03 | Two-Party Transaction Engine & Professional Services | 1 | High | EP-01, EP-02 | `Closed` — G5 2026-12-21 (`EP-03-063`) |
+| EP-04 | Three-Party Commerce Orchestration Engine | 1 → 2 | High | EP-01, EP-02, EP-03 | `Closed` — G5 2026-12-26 (`EP-04-063`) |
 | EP-05 | Logistics & Delivery Network Engine | 2 → 3 | Medium-High | EP-04 | `Not started` |
 | EP-06 | AI Intelligence & Automation Framework | 2 → 5 | Low | EP-03, EP-04 | `Reserved` |
 | EP-07 | Platform Ecosystem & Integration Framework | 5 | Low | EP-01…EP-05 | `Conditional` |
 | EP-08 | Global Scale & Multi-Region Infrastructure | 4 → 5 | Long-term | EP-01…EP-05 | `Conditional` |
+| EP-09 | Hivorr Lab | 1 → 2 (business) | High | EP-01…EP-04; FND shared foundations | `Not started` |
+| EP-10 | Hivorr Grow | 2 (business) | Medium (conditional) | EP-09; separate scope/eligibility approval | `Conditional` |
+
+*Status reconciliation (v2.1, 30 December 2026).* The statuses above replace the 4 November 2026
+starting-position statuses (`§4.2`) with the recorded G5 evidence. Phase closure is through G5; the
+closure records are `documents/Task-Implementation/EP-00/EP-00-011 - G5 phase closure record.md`,
+`documents/Engineering-Execution/Engineering-Phase-Records/EP-01/EP-01-G5-CLOSURE.md`,
+`EP-02/EP-02-G5-CLOSURE.md`, `EP-03/EP-03-G5-CLOSURE.md`, and `EP-04/EP-04-G5-CLOSURE.md`.
+EP-05 has not been opened; its entry gate remains unmet.
 
 **Activities covered, with no gaps.** Every one of the six approved activities is owned by exactly
 one phase:
@@ -707,6 +742,59 @@ one phase:
 
 **[PROPOSED]** This table is a completeness check, not a launch commitment. Which activities ship at
 launch is BD-D04 and `ARCHITECTURE.md` §16.4 #3, both **[OPEN]**.
+
+**EP-09 and EP-10 are not activities.** Hivorr Lab (EP-09) and Hivorr Grow (EP-10) are top-level
+module-capability environments (`lab.*`, `grow.*`) on the existing unified account, recorded by
+founder planning approval of 30 December 2026 (FAR-20). They are not additions to the six approved
+Explore/Earn activities, and the module-list/permission-matrix amendments required to record this
+must be approved before EP-09 implementation begins.
+
+### 6.13 EP-09 — Hivorr Lab
+
+| Attribute | Detail |
+| --- | --- |
+| **Phase ID** | EP-09 |
+| **Phase name** | Hivorr Lab |
+| **Engineering objective** | Build the AI-powered creative and productivity studio as a standalone top-level module environment with its own workspace, templates, brand kits, async generation/export and an asset library, usable by businesses (primary) and individuals. |
+| **Business capability enabled** | Approved Lab MVP: flyers/graphics, PDF/document/proposal/report creation, product-to-creative workflow for sellers, portfolio/proposal materials for professionals. Promo video and audio are deferred. |
+| **Roadmap phase served** | Business Roadmap Phase 1 → 2 (mapped directionally) |
+| **Scope — in** | `lab` module/schema and public service contract; `lab.*` capabilities; `/lab` route family under `hivorr.com`; Lab workspace UI/navigation; project/template/brand-kit/asset-library models; async generation/export jobs using worker/outbox; deterministic template/layout/rendering and HD export pipeline; provider-neutral generation via the shared AI foundation (FND-003) and approved provider adapters; human approval before publish/export; contextual entry points (seller product creative, professional portfolio/proposal) under FAR-23; audit, cost metering, permissions and consent as approved. |
+| **Scope — out** | Any new account/auth system, wallet or subdomain; the six existing activities; Hub module cards (deferred registry task); Grow features (EP-10); live AI providers without approval; video/audio modalities (deferred); scholarship of unrestricted AI autonomy over pricing/ranking/authorisation. |
+| **Depends on** | EP-01, EP-02, EP-03, EP-04; approved Shared Foundations workstream outputs (at minimum module capability/registry `FND-001`, contracts `FND-002`, fail-closed AI seam `FND-003`, consent/retention design `FND-004` where applicable). **Not EP-05–EP-08.** |
+| **Entry gate** | Founder-approved Lab implementation plan and first task packages under protocol v1.1; module/schema and capability/permission-matrix amendment recorded; `FND` foundations available as required; rendering/export approach and dependency review approved; for any live AI provider call or user-facing generation, EP-06's entry gate (§6.9) must be met or a founder-approved re-scope recorded; commercial model decided if paid features are included. |
+| **Exit gate** | An authorised user can create a professional flyer/document from a new or selected storefront product without re-uploading data, with brand kit applied and HD export, and save/re-edit the project; approval gate recorded before publish/export; capability/ownership/consent deny paths tested; cost/audit metering per job; six activity flows and existing shells unchanged; visual regression pass for touched screens; staging evidence. |
+| **Evidence of completion** | Approved task execution records and independent reviews; migration/RLS/OpenAPI diffs; E2E on staging; deny-path tests; audit/cost evidence; visual regression pass; founder G5 closure record. |
+| **Priority** | High — strategic business/individual creative productivity module |
+| **Status** | `Not started` |
+
+**Why EP-09 is separate from EP-06.** EP-06 is the reserved general AI assistance phase with its own
+entry gate and write-free scope. EP-09 delivers the Lab module environment; its AI features must
+still respect EP-06's reserved boundaries unless the founder explicitly records a re-scope or meets
+EP-06's entry gate. Deterministic Lab capabilities (templates, layout/rendering/export, asset
+library) do not require EP-06 to open.
+
+### 6.14 EP-10 — Hivorr Grow `[CONDITIONAL]`
+
+| Attribute | Detail |
+| --- | --- |
+| **Phase ID** | EP-10 |
+| **Phase name** | Hivorr Grow |
+| **Engineering objective** | Build the AI-powered business growth and intelligence environment that researches, analyses, plans campaigns, requests creative from Lab and measures performance for authorised businesses. |
+| **Business capability enabled** | Growth intelligence for verified businesses/sellers/professionals: market/competitor research, performance insights, campaign planning, Lab creative requests, authorised distribution and measurement. Eligibility for ordinary users remains a founder decision. |
+| **Roadmap phase served** | Business Roadmap Phase 2 (mapped directionally) |
+| **Scope — in** | `grow` module/schema and public contract; `grow.*` capabilities; `/grow` route family; business-context access through public module contracts/read models; research workspace with cited sources; insights/opportunity reports; campaign plans; `CampaignCreativeRequest` → Lab asset flow; social platform OAuth connection/publish/measurement adapters with explicit per-account authorisation and approval; cost/audit/monitoring/consent. |
+| **Scope — out** | Creative design/generation/editing (owned by Lab); ranking/pricing/escrow/authorisation decisions; social posting without explicit approval; implementation of social integrations before separate third-party approval; Hub module cards; cross-account data access. |
+| **Depends on** | EP-09 (Lab contracts/asset flow); EP-01–EP-04; approved Shared Foundations outputs; separate founder approval of Grow scope/eligibility (FAR-02). |
+| **Entry gate** | Founder approval of Grow scope and eligibility; Lab contracts/service available; social platform and OAuth/token governance approved where distribution is in scope; AI provider/data-processing/consent requirements satisfied (EP-06 gate or approved re-scope); cost/commercial model for Grow decided if paid. |
+| **Exit gate** | Verified business owner receives cited, clearly labelled draft research and campaign recommendations scoped to own business data; approved Lab asset can be published only after explicit approval through authorised OAuth; performance measured and recommendations traceable; cross-account access denied; cost budgets enforced; deny-path tests and staging evidence. |
+| **Evidence of completion** | Task execution records/reviews; migration/OpenAPI/RLS evidence; staging E2E; deny-path and consent/OAuth tests; audit/cost evidence; founder G5 closure record. |
+| **Priority** | Medium — conditional, follows Lab |
+| **Status** | `Conditional` |
+
+**Why EP-10 is conditional.** Grow's scope and eligibility are not finalised (FAR-02 remains awaiting
+founder approval) and it depends on Lab's creative contracts and on third-party social integrations
+that require separate approvals. It is recorded in the phase model so it is not silently mapped to
+an existing phase, but no work is scheduled until its entry gate is met.
 
 ---
 
@@ -793,6 +881,41 @@ workstream. Each `CP` package names exactly one owning phase and gate in its G0 
 only when that phase's entry gate is met. A `CP` identifier never substitutes for a phase, never opens
 a phase, and never counts toward a phase's exit evidence until the owning phase records it. The
 register is `documents/Engineering-Execution/Control-Portal/CONTROL-PORTAL-IMPLEMENTATION-PLAN.md`.
+This exception is additive: the `EP-<phase>-<nnn>` form remains the default and is unchanged.
+
+**Cross-phase workstream exception — `FND` (v2.1, approved 30 December 2026).** **[DECIDED 30 December
+2026]** The cross-phase workstream exception is generalised for the Shared Foundations programme,
+which uses the identifier form `FND-<nnn>`, allocated sequentially and never reused. The workstream
+register and plan is
+`documents/Engineering-Execution/Platform-Architecture/Shared-Foundations/SHARED-FOUNDATIONS-IMPLEMENTATION-PLAN.md`
+and its entry record is
+`documents/Engineering-Execution/Platform-Architecture/Shared-Foundations/SHARED-FOUNDATIONS-ENTRY-RECORD.md`.
+
+- Each `FND` package names exactly one owning gate in its G0 record. Where no EP phase entry gate is
+  met (EP-01–EP-04 are closed; EP-05 is not opened and its entry gate is unmet; EP-06 is `Reserved`;
+  EP-07/EP-08 are `Conditional`), the authorising gate is the founder-approved Shared Foundations
+  workstream entry record.
+- An `FND` identifier never substitutes for a phase, never opens or closes an EP phase, and never
+  counts toward a phase's exit evidence. At most one `FND` task may be `In build` at a time, and not
+  concurrently with an EP phase `In build` without a recorded founder/architect non-conflict decision.
+- The founder may authorise the Shared Foundations workstream before EP-05 while EP-05's entry gate
+  is unmet. This does not alter the EP-01 → EP-08 phase sequence, the EP-05 dependency on EP-04, or
+  §3.4's one-phase-in-build limit.
+- The **fail-closed shared AI foundation minimum slice** (provider-neutral interface, `unconfigured`
+  default, config keys, audit/cost/approval seams, no provider SDK, credential, network call, prompt
+  runtime or user-facing AI) is owned by the `FND` workstream and does **not** open EP-06, create
+  EP-06 exit evidence or count as building in advance for EP-06. EP-06 remains `Reserved` with its
+  §6.9 entry gate unchanged. Any live AI provider call or user-facing AI generation requires EP-06's
+  entry gate to be met (or an explicit founder-approved re-scope recorded in this document and the
+  architecture register).
+- Existing programme workstreams `CP` (Control Portal), `HSI` (Hivorr Security Intelligence) and
+  `EP-UPD` (Engineering Update Management) are recognised retrospectively as founder-approved
+  cross-phase programme exceptions. `CP` remains reserved for the Control Portal programme. `HSI`
+  and `EP-UPD` identifiers are not EP phase packages and are not validated by the `docs:check`
+  phase-plan gate.
+- A `FND` workstream closes through a founder-approved workstream exit-evidence record; that record
+  explicitly states it is not an EP phase G5 closure.
+
 This exception is additive: the `EP-<phase>-<nnn>` form remains the default and is unchanged.
 
 ### 8.2 Required fields
@@ -992,6 +1115,35 @@ This table exists so the correction is auditable and does not have to be redisco
 
 ## 13. Changelog
 
+### 30 December 2026 — version 2.2, Amendment B (EP-09 Hivorr Lab and EP-10 Hivorr Grow)
+
+**What changed.** §6.1, §6.3, §6.12 and new §6.13–§6.14 add **EP-09 Hivorr Lab** (`Not started`) and
+**EP-10 Hivorr Grow** (`Conditional`) as top-level module-capability phases, depending on EP-01–EP-04
+(and EP-10 on EP-09), not EP-05–EP-08. The founder may authorise EP-09/EP-10 before EP-05 while
+EP-05's entry gate is unmet, preserving the §3.4 one-phase-in-build limit. Live AI provider calls or
+user-facing generation remain subject to EP-06's entry gate unless explicitly re-scoped.
+
+**What did not change.** EP-00–EP-08 identifiers, names, sequence, dependencies, gates and statuses;
+EP-06 `Reserved`; EP-07/EP-08 `Conditional`; EP-05 Logistics & Delivery Network; the six approved
+activities; the §7 gates/approvers and §9 status vocabulary. No phase was opened and no `[OPEN]`
+decision was settled. Accompanying amendments to `ARCHITECTURE.md` §9.2 module list, §16.4 #20 AI
+scope and the permission matrix are required before EP-09 implementation and are not made by this
+amendment alone.
+
+### 30 December 2026 — version 2.1, Amendment A (Shared Foundations workstream)
+
+**What changed.** §8.1 gained the `FND-<nnn>` cross-phase workstream exception for the Shared
+Foundations programme with its own founder-approved workstream entry gate (no EP phase entry gate is
+available). The clause records the EP-06 `[RESERVED]` boundary for the fail-closed shared AI
+foundation seam and recognises `CP`, `HSI` and `EP-UPD` programme exceptions retrospectively. §6
+statuses were reconciled with the recorded G5 closure records (EP-00–EP-04 closed; EP-05 not
+opened).
+
+**What did not change.** The EP-00–EP-08 phase identifiers, names, sequence, dependencies and
+gates; EP-06 `Reserved`; EP-07/EP-08 `Conditional`; EP-05 Logistics & Delivery Network; the §7
+gates and approvers; the §9 status vocabulary; and every `[OPEN]` decision. No phase was opened or
+closed and no implementation was authorised.
+
 ### 11 November 2026 — cross-phase `CP` workstream exception
 
 **What changed.** §8.1 now permits a cross-phase programme to use `CP-<nnn>` identifiers when it
@@ -1098,6 +1250,8 @@ and the execution decisions in §10.
 | **Version approved** | 2.0 |
 | **Conditions of approval** | None recorded. The open items in §11 remain open and are unaffected by this approval. |
 | **Next review** | On any change to `ARCHITECTURE.md` §16.4, the roadmap's phase gates, or the standards document's governance section |
+| **Amendment A approved** | Founder (AfriNova), 30 December 2026 — version 2.1 (`FND-<nnn>` workstream exception, EP-06 reserved boundary, status reconciliation). Phase sequence, gates, approvers and open decisions unchanged. |
+| **Amendment B approved** | Founder (AfriNova), 30 December 2026 — version 2.2 (adds EP-09 Hivorr Lab and EP-10 Hivorr Grow; ordering and EP-06 relationship clauses). Accompanying architecture/permission-matrix amendments remain required before EP-09 implementation. |
 
 **What approval does not do.** It does not approve any phase for build, does not approve the
 standards document, does not settle any `[OPEN]` decision in §11, and does not authorise a
