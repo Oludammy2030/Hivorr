@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import { ApiError } from "../server/src/common/errors"
 import type { DatabaseService } from "../server/src/db/database.service"
 import type { TransactionContext } from "../server/src/db/transaction"
+import { mapServicesError } from "../server/src/modules/services/errors"
 import { ServicesFeesService } from "../server/src/modules/services/fees.service"
 
 const PROFESSIONAL_ID = "33333333-3333-4333-8333-333333333333"
@@ -23,6 +24,7 @@ interface ConfigurationRow {
 
 interface HarnessOptions {
   readonly configurations?: readonly ConfigurationRow[]
+  readonly evaluatedAt?: string
   readonly eligibility?: {
     offer_active: boolean
     identity_approved: boolean
@@ -58,7 +60,25 @@ function harness(options: HarnessOptions = {}) {
       calls.push({ text, values })
       if (text.includes("from services.fee_configurations")) {
         if (options.configError) throw options.configError
-        return { rows: options.configurations ?? [configuration()], rowCount: 1 } as never
+        const all = options.configurations ?? [configuration()]
+        if (text.includes("now() as evaluated_at")) {
+          const evaluatedAt = options.evaluatedAt ?? AT
+          const at = Date.parse(evaluatedAt)
+          const rows = all
+            .filter((row) => {
+              const from = Date.parse(String(row.effective_from))
+              const to = row.effective_to === null ? null : Date.parse(String(row.effective_to))
+              return from <= at && (to === null || to > at)
+            })
+            .map((row) => ({ ...row, evaluated_at: evaluatedAt }))
+          return { rows, rowCount: rows.length } as never
+        }
+        if (text.includes("where id = $1::uuid")) {
+          const id = values?.[0]
+          const rows = all.filter((row) => row.id === id)
+          return { rows, rowCount: rows.length } as never
+        }
+        return { rows: all, rowCount: all.length } as never
       }
       if (text.includes("profile.public_account_service_eligibility")) {
         return {
@@ -116,12 +136,77 @@ const releaseInput = {
   professionalAccountId: PROFESSIONAL_ID,
   currency: "NGN",
   gross: "5000.0000",
-  at: AT,
+  feeConfigurationId: CONFIG_ID,
+  pinnedRateBps: 500,
   environment: "staging",
 }
 
+const fundingInput = { currency: "NGN" }
+
+describe("services fees service — funding fee pin preflight", () => {
+  it("resolves the single effective configuration at database time", async () => {
+    const h = harness()
+    const pin = await h.service.prepareFundingFeePinInTransaction(h.transaction, fundingInput)
+    expect(pin).toEqual({
+      feeConfigurationId: CONFIG_ID,
+      rateBps: 500,
+      pinnedAt: AT,
+    })
+    expect(h.calls).toHaveLength(1)
+    expect(h.calls[0]?.text).toContain("from services.fee_configurations")
+    expect(h.calls[0]?.text).toContain("now() as evaluated_at")
+    expect(h.calls[0]?.values).toEqual(["NGN"])
+  })
+
+  it("denies missing, ambiguous and expired configuration at funding", async () => {
+    const missing = harness({ configurations: [] })
+    await expect(
+      missing.service.prepareFundingFeePinInTransaction(missing.transaction, fundingInput),
+    ).rejects.toMatchObject({ code: "CONFIGURATION_MISSING", statusCode: 409 })
+    expect(missing.calls).toHaveLength(1)
+
+    const ambiguous = harness({
+      configurations: [
+        configuration(),
+        configuration({ id: "01900000-0000-7000-8000-000000000082", rate_bps: 800 }),
+      ],
+    })
+    await expect(
+      ambiguous.service.prepareFundingFeePinInTransaction(ambiguous.transaction, fundingInput),
+    ).rejects.toMatchObject({
+      code: "CONFIGURATION_MISSING",
+      statusCode: 409,
+      message: expect.stringContaining("ambiguous"),
+    })
+    expect(ambiguous.calls).toHaveLength(1)
+
+    const expired = harness({
+      configurations: [
+        configuration({ effective_from: "2025-01-01T00:00:00.000Z", effective_to: AT }),
+      ],
+    })
+    await expect(
+      expired.service.prepareFundingFeePinInTransaction(expired.transaction, fundingInput),
+    ).rejects.toMatchObject({ code: "CONFIGURATION_MISSING", statusCode: 409 })
+  })
+
+  it("validates currency and maps database permission errors", async () => {
+    const h = harness()
+    await expect(
+      h.service.prepareFundingFeePinInTransaction(h.transaction, { currency: "USD" }),
+    ).rejects.toMatchObject({ code: "VALIDATION_FAILED", statusCode: 400 })
+
+    const denied = harness({
+      configError: Object.assign(new Error("permission denied"), { code: "42501" }),
+    })
+    await expect(
+      denied.service.prepareFundingFeePinInTransaction(denied.transaction, fundingInput),
+    ).rejects.toMatchObject({ code: "FORBIDDEN", statusCode: 403 })
+  })
+})
+
 describe("services fees service — release proceeds", () => {
-  it("selects the effective configuration, checks earnings capability and computes gross/fee/net", async () => {
+  it("validates the pinned configuration, checks earnings capability and computes from the pinned rate", async () => {
     const h = harness()
     const assessment = await h.service.prepareReleaseProceedsInTransaction(
       h.transaction,
@@ -137,41 +222,77 @@ describe("services fees service — release proceeds", () => {
       },
     })
     expect(h.calls[0]?.text).toContain("from services.fee_configurations")
-    expect(h.calls[0]?.values).toEqual(["NGN", AT])
+    expect(h.calls[0]?.text).toContain("where id = $1::uuid")
+    expect(h.calls[0]?.text).not.toContain("effective_from <=")
+    expect(h.calls[0]?.values).toEqual([CONFIG_ID])
     expect(h.calls[1]?.values).toEqual([PROFESSIONAL_ID])
     expect(h.calls[2]?.values).toEqual([PROFESSIONAL_ID])
   })
 
-  it("denies missing and ambiguous configuration without assuming zero or a default", async () => {
+  it("computes release from the pinned rate even when the pinned configuration is no longer effective", async () => {
+    const h = harness({
+      configurations: [
+        configuration({
+          effective_from: "2025-01-01T00:00:00.000Z",
+          effective_to: "2026-01-01T00:00:00.000Z",
+        }),
+      ],
+    })
+    const assessment = await h.service.prepareReleaseProceedsInTransaction(
+      h.transaction,
+      releaseInput,
+    )
+    expect(assessment).toMatchObject({
+      feeConfigurationId: CONFIG_ID,
+      rateBps: 500,
+      computation: { fee: "250.0000", net: "4750.0000" },
+    })
+  })
+
+  it("fails closed when the pinned configuration is missing, mismatched or invalid", async () => {
     const missing = harness({ configurations: [] })
     await expect(
       missing.service.prepareReleaseProceedsInTransaction(missing.transaction, releaseInput),
     ).rejects.toMatchObject({ code: "CONFIGURATION_MISSING", statusCode: 409 })
     expect(missing.calls).toHaveLength(1)
 
-    const ambiguous = harness({
-      configurations: [
-        configuration(),
-        configuration({ id: "01900000-0000-7000-8000-000000000082", rate_bps: 800 }),
-      ],
+    const rateMismatch = harness({
+      configurations: [configuration({ rate_bps: 1000 })],
     })
     await expect(
-      ambiguous.service.prepareReleaseProceedsInTransaction(ambiguous.transaction, releaseInput),
-    ).rejects.toMatchObject({
-      code: "CONFIGURATION_MISSING",
-      statusCode: 409,
-      message: expect.stringContaining("ambiguous"),
-    })
-    expect(ambiguous.calls).toHaveLength(1)
-
-    const expired = harness({
-      configurations: [
-        configuration({ effective_from: "2025-01-01T00:00:00.000Z", effective_to: AT }),
-      ],
-    })
-    await expect(
-      expired.service.prepareReleaseProceedsInTransaction(expired.transaction, releaseInput),
+      rateMismatch.service.prepareReleaseProceedsInTransaction(
+        rateMismatch.transaction,
+        releaseInput,
+      ),
     ).rejects.toMatchObject({ code: "CONFIGURATION_MISSING", statusCode: 409 })
+
+    const currencyMismatch = harness({
+      configurations: [configuration({ currency: "USD" })],
+    })
+    await expect(
+      currencyMismatch.service.prepareReleaseProceedsInTransaction(
+        currencyMismatch.transaction,
+        releaseInput,
+      ),
+    ).rejects.toMatchObject({ code: "CONFIGURATION_MISSING", statusCode: 409 })
+
+    const invalidId = harness()
+    await expect(
+      invalidId.service.prepareReleaseProceedsInTransaction(invalidId.transaction, {
+        ...releaseInput,
+        feeConfigurationId: "not-a-uuid",
+      }),
+    ).rejects.toMatchObject({ code: "CONFIGURATION_MISSING", statusCode: 409 })
+    expect(invalidId.calls).toHaveLength(0)
+
+    const invalidRate = harness()
+    await expect(
+      invalidRate.service.prepareReleaseProceedsInTransaction(invalidRate.transaction, {
+        ...releaseInput,
+        pinnedRateBps: 20_000,
+      }),
+    ).rejects.toMatchObject({ code: "VALIDATION_FAILED", statusCode: 400 })
+    expect(invalidRate.calls).toHaveLength(0)
   })
 
   it("denies inactive Offer, missing verification and tier_0 professionals", async () => {
@@ -204,18 +325,12 @@ describe("services fees service — release proceeds", () => {
     }
   })
 
-  it("validates currency, assessment time and gross amount", async () => {
+  it("validates currency and gross amount", async () => {
     const h = harness()
     await expect(
       h.service.prepareReleaseProceedsInTransaction(h.transaction, {
         ...releaseInput,
         currency: "USD",
-      }),
-    ).rejects.toMatchObject({ code: "VALIDATION_FAILED", statusCode: 400 })
-    await expect(
-      h.service.prepareReleaseProceedsInTransaction(h.transaction, {
-        ...releaseInput,
-        at: "not-a-date",
       }),
     ).rejects.toMatchObject({ code: "VALIDATION_FAILED", statusCode: 400 })
     await expect(
@@ -519,5 +634,30 @@ describe("services fees service — error mapping", () => {
     await expect(
       h.service.prepareReleaseProceedsInTransaction(h.transaction, releaseInput),
     ).rejects.toBe(error)
+  })
+
+  it("maps trigger fee-pin configuration failures to CONFIGURATION_MISSING and other pin guards to invalid state", () => {
+    for (const marker of ["milestone_fee_config_missing", "milestone_fee_config_ambiguous"]) {
+      let mapped: unknown
+      try {
+        mapServicesError({ code: "23514", message: `trigger: ${marker}` })
+      } catch (error) {
+        mapped = error
+      }
+      expect(mapped).toMatchObject({ code: "CONFIGURATION_MISSING", statusCode: 409 })
+    }
+    for (const marker of [
+      "milestone_fee_pin_premature",
+      "milestone_fee_pin_managed",
+      "milestone_fee_pin_immutable",
+    ]) {
+      let mapped: unknown
+      try {
+        mapServicesError({ code: "23514", message: `trigger: ${marker}` })
+      } catch (error) {
+        mapped = error
+      }
+      expect(mapped).toMatchObject({ code: "INVALID_STATE_TRANSITION", statusCode: 409 })
+    }
   })
 })

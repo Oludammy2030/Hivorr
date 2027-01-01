@@ -28,6 +28,7 @@ const ESCROW_ID = "01900000-0000-7000-8000-000000000081"
 const ESCROW_LEDGER_ACCOUNT_ID = "01900000-0000-7000-8000-000000000082"
 const EVIDENCE_ID = "01900000-0000-7000-8000-000000000061"
 const REQUEST_ID = "01900000-0000-7000-8000-000000000071"
+const FEE_CONFIG_ID = "01900000-0000-7000-8000-000000000091"
 const AT = "2026-12-20T10:00:00.000Z"
 const AT_LATER = "2026-12-20T10:05:00.000Z"
 
@@ -124,6 +125,9 @@ interface Options {
     currency: string
     status: string
     released_at: string | null
+    fee_configuration_id?: string | null
+    fee_rate_bps?: number | null
+    fee_pinned_at?: string | null
   }[]
   readonly partyView?: ServicesDisputeView | null
   readonly listViews?: readonly ServicesDisputeView[]
@@ -182,7 +186,14 @@ function harness(options: Options = {}) {
         released_at: null,
       },
     ]
-  ).map((milestone) => ({ ...milestone }))
+  ).map((milestone) => ({
+    ...milestone,
+    fee_configuration_id:
+      milestone.fee_configuration_id === undefined ? FEE_CONFIG_ID : milestone.fee_configuration_id,
+    fee_rate_bps:
+      milestone.fee_rate_bps === undefined ? (options.feeRateBps ?? 500) : milestone.fee_rate_bps,
+    fee_pinned_at: milestone.fee_pinned_at === undefined ? AT : milestone.fee_pinned_at,
+  }))
 
   const engagement = {
     id: ENGAGEMENT_ID,
@@ -442,11 +453,21 @@ function harness(options: Options = {}) {
   } as unknown as EscrowService
 
   const fees = {
-    async prepareReleaseProceedsInTransaction(_transaction: unknown, input: { gross: string }) {
+    async prepareReleaseProceedsInTransaction(
+      _transaction: unknown,
+      input: {
+        gross: string
+        currency: string
+        professionalAccountId: string
+        feeConfigurationId: string
+        pinnedRateBps: number
+        environment: string
+      },
+    ) {
       feesCalls.push({ method: "prepare", input })
-      const rateBps = options.feeRateBps ?? 500
+      const rateBps = input.pinnedRateBps
       return {
-        feeConfigurationId: "fee-config-1",
+        feeConfigurationId: input.feeConfigurationId,
         rateBps,
         computation: computeServiceFee({ gross: input.gross, rateBps }),
       }
@@ -1064,6 +1085,14 @@ describe("services disputes service — dual-control outcome execution", () => {
         },
       ],
     })
+    expect(h.feesCalls.find((call) => call.method === "prepare")?.input).toEqual({
+      professionalAccountId: PRO_ACCOUNT_ID,
+      currency: "NGN",
+      gross: "5000.0000",
+      feeConfigurationId: FEE_CONFIG_ID,
+      pinnedRateBps: 500,
+      environment: "staging",
+    })
     expect(h.feesCalls.find((call) => call.method === "recordEarnings")?.input).toMatchObject({
       gross: "5000.0000",
       fee: "250.0000",
@@ -1087,7 +1116,51 @@ describe("services disputes service — dual-control outcome execution", () => {
       "services.dispute_resolved",
     ])
     expect(h.audits[2]?.[15]).toBe("admin.case.approve")
+    expect(JSON.parse(String(h.audits[0]?.[8]))).toMatchObject({
+      feeConfigurationId: FEE_CONFIG_ID,
+      rateBps: 500,
+      feePinnedAt: AT,
+    })
+    expect(JSON.parse(String(h.audits[2]?.[8]))).toMatchObject({
+      feeConfigurationId: FEE_CONFIG_ID,
+      rateBps: 500,
+      feePinnedAt: AT,
+    })
     expect(h.outbox.map((row) => row[1])).toEqual(["escrow.released", "dispute.updated"])
+    expect(JSON.parse(String(h.outbox[0]?.[4]))).toMatchObject({
+      feeConfigurationId: FEE_CONFIG_ID,
+      rateBps: 500,
+      feePinnedAt: AT,
+    })
+  })
+
+  it("fails closed on an approved release when the legacy milestone has no pinned fee snapshot", async () => {
+    const h = harness({
+      permissions: ["admin.approval.decide", "admin.case.approve"],
+      milestones: [
+        {
+          id: MILESTONE_ID,
+          engagement_id: ENGAGEMENT_ID,
+          sequence: 1,
+          title: "Full repair",
+          amount: "5000.0000",
+          currency: "NGN",
+          status: "DISPUTED",
+          released_at: null,
+          fee_configuration_id: null,
+          fee_rate_bps: null,
+          fee_pinned_at: null,
+        },
+      ],
+    })
+    await expect(h.service.decideOutcome(decideInput())).rejects.toMatchObject({
+      code: "CONFIGURATION_MISSING",
+      statusCode: 409,
+    })
+    expect(h.feesCalls).toHaveLength(0)
+    expect(h.ledgerCalls).toHaveLength(0)
+    expect(h.milestones[0]?.status).toBe("DISPUTED")
+    expect(h.engagement.status).toBe("ACTIVE")
   })
 
   it("refuses an approved release while the client account has a financial hold and moves no money", async () => {
@@ -1246,6 +1319,11 @@ describe("services disputes service — dual-control outcome execution", () => {
       "escrow.refunded",
       "dispute.updated",
     ])
+    expect(JSON.parse(String(h.outbox[0]?.[4]))).toMatchObject({
+      feeConfigurationId: FEE_CONFIG_ID,
+      rateBps: 500,
+      feePinnedAt: AT,
+    })
   })
 
   it("rejects an outcome without moving money and records the rejection audit and outbox", async () => {
