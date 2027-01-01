@@ -125,7 +125,7 @@ describe("activity registry contract", () => {
 
 describe("capability and grant contract", () => {
   it("exports the full capability matrix once", () => {
-    expect(CAPABILITY_IDS).toHaveLength(84)
+    expect(CAPABILITY_IDS).toHaveLength(85)
     expect(new Set(CAPABILITY_IDS).size).toBe(CAPABILITY_IDS.length)
     for (const capability of [
       "session.read",
@@ -145,6 +145,7 @@ describe("capability and grant contract", () => {
       "admin.security.manage",
       "admin.security.investigate",
       "admin.security.review",
+      "admin.security.workflow",
       "platform.engineering.access",
       "lab.access",
       "lab.project.write",

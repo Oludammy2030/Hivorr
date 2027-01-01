@@ -1141,7 +1141,7 @@ module-capability environments, not additional Explore/Earn activities.
 | 9 | **Administration & Governance** | `admin` | admin roles, review queues, moderation, configuration, audit access, disputes, staff scopes, partner programme, typed approval requests/decisions (including engineering decision action branches) | all (read models only); Engineering Update Management approval-decision synchronisation |
 | 10 | **Shared Platform Services** | `platform` | taxonomy registry, feature flags, media, search, audit log, reference numbers, geo | — |
 | 11 | **Engineering Update Management** | `engineering` | software inventory, SBOM imports, advisory observations, registry release observations, source health, monitor and alert job leases, engineering update-decision and risk-acceptance records, founder Telegram alert and daily-digest delivery state (`engineering.telegram_alerts`), read-only GitHub release/deployment evidence snapshots (`engineering.release_evidence`) | Admin approval engine (`admin.approval_requests`/`admin.decide_approval`, typed engineering actions), Identity (actor display snapshots), Telegram Bot API (fixed-origin outbound founder operational alerts only), GitHub REST API (fixed-origin read-only GET release/deployment evidence only), and read-only/decision Control Portal surfaces |
-| 12 | **Hivorr Security Intelligence (HSI)** | `security` | bounded append-only security events (`security.events`), private R2 security evidence metadata with SHA-256 and scan state (`security.evidence`), append-only evidence access audit (`security.evidence_access`), approved deterministic defensive rule catalogue (`security.defensive_rules`) and append-only defensive action decisions (`security.defensive_actions`), registered ỌGBỌ́N investigation runs (`security.investigation_runs`), immutable validated report versions (`security.investigation_reports`) and immutable ÒYE independent review records (`security.investigation_reviews`); Phases 2–5 foundation only | Identity and governance authority (`admin.security.read`/`admin.security.manage`/`admin.security.investigate`/`admin.security.review`), platform audit log, existing private R2 storage and ClamAV scanner worker patterns, fail-closed AI provider adapter seam, and capability-gated Control Portal API/client surface |
+| 12 | **Hivorr Security Intelligence (HSI)** | `security` | bounded append-only security events (`security.events`), private R2 security evidence metadata with SHA-256 and scan state (`security.evidence`), append-only evidence access audit (`security.evidence_access`), approved deterministic defensive rule catalogue (`security.defensive_rules`) and append-only defensive action decisions (`security.defensive_actions`), registered ỌGBỌ́N investigation runs (`security.investigation_runs`), immutable validated report versions (`security.investigation_reports`), immutable ÒYE independent review records (`security.investigation_reviews`), security-owned incident records (`security.incidents`) and append-only deterministic workflow transition history (`security.workflow_transitions`); Phases 2-6 foundation only | Identity and governance authority (`admin.security.read`/`admin.security.manage`/`admin.security.investigate`/`admin.security.review`/`admin.security.workflow`), platform audit log, existing private R2 storage and ClamAV scanner worker patterns, fail-closed AI provider adapter seam, and capability-gated Control Portal API/client surface |
 | 13 | **Hivorr Lab** (planning-approved 30 Dec 2026; EP-09 `Not started`) | `lab` | Lab projects, templates, brand kits, generation/export jobs, asset metadata, versioning and provenance records | Identity, Profile, Platform (storage/audit/outbox), Finance (if billed), shared AI foundation and approved provider adapters |
 | 14 | **Hivorr Grow** (planning-approved 30 Dec 2026; EP-10 `Conditional`) | `grow` | business growth context references, research jobs/reports, campaign plans, social connection/token metadata, measurement records | Identity, Profile, Market/Services read contracts, Lab asset contracts, Platform, shared AI foundation, approved social adapters |
 
@@ -1339,6 +1339,39 @@ implemented.** API-19 / DAT-33: Phase 5 adds no external service or data transfe
 validation and audit remain internal to PostgreSQL and the existing API/audit path. Live independent
 reviewer model/provider configuration and workflow/orchestration remain separately founder-approved/
 `[OPEN]`.
+
+**HSI Phase 6 deterministic workflow and incident lifecycle foundation (HSI-006, 1 January 2027).**
+Internal deterministic foundation for the security incident lifecycle: `security.incidents` stores
+a security-owned incident record with optional `admin.cases` link, candidate classification/severity
+kept separate from validated values, linked security events/active clean evidence and optional
+investigation run; `security.workflow_transitions` is append-only/immutable transition history with
+`from_state`/`to_state`, actor type/id, reason, linked report/review references, optional
+verification reference, validation result, correlation id and timestamp. The explicit state machine
+covers `DETECTED`, `EVIDENCE_PRESERVED`, `INVESTIGATION_INITIATED`,
+`PRIMARY_INVESTIGATION_COMPLETED`, `INDEPENDENT_REVIEW_INITIATED`, `REVIEW_ACCEPTED`,
+`REVIEW_NEEDS_REVISION`, `REVIEW_REJECTED`, `ESCALATED_TO_HUMAN`, `REMEDIATION_INITIATED`,
+`REMEDIATION_VERIFIED`, `INCIDENT_RESOLVED`, `INCIDENT_CLOSED` and `REOPENED`; transitions outside
+the allow-list fail closed. Report completion binds to the latest validated report version; review
+states bind deterministically to the latest OYE review decision (`ACCEPTED`, `NEEDS REVISION`,
+`REJECTED`) and cannot be manually overridden; the existing 3-round review bound is enforced with
+mandatory escalation on rejection or exhaustion. Remediation verification, resolution and closure
+require a recorded verification reference; closure and reopen are authorised human workflow
+actions; reopen increments a traceable cycle while preserving all prior history. Definer functions
+`security.create_incident(...)` and `security.transition_incident(...)` enforce actor-bound
+capabilities (`admin.security.workflow` plus `admin.security.read` for manual workflow actions,
+`admin.security.investigate` plus `admin.security.read` for report completion, and
+`admin.security.review` plus `admin.security.read` for review-decision transitions), immutability,
+forced RLS and least-privilege grants; `admin.security.workflow` is seeded to founder and
+governance_admin only. Control-only API: `GET/POST /v1/control/security/incidents`,
+`GET /v1/control/security/incidents/{id}`, and
+`GET/POST /v1/control/security/incidents/{id}/transitions` (reads require `admin.security.read`;
+writes are rate-limited and audited). **No external AI provider/model call, credential, prompt
+execution, agent orchestration runtime, ORACLE/Telegram notification, GitHub write, Control Room UI
+or Attack Watch, blocking action or retention deletion is implemented.** API-19 / DAT-33: Phase 6
+adds no external service or data transfer; all incident/workflow validation and audit remain
+internal to PostgreSQL and the existing API/audit path. Notifications (Phase 8), GitHub remediation
+writes (Phase 7), Control Room UI (Phase 9) and any live AI invocation remain separately
+founder-approved/`[OPEN]`.
 
 ### 9.3 How modules communicate
 

@@ -3,11 +3,12 @@ import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req } from "@nest
 import type { FastifyRequest } from "fastify"
 
 import { Audience } from "../common/audience"
-import { rateLimited, requireCapability } from "../common/errors"
+import { ApiError, rateLimited, requireCapability } from "../common/errors"
 import { FixedWindowRateLimiter } from "../common/rate-limiter"
 import { parseBody, parseQuery } from "../common/validation"
 import { API_CONFIG, type ApiConfig } from "../config"
 import {
+  createSecurityIncidentRequest,
   investigationListQuerySchema,
   registerInvestigationRequest,
   registerSecurityEvidenceRequest,
@@ -15,9 +16,12 @@ import {
   securityEventListQuerySchema,
   securityEvidenceListQuerySchema,
   securityEvidenceUploadRequest,
+  securityIncidentListQuerySchema,
+  securityIncidentTransitionListQuerySchema,
   submitInvestigationReportRequest,
   submitOyeReviewRequest,
   supersedeSecurityEvidenceRequest,
+  transitionSecurityIncidentRequest,
 } from "../contracts/schemas"
 import { DatabaseService } from "../db/database.service"
 import { computeCapabilities } from "../domain/capabilities"
@@ -34,6 +38,9 @@ import type {
   SecurityEventCategory,
   SecurityEventSource,
   SecurityEvidenceStatus,
+  SecurityIncidentClassification,
+  SecurityIncidentSeverity,
+  SecurityIncidentState,
   SecuritySeverity,
 } from "../modules/security"
 
@@ -80,6 +87,30 @@ export class SecurityController {
       const capabilities = computeCapabilities(withPlatformAuthority(access, authority))
       requireCapability(capabilities, capability)
       if (companion) requireCapability(capabilities, companion)
+    })
+    return { context, identity }
+  }
+
+  private async authorizeAny(
+    request: FastifyRequest,
+    capabilities: readonly CapabilityId[],
+    companion?: CapabilityId,
+  ) {
+    const context = requestContext(this.config, request)
+    const session = await this.identity.getSession(accessToken(request, context), context)
+    const identity = { accountId: session.accountId, userId: session.userId }
+    await this.database.withTransaction({ identity }, async (transaction) => {
+      const access = await loadAccessContext(transaction.client, {
+        ...identity,
+        audience: context.audience,
+        environment: context.environment,
+      })
+      const authority = await loadAdminAuthority(transaction.client, session.userId)
+      const computed = computeCapabilities(withPlatformAuthority(access, authority))
+      if (!capabilities.some((capability) => computed.has(capability))) {
+        throw new ApiError("FORBIDDEN", "You do not have permission to perform this action.", 403)
+      }
+      if (companion) requireCapability(computed, companion)
     })
     return { context, identity }
   }
@@ -224,6 +255,105 @@ export class SecurityController {
       identity,
       id,
       { reportId: input.reportId, review: input.review },
+      context,
+    )
+  }
+
+  @Get("incidents")
+  async listSecurityIncidents(@Req() request: FastifyRequest) {
+    const { context, identity } = await this.authorize(request, "admin.security.read")
+    this.limit(identity.userId, "read")
+    const query = parseQuery(securityIncidentListQuerySchema, request.query)
+    return this.security.listSecurityIncidents(
+      identity,
+      {
+        limit: query.limit === undefined ? undefined : Number(query.limit),
+        cursor: query.cursor,
+        state: query.state as SecurityIncidentState | undefined,
+      },
+      context,
+    )
+  }
+
+  @Post("incidents")
+  @HttpCode(201)
+  async createSecurityIncident(@Body() body: unknown, @Req() request: FastifyRequest) {
+    const { context, identity } = await this.authorize(
+      request,
+      "admin.security.workflow",
+      "admin.security.read",
+    )
+    this.limit(identity.userId, "write")
+    const input = parseBody(createSecurityIncidentRequest, body)
+    return this.security.createSecurityIncident(
+      identity,
+      {
+        eventIds: input.eventIds,
+        evidenceIds: input.evidenceIds,
+        caseId: input.caseId,
+        runId: input.runId,
+        classification: input.classification as SecurityIncidentClassification,
+        severity: input.severity as SecurityIncidentSeverity,
+        reason: input.reason,
+      },
+      context,
+    )
+  }
+
+  @Get("incidents/:id")
+  async getSecurityIncident(@Param("id") id: string, @Req() request: FastifyRequest) {
+    const { context, identity } = await this.authorize(request, "admin.security.read")
+    this.limit(identity.userId, "read")
+    return this.security.getSecurityIncident(identity, id, context)
+  }
+
+  @Get("incidents/:id/transitions")
+  async listSecurityIncidentTransitions(@Param("id") id: string, @Req() request: FastifyRequest) {
+    const { context, identity } = await this.authorize(request, "admin.security.read")
+    this.limit(identity.userId, "read")
+    const query = parseQuery(securityIncidentTransitionListQuerySchema, request.query)
+    return this.security.listSecurityIncidentTransitions(
+      identity,
+      id,
+      {
+        limit: query.limit === undefined ? undefined : Number(query.limit),
+        cursor: query.cursor,
+      },
+      context,
+    )
+  }
+
+  @Post("incidents/:id/transitions")
+  @HttpCode(200)
+  async transitionSecurityIncident(
+    @Param("id") id: string,
+    @Body() body: unknown,
+    @Req() request: FastifyRequest,
+  ) {
+    const { context, identity } = await this.authorizeAny(
+      request,
+      ["admin.security.workflow", "admin.security.investigate", "admin.security.review"],
+      "admin.security.read",
+    )
+    this.limit(identity.userId, "write")
+    const input = parseBody(transitionSecurityIncidentRequest, body)
+    return this.security.transitionSecurityIncident(
+      identity,
+      id,
+      {
+        targetState: input.targetState as SecurityIncidentState,
+        reason: input.reason,
+        runId: input.runId,
+        reportId: input.reportId,
+        reviewId: input.reviewId,
+        evidenceIds: input.evidenceIds,
+        verificationReference: input.verificationReference,
+        validatedClassification: input.validatedClassification as
+          | SecurityIncidentClassification
+          | null
+          | undefined,
+        validatedSeverity: input.validatedSeverity as SecurityIncidentSeverity | null | undefined,
+      },
       context,
     )
   }

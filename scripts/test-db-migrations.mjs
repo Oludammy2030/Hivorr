@@ -17812,9 +17812,9 @@ try {
       order by c.relname`,
   )
   assert(
-    securityTables.rowCount === 8 &&
+    securityTables.rowCount === 10 &&
       securityTables.rows.every((row) => row.relrowsecurity && row.relforcerowsecurity),
-    "eight security tables exist and all force RLS",
+    "ten security tables exist and all force RLS",
   )
   const securityApiPolicies = await testClient.query(
     `select count(*)::int as count
@@ -17824,13 +17824,14 @@ try {
           'events_select_api', 'evidence_select_api', 'evidence_access_select_api',
           'defensive_rules_select_api', 'defensive_actions_select_api',
           'investigation_runs_select_api', 'investigation_reports_select_api',
-          'investigation_reviews_select_api'
+          'investigation_reviews_select_api', 'incidents_select_api',
+          'workflow_transitions_select_api'
         )
         and qual like '%admin.security.read%'`,
   )
   assert(
-    securityApiPolicies.rows[0].count === 8,
-    "all eight security tables have capability-gated API select policies",
+    securityApiPolicies.rows[0].count === 10,
+    "all ten security tables have capability-gated API select policies",
   )
   const securityDefinerPolicies = await testClient.query(
     `select policyname, cmd, roles
@@ -17840,7 +17841,7 @@ try {
       order by policyname`,
   )
   assert(
-    securityDefinerPolicies.rowCount === 8 &&
+    securityDefinerPolicies.rowCount === 10 &&
       securityDefinerPolicies.rows.every(
         (row) =>
           row.cmd === "ALL" &&
@@ -17850,7 +17851,7 @@ try {
           !row.roles.includes("hivorr_worker") &&
           !row.roles.includes("hivorr_readonly"),
       ),
-    "all eight security tables have migration-owner-only definer policies under forced RLS",
+    "all ten security tables have migration-owner-only definer policies under forced RLS",
   )
   const securityTriggerRows = await testClient.query(
     `select c.relname, t.tgname
@@ -17879,6 +17880,10 @@ try {
     "security_investigation_reviews_immutable",
     "security_investigation_reviews_no_truncate",
     "security_investigation_reports_review_terminal",
+    "security_incidents_guard",
+    "security_incidents_no_truncate",
+    "security_workflow_transitions_immutable",
+    "security_workflow_transitions_no_truncate",
   ]) {
     assert(securityTriggerNames.has(triggerName), `security trigger ${triggerName} exists`)
   }
@@ -17918,6 +17923,18 @@ try {
   assert(
     securityReviewPermission.rows[0].total === 2 && securityReviewPermission.rows[0].allowed === 2,
     "security review permission maps exclusively to founder and governance_admin",
+  )
+  const securityWorkflowPermission = await testClient.query(
+    `select count(*)::int as total,
+            count(*) filter (where r.key in ('founder', 'governance_admin'))::int as allowed
+       from admin.role_permissions rp
+       join admin.roles r on r.id = rp.role_id
+      where rp.permission_key = 'admin.security.workflow'`,
+  )
+  assert(
+    securityWorkflowPermission.rows[0].total === 2 &&
+      securityWorkflowPermission.rows[0].allowed === 2,
+    "security workflow permission maps exclusively to founder and governance_admin",
   )
   const securityGrants = await testClient.query(
     `select
@@ -17971,6 +17988,14 @@ try {
        has_function_privilege('hivorr_api', 'security.oye_review_digest(jsonb)', 'execute') as api_oye_digest,
        has_function_privilege('hivorr_worker', 'security.oye_review_digest(jsonb)', 'execute') as worker_oye_digest,
        has_function_privilege('hivorr_readonly', 'security.oye_review_digest(jsonb)', 'execute') as readonly_oye_digest,
+       has_function_privilege('public', 'security.create_incident(uuid,text,jsonb,jsonb,uuid,uuid,text,text,text,text)', 'execute') as public_create_incident,
+       has_function_privilege('hivorr_api', 'security.create_incident(uuid,text,jsonb,jsonb,uuid,uuid,text,text,text,text)', 'execute') as api_create_incident,
+       has_function_privilege('hivorr_worker', 'security.create_incident(uuid,text,jsonb,jsonb,uuid,uuid,text,text,text,text)', 'execute') as worker_create_incident,
+       has_function_privilege('hivorr_readonly', 'security.create_incident(uuid,text,jsonb,jsonb,uuid,uuid,text,text,text,text)', 'execute') as readonly_create_incident,
+       has_function_privilege('public', 'security.transition_incident(uuid,uuid,text,text,uuid,uuid,uuid,text,text,text,text,jsonb)', 'execute') as public_transition_incident,
+       has_function_privilege('hivorr_api', 'security.transition_incident(uuid,uuid,text,text,uuid,uuid,uuid,text,text,text,text,jsonb)', 'execute') as api_transition_incident,
+       has_function_privilege('hivorr_worker', 'security.transition_incident(uuid,uuid,text,text,uuid,uuid,uuid,text,text,text,text,jsonb)', 'execute') as worker_transition_incident,
+       has_function_privilege('hivorr_readonly', 'security.transition_incident(uuid,uuid,text,text,uuid,uuid,uuid,text,text,text,text,jsonb)', 'execute') as readonly_transition_incident,
        has_function_privilege('hivorr_readonly', 'security.get_defensive_rules()', 'execute') as readonly_rules,
        has_schema_privilege('hivorr_readonly', 'security', 'usage') as readonly_schema,
        has_table_privilege('hivorr_api', 'security.events', 'select') as api_events_select,
@@ -18007,7 +18032,21 @@ try {
        has_table_privilege('hivorr_api', 'security.investigation_reviews', 'delete') as api_reviews_delete,
        has_table_privilege('hivorr_worker', 'security.investigation_reviews', 'select') as worker_reviews_select,
        has_table_privilege('hivorr_readonly', 'security.investigation_reviews', 'select') as readonly_reviews_select,
-       has_table_privilege('public', 'security.investigation_reviews', 'select') as public_reviews_select`,
+       has_table_privilege('public', 'security.investigation_reviews', 'select') as public_reviews_select,
+       has_table_privilege('hivorr_api', 'security.incidents', 'select') as api_incidents_select,
+       has_table_privilege('hivorr_api', 'security.incidents', 'insert') as api_incidents_insert,
+       has_table_privilege('hivorr_api', 'security.incidents', 'update') as api_incidents_update,
+       has_table_privilege('hivorr_api', 'security.incidents', 'delete') as api_incidents_delete,
+       has_table_privilege('hivorr_worker', 'security.incidents', 'select') as worker_incidents_select,
+       has_table_privilege('hivorr_readonly', 'security.incidents', 'select') as readonly_incidents_select,
+       has_table_privilege('public', 'security.incidents', 'select') as public_incidents_select,
+       has_table_privilege('hivorr_api', 'security.workflow_transitions', 'select') as api_transitions_select,
+       has_table_privilege('hivorr_api', 'security.workflow_transitions', 'insert') as api_transitions_insert,
+       has_table_privilege('hivorr_api', 'security.workflow_transitions', 'update') as api_transitions_update,
+       has_table_privilege('hivorr_api', 'security.workflow_transitions', 'delete') as api_transitions_delete,
+       has_table_privilege('hivorr_worker', 'security.workflow_transitions', 'select') as worker_transitions_select,
+       has_table_privilege('hivorr_readonly', 'security.workflow_transitions', 'select') as readonly_transitions_select,
+       has_table_privilege('public', 'security.workflow_transitions', 'select') as public_transitions_select`,
   )
   const securityGrantRow = securityGrants.rows[0]
   assert(
@@ -18061,6 +18100,28 @@ try {
       securityGrantRow.api_oye_digest === true &&
       securityGrantRow.worker_oye_digest === false &&
       securityGrantRow.readonly_oye_digest === false &&
+      securityGrantRow.public_create_incident === false &&
+      securityGrantRow.api_create_incident === true &&
+      securityGrantRow.worker_create_incident === false &&
+      securityGrantRow.readonly_create_incident === false &&
+      securityGrantRow.public_transition_incident === false &&
+      securityGrantRow.api_transition_incident === true &&
+      securityGrantRow.worker_transition_incident === false &&
+      securityGrantRow.readonly_transition_incident === false &&
+      securityGrantRow.api_incidents_select === true &&
+      securityGrantRow.api_incidents_insert === false &&
+      securityGrantRow.api_incidents_update === false &&
+      securityGrantRow.api_incidents_delete === false &&
+      securityGrantRow.worker_incidents_select === false &&
+      securityGrantRow.readonly_incidents_select === false &&
+      securityGrantRow.public_incidents_select === false &&
+      securityGrantRow.api_transitions_select === true &&
+      securityGrantRow.api_transitions_insert === false &&
+      securityGrantRow.api_transitions_update === false &&
+      securityGrantRow.api_transitions_delete === false &&
+      securityGrantRow.worker_transitions_select === false &&
+      securityGrantRow.readonly_transitions_select === false &&
+      securityGrantRow.public_transitions_select === false &&
       securityGrantRow.readonly_rules === false &&
       securityGrantRow.readonly_schema === false &&
       securityGrantRow.api_def_rules_select === true &&
@@ -18116,6 +18177,8 @@ try {
     "security.investigation_report_digest(jsonb)",
     "security.submit_oye_review(uuid,uuid,uuid,jsonb,jsonb,text)",
     "security.oye_review_digest(jsonb)",
+    "security.create_incident(uuid,text,jsonb,jsonb,uuid,uuid,text,text,text,text)",
+    "security.transition_incident(uuid,uuid,text,text,uuid,uuid,uuid,text,text,text,text,jsonb)",
   ]) {
     const metadata = await testClient.query(
       `select p.prosecdef as secdef,
@@ -20032,6 +20095,9 @@ try {
     await testClient.query(
       "alter table security.investigation_reviews disable trigger security_investigation_reviews_no_truncate",
     )
+    await testClient.query(
+      "alter table security.workflow_transitions disable trigger security_workflow_transitions_no_truncate",
+    )
     await expectSecurityGuardError(
       "truncate security.investigation_reports cascade",
       "security.investigation_reports is append-only and cannot be truncated",
@@ -20056,6 +20122,9 @@ try {
     )
     await testClient.query(
       "alter table security.investigation_reviews enable trigger security_investigation_reviews_no_truncate",
+    )
+    await testClient.query(
+      "alter table security.workflow_transitions enable trigger security_workflow_transitions_no_truncate",
     )
     await expectDbSqlState(
       "update security.investigation_runs set status_updated_at = now() - interval '1 day' where id = $1",
@@ -21019,10 +21088,943 @@ try {
       "42501",
       "OYE review records reject delete",
     )
+    await testClient.query(
+      "alter table security.workflow_transitions disable trigger security_workflow_transitions_no_truncate",
+    )
     await expectSecurityGuardError(
-      "truncate security.investigation_reviews",
+      "truncate security.investigation_reviews cascade",
       "security.investigation_reviews is append-only and cannot be truncated",
       "OYE review records reject truncate",
+    )
+    await testClient.query(
+      "alter table security.workflow_transitions enable trigger security_workflow_transitions_no_truncate",
+    )
+
+    // ---- HSI Phase 6 deterministic workflow and incident lifecycle ----
+    await testClient.query("reset role")
+    await testClient.query(
+      `insert into admin.permission_grants (user_id, permission_key, scope_type, reason)
+       values ($1, 'admin.security.workflow', 'platform', 'Security Phase 6 DB test'),
+              ($2, 'admin.security.workflow', 'platform', 'Security Phase 6 DB test'),
+              ($3, 'admin.security.read', 'platform', 'Security Phase 6 DB test')
+       on conflict do nothing`,
+      [securityManagerId, phase5ReadOnlyId, phase5ReviewOnlyId],
+    )
+    await testClient.query("set local role hivorr_api")
+
+    const phase6Run = await (async () => {
+      await testClient.query("select platform.set_identity_context($1, $2)", [
+        securityReaderAccountId,
+        securityReaderId,
+      ])
+      return testClient.query(
+        "select * from security.register_investigation_run($1, $2::jsonb, $3::jsonb, null, $4, 'not_configured')",
+        [
+          securityReaderId,
+          phase4EventIds,
+          JSON.stringify([fourthEvidenceId]),
+          "Phase 6 workflow lifecycle probe run",
+        ],
+      )
+    })()
+    const phase6RunId = phase6Run.rows[0]?.id
+    const submitPhase6Report = async (conclusion, runId = phase6RunId) => {
+      await testClient.query("select platform.set_identity_context($1, $2)", [
+        securityReaderAccountId,
+        securityReaderId,
+      ])
+      const report = { ...phase4Report, conclusion }
+      const digest = (
+        await testClient.query("select security.investigation_report_digest($1::jsonb) as digest", [
+          JSON.stringify(report),
+        ])
+      ).rows[0]?.digest
+      const result = await testClient.query(
+        "select * from security.submit_investigation_report($1, $2, $3::jsonb, $4::jsonb, $5)",
+        [
+          securityReaderId,
+          runId,
+          JSON.stringify(report),
+          JSON.stringify([fourthEvidenceId]),
+          digest,
+        ],
+      )
+      return result.rows[0]?.id
+    }
+    const phase6ReportOneId = await submitPhase6Report(
+      "Phase 6 report version one for workflow lifecycle.",
+    )
+    const phase6Incident = await (async () => {
+      await testClient.query("select platform.set_identity_context($1, $2)", [
+        securityManagerAccountId,
+        securityManagerId,
+      ])
+      return testClient.query(
+        `select * from security.create_incident(
+           $1, $2, $3::jsonb, $4::jsonb, null, $5, $6, $7, $8, $9
+         )`,
+        [
+          securityManagerId,
+          "INC-20270101-PHASE6A",
+          phase4EventIds,
+          JSON.stringify([fourthEvidenceId]),
+          phase6RunId,
+          "authorization",
+          "high",
+          "Phase 6 incident lifecycle probe",
+          "corr-phase6",
+        ],
+      )
+    })()
+    const phase6IncidentId = phase6Incident.rows[0]?.id
+    assert(
+      phase6Incident.rows[0]?.state === "DETECTED" &&
+        phase6Incident.rows[0]?.classification_validated === null &&
+        phase6Incident.rows[0]?.severity_validated === null &&
+        phase6Incident.rows[0]?.cycle === 1 &&
+        typeof phase6IncidentId === "string",
+      "Phase 6 create_incident stores DETECTED with candidate-only classification/severity",
+    )
+    const phase6InitialTransition = await testClient.query(
+      "select * from security.workflow_transitions where incident_id = $1 order by created_at asc, id asc limit 1",
+      [phase6IncidentId],
+    )
+    assert(
+      phase6InitialTransition.rows[0]?.from_state === null &&
+        phase6InitialTransition.rows[0]?.to_state === "DETECTED" &&
+        phase6InitialTransition.rows[0]?.verification_reference === null,
+      "Phase 6 creation appends the initial NULL -> DETECTED transition",
+    )
+
+    const phase6NoEvidenceIncident = await testClient.query(
+      `select * from security.create_incident(
+         $1, $2, $3::jsonb, '[]'::jsonb, null, null, 'authorization', 'high', $4, null
+       )`,
+      [
+        securityManagerId,
+        "INC-20270101-NOEVID",
+        phase4EventIds,
+        "Phase 6 incident without bound evidence",
+      ],
+    )
+    const phase6NoEvidenceId = phase6NoEvidenceIncident.rows[0]?.id
+    const phase6Transition = async (actorId, targetState, options = {}) => {
+      const accountId =
+        actorId === securityManagerId
+          ? securityManagerAccountId
+          : actorId === securityReaderId
+            ? securityReaderAccountId
+            : actorId === phase5ReadOnlyId
+              ? phase5ReadOnlyAccountId
+              : actorId === phase5ReviewOnlyId
+                ? phase5ReviewOnlyAccountId
+                : securityOutsiderAccountId
+      await testClient.query("select platform.set_identity_context($1, $2)", [accountId, actorId])
+      return testClient.query(
+        `select * from security.transition_incident(
+           $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
+         )`,
+        [
+          actorId,
+          options.incidentId ?? phase6IncidentId,
+          targetState,
+          options.reason ?? `Phase 6 transition to ${targetState}`,
+          options.runId ?? null,
+          options.reportId ?? null,
+          options.reviewId ?? null,
+          options.verificationReference ?? null,
+          options.validatedClassification ?? null,
+          options.validatedSeverity ?? null,
+          options.correlationId ?? null,
+          options.evidenceIds ? JSON.stringify(options.evidenceIds) : null,
+        ],
+      )
+    }
+    const expectPhase6TransitionError = async (
+      actorId,
+      targetState,
+      options,
+      expectedCode,
+      label,
+    ) => {
+      await testClient.query("savepoint phase6_probe")
+      let observed = null
+      try {
+        await phase6Transition(actorId, targetState, options)
+      } catch (error) {
+        observed = error?.code ?? "unknown"
+      } finally {
+        await testClient.query("rollback to savepoint phase6_probe")
+      }
+      assert(
+        observed === expectedCode,
+        `${label} (expected SQLSTATE ${expectedCode}, observed ${observed})`,
+      )
+    }
+    const phase6SubmitReview = async (reportId, review, runId = phase6RunId) => {
+      await testClient.query("select platform.set_identity_context($1, $2)", [
+        securityManagerAccountId,
+        securityManagerId,
+      ])
+      const digest = (
+        await testClient.query("select security.oye_review_digest($1::jsonb) as digest", [
+          JSON.stringify(review),
+        ])
+      ).rows[0]?.digest
+      return testClient.query(
+        "select * from security.submit_oye_review($1, $2, $3, $4::jsonb, $5::jsonb, $6)",
+        [
+          securityManagerId,
+          runId,
+          reportId,
+          JSON.stringify(review),
+          JSON.stringify([fourthEvidenceId]),
+          digest,
+        ],
+      )
+    }
+    const phase6CreateIncident = async (incidentRef, runId) => {
+      await testClient.query("select platform.set_identity_context($1, $2)", [
+        securityManagerAccountId,
+        securityManagerId,
+      ])
+      return testClient.query(
+        `select * from security.create_incident(
+           $1, $2, $3::jsonb, $4::jsonb, null, $5, 'authorization', 'high', $6, null
+         )`,
+        [
+          securityManagerId,
+          incidentRef,
+          phase4EventIds,
+          JSON.stringify([fourthEvidenceId]),
+          runId,
+          `Phase 6 lifecycle probe ${incidentRef}`,
+        ],
+      )
+    }
+    const phase6RegisterRun = async (reason) => {
+      await testClient.query("select platform.set_identity_context($1, $2)", [
+        securityReaderAccountId,
+        securityReaderId,
+      ])
+      const result = await testClient.query(
+        "select * from security.register_investigation_run($1, $2::jsonb, $3::jsonb, null, $4, 'not_configured')",
+        [securityReaderId, phase4EventIds, JSON.stringify([fourthEvidenceId]), reason],
+      )
+      return result.rows[0]?.id
+    }
+    const phase6NeedsRevision = {
+      ...phase5ReviewNeedsRevision,
+      summary: "Phase 6 independent review requires corrections before acceptance.",
+    }
+
+    // Zero-evidence incidents are not dead-ended: evidence can be bound at preservation.
+    await expectPhase6TransitionError(
+      securityManagerId,
+      "EVIDENCE_PRESERVED",
+      {
+        incidentId: phase6NoEvidenceId,
+        evidenceIds: [fourthEvidenceId],
+        correlationId: "Bearer abc123",
+      },
+      "22023",
+      "Phase 6 rejects secret-like correlation identifiers",
+    )
+    await expectPhase6TransitionError(
+      securityManagerId,
+      "EVIDENCE_PRESERVED",
+      { incidentId: phase6NoEvidenceId },
+      "22023",
+      "Phase 6 evidence preservation requires at least one active clean evidence reference",
+    )
+    const phase6AttachedEvidence = await phase6Transition(securityManagerId, "EVIDENCE_PRESERVED", {
+      incidentId: phase6NoEvidenceId,
+      evidenceIds: [fourthEvidenceId],
+      reason: "Phase 6 evidence bound during preservation",
+    })
+    assert(
+      phase6AttachedEvidence.rows[0]?.state === "EVIDENCE_PRESERVED" &&
+        Array.isArray(phase6AttachedEvidence.rows[0]?.evidence_ids) &&
+        phase6AttachedEvidence.rows[0]?.evidence_ids[0] === fourthEvidenceId,
+      "Phase 6 evidence can be bound while preserving a previously evidence-free incident",
+    )
+    const phase6NoEvidenceRunId = await phase6RegisterRun("Phase 6 evidence replacement run")
+    await testClient.query("reset role")
+    await testClient.query("update security.evidence set status = 'quarantined' where id = $1", [
+      secondActiveEvidenceId,
+    ])
+    await testClient.query("set local role hivorr_api")
+    await expectPhase6TransitionError(
+      securityManagerId,
+      "INVESTIGATION_INITIATED",
+      {
+        incidentId: phase6NoEvidenceId,
+        runId: phase6NoEvidenceRunId,
+        evidenceIds: [secondActiveEvidenceId],
+      },
+      "22023",
+      "Phase 6 evidence replacement must reference active clean evidence",
+    )
+    await testClient.query("reset role")
+    await testClient.query("update security.evidence set status = 'active' where id = $1", [
+      secondActiveEvidenceId,
+    ])
+    await testClient.query("set local role hivorr_api")
+    const phase6ReplacedEvidence = await phase6Transition(
+      securityManagerId,
+      "INVESTIGATION_INITIATED",
+      {
+        incidentId: phase6NoEvidenceId,
+        runId: phase6NoEvidenceRunId,
+        evidenceIds: [secondActiveEvidenceId],
+        reason: "Phase 6 evidence replaced at the investigation gate",
+      },
+    )
+    assert(
+      phase6ReplacedEvidence.rows[0]?.state === "INVESTIGATION_INITIATED" &&
+        Array.isArray(phase6ReplacedEvidence.rows[0]?.evidence_ids) &&
+        phase6ReplacedEvidence.rows[0]?.evidence_ids[0] === secondActiveEvidenceId,
+      "Phase 6 evidence can be replaced at investigation entry with active clean evidence",
+    )
+
+    // Permission and actor binding negatives.
+    await expectPhase6TransitionError(
+      securityOutsiderId,
+      "EVIDENCE_PRESERVED",
+      {},
+      "42501",
+      "Phase 6 transition requires admin.security.workflow or applicable review/investigate capability",
+    )
+    await testClient.query("savepoint phase6_create_probe")
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityOutsiderAccountId,
+      securityOutsiderId,
+    ])
+    let phase6CreateError = null
+    try {
+      await testClient.query(
+        `select * from security.create_incident(
+           $1, $2, $3::jsonb, $4::jsonb, null, null, 'authorization', 'high', $5, null
+         )`,
+        [securityManagerId, "INC-20270101-DENIED", phase4EventIds, "[]", "Denied incident probe"],
+      )
+    } catch (error) {
+      phase6CreateError = error?.code ?? "unknown"
+    }
+    await testClient.query("rollback to savepoint phase6_create_probe")
+    assert(
+      phase6CreateError === "42501",
+      "Phase 6 create_incident rejects actor/capability mismatch",
+    )
+    await expectDbSqlState(
+      "insert into security.incidents (incident_ref, classification_candidate, severity_candidate, event_ids, reason, created_by, updated_by) values ('INC-20270101-DIRECT', 'authorization', 'high', $1::jsonb, 'Direct insert probe', $2, $2)",
+      [phase4EventIds, securityManagerId],
+      "42501",
+      "API cannot insert security incidents directly",
+    )
+    await expectDbSqlState(
+      "insert into security.workflow_transitions (incident_id, from_state, to_state, actor_type, actor_user_id, reason) values ($1, 'DETECTED', 'EVIDENCE_PRESERVED', 'user', $2, 'Direct transition insert probe')",
+      [phase6IncidentId, securityManagerId],
+      "42501",
+      "API cannot insert workflow transitions directly",
+    )
+
+    // State machine, permission per transition class and deterministic binding.
+    const phase6AfterEvidence = await phase6Transition(securityManagerId, "EVIDENCE_PRESERVED", {
+      reason: "Phase 6 evidence preservation confirmed",
+    })
+    assert(
+      phase6AfterEvidence.rows[0]?.state === "EVIDENCE_PRESERVED",
+      "Phase 6 incident advances DETECTED -> EVIDENCE_PRESERVED",
+    )
+    // Superseded/quarantined evidence must block the investigation gate.
+    await testClient.query("reset role")
+    await testClient.query("update security.evidence set status = 'quarantined' where id = $1", [
+      fourthEvidenceId,
+    ])
+    await testClient.query("set local role hivorr_api")
+    await expectPhase6TransitionError(
+      securityManagerId,
+      "INVESTIGATION_INITIATED",
+      {},
+      "22023",
+      "Phase 6 blocks INVESTIGATION_INITIATED when linked evidence is no longer active clean",
+    )
+    await testClient.query("reset role")
+    await testClient.query("update security.evidence set status = 'active' where id = $1", [
+      fourthEvidenceId,
+    ])
+    await testClient.query("set local role hivorr_api")
+    await expectPhase6TransitionError(
+      securityManagerId,
+      "REVIEW_ACCEPTED",
+      {},
+      "23514",
+      "Phase 6 rejects an invalid transition",
+    )
+    await phase6Transition(securityManagerId, "INVESTIGATION_INITIATED", {
+      reason: "Phase 6 investigation initiated",
+    })
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      phase5ReadOnlyAccountId,
+      phase5ReadOnlyId,
+    ])
+    await expectDbSqlState(
+      "select * from security.transition_incident($1, $2, 'PRIMARY_INVESTIGATION_COMPLETED', 'Phase 6 permission probe', null, $3, null, null, null, null, null, null)",
+      [phase5ReadOnlyId, phase6IncidentId, phase6ReportOneId],
+      "42501",
+      "Phase 6 report completion transition requires admin.security.investigate",
+    )
+    await expectPhase6TransitionError(
+      phase5ReviewOnlyId,
+      "PRIMARY_INVESTIGATION_COMPLETED",
+      { reportId: phase6ReportOneId },
+      "42501",
+      "Phase 6 review-only actor cannot complete investigation reports",
+    )
+    const phase6Primary = await phase6Transition(
+      securityReaderId,
+      "PRIMARY_INVESTIGATION_COMPLETED",
+      { reportId: phase6ReportOneId, reason: "Phase 6 primary report completed" },
+    )
+    assert(
+      phase6Primary.rows[0]?.state === "PRIMARY_INVESTIGATION_COMPLETED",
+      "Phase 6 investigator with admin.security.investigate advances to PRIMARY_INVESTIGATION_COMPLETED",
+    )
+    await phase6Transition(securityManagerId, "INDEPENDENT_REVIEW_INITIATED", {
+      reason: "Phase 6 independent review initiated",
+    })
+
+    // Round 1: NEEDS REVISION, wrong override rejected, return to investigation.
+    const phase6ReviewOne = await phase6SubmitReview(phase6ReportOneId, phase6NeedsRevision)
+    const phase6ReviewOneId = phase6ReviewOne.rows[0]?.id
+    await expectPhase6TransitionError(
+      securityManagerId,
+      "REVIEW_ACCEPTED",
+      { reviewId: phase6ReviewOneId },
+      "22023",
+      "Phase 6 rejects manual override of a review-derived decision",
+    )
+    await expectPhase6TransitionError(
+      phase5ReadOnlyId,
+      "REVIEW_NEEDS_REVISION",
+      { reviewId: phase6ReviewOneId },
+      "42501",
+      "Phase 6 review-decision transition requires admin.security.review",
+    )
+    await expectPhase6TransitionError(
+      securityManagerId,
+      "REVIEW_NEEDS_REVISION",
+      { reviewId: "00000000-0000-7000-8000-000000000099" },
+      "22023",
+      "Phase 6 review-decision transition requires the referenced review",
+    )
+    await phase6Transition(securityReaderId, "REVIEW_NEEDS_REVISION", {
+      reviewId: phase6ReviewOneId,
+      reason: "Phase 6 round one requires revision",
+    })
+    await expectPhase6TransitionError(
+      securityManagerId,
+      "REVIEW_NEEDS_REVISION",
+      {},
+      "23514",
+      "Phase 6 rejects a transition from a stale incident state",
+    )
+    await phase6Transition(securityManagerId, "INVESTIGATION_INITIATED", {
+      reason: "Phase 6 revision round two initiated",
+      validatedClassification: "authorization",
+      validatedSeverity: "high",
+    })
+    const phase6AfterValidation = await testClient.query(
+      "select classification_validated, severity_validated from security.incidents where id = $1",
+      [phase6IncidentId],
+    )
+    assert(
+      phase6AfterValidation.rows[0]?.classification_validated === "authorization" &&
+        phase6AfterValidation.rows[0]?.severity_validated === "high",
+      "Phase 6 human workflow transition records validated classification/severity separately",
+    )
+    await expectPhase6TransitionError(
+      securityReaderId,
+      "PRIMARY_INVESTIGATION_COMPLETED",
+      { reportId: phase6ReportOneId },
+      "22023",
+      "Phase 6 requires a new report version after a NEEDS REVISION review",
+    )
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityReaderAccountId,
+      securityReaderId,
+    ])
+    await expectDbSqlState(
+      "select * from security.transition_incident($1, $2, 'PRIMARY_INVESTIGATION_COMPLETED', 'Phase 6 immutable validation probe', null, $3, null, null, 'authorization', null, null, null)",
+      [securityReaderId, phase6IncidentId, phase6ReportOneId],
+      "42501",
+      "Phase 6 validated fields cannot be set by a non-workflow actor",
+    )
+
+    // Rounds 2 and 3 reach the 3-round bound; transition to investigation is exhausted.
+    const phase6ReportTwoId = await submitPhase6Report(
+      "Phase 6 report version two after round one corrections.",
+    )
+    await phase6Transition(securityReaderId, "PRIMARY_INVESTIGATION_COMPLETED", {
+      reportId: phase6ReportTwoId,
+      reason: "Phase 6 round two report completed",
+    })
+    await expectPhase6TransitionError(
+      securityManagerId,
+      "INDEPENDENT_REVIEW_INITIATED",
+      {
+        validatedClassification: "other",
+        reason: "Phase 6 validated classification change probe",
+      },
+      "23514",
+      "Phase 6 validated classification cannot be changed after it is recorded",
+    )
+    await expectPhase6TransitionError(
+      securityManagerId,
+      "INDEPENDENT_REVIEW_INITIATED",
+      {
+        validatedSeverity: "medium",
+        reason: "Phase 6 validated severity change probe",
+      },
+      "23514",
+      "Phase 6 validated severity cannot be changed after it is recorded",
+    )
+    await phase6Transition(securityManagerId, "INDEPENDENT_REVIEW_INITIATED", {
+      reason: "Phase 6 round two review initiated",
+    })
+    const phase6ReviewTwo = await phase6SubmitReview(phase6ReportTwoId, phase6NeedsRevision)
+    const phase6ReviewTwoId = phase6ReviewTwo.rows[0]?.id
+    await expectPhase6TransitionError(
+      securityManagerId,
+      "REVIEW_NEEDS_REVISION",
+      { reviewId: phase6ReviewOneId },
+      "22023",
+      "Phase 6 rejects replay of an older review round after a newer review exists",
+    )
+    await phase6Transition(securityManagerId, "REVIEW_NEEDS_REVISION", {
+      reviewId: phase6ReviewTwoId,
+      reason: "Phase 6 round two requires revision",
+    })
+    await phase6Transition(securityManagerId, "INVESTIGATION_INITIATED", {
+      reason: "Phase 6 revision round three initiated",
+    })
+    const phase6ReportThreeId = await submitPhase6Report(
+      "Phase 6 report version three before final bounded review.",
+    )
+    await phase6Transition(securityReaderId, "PRIMARY_INVESTIGATION_COMPLETED", {
+      reportId: phase6ReportThreeId,
+      reason: "Phase 6 round three report completed",
+    })
+    await phase6Transition(securityManagerId, "INDEPENDENT_REVIEW_INITIATED", {
+      reason: "Phase 6 round three review initiated",
+    })
+    const phase6ReviewThree = await phase6SubmitReview(phase6ReportThreeId, phase6NeedsRevision)
+    const phase6ReviewThreeId = phase6ReviewThree.rows[0]?.id
+    await phase6Transition(securityManagerId, "REVIEW_NEEDS_REVISION", {
+      reviewId: phase6ReviewThreeId,
+      reason: "Phase 6 round three requires revision",
+    })
+    await expectPhase6TransitionError(
+      securityManagerId,
+      "INVESTIGATION_INITIATED",
+      {},
+      "23514",
+      "Phase 6 rejects bypass of the exhausted 3-round review cycle",
+    )
+    await phase6Transition(securityManagerId, "ESCALATED_TO_HUMAN", {
+      reason: "Phase 6 round three exhaustion requires human escalation",
+    })
+
+    // Escalation, verification, closure and reopen preserve history.
+    await phase6Transition(securityManagerId, "REMEDIATION_INITIATED", {
+      reason: "Phase 6 human authorised remediation",
+    })
+    await expectPhase6TransitionError(
+      securityManagerId,
+      "REMEDIATION_VERIFIED",
+      {},
+      "22023",
+      "Phase 6 remediation verification requires a verification reference",
+    )
+    await expectPhase6TransitionError(
+      securityManagerId,
+      "REMEDIATION_VERIFIED",
+      { verificationReference: "VR-PHASE6-001" },
+      "42501",
+      "Phase 6 remediation verification requires an actor independent from remediation initiation",
+    )
+    await phase6Transition(phase5ReadOnlyId, "REMEDIATION_VERIFIED", {
+      reason: "Phase 6 remediation independently verified",
+      verificationReference: "VR-PHASE6-001",
+    })
+    await expectPhase6TransitionError(
+      securityManagerId,
+      "INCIDENT_RESOLVED",
+      {},
+      "22023",
+      "Phase 6 resolution requires a verification reference",
+    )
+    await phase6Transition(securityManagerId, "INCIDENT_RESOLVED", {
+      reason: "Phase 6 resolution conditions satisfied",
+      verificationReference: "VR-PHASE6-001",
+    })
+    await expectPhase6TransitionError(
+      securityManagerId,
+      "INCIDENT_CLOSED",
+      {},
+      "22023",
+      "Phase 6 closure requires a verification reference",
+    )
+    await phase6Transition(securityManagerId, "INCIDENT_CLOSED", {
+      reason: "Phase 6 closure authorised with recorded basis",
+      verificationReference: "VR-PHASE6-001",
+    })
+    const phase6Reopened = await phase6Transition(securityManagerId, "REOPENED", {
+      reason: "Phase 6 new evidence requires a traceable reopen",
+    })
+    assert(
+      phase6Reopened.rows[0]?.state === "REOPENED" && phase6Reopened.rows[0]?.cycle === 2,
+      "Phase 6 reopen creates cycle 2 while preserving incident history",
+    )
+    await expectPhase6TransitionError(
+      securityManagerId,
+      "INVESTIGATION_INITIATED",
+      { incidentId: phase6IncidentId },
+      "22023",
+      "Phase 6 reopen requires a fresh investigation run",
+    )
+    await expectPhase6TransitionError(
+      securityManagerId,
+      "INVESTIGATION_INITIATED",
+      { incidentId: phase6IncidentId, runId: phase6RunId },
+      "22023",
+      "Phase 6 reopen rejects reusing the previous investigation run",
+    )
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityManagerAccountId,
+      securityManagerId,
+    ])
+    const phase6ReopenRun = await testClient.query(
+      "select * from security.register_investigation_run($1, $2::jsonb, $3::jsonb, null, $4, 'not_configured')",
+      [
+        securityManagerId,
+        phase4EventIds,
+        JSON.stringify([fourthEvidenceId]),
+        "Phase 6 reopened cycle investigation run",
+      ],
+    )
+    const phase6ReopenRunId = phase6ReopenRun.rows[0]?.id
+    const phase6Reinvestigate = await phase6Transition(
+      securityManagerId,
+      "INVESTIGATION_INITIATED",
+      {
+        runId: phase6ReopenRunId,
+        reason: "Phase 6 reopened cycle investigation initiated with a fresh run",
+      },
+    )
+    assert(
+      phase6Reinvestigate.rows[0]?.state === "INVESTIGATION_INITIATED" &&
+        phase6Reinvestigate.rows[0]?.run_id === phase6ReopenRunId &&
+        phase6Reinvestigate.rows[0]?.run_id !== phase6RunId,
+      "Phase 6 reopened incident can start a new cycle on a fresh investigation run",
+    )
+    const phase6Transitions = await testClient.query(
+      "select * from security.workflow_transitions where incident_id = $1 order by created_at asc, id asc",
+      [phase6IncidentId],
+    )
+    assert(
+      phase6Transitions.rowCount === 21 &&
+        phase6Transitions.rows[0]?.from_state === null &&
+        phase6Transitions.rows[phase6Transitions.rowCount - 1]?.to_state ===
+          "INVESTIGATION_INITIATED" &&
+        phase6Transitions.rows.filter((row) => row.to_state === "REVIEW_NEEDS_REVISION").length ===
+          3,
+      "Phase 6 transition history is append-only and preserves all three review rounds and reopen",
+    )
+
+    // Accepted review path on a separate incident/run.
+    const acceptedRunId = await phase6RegisterRun("Phase 6 accepted review path run")
+    const acceptedReportId = await submitPhase6Report(
+      "Phase 6 accepted review path report.",
+      acceptedRunId,
+    )
+    const acceptedIncident = await phase6CreateIncident("INC-20270101-ACCEPT", acceptedRunId)
+    const acceptedIncidentId = acceptedIncident.rows[0]?.id
+    await phase6Transition(securityManagerId, "EVIDENCE_PRESERVED", {
+      incidentId: acceptedIncidentId,
+      reason: "Phase 6 accepted path evidence preserved",
+    })
+    await phase6Transition(securityManagerId, "INVESTIGATION_INITIATED", {
+      incidentId: acceptedIncidentId,
+      reason: "Phase 6 accepted path investigation initiated",
+    })
+    await phase6Transition(securityReaderId, "PRIMARY_INVESTIGATION_COMPLETED", {
+      incidentId: acceptedIncidentId,
+      reportId: acceptedReportId,
+      reason: "Phase 6 accepted path primary report completed",
+    })
+    await phase6Transition(securityManagerId, "INDEPENDENT_REVIEW_INITIATED", {
+      incidentId: acceptedIncidentId,
+      reason: "Phase 6 accepted path independent review initiated",
+    })
+    const phase6AcceptedReview = await phase6SubmitReview(
+      acceptedReportId,
+      {
+        ...phase6NeedsRevision,
+        summary: "Phase 6 independent review accepted the report and its evidence references.",
+        decision: "ACCEPTED",
+        requiredCorrections: [],
+      },
+      acceptedRunId,
+    )
+    const acceptedReviewId = phase6AcceptedReview.rows[0]?.id
+    await expectPhase6TransitionError(
+      securityReaderId,
+      "REVIEW_REJECTED",
+      { incidentId: acceptedIncidentId, reviewId: acceptedReviewId },
+      "22023",
+      "Phase 6 rejects a review-derived transition that does not match an ACCEPTED decision",
+    )
+    await phase6Transition(securityReaderId, "REVIEW_ACCEPTED", {
+      incidentId: acceptedIncidentId,
+      reviewId: acceptedReviewId,
+      reason: "Phase 6 accepted review decision recorded",
+    })
+    const acceptedRemediation = await phase6Transition(securityManagerId, "REMEDIATION_INITIATED", {
+      incidentId: acceptedIncidentId,
+      reason: "Phase 6 accepted path remediation initiated",
+    })
+    assert(
+      acceptedRemediation.rows[0]?.state === "REMEDIATION_INITIATED",
+      "Phase 6 REVIEW_ACCEPTED deterministically allows remediation initiation",
+    )
+
+    // Rejected review path: rejection only escalates to a human and needs a fresh run to re-investigate.
+    const rejectedRunId = await phase6RegisterRun("Phase 6 rejected review path run")
+    const rejectedReportId = await submitPhase6Report(
+      "Phase 6 rejected review path report.",
+      rejectedRunId,
+    )
+    const rejectedIncident = await phase6CreateIncident("INC-20270101-REJECT", rejectedRunId)
+    const rejectedIncidentId = rejectedIncident.rows[0]?.id
+    await phase6Transition(securityManagerId, "EVIDENCE_PRESERVED", {
+      incidentId: rejectedIncidentId,
+      reason: "Phase 6 rejected path evidence preserved",
+    })
+    await phase6Transition(securityManagerId, "INVESTIGATION_INITIATED", {
+      incidentId: rejectedIncidentId,
+      reason: "Phase 6 rejected path investigation initiated",
+    })
+    await phase6Transition(securityReaderId, "PRIMARY_INVESTIGATION_COMPLETED", {
+      incidentId: rejectedIncidentId,
+      reportId: rejectedReportId,
+      reason: "Phase 6 rejected path primary report completed",
+    })
+    await phase6Transition(securityManagerId, "INDEPENDENT_REVIEW_INITIATED", {
+      incidentId: rejectedIncidentId,
+      reason: "Phase 6 rejected path independent review initiated",
+    })
+    const phase6RejectedReview = await phase6SubmitReview(
+      rejectedReportId,
+      {
+        ...phase6NeedsRevision,
+        summary: "Phase 6 independent review rejected the report as unsupported by evidence.",
+        decision: "REJECTED",
+        requiredCorrections: ["Collect missing evidence before resubmission."],
+      },
+      rejectedRunId,
+    )
+    const rejectedReviewId = phase6RejectedReview.rows[0]?.id
+    await phase6Transition(securityReaderId, "REVIEW_REJECTED", {
+      incidentId: rejectedIncidentId,
+      reviewId: rejectedReviewId,
+      reason: "Phase 6 rejected review decision recorded",
+    })
+    for (const target of ["INCIDENT_CLOSED", "INVESTIGATION_INITIATED", "REMEDIATION_INITIATED"]) {
+      await expectPhase6TransitionError(
+        securityManagerId,
+        target,
+        { incidentId: rejectedIncidentId },
+        "23514",
+        `Phase 6 rejected review cannot transition directly to ${target}`,
+      )
+    }
+    const rejectedEscalated = await phase6Transition(securityManagerId, "ESCALATED_TO_HUMAN", {
+      incidentId: rejectedIncidentId,
+      reason: "Phase 6 rejected review requires human escalation",
+    })
+    assert(
+      rejectedEscalated.rows[0]?.state === "ESCALATED_TO_HUMAN",
+      "Phase 6 rejected review mandates human escalation",
+    )
+    await expectPhase6TransitionError(
+      securityManagerId,
+      "INVESTIGATION_INITIATED",
+      { incidentId: rejectedIncidentId },
+      "22023",
+      "Phase 6 escalated re-investigation requires a fresh investigation run",
+    )
+    const rejectedNewRunId = await phase6RegisterRun("Phase 6 rejected escalation fresh run")
+    const rejectedReinvestigate = await phase6Transition(
+      securityManagerId,
+      "INVESTIGATION_INITIATED",
+      {
+        incidentId: rejectedIncidentId,
+        runId: rejectedNewRunId,
+        reason: "Phase 6 escalated incident re-investigated on a fresh run",
+      },
+    )
+    assert(
+      rejectedReinvestigate.rows[0]?.state === "INVESTIGATION_INITIATED" &&
+        rejectedReinvestigate.rows[0]?.run_id === rejectedNewRunId &&
+        rejectedReinvestigate.rows[0]?.run_id !== rejectedRunId,
+      "Phase 6 human escalation can route to a fresh investigation run",
+    )
+
+    // Phase 4/5 can advance while an incident is in REVIEW_NEEDS_REVISION; stale
+    // continuation to investigation is rejected while human escalation stays open.
+    const staleRunId = await phase6RegisterRun("Phase 6 stale-review advance run")
+    const staleReportOneId = await submitPhase6Report(
+      "Phase 6 stale-review report version one.",
+      staleRunId,
+    )
+    const staleIncident = await phase6CreateIncident("INC-20270101-STALE", staleRunId)
+    const staleIncidentId = staleIncident.rows[0]?.id
+    await phase6Transition(securityManagerId, "EVIDENCE_PRESERVED", {
+      incidentId: staleIncidentId,
+      reason: "Phase 6 stale-review evidence preserved",
+    })
+    await phase6Transition(securityManagerId, "INVESTIGATION_INITIATED", {
+      incidentId: staleIncidentId,
+      reason: "Phase 6 stale-review investigation initiated",
+    })
+    await phase6Transition(securityReaderId, "PRIMARY_INVESTIGATION_COMPLETED", {
+      incidentId: staleIncidentId,
+      reportId: staleReportOneId,
+      reason: "Phase 6 stale-review primary report completed",
+    })
+    await phase6Transition(securityManagerId, "INDEPENDENT_REVIEW_INITIATED", {
+      incidentId: staleIncidentId,
+      reason: "Phase 6 stale-review independent review initiated",
+    })
+    const staleReviewOne = await phase6SubmitReview(
+      staleReportOneId,
+      phase6NeedsRevision,
+      staleRunId,
+    )
+    const staleReviewOneId = staleReviewOne.rows[0]?.id
+    await phase6Transition(securityReaderId, "REVIEW_NEEDS_REVISION", {
+      incidentId: staleIncidentId,
+      reviewId: staleReviewOneId,
+      reason: "Phase 6 stale-review round one requires revision",
+    })
+    const staleReportTwoId = await submitPhase6Report(
+      "Phase 6 stale-review report version two.",
+      staleRunId,
+    )
+    const staleReviewTwo = await phase6SubmitReview(
+      staleReportTwoId,
+      {
+        ...phase6NeedsRevision,
+        summary: "Phase 6 stale-review round two accepted while incident waits.",
+        decision: "ACCEPTED",
+        requiredCorrections: [],
+      },
+      staleRunId,
+    )
+    assert(
+      staleReviewTwo.rows[0]?.decision === "ACCEPTED",
+      "Phase 6 stale-review fixture creates a newer accepted review round",
+    )
+    await expectPhase6TransitionError(
+      securityManagerId,
+      "INVESTIGATION_INITIATED",
+      { incidentId: staleIncidentId },
+      "22023",
+      "Phase 6 rejects stale continuation when a newer review round exists on the run",
+    )
+    const staleEscalated = await phase6Transition(securityManagerId, "ESCALATED_TO_HUMAN", {
+      incidentId: staleIncidentId,
+      reason: "Phase 6 stale-review incident remains escalatable to a human",
+    })
+    assert(
+      staleEscalated.rows[0]?.state === "ESCALATED_TO_HUMAN",
+      "Phase 6 human escalation remains available after Phase 4/5 advance",
+    )
+
+    // RLS visibility and immutability guards.
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityReaderAccountId,
+      securityReaderId,
+    ])
+    const phase6ReaderIncidents = await testClient.query(
+      "select count(*)::int as count from security.incidents where id = $1",
+      [phase6IncidentId],
+    )
+    const phase6ReaderTransitions = await testClient.query(
+      "select count(*)::int as count from security.workflow_transitions where incident_id = $1",
+      [phase6IncidentId],
+    )
+    assert(
+      phase6ReaderIncidents.rows[0].count === 1 &&
+        phase6ReaderTransitions.rows[0].count === phase6Transitions.rowCount,
+      "reader with admin.security.read sees incident and transition history",
+    )
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityOutsiderAccountId,
+      securityOutsiderId,
+    ])
+    const phase6OutsiderIncidents = await testClient.query(
+      "select count(*)::int as count from security.incidents",
+    )
+    const phase6OutsiderTransitions = await testClient.query(
+      "select count(*)::int as count from security.workflow_transitions",
+    )
+    assert(
+      phase6OutsiderIncidents.rows[0].count === 0 && phase6OutsiderTransitions.rows[0].count === 0,
+      "outsider without admin.security.read sees no incidents or transitions",
+    )
+    await testClient.query("reset role")
+    await expectDbSqlState(
+      "update security.incidents set reason = 'changed' where id = $1",
+      [phase6IncidentId],
+      "42501",
+      "Phase 6 incident registration fields are immutable",
+    )
+    await expectDbSqlState(
+      "update security.incidents set classification_validated = 'other' where id = $1",
+      [phase6IncidentId],
+      "42501",
+      "Phase 6 validated classification is immutable even for the table owner",
+    )
+    await expectDbSqlState(
+      "delete from security.incidents where id = $1",
+      [phase6IncidentId],
+      "42501",
+      "Phase 6 incidents cannot be deleted",
+    )
+    await expectDbSqlState(
+      "update security.workflow_transitions set reason = 'changed' where incident_id = $1",
+      [phase6IncidentId],
+      "42501",
+      "Phase 6 workflow transitions reject update",
+    )
+    await expectDbSqlState(
+      "delete from security.workflow_transitions where incident_id = $1",
+      [phase6IncidentId],
+      "42501",
+      "Phase 6 workflow transitions reject delete",
+    )
+    await expectSecurityGuardError(
+      "truncate security.workflow_transitions",
+      "security.workflow_transitions is append-only and cannot be truncated",
+      "Phase 6 workflow transitions reject truncate",
+    )
+    await expectSecurityGuardError(
+      "truncate security.incidents cascade",
+      "security.incidents cannot be truncated",
+      "Phase 6 incidents reject truncate",
     )
     await testClient.query("rollback")
   } catch (error) {
