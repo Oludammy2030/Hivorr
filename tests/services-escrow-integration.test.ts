@@ -67,6 +67,7 @@ let engagementB: EngagementSeed
 let controlRequester: Account
 let controlApprover: Account
 let depositCounter = 0
+let baselineFeeConfigId: string
 
 const controlContext = { ...context, audience: "control" as const }
 
@@ -297,6 +298,46 @@ async function walletAvailable(accountId: string): Promise<string> {
   return result.rows[0]?.available ?? "0.0000"
 }
 
+async function activateFeeRate(rateBps: number): Promise<string> {
+  await db.query("begin")
+  try {
+    await db.query(
+      `update services.fee_configurations
+          set effective_to = now()
+        where id = $1 and effective_to is null`,
+      [baselineFeeConfigId],
+    )
+    const inserted = await db.query<{ id: string }>(
+      `insert into services.fee_configurations (rate_bps, currency, effective_from)
+       values ($1, 'NGN', now())
+       returning id`,
+      [rateBps],
+    )
+    await db.query("commit")
+    return inserted.rows[0]!.id
+  } catch (error) {
+    await db.query("rollback")
+    throw error
+  }
+}
+
+async function restoreBaselineFeeRate(tempConfigId: string): Promise<void> {
+  await db.query("begin")
+  try {
+    await db.query("delete from services.fee_configurations where id = $1", [tempConfigId])
+    await db.query(
+      `update services.fee_configurations
+          set effective_to = null
+        where id = $1`,
+      [baselineFeeConfigId],
+    )
+    await db.query("commit")
+  } catch (error) {
+    await db.query("rollback")
+    throw error
+  }
+}
+
 async function countLedgerEntries(reference: string): Promise<number> {
   const result = await db.query<{ count: number }>(
     "select count(*)::int as count from finance.journal_entries where reference = $1",
@@ -370,6 +411,13 @@ beforeAll(async () => {
     [[client.accountId, professional.accountId]],
   )
 
+  const baseline = await db.query<{ id: string }>(
+    `insert into services.fee_configurations (rate_bps, currency, effective_from)
+     values (500, 'NGN', now() - interval '1 day')
+     returning id`,
+  )
+  baselineFeeConfigId = baseline.rows[0]!.id
+
   await seedDeposit(client.accountId, "20000.0000")
   engagementA = await seedEngagement(client, professional, "5000.0000", `a-${RUN}`)
   engagementB = await seedEngagement(client, professional, "16000.0000", `b-${RUN}`)
@@ -387,6 +435,102 @@ afterAll(async () => {
 })
 
 describeIntegration("services escrow funding and release integration", () => {
+  it("denies funding when no effective fee configuration applies, leaving no movement", async () => {
+    await db.query(
+      `update services.fee_configurations
+          set effective_from = now() + interval '1 day'
+        where id = $1`,
+      [baselineFeeConfigId],
+    )
+    try {
+      const walletBefore = await walletAvailable(client.accountId)
+      await expect(
+        serviceFor("hivorr_api").fundEngagement({
+          accountId: client.accountId,
+          userId: client.userId,
+          context,
+          engagementId: engagementA.engagementId,
+          idempotencyKey: "fund-no-fee-000001",
+          requestHash: "fund-no-fee",
+        }),
+      ).rejects.toMatchObject({ code: "CONFIGURATION_MISSING", statusCode: 409 })
+
+      expect(await walletAvailable(client.accountId)).toBe(walletBefore)
+      expect(await countLedgerEntries(`SVC-FUND-${engagementA.milestoneId}`)).toBe(0)
+      const milestone = await db.query<{
+        status: string
+        fee_configuration_id: string | null
+        fee_rate_bps: number | null
+        fee_pinned_at: Date | null
+      }>(
+        `select status, fee_configuration_id, fee_rate_bps, fee_pinned_at
+           from services.milestones where id = $1`,
+        [engagementA.milestoneId],
+      )
+      expect(milestone.rows[0]).toEqual({
+        status: "PENDING_FUNDING",
+        fee_configuration_id: null,
+        fee_rate_bps: null,
+        fee_pinned_at: null,
+      })
+      const engagement = await db.query<{ status: string }>(
+        "select status from services.engagements where id = $1",
+        [engagementA.engagementId],
+      )
+      expect(engagement.rows[0]!.status).toBe("PENDING_FUNDING")
+      const escrow = await db.query<{ count: number }>(
+        "select count(*)::int as count from finance.escrow_accounts where activity_ref = $1",
+        [engagementA.milestoneId],
+      )
+      expect(escrow.rows[0]!.count).toBe(0)
+    } finally {
+      await db.query(
+        `update services.fee_configurations
+            set effective_from = now() - interval '1 day'
+          where id = $1`,
+        [baselineFeeConfigId],
+      )
+    }
+  })
+
+  it("denies funding when fee configuration is ambiguous, leaving no movement", async () => {
+    const overlapping = await db.query<{ id: string }>(
+      `insert into services.fee_configurations (rate_bps, currency, effective_from)
+       values (700, 'NGN', now() - interval '12 hours')
+       returning id`,
+    )
+    try {
+      const walletBefore = await walletAvailable(client.accountId)
+      await expect(
+        serviceFor("hivorr_api").fundEngagement({
+          accountId: client.accountId,
+          userId: client.userId,
+          context,
+          engagementId: engagementA.engagementId,
+          idempotencyKey: "fund-ambiguous-001",
+          requestHash: "fund-ambiguous",
+        }),
+      ).rejects.toMatchObject({ code: "CONFIGURATION_MISSING", statusCode: 409 })
+
+      expect(await walletAvailable(client.accountId)).toBe(walletBefore)
+      expect(await countLedgerEntries(`SVC-FUND-${engagementA.milestoneId}`)).toBe(0)
+      const milestone = await db.query<{ status: string; fee_pinned_at: Date | null }>(
+        "select status, fee_pinned_at from services.milestones where id = $1",
+        [engagementA.milestoneId],
+      )
+      expect(milestone.rows[0]).toEqual({ status: "PENDING_FUNDING", fee_pinned_at: null })
+      const engagement = await db.query<{ status: string }>(
+        "select status from services.engagements where id = $1",
+        [engagementA.engagementId],
+      )
+      expect(engagement.rows[0]!.status).toBe("PENDING_FUNDING")
+    } finally {
+      await db.query("delete from services.fee_configurations where id = $1", [
+        overlapping.rows[0]!.id,
+      ])
+    }
+  })
+
   it("serialises concurrent funding so the wallet cannot be overdrawn", async () => {
     const service = serviceFor("hivorr_api")
     const [first, second] = await Promise.allSettled([
@@ -423,6 +567,44 @@ describeIntegration("services escrow funding and release integration", () => {
         where kind = 'escrow_hold' and activity_id = 'services.hire'`,
     )
     expect(holds.rows[0]!.count).toBe(1)
+
+    const winner = winnerIsA ? engagementA : engagementB
+    const loser = winnerIsA ? engagementB : engagementA
+    const winnerPin = await db.query<{
+      fee_configuration_id: string | null
+      fee_rate_bps: number | null
+      fee_pinned_at: Date | null
+    }>(
+      `select fee_configuration_id, fee_rate_bps, fee_pinned_at
+         from services.milestones where id = $1`,
+      [winner.milestoneId],
+    )
+    expect(winnerPin.rows[0]!.fee_configuration_id).toBe(baselineFeeConfigId)
+    expect(winnerPin.rows[0]!.fee_rate_bps).toBe(500)
+    expect(winnerPin.rows[0]!.fee_pinned_at).not.toBeNull()
+    const loserPin = await db.query<{
+      fee_configuration_id: string | null
+      fee_rate_bps: number | null
+      fee_pinned_at: Date | null
+    }>(
+      `select fee_configuration_id, fee_rate_bps, fee_pinned_at
+         from services.milestones where id = $1`,
+      [loser.milestoneId],
+    )
+    expect(loserPin.rows[0]).toEqual({
+      fee_configuration_id: null,
+      fee_rate_bps: null,
+      fee_pinned_at: null,
+    })
+    const fundedOutbox = await db.query<{ payload: Record<string, unknown> }>(
+      `select payload from platform.outbox
+        where event_type = 'escrow.funded' and aggregate_id = $1`,
+      [winner.milestoneId],
+    )
+    expect(fundedOutbox.rows[0]!.payload).toMatchObject({
+      feeConfigurationId: baselineFeeConfigId,
+      rateBps: 500,
+    })
   })
 
   it("funds the remaining engagement, replays idempotently and reports the statement", async () => {
@@ -462,59 +644,116 @@ describeIntegration("services escrow funding and release integration", () => {
       [target.engagementId],
     )
     expect(engagement.rows[0]!.status).toBe("ACTIVE")
-    const milestone = await db.query<{ status: string }>(
-      "select status from services.milestones where id = $1",
+    const milestone = await db.query<{
+      status: string
+      fee_configuration_id: string | null
+      fee_rate_bps: number | null
+      fee_pinned_at: Date | null
+    }>(
+      `select status, fee_configuration_id, fee_rate_bps, fee_pinned_at
+         from services.milestones where id = $1`,
       [target.milestoneId],
     )
     expect(milestone.rows[0]!.status).toBe("FUNDED")
+    expect(milestone.rows[0]!.fee_configuration_id).toBe(baselineFeeConfigId)
+    expect(milestone.rows[0]!.fee_rate_bps).toBe(500)
+    expect(milestone.rows[0]!.fee_pinned_at).not.toBeNull()
   })
 
-  it("denies release when no effective fee configuration applies, leaving escrow held and no earnings", async () => {
+  it("fails closed at release for a legacy milestone without a pinned fee snapshot", async () => {
+    const legacyClient = await seedAccount(`escrow-legacy-client-${RUN}@example.test`)
+    await db.query(
+      `insert into profile.activity_activations (account_id, activity_id, state)
+       values ($1, 'services.hire', 'ACTIVE')`,
+      [legacyClient.accountId],
+    )
+    await db.query("update identity.accounts set kyc_tier = 'tier_1' where id = $1", [
+      legacyClient.accountId,
+    ])
+    await seedDeposit(legacyClient.accountId, "1000.0000")
+    const legacy = await seedEngagement(legacyClient, professional, "500.0000", `legacy-${RUN}`)
+    await serviceFor("hivorr_api").fundEngagement({
+      accountId: legacyClient.accountId,
+      userId: legacyClient.userId,
+      context,
+      engagementId: legacy.engagementId,
+      idempotencyKey: "fund-legacy-000001",
+      requestHash: "fund-legacy",
+    })
+
+    await db.query("alter table services.milestones disable trigger milestones_validate")
+    try {
+      await db.query(
+        `update services.milestones
+            set fee_configuration_id = null, fee_rate_bps = null, fee_pinned_at = null
+          where id = $1`,
+        [legacy.milestoneId],
+      )
+    } finally {
+      await db.query("alter table services.milestones enable trigger milestones_validate")
+    }
+    await db.query("update services.milestones set status = 'SUBMITTED' where id = $1", [
+      legacy.milestoneId,
+    ])
+    await db.query("update services.milestones set status = 'APPROVED' where id = $1", [
+      legacy.milestoneId,
+    ])
+
+    await expect(
+      serviceFor("hivorr_api").releaseMilestone({
+        accountId: legacyClient.accountId,
+        userId: legacyClient.userId,
+        context,
+        engagementId: legacy.engagementId,
+        milestoneId: legacy.milestoneId,
+        idempotencyKey: "release-legacy-0001",
+        requestHash: "release-legacy",
+      }),
+    ).rejects.toMatchObject({ code: "CONFIGURATION_MISSING", statusCode: 409 })
+
+    expect(await countLedgerEntries(`SVC-REL-${legacy.milestoneId}`)).toBe(0)
+    const milestone = await db.query<{ status: string }>(
+      "select status from services.milestones where id = $1",
+      [legacy.milestoneId],
+    )
+    expect(milestone.rows[0]!.status).toBe("APPROVED")
+    const escrow = await db.query<{ state: string }>(
+      "select state from finance.escrow_accounts where activity_ref = $1",
+      [legacy.milestoneId],
+    )
+    expect(escrow.rows[0]!.state).toBe("held")
+    const earnings = await db.query<{ count: number }>(
+      "select count(*)::int as count from services.earnings_entries where milestone_id = $1",
+      [legacy.milestoneId],
+    )
+    expect(earnings.rows[0]!.count).toBe(0)
+  })
+
+  it("releases concurrently without double-posting, splits the pinned fee despite a rate change, records earnings and audits once", async () => {
     await db.query("update services.milestones set status = 'SUBMITTED' where id = $1", [
       engagementA.milestoneId,
     ])
     await db.query("update services.milestones set status = 'APPROVED' where id = $1", [
       engagementA.milestoneId,
     ])
+    const pinnedBefore = await db.query<{
+      fee_configuration_id: string | null
+      fee_rate_bps: number | null
+    }>(`select fee_configuration_id, fee_rate_bps from services.milestones where id = $1`, [
+      engagementA.milestoneId,
+    ])
+    expect(pinnedBefore.rows[0]).toEqual({
+      fee_configuration_id: baselineFeeConfigId,
+      fee_rate_bps: 500,
+    })
 
     const service = serviceFor("hivorr_api")
-    await expect(
-      service.releaseMilestone({
-        accountId: client.accountId,
-        userId: client.userId,
-        context,
-        engagementId: engagementA.engagementId,
-        milestoneId: engagementA.milestoneId,
-        idempotencyKey: "release-no-fee-001",
-        requestHash: "release-no-fee",
-      }),
-    ).rejects.toMatchObject({ code: "CONFIGURATION_MISSING", statusCode: 409 })
-
-    expect(await countLedgerEntries(`SVC-REL-${engagementA.milestoneId}`)).toBe(0)
-    const milestone = await db.query<{ status: string }>(
-      "select status from services.milestones where id = $1",
-      [engagementA.milestoneId],
+    const changedConfigId = await activateFeeRate(1000)
+    const activeRate = await db.query<{ rate_bps: number }>(
+      "select rate_bps from services.fee_configurations where id = $1",
+      [changedConfigId],
     )
-    expect(milestone.rows[0]!.status).toBe("APPROVED")
-    const escrow = await db.query<{ state: string }>(
-      "select state from finance.escrow_accounts where activity_ref = $1",
-      [engagementA.milestoneId],
-    )
-    expect(escrow.rows[0]!.state).toBe("held")
-    const earnings = await db.query<{ count: number }>(
-      "select count(*)::int as count from services.earnings_entries where milestone_id = $1",
-      [engagementA.milestoneId],
-    )
-    expect(earnings.rows[0]!.count).toBe(0)
-  })
-
-  it("releases concurrently without double-posting, splits the configured fee, records earnings and audits once", async () => {
-    await db.query(
-      `insert into services.fee_configurations (rate_bps, currency, effective_from)
-       values (500, 'NGN', now() - interval '1 day')`,
-    )
-
-    const service = serviceFor("hivorr_api")
+    expect(activeRate.rows[0]!.rate_bps).toBe(1000)
     const [first, second] = await Promise.all([
       service.releaseMilestone({
         accountId: client.accountId,
@@ -534,7 +773,7 @@ describeIntegration("services escrow funding and release integration", () => {
         idempotencyKey: "release-race-b-001",
         requestHash: "release-b",
       }),
-    ])
+    ]).finally(() => restoreBaselineFeeRate(changedConfigId))
 
     expect(first.released).toBe("5000.0000")
     expect(second.released).toBe("5000.0000")
@@ -563,12 +802,20 @@ describeIntegration("services escrow funding and release integration", () => {
     })
     expect(await countAudits("services.earnings_recorded", earningsRows.rows[0]!.id)).toBe(1)
 
-    const milestone = await db.query<{ status: string; released_at: string | null }>(
-      "select status, released_at from services.milestones where id = $1",
+    const milestone = await db.query<{
+      status: string
+      released_at: string | null
+      fee_configuration_id: string | null
+      fee_rate_bps: number | null
+    }>(
+      `select status, released_at, fee_configuration_id, fee_rate_bps
+         from services.milestones where id = $1`,
       [engagementA.milestoneId],
     )
     expect(milestone.rows[0]!.status).toBe("RELEASED")
     expect(milestone.rows[0]!.released_at).not.toBeNull()
+    expect(milestone.rows[0]!.fee_configuration_id).toBe(baselineFeeConfigId)
+    expect(milestone.rows[0]!.fee_rate_bps).toBe(500)
     const escrow = await db.query<{ state: string; resolved_at: string | null }>(
       `select state, resolved_at from finance.escrow_accounts
         where activity_ref = $1 and currency = 'NGN'`,
@@ -609,6 +856,7 @@ describeIntegration("services escrow funding and release integration", () => {
       fee: "250.0000",
       net: "4750.0000",
       rateBps: 500,
+      feeConfigurationId: baselineFeeConfigId,
       earningsEntryId: earningsRows.rows[0]!.id,
     })
   })
@@ -645,12 +893,15 @@ describeIntegration("services escrow funding and release integration", () => {
     })
 
     const workerService = serviceFor("hivorr_worker")
-    const result = await workerService.releaseDueMilestoneAsSystem({
-      engagementId: engagementB.engagementId,
-      milestoneId: engagementB.milestoneId,
-      clientAccountId: client.accountId,
-      environment: "test",
-    })
+    const changedConfigId = await activateFeeRate(1000)
+    const result = await workerService
+      .releaseDueMilestoneAsSystem({
+        engagementId: engagementB.engagementId,
+        milestoneId: engagementB.milestoneId,
+        clientAccountId: client.accountId,
+        environment: "test",
+      })
+      .finally(() => restoreBaselineFeeRate(changedConfigId))
 
     expect(result).toEqual({ released: true, reasonCode: "AUTO_RELEASE_WINDOW_ELAPSED" })
     expect(await countLedgerEntries(`SVC-REL-${engagementB.milestoneId}`)).toBe(1)
@@ -679,6 +930,27 @@ describeIntegration("services escrow funding and release integration", () => {
       gross_amount: "16000.0000",
       fee_amount: "800.0000",
       net_amount: "15200.0000",
+    })
+    const workerPin = await db.query<{
+      fee_configuration_id: string | null
+      fee_rate_bps: number | null
+    }>(`select fee_configuration_id, fee_rate_bps from services.milestones where id = $1`, [
+      engagementB.milestoneId,
+    ])
+    expect(workerPin.rows[0]).toEqual({
+      fee_configuration_id: baselineFeeConfigId,
+      fee_rate_bps: 500,
+    })
+    const workerOutbox = await db.query<{ payload: Record<string, unknown> }>(
+      `select payload from platform.outbox
+        where event_type = 'escrow.released' and aggregate_id = $1`,
+      [engagementB.milestoneId],
+    )
+    expect(workerOutbox.rows[0]!.payload).toMatchObject({
+      rateBps: 500,
+      feeConfigurationId: baselineFeeConfigId,
+      fee: "800.0000",
+      net: "15200.0000",
     })
   })
 
@@ -1189,6 +1461,17 @@ describeIntegration("services escrow funding and release integration", () => {
       requestHash: "fund-dispute-a",
     })
 
+    const disputePin = await db.query<{
+      fee_configuration_id: string | null
+      fee_rate_bps: number | null
+    }>(`select fee_configuration_id, fee_rate_bps from services.milestones where id = $1`, [
+      engagement.milestoneId,
+    ])
+    expect(disputePin.rows[0]).toEqual({
+      fee_configuration_id: baselineFeeConfigId,
+      fee_rate_bps: 500,
+    })
+
     const disputes = disputesServiceFor("hivorr_api")
     const opened = await disputes.openDispute({
       accountId: client.accountId,
@@ -1346,15 +1629,18 @@ describeIntegration("services escrow funding and release integration", () => {
 
     const walletBefore = await walletAvailable(professional.accountId)
     const clientBefore = await walletAvailable(client.accountId)
-    const decided = await disputes.decideOutcome({
-      accountId: controlApprover.accountId,
-      userId: controlApprover.userId,
-      context: controlContext,
-      disputeId: opened.id,
-      requestId: requested.id,
-      decision: "approve",
-      reason: "Independently reviewed the evidence",
-    })
+    const changedConfigId = await activateFeeRate(1000)
+    const decided = await disputes
+      .decideOutcome({
+        accountId: controlApprover.accountId,
+        userId: controlApprover.userId,
+        context: controlContext,
+        disputeId: opened.id,
+        requestId: requested.id,
+        decision: "approve",
+        reason: "Independently reviewed the evidence",
+      })
+      .finally(() => restoreBaselineFeeRate(changedConfigId))
     expect(decided).toMatchObject({
       requestStatus: "approved",
       decision: "approve",

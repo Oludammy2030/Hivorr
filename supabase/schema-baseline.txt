@@ -174,7 +174,7 @@ services | review_responses
 services | reviews
 services | service_listings
 
-## columns (1681)
+## columns (1684)
 admin | access_denials | id | uuid | uuid | NO | platform.uuidv7()
 admin | access_denials | user_id | uuid | uuid | NO | -
 admin | access_denials | permission_key | text | text | NO | -
@@ -1779,6 +1779,9 @@ services | milestones | auto_release_attempts | integer | int4 | NO | 0
 services | milestones | auto_release_next_attempt_at | timestamp with time zone | timestamptz | YES | -
 services | milestones | auto_release_last_attempt_at | timestamp with time zone | timestamptz | YES | -
 services | milestones | auto_release_last_reason | text | text | YES | -
+services | milestones | fee_configuration_id | uuid | uuid | YES | -
+services | milestones | fee_rate_bps | integer | int4 | YES | -
+services | milestones | fee_pinned_at | timestamp with time zone | timestamptz | YES | -
 services | portfolio_items | id | uuid | uuid | NO | platform.uuidv7()
 services | portfolio_items | professional_account_id | uuid | uuid | NO | -
 services | portfolio_items | title | text | text | NO | -
@@ -1857,7 +1860,7 @@ services | service_listings | published_at | timestamp with time zone | timestam
 services | service_listings | created_at | timestamp with time zone | timestamptz | NO | now()
 services | service_listings | updated_at | timestamp with time zone | timestamptz | NO | now()
 
-## constraints (1249)
+## constraints (1252)
 admin | access_denials | access_denials_created_by_fkey | f | FOREIGN KEY (created_by) REFERENCES identity.users(id) ON DELETE SET NULL
 admin | access_denials | access_denials_expiry_after_creation | c | CHECK (expires_at IS NULL OR expires_at > created_at)
 admin | access_denials | access_denials_permission_key_fkey | f | FOREIGN KEY (permission_key) REFERENCES admin.permissions(key) ON DELETE CASCADE
@@ -3064,6 +3067,9 @@ services | milestones | milestones_description_check | c | CHECK (description IS
 services | milestones | milestones_engagement_check | t | TRIGGER DEFERRABLE INITIALLY DEFERRED
 services | milestones | milestones_engagement_id_fkey | f | FOREIGN KEY (engagement_id) REFERENCES services.engagements(id) ON DELETE RESTRICT
 services | milestones | milestones_engagement_id_sequence_key | u | UNIQUE (engagement_id, sequence)
+services | milestones | milestones_fee_configuration_id_fkey | f | FOREIGN KEY (fee_configuration_id) REFERENCES services.fee_configurations(id) ON DELETE RESTRICT
+services | milestones | milestones_fee_pin_shape | c | CHECK (fee_configuration_id IS NULL AND fee_rate_bps IS NULL AND fee_pinned_at IS NULL OR fee_configuration_id IS NOT NULL AND fee_rate_bps IS NOT NULL AND fee_pinned_at IS NOT NULL)
+services | milestones | milestones_fee_rate_range | c | CHECK (fee_rate_bps IS NULL OR fee_rate_bps >= 0 AND fee_rate_bps <= 10000)
 services | milestones | milestones_pkey | p | PRIMARY KEY (id)
 services | milestones | milestones_sequence_check | c | CHECK (sequence > 0)
 services | milestones | milestones_status_check | c | CHECK (status = ANY (ARRAY['PENDING_FUNDING'::text, 'FUNDED'::text, 'SUBMITTED'::text, 'REVISION_REQUESTED'::text, 'APPROVED'::text, 'REJECTED'::text, 'RELEASED'::text, 'REFUNDED'::text, 'CANCELLED'::text, 'DISPUTED'::text, 'PARTIALLY_RELEASED'::text]))
@@ -3785,7 +3791,7 @@ services | review_responses | true | true
 services | reviews | true | true
 services | service_listings | true | true
 
-## policies (407)
+## policies (408)
 admin | access_denials | access_denials_select_own | PERMISSIVE | {hivorr_api} | SELECT | (user_id = platform.current_user_id()) | -
 admin | approval_decisions | approval_decisions_definer_insert | PERMISSIVE | {hivorr_migrator,postgres} | INSERT | - | true
 admin | approval_decisions | approval_decisions_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
@@ -4169,6 +4175,7 @@ services | evidence_references | evidence_references_definer_select | PERMISSIVE
 services | evidence_references | evidence_references_definer_update | PERMISSIVE | {hivorr_migrator,postgres} | UPDATE | true | true
 services | evidence_references | evidence_references_insert | PERMISSIVE | {public} | INSERT | - | (owner_account_id = platform.current_account_id())
 services | evidence_references | evidence_references_select | PERMISSIVE | {public} | SELECT | (owner_account_id = platform.current_account_id()) | -
+services | fee_configurations | fee_configurations_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
 services | fee_configurations | fee_configurations_select | PERMISSIVE | {public} | SELECT | (platform.current_account_id() IS NOT NULL) | -
 services | jobs | jobs_insert | PERMISSIVE | {public} | INSERT | - | (client_account_id = platform.current_account_id())
 services | jobs | jobs_select | PERMISSIVE | {public} | SELECT | ((platform.current_account_id() IS NOT NULL) AND ((status = 'OPEN'::text) OR (client_account_id = platform.current_account_id()))) | -

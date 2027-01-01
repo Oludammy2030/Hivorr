@@ -21,6 +21,7 @@ const OTHER_USER_ID = "66666666-6666-4666-8666-666666666666"
 const ENGAGEMENT_ID = "01900000-0000-7000-8000-000000000031"
 const MILESTONE_ID = "01900000-0000-7000-8000-000000000041"
 const MILESTONE_ID_2 = "01900000-0000-7000-8000-000000000042"
+const FEE_CONFIG_ID = "01900000-0000-7000-8000-000000000081"
 const NOW = "2026-12-20T00:00:00.000Z"
 const WINDOW_CLOSES = "2027-01-03T00:00:00.000Z"
 const RECENT = new Date().toISOString()
@@ -76,6 +77,9 @@ interface MilestoneRow {
   released_at: Date | string | null
   created_at: Date | string
   updated_at: Date | string
+  fee_configuration_id: string | null
+  fee_rate_bps: number | null
+  fee_pinned_at: Date | string | null
 }
 
 interface EscrowRecord {
@@ -100,6 +104,8 @@ interface HarnessOptions {
   readonly escrows?: ReadonlyMap<string, EscrowRecord>
   readonly feeRateBps?: number
   readonly feeError?: Error
+  readonly fundingFeeError?: Error
+  readonly leaveFundingPinUnset?: boolean
 }
 
 function engagementRow(overrides: Partial<EngagementRow> = {}): EngagementRow {
@@ -119,6 +125,8 @@ function engagementRow(overrides: Partial<EngagementRow> = {}): EngagementRow {
 }
 
 function milestoneRow(overrides: Partial<MilestoneRow> = {}): MilestoneRow {
+  const status = overrides.status ?? "PENDING_FUNDING"
+  const pinned = status !== "PENDING_FUNDING"
   return {
     id: MILESTONE_ID,
     engagement_id: ENGAGEMENT_ID,
@@ -127,13 +135,16 @@ function milestoneRow(overrides: Partial<MilestoneRow> = {}): MilestoneRow {
     description: null,
     amount: "5000.0000",
     currency: "NGN",
-    status: "PENDING_FUNDING",
+    status,
     due_at: null,
     submitted_at: null,
     approved_at: null,
     released_at: null,
     created_at: new Date(NOW),
     updated_at: new Date(NOW),
+    fee_configuration_id: pinned ? FEE_CONFIG_ID : null,
+    fee_rate_bps: pinned ? 500 : null,
+    fee_pinned_at: pinned ? new Date(NOW) : null,
     ...overrides,
   }
 }
@@ -252,6 +263,15 @@ function harness(options: HarnessOptions = {}) {
           if (!row) return { rows: [], rowCount: 0 }
           const nextStatus: MilestoneStatus = text.includes("'FUNDED'") ? "FUNDED" : "RELEASED"
           row.status = nextStatus
+          if (
+            nextStatus === "FUNDED" &&
+            row.fee_configuration_id === null &&
+            !options.leaveFundingPinUnset
+          ) {
+            row.fee_configuration_id = FEE_CONFIG_ID
+            row.fee_rate_bps = options.feeRateBps ?? 500
+            row.fee_pinned_at = new Date(NOW)
+          }
           if (nextStatus === "RELEASED") row.released_at = new Date(NOW)
           return { rows: [{ ...row }], rowCount: 1 }
         }
@@ -441,15 +461,30 @@ function harness(options: HarnessOptions = {}) {
   } as unknown as DatabaseService
 
   const fees = {
+    async prepareFundingFeePinInTransaction(_transaction: unknown, input: { currency: string }) {
+      feesCalls.push({ method: "pin", input })
+      if (options.fundingFeeError) throw options.fundingFeeError
+      return {
+        feeConfigurationId: FEE_CONFIG_ID,
+        rateBps: options.feeRateBps ?? 500,
+        pinnedAt: NOW,
+      }
+    },
     async prepareReleaseProceedsInTransaction(
       _transaction: unknown,
-      input: { gross: string; currency: string; professionalAccountId: string; at: string },
+      input: {
+        gross: string
+        currency: string
+        professionalAccountId: string
+        feeConfigurationId: string
+        pinnedRateBps: number
+      },
     ) {
       feesCalls.push({ method: "prepare", input })
       if (options.feeError) throw options.feeError
-      const rateBps = options.feeRateBps ?? 500
+      const rateBps = input.pinnedRateBps
       return {
-        feeConfigurationId: "fee-config-1",
+        feeConfigurationId: input.feeConfigurationId,
         rateBps,
         computation: computeServiceFee({ gross: input.gross, rateBps }),
       }
@@ -577,6 +612,12 @@ describe("services escrow service — funding", () => {
       ESCROW_AUDIT_ACTIONS.engagementStatusChanged,
     ])
     expect(h.audits[0]?.[15]).toBe("services.engagement.fund")
+    expect(h.feesCalls[0]).toEqual({ method: "pin", input: { currency: "NGN" } })
+    expect(h.milestones[0]).toMatchObject({
+      fee_configuration_id: FEE_CONFIG_ID,
+      fee_rate_bps: 500,
+      fee_pinned_at: new Date(NOW),
+    })
     expect(h.outbox[0]?.[0]).toBe("table")
     expect(h.outbox[0]?.[1]).toBe("escrow.funded")
     expect(h.outbox[0]?.[2]).toBe("milestone")
@@ -586,7 +627,42 @@ describe("services escrow service — funding", () => {
       amount: "5000.0000",
       currency: "NGN",
       professionalAccountId: PRO_ACCOUNT_ID,
+      feeConfigurationId: FEE_CONFIG_ID,
+      rateBps: 500,
+      feePinnedAt: NOW,
     })
+  })
+
+  it("fails closed before any movement when no fee configuration can be pinned", async () => {
+    const h = harness({
+      fundingFeeError: new ApiError(
+        "CONFIGURATION_MISSING",
+        "No approved fee configuration applies to this funding.",
+        409,
+      ),
+    })
+    await expect(h.service.fundEngagement(clientActor())).rejects.toMatchObject({
+      code: "CONFIGURATION_MISSING",
+      statusCode: 409,
+    })
+    expect(h.feesCalls).toEqual([{ method: "pin", input: { currency: "NGN" } }])
+    expect(h.ledgerCalls).toHaveLength(0)
+    expect(h.escrowCalls).toHaveLength(0)
+    expect(h.audits).toHaveLength(0)
+    expect(h.outbox).toHaveLength(0)
+    expect(h.milestones[0]?.status).toBe("PENDING_FUNDING")
+    expect(h.milestones[0]?.fee_pinned_at).toBeNull()
+    expect(h.engagements[0]?.status).toBe("PENDING_FUNDING")
+  })
+
+  it("fails closed after funding when the database returns no pinned fee snapshot", async () => {
+    const h = harness({ leaveFundingPinUnset: true })
+    await expect(h.service.fundEngagement(clientActor())).rejects.toMatchObject({
+      code: "CONFIGURATION_MISSING",
+      statusCode: 409,
+    })
+    expect(h.audits).toHaveLength(0)
+    expect(h.outbox).toHaveLength(0)
   })
 
   it("funds only the requested milestone and keeps other pending milestones unfunded", async () => {
@@ -716,6 +792,7 @@ describe("services escrow service — release", () => {
           status: milestoneStatus,
           submitted_at: RECENT,
           approved_at: milestoneStatus === "APPROVED" ? new Date(NOW) : null,
+          ...(extra.feeRateBps !== undefined ? { fee_rate_bps: extra.feeRateBps } : {}),
         }),
       ],
       escrows: new Map([[MILESTONE_ID, escrowRecord()]]),
@@ -773,7 +850,17 @@ describe("services escrow service — release", () => {
         activityId: "services.hire",
       },
     ])
-    expect(h.feesCalls[0]?.method).toBe("prepare")
+    expect(h.feesCalls[0]).toEqual({
+      method: "prepare",
+      input: {
+        professionalAccountId: PRO_ACCOUNT_ID,
+        currency: "NGN",
+        gross: "5000.0000",
+        feeConfigurationId: FEE_CONFIG_ID,
+        pinnedRateBps: 500,
+        environment: "staging",
+      },
+    })
     expect(h.earningsCalls[0]?.input).toMatchObject({
       engagementId: ENGAGEMENT_ID,
       milestoneId: MILESTONE_ID,
@@ -842,6 +929,33 @@ describe("services escrow service — release", () => {
       code: "CONFIGURATION_MISSING",
       statusCode: 409,
     })
+    expect(h.ledgerCalls.filter((call) => call.method === "postEntry")).toHaveLength(0)
+    expect(h.earningsCalls).toHaveLength(0)
+    expect(h.audits).toHaveLength(0)
+    expect(h.outbox).toHaveLength(0)
+    expect(h.milestones[0]?.status).toBe("APPROVED")
+    expect(h.escrows.get(MILESTONE_ID)?.state).toBe("held")
+  })
+
+  it("fails closed at release when a legacy milestone has no pinned fee snapshot", async () => {
+    const h = harness({
+      engagement: engagementRow({ status: "ACTIVE" }),
+      milestones: [
+        milestoneRow({
+          status: "APPROVED",
+          submitted_at: RECENT,
+          fee_configuration_id: null,
+          fee_rate_bps: null,
+          fee_pinned_at: null,
+        }),
+      ],
+      escrows: new Map([[MILESTONE_ID, escrowRecord()]]),
+    })
+    await expect(h.service.releaseMilestone(releaseActor())).rejects.toMatchObject({
+      code: "CONFIGURATION_MISSING",
+      statusCode: 409,
+    })
+    expect(h.feesCalls).toHaveLength(0)
     expect(h.ledgerCalls.filter((call) => call.method === "postEntry")).toHaveLength(0)
     expect(h.earningsCalls).toHaveLength(0)
     expect(h.audits).toHaveLength(0)

@@ -3,9 +3,12 @@ import { minorUnitsToMoney, moneyToMinorUnits } from "@hivorr/shared"
 /**
  * Services fee computation (EP-03-031, BD-D02).
  *
- * The rate is always read from effective-dated `services.fee_configurations`
- * rows (basis points; 100 = 1%). No rate is hard-coded. Missing or ambiguous
- * configuration denies the release/fee step rather than assuming zero.
+ * The rate comes from effective-dated `services.fee_configurations` rows
+ * (basis points; 100 = 1%). No rate is hard-coded. Escrow funding selects and
+ * pins the single effective row on the milestone (EP-03 M-10); releases validate
+ * and compute from that pinned snapshot instead of re-selecting at release.
+ * Missing or ambiguous configuration denies funding, and an unpinned milestone
+ * denies release, rather than assuming zero.
  *
  * Rounding policy: **half-up to the nearest minor unit (0.0001)** using integer
  * minor units. The fee is never negative and never exceeds gross; net is
@@ -30,10 +33,11 @@ export type FeeConfigurationSelection =
   | { readonly status: "ambiguous"; readonly count: number }
 
 /**
- * Selects the one configuration active for the currency at `at`. Effective
- * windows are half-open `[effective_from, effective_to)`; a future, expired or
- * wrong-currency row does not apply. More than one applicable row is ambiguous
- * and denies.
+ * Selects the one configuration active for the currency at `at`. Used at
+ * funding time (with database `now()`) to preflight the snapshot that the
+ * milestone trigger then authoritatively pins. Effective windows are half-open
+ * `[effective_from, effective_to)`; a future, expired or wrong-currency row
+ * does not apply. More than one applicable row is ambiguous and denies.
  */
 export function selectEffectiveFeeConfiguration(
   configurations: readonly FeeConfigurationInput[],

@@ -208,6 +208,8 @@ export type {
 export type {
   EarningsViewInput,
   EngagementEarningsInput,
+  FundingFeePin,
+  FundingFeePinInput,
   RecordEarningsInput,
   ReleaseFeeAssessment,
   ReleaseFeeInput,
