@@ -59,7 +59,7 @@ founder approval at completion; no live AI reviewer/provider is authorised.
 
 ## 3. Approved scope
 
-- Forward migration `20261230000500_security_add_oye_review_foundation.sql`:
+- Forward migration `20261230000700_security_add_oye_review_foundation.sql`:
   - `security.investigation_reviews`: append-only immutable review records (run, report, round,
     reviewer identity `oye`, decision, structured review JSON, evidence refs, canonical SHA-256
     digest, escalation flag, submitter/timestamp), forced RLS, API select policy, definer-only

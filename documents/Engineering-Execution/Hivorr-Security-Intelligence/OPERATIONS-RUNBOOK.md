@@ -361,7 +361,7 @@ modified by review.
   audited) and `POST /v1/control/security/investigations/{id}/reviews` (requires both
   `admin.security.review` and `admin.security.read`, rate-limited, audited; body contains `reportId`
   and `review`).
-- Apply migration `20261230000500_security_add_oye_review_foundation.sql` before deploying code
+- Apply migration `20261230000700_security_add_oye_review_foundation.sql` before deploying code
   using the new endpoints. Live reviewer model/provider configuration, workflow/orchestration
   (Phase 6+), ORACLE notification (Phase 8), GitHub remediation writes (Phase 7) and Control Room UI
   (Phase 9) require separate founder approval and implementation. No review record authorises
