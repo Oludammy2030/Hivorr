@@ -5,7 +5,7 @@
 | **Task ID** | `HSI-006` |
 | **Task title** | Phase 6 - Deterministic security workflow, incident lifecycle and human escalation foundation |
 | **Programme** | Hivorr Security Intelligence (HSI) |
-| **Status** | **IN_PROGRESS - founder approved this work package and parameters P-01 to P-10 (defaults) on 1 January 2027 (reference `FOUNDER-HSI-006-2027-01-01`) and authorised implementation; completion approval is still required before `COMPLETED`/merge.** |
+| **Status** | **REQUIRES_REVIEW - implementation, verification and specialist reviews complete on `feat/hsi-phase-6-workflow-foundation`; founder completion approval is still required before `COMPLETED`/merge (work package/parameters P-01 to P-10 approved 1 January 2027, reference `FOUNDER-HSI-006-2027-01-01`).** |
 | **Date** | 1 January 2027 |
 | **Priority** | High |
 | **GOV-09 class** | `[REVIEW]` - forward migration, incident lifecycle/state model, append-only workflow transitions, new capability, human escalation and closure controls |
@@ -275,7 +275,7 @@ action or UI.
 
 | Field | Value |
 |---|---|
-| **Status** | `IN_PROGRESS` - implementation authorised; completion approval pending |
+| **Status** | `REQUIRES_REVIEW` - implementation, verification and specialist reviews complete; completion approval pending |
 | **Execution date** | 1 January 2027 |
 | **Execution record** | to be created at `execution-records/HSI-006.md` |
 | **Specialist review completion** | not started |
@@ -284,4 +284,4 @@ action or UI.
 | **Accepted residual risks** | none yet |
 | **Founder approval** | work package/parameters P-01 to P-10 approved 1 January 2027 (`FOUNDER-HSI-006-2027-01-01`); founder completion approval pending before `COMPLETED`/merge |
 | **Blocked by** | none |
-| **Notes** | Implementation in progress on `feat/hsi-phase-6-workflow-foundation`. Phase 7 (GitHub writes), Phase 8 (ORACLE/Telegram notifications) and Phase 9 (Control Room UI) remain separately authorised. |
+| **Notes** | Implementation complete on `feat/hsi-phase-6-workflow-foundation` (final code revision `0dfffd2`; migration `20270101000300_security_add_workflow_foundation.sql`; 152-migration baseline). See `execution-records/HSI-006.md` for verification and review dispositions; residual LOW/INFO items are presented for founder acceptance in completion approval. Phase 7 (GitHub writes), Phase 8 (ORACLE/Telegram notifications) and Phase 9 (Control Room UI) remain separately authorised. |
