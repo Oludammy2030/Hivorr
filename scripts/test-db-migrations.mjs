@@ -6799,6 +6799,7 @@ try {
   await testClient.query(
     "alter function private.validate_services_milestone() owner to hivorr_migrator",
   )
+  await testClient.query("grant usage, create on schema private to hivorr_migrator")
   await testClient.query("grant usage on schema services to hivorr_migrator")
   await testClient.query(
     "grant select on services.fee_configurations, services.engagements to hivorr_migrator",
