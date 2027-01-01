@@ -93,13 +93,16 @@ export function buildModuleLaunchHref(input: ModuleLaunchDescriptor): string {
     )
   }
   const base = MODULE_LAUNCH_BASE_PATHS[descriptor.module]
-  const params = new URLSearchParams({
-    intent: descriptor.intent,
-    source: descriptor.sourceModule,
-    sourceId: descriptor.sourceEntityId,
-    scope: descriptor.scope,
-  })
-  return `${base}/new?${params.toString()}`
+  // Framework-free package: no DOM/Node URLSearchParams dependency.
+  const query = [
+    ["intent", descriptor.intent],
+    ["source", descriptor.sourceModule],
+    ["sourceId", descriptor.sourceEntityId],
+    ["scope", descriptor.scope],
+  ]
+    .map(([key, value]) => `${key}=${encodeURIComponent(value)}`)
+    .join("&")
+  return `${base}/new?${query}`
 }
 
 export const brandKitRefSchema = z
