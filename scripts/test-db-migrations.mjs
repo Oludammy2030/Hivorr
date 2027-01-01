@@ -7203,7 +7203,7 @@ try {
       where id = $1`,
     [l02Request3Id],
     "42501",
-    "the API role cannot expire a due requested payout directly; only the worker expiry function may",
+    "the API role cannot expire a due requested payout directly without the worker expiry path",
   )
   await testClient.query("reset role")
   await testClient.query("set local role hivorr_worker")

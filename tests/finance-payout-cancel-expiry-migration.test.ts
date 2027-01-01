@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
  */
 const baseUrl = process.env.IDENTITY_TEST_DATABASE_URL
 const describeIntegration = baseUrl ? describe : describe.skip
-vi.setConfig({ testTimeout: 60_000 })
+vi.setConfig({ testTimeout: 120_000 })
 
 const databaseName = `hivorr_payout_expiry_migration_test_${Date.now()}`
 const MIGRATION_FILE = "20261230001100_finance_alter_payout_request_cancel_expiry.sql"

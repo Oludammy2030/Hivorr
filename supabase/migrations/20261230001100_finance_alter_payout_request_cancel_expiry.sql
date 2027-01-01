@@ -149,6 +149,10 @@ begin
     if clock_timestamp() < old.expires_at then
       raise exception 'payout_request_not_due' using errcode = '23514';
     end if;
+    -- Advisory transaction-local marker set by finance.expire_payout_request.
+    -- Custom GUCs are settable by any role, so this is a coherence guard, not a
+    -- security boundary; the boundary is worker-only EXECUTE on the definer
+    -- function (direct UPDATE grant narrowing remains a tracked follow-on).
     if current_setting('app.payout_expiry', true) is distinct from 'on' then
       raise exception 'payout_request_expiry_system_only' using errcode = '42501';
     end if;
