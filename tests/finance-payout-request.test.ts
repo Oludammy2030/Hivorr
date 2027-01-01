@@ -8,6 +8,8 @@ const USER_ID = "22222222-2222-4222-8222-222222222222"
 const PAYOUT_ACCOUNT_ID = "33333333-3333-4333-8333-333333333333"
 const REQUEST_ID = "44444444-4444-4444-8444-444444444444"
 const REFERENCE = `PAY-${REQUEST_ID.replaceAll("-", "").slice(0, 20).toUpperCase()}`
+const COMPLETED_AT = "2026-11-23T10:05:00.000Z"
+const EXPIRES_AT = "2026-11-24T10:00:00.000Z"
 
 const context = {
   audience: "main" as const,
@@ -52,6 +54,7 @@ function requestRow(overrides: Row = {}): Row {
     failure_code: null,
     created_at: "2026-11-23T10:00:00.000Z",
     completed_at: null,
+    expires_at: EXPIRES_AT,
     ...overrides,
   }
 }
@@ -64,6 +67,7 @@ function harness(
     readonly denyLimit?: boolean
     readonly listRows?: Row[]
     readonly hold?: string | null
+    readonly cancelRow?: Row | null
   } = {},
 ) {
   const queries: QueryCall[] = []
@@ -101,7 +105,21 @@ function harness(
         if (text.includes("idempotency_key")) {
           return { rows: existing ? [existing] : [] }
         }
+        if (text.includes("for update of pr")) {
+          return { rows: options.cancelRow ? [options.cancelRow] : [] }
+        }
         return { rows: options.listRows ?? [] }
+      }
+      if (text.includes("update finance.payout_requests")) {
+        return {
+          rows: [
+            requestRow({
+              ...(options.cancelRow ?? {}),
+              status: "CANCELLED",
+              completed_at: COMPLETED_AT,
+            }),
+          ],
+        }
       }
       if (text.includes("from finance.payout_accounts")) {
         return { rows: destination ? [destination] : [] }
@@ -268,6 +286,7 @@ describe("payout request eligibility", () => {
       failureCode: null,
       createdAt: "2026-11-23T10:00:00.000Z",
       completedAt: null,
+      expiresAt: EXPIRES_AT,
     })
 
     expect(test.insertValues?.[4]).toBe("50.0000")
@@ -316,5 +335,77 @@ describe("payout request eligibility", () => {
     expect(rows[0]?.accountNumberLast4).toBe("6789")
     expect(JSON.stringify(rows)).not.toContain("ciphertext")
     expect(JSON.stringify(rows)).not.toContain("0123456789")
+  })
+})
+
+describe("payout request cancellation", () => {
+  const cancelInput = (overrides: Record<string, unknown> = {}) => ({
+    accountId: ACCOUNT_ID,
+    userId: USER_ID,
+    requestId: REQUEST_ID,
+    context,
+    ...overrides,
+  })
+
+  it("refuses an invalid payout request identifier before querying", async () => {
+    const test = harness()
+    await expect(
+      test.service.cancel(cancelInput({ requestId: "not-a-uuid" })),
+    ).rejects.toMatchObject({ code: "VALIDATION_FAILED", statusCode: 400 })
+    expect(test.queries).toHaveLength(0)
+  })
+
+  it("returns not found for a missing or another account's request", async () => {
+    const test = harness({ cancelRow: null })
+    await expect(test.service.cancel(cancelInput())).rejects.toMatchObject({
+      code: "NOT_FOUND",
+      statusCode: 404,
+    })
+    expect(test.audits).toHaveLength(0)
+  })
+
+  it("cancels a REQUESTED payout with an owner audit record", async () => {
+    const test = harness({ cancelRow: requestRow() })
+    const view = await test.service.cancel(cancelInput())
+
+    expect(view).toMatchObject({
+      id: REQUEST_ID,
+      status: "CANCELLED",
+      completedAt: COMPLETED_AT,
+      expiresAt: EXPIRES_AT,
+    })
+    const [audit] = test.audits
+    expect(audit?.[4]).toBe("finance.payout_cancelled")
+    expect(audit?.[7]).toBe(JSON.stringify({ status: "REQUESTED" }))
+    expect(audit?.[8]).toContain('"status":"CANCELLED"')
+    expect(JSON.stringify(test.audits)).not.toContain("0123456789")
+  })
+
+  it("returns an already CANCELLED or EXPIRED request idempotently without another audit", async () => {
+    for (const status of ["CANCELLED", "EXPIRED"]) {
+      const test = harness({
+        cancelRow: requestRow({ status, completed_at: COMPLETED_AT }),
+      })
+      const view = await test.service.cancel(cancelInput())
+      expect(view.status).toBe(status)
+      expect(test.audits).toHaveLength(0)
+      expect(
+        test.queries.some((query) => query.text.includes("update finance.payout_requests")),
+      ).toBe(false)
+    }
+  })
+
+  it("refuses to cancel a request that already reserved or finished", async () => {
+    for (const status of ["RESERVED", "PROCESSING", "PAID", "FAILED"]) {
+      const test = harness({ cancelRow: requestRow({ status }) })
+      await expect(test.service.cancel(cancelInput())).rejects.toMatchObject({
+        code: "INVALID_STATE_TRANSITION",
+        statusCode: 409,
+      })
+      expect(test.audits).toHaveLength(0)
+      expect(
+        test.queries.some((query) => query.text.includes("update finance.payout_requests")),
+      ).toBe(false)
+    }
   })
 })

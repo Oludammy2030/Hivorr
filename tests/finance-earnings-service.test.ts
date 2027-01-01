@@ -320,6 +320,7 @@ function harness(options: HarnessOptions = {}) {
     failureCode: null,
     createdAt: AT,
     completedAt: AT,
+    expiresAt: AT,
   }
   const requests = {
     async request(input: Record<string, unknown>) {

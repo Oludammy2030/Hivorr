@@ -21,6 +21,7 @@ import { HttpTelegramClient } from "./integrations/telegram"
 import {
   EscrowService,
   LedgerService,
+  PayoutExpiryService,
   SplitSettlementService,
   WalletService,
 } from "./modules/finance"
@@ -51,6 +52,8 @@ import {
   releaseEvidenceLeaseMs,
 } from "./worker/engineering-release-evidence-worker"
 import { OutboxWorker } from "./worker/outbox-worker"
+import { PayoutExpiryRepository } from "./worker/payout-expiry-repository"
+import { PayoutExpiryWorker } from "./worker/payout-expiry-worker"
 import { NotificationDispatcher } from "./worker/notification-dispatcher"
 import { createHandlerRegistry } from "./worker/handler-registry"
 import { LogisticsAssignmentExpiryService } from "./modules/logistics"
@@ -377,11 +380,23 @@ async function bootstrap(): Promise<void> {
     },
   )
 
+  const payoutExpiry = new PayoutExpiryWorker(
+    new PayoutExpiryRepository(pool),
+    new PayoutExpiryService(workerDatabase),
+    {
+      intervalMs: config.worker.pollIntervalMs,
+      batchSize: config.worker.batchSize,
+      environment: config.environment,
+      logger: outboxLogger,
+    },
+  )
+
   worker.start()
   evidenceScan?.start()
   reconciliation?.start()
   servicesRelease.start()
   autoRelease.start()
+  payoutExpiry.start()
   engineeringMonitor.start()
   engineeringTelegram?.start()
   engineeringGithub?.start()
@@ -412,6 +427,7 @@ async function bootstrap(): Promise<void> {
     reconciliation: reconciliation !== undefined,
     servicesRelease: true,
     autoRelease: true,
+    payoutExpiry: true,
     engineeringMonitor: true,
     engineeringTelegram: engineeringTelegram !== undefined,
     engineeringGithub: engineeringGithub !== undefined,
@@ -426,6 +442,7 @@ async function bootstrap(): Promise<void> {
     await reconciliation?.stop()
     await servicesRelease.stop()
     await autoRelease.stop()
+    await payoutExpiry.stop()
     await engineeringMonitor.stop()
     await engineeringTelegram?.stop()
     await engineeringGithub?.stop()

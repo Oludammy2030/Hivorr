@@ -76,6 +76,10 @@ function harness() {
       return { id: "44444444-4444-4444-8444-444444444444" }
     },
     list: async () => [],
+    cancel: async (input: { requestId: string }) => {
+      calls.push(`cancel:${input.requestId}`)
+      return { id: input.requestId, status: "CANCELLED" }
+    },
   }
 
   const execution = {
@@ -135,6 +139,17 @@ describe("wallet provider writes", () => {
       statusCode: 429,
       headers: { "retry-after": expect.any(String) },
     })
+  })
+
+  it("cancels the caller's requested payout through the payout request service", async () => {
+    const { controller, calls } = harness()
+    await expect(
+      controller.cancelPayout("44444444-4444-4444-8444-444444444444", request()),
+    ).resolves.toMatchObject({
+      id: "44444444-4444-4444-8444-444444444444",
+      status: "CANCELLED",
+    })
+    expect(calls).toContain("cancel:44444444-4444-4444-8444-444444444444")
   })
 
   it("rate limits repeated collection-account provisions per user", async () => {

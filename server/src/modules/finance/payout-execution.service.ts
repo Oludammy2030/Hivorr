@@ -31,7 +31,8 @@ import {
  * after that transaction commits, and settles in a second transaction:
  *
  *   REQUESTED -> RESERVED -> PROCESSING -> PAID
- *                                    \-> FAILED (with a reversal entry)
+ *        \-> CANCELLED / EXPIRED       \-> FAILED (with a reversal entry)
+ *           (owner cancel / system expiry, no ledger movement; EP-02 L-02)
  *
  * A definitive provider failure posts a `reversal` entry in the same
  * transaction that marks the request `FAILED`, so no half-posted state remains.
@@ -60,6 +61,7 @@ export interface ExecutePayoutInput {
 interface ExecutionRow extends PayoutRequestRow {
   readonly account_id: string
   readonly journal_entry_id: string | null
+  readonly expired: boolean
 }
 
 interface DestinationRow {
@@ -216,12 +218,20 @@ export class PayoutExecutionService {
             request.status === "PROCESSING" ||
             request.status === "PAID" ||
             request.status === "FAILED" ||
-            request.status === "CANCELLED"
+            request.status === "CANCELLED" ||
+            request.status === "EXPIRED"
           ) {
             return { final: true, view: payoutRequestToView(request) }
           }
           if (request.status !== "REQUESTED" && request.status !== "RESERVED") {
             throw new ApiError("CONFLICT", "The payout request is not ready to execute.", 409)
+          }
+          if (request.status === "REQUESTED" && request.expired) {
+            throw new ApiError(
+              "INVALID_STATE_TRANSITION",
+              "This payout request has expired and cannot be executed.",
+              409,
+            )
           }
 
           const destination = await this.loadDestination(
@@ -513,8 +523,8 @@ export class PayoutExecutionService {
       `select pr.id, pr.reference, pr.account_id, pr.payout_account_id,
               pa.account_number_last4, pr.amount::text as amount,
               pr.currency, pr.status, pr.provider, pr.provider_reference,
-              pr.failure_code, pr.created_at, pr.completed_at,
-              pr.journal_entry_id
+              pr.failure_code, pr.created_at, pr.completed_at, pr.expires_at,
+              (pr.expires_at <= now()) as expired, pr.journal_entry_id
          from finance.payout_requests pr
          join finance.payout_accounts pa on pa.id = pr.payout_account_id
         where pr.id = $1 and pr.account_id = $2
@@ -572,7 +582,7 @@ export class PayoutExecutionService {
         where id = $1 and account_id = $2
         returning id, reference, payout_account_id, amount::text as amount,
                   currency, status, provider, provider_reference, failure_code,
-                  created_at, completed_at`,
+                  created_at, completed_at, expires_at`,
       [request.id, request.account_id, journalEntryId, provider],
     )
     const merged = this.mergeLast4(result.rows[0], request)
@@ -594,7 +604,7 @@ export class PayoutExecutionService {
         where id = $1 and account_id = $2
         returning id, reference, payout_account_id, amount::text as amount,
                   currency, status, provider, provider_reference, failure_code,
-                  created_at, completed_at`,
+                  created_at, completed_at, expires_at`,
       [request.id, request.account_id, provider, providerReference],
     )
     return this.mergeLast4(result.rows[0], request)
@@ -613,7 +623,7 @@ export class PayoutExecutionService {
         where id = $1 and account_id = $2
         returning id, reference, payout_account_id, amount::text as amount,
                   currency, status, provider, provider_reference, failure_code,
-                  created_at, completed_at`,
+                  created_at, completed_at, expires_at`,
       [request.id, request.account_id, provider, providerReference],
     )
     return this.mergeLast4(result.rows[0], request)
@@ -636,7 +646,7 @@ export class PayoutExecutionService {
         where id = $1 and account_id = $2
         returning id, reference, payout_account_id, amount::text as amount,
                   currency, status, provider, provider_reference, failure_code,
-                  created_at, completed_at`,
+                  created_at, completed_at, expires_at`,
       [
         request.id,
         request.account_id,
@@ -659,6 +669,7 @@ export class PayoutExecutionService {
       account_number_last4: source.account_number_last4,
       account_id: source.account_id,
       journal_entry_id: source.journal_entry_id,
+      expired: source.expired,
     }
   }
 

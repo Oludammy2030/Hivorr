@@ -63,6 +63,18 @@ export class WalletController {
     })
   }
 
+  @Post("payouts/:id/cancel")
+  @HttpCode(200)
+  async cancelPayout(@Param("id") id: string, @Req() request: FastifyRequest) {
+    const { session, context } = await this.loadSession(request)
+    return this.requests.cancel({
+      accountId: session.accountId,
+      userId: session.userId,
+      requestId: id,
+      context,
+    })
+  }
+
   @Get("balance")
   async balance(@Req() request: FastifyRequest) {
     const { session } = await this.loadSession(request)

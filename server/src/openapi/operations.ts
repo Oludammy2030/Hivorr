@@ -1929,6 +1929,24 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
     ],
   },
   {
+    id: "cancelPayout",
+    method: "post",
+    path: "/v1/wallet/payouts/{id}/cancel",
+    summary: "Cancel the caller's requested payout before execution",
+    tag: "wallet",
+    audience: ["app"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The cancelled payout request, or the current CANCELLED/EXPIRED request on an idempotent repeat; only a REQUESTED payout can be cancelled",
+        schema: payoutRequestViewResponse,
+      },
+    ],
+    expected: [400, 404, 409],
+  },
+  {
     id: "getWalletBalance",
     method: "get",
     path: "/v1/wallet/balance",

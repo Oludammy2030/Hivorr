@@ -179,7 +179,7 @@ services | review_responses
 services | reviews
 services | service_listings
 
-## columns (1750)
+## columns (1751)
 admin | access_denials | id | uuid | uuid | NO | platform.uuidv7()
 admin | access_denials | user_id | uuid | uuid | NO | -
 admin | access_denials | permission_key | text | text | NO | -
@@ -810,6 +810,7 @@ finance | payout_requests | reversal_entry_id | uuid | uuid | YES | -
 finance | payout_requests | created_at | timestamp with time zone | timestamptz | NO | now()
 finance | payout_requests | updated_at | timestamp with time zone | timestamptz | NO | now()
 finance | payout_requests | completed_at | timestamp with time zone | timestamptz | YES | -
+finance | payout_requests | expires_at | timestamp with time zone | timestamptz | NO | (now() + '24:00:00'::interval)
 finance | postings | id | uuid | uuid | NO | platform.uuidv7()
 finance | postings | entry_id | uuid | uuid | NO | -
 finance | postings | ledger_account_id | uuid | uuid | NO | -
@@ -1931,7 +1932,7 @@ services | service_listings | published_at | timestamp with time zone | timestam
 services | service_listings | created_at | timestamp with time zone | timestamptz | NO | now()
 services | service_listings | updated_at | timestamp with time zone | timestamptz | NO | now()
 
-## constraints (1309)
+## constraints (1311)
 admin | access_denials | access_denials_created_by_fkey | f | FOREIGN KEY (created_by) REFERENCES identity.users(id) ON DELETE SET NULL
 admin | access_denials | access_denials_expiry_after_creation | c | CHECK (expires_at IS NULL OR expires_at > created_at)
 admin | access_denials | access_denials_permission_key_fkey | f | FOREIGN KEY (permission_key) REFERENCES admin.permissions(key) ON DELETE CASCADE
@@ -2376,6 +2377,7 @@ finance | payout_requests | payout_requests_check | c | CHECK (approved_by IS NU
 finance | payout_requests | payout_requests_check1 | c | CHECK (status <> 'PAID'::text OR provider_reference IS NOT NULL AND completed_at IS NOT NULL)
 finance | payout_requests | payout_requests_check2 | c | CHECK (status <> 'FAILED'::text OR failure_code IS NOT NULL)
 finance | payout_requests | payout_requests_currency_check | c | CHECK (currency ~ '^[A-Z]{3}$'::text)
+finance | payout_requests | payout_requests_expiry_window | c | CHECK (expires_at > created_at)
 finance | payout_requests | payout_requests_idempotency_key_check | c | CHECK (length(btrim(idempotency_key)) >= 8 AND length(btrim(idempotency_key)) <= 200)
 finance | payout_requests | payout_requests_journal_entry_id_fkey | f | FOREIGN KEY (journal_entry_id) REFERENCES finance.journal_entries(id) ON DELETE RESTRICT
 finance | payout_requests | payout_requests_payout_account_id_fkey | f | FOREIGN KEY (payout_account_id) REFERENCES finance.payout_accounts(id) ON DELETE RESTRICT
@@ -2384,7 +2386,8 @@ finance | payout_requests | payout_requests_reference_check | c | CHECK (referen
 finance | payout_requests | payout_requests_reference_key | u | UNIQUE (reference)
 finance | payout_requests | payout_requests_requested_by_fkey | f | FOREIGN KEY (requested_by) REFERENCES identity.users(id) ON DELETE RESTRICT
 finance | payout_requests | payout_requests_reversal_entry_id_fkey | f | FOREIGN KEY (reversal_entry_id) REFERENCES finance.journal_entries(id) ON DELETE RESTRICT
-finance | payout_requests | payout_requests_status_check | c | CHECK (status = ANY (ARRAY['REQUESTED'::text, 'APPROVED'::text, 'RESERVED'::text, 'PROCESSING'::text, 'PAID'::text, 'FAILED'::text, 'CANCELLED'::text]))
+finance | payout_requests | payout_requests_status_check | c | CHECK (status = ANY (ARRAY['REQUESTED'::text, 'APPROVED'::text, 'RESERVED'::text, 'PROCESSING'::text, 'PAID'::text, 'FAILED'::text, 'CANCELLED'::text, 'EXPIRED'::text]))
+finance | payout_requests | payout_requests_terminal_completion | c | CHECK ((status <> ALL (ARRAY['CANCELLED'::text, 'EXPIRED'::text])) OR completed_at IS NOT NULL)
 finance | postings | postings_activity_id_check | c | CHECK (activity_id = ANY (ARRAY['market.buy'::text, 'services.hire'::text, 'errands.request'::text, 'market.sell'::text, 'services.offer'::text, 'logistics.provide'::text]))
 finance | postings | postings_amount_check | c | CHECK (amount > 0::numeric)
 finance | postings | postings_balance | t | TRIGGER DEFERRABLE INITIALLY DEFERRED
@@ -3242,7 +3245,7 @@ services | service_listings | service_listings_skills_check | c | CHECK (cardina
 services | service_listings | service_listings_status_check | c | CHECK (status = ANY (ARRAY['DRAFT'::text, 'PUBLISHED'::text, 'PAUSED'::text, 'ARCHIVED'::text]))
 services | service_listings | service_listings_title_check | c | CHECK (length(btrim(title)) >= 3 AND length(btrim(title)) <= 160)
 
-## indexes (536)
+## indexes (537)
 admin | access_denials | access_denials_active_unique | CREATE UNIQUE INDEX access_denials_active_unique ON admin.access_denials USING btree (user_id, permission_key, COALESCE(scope_type, ''::text), COALESCE(scope_id, '00000000-0000-0000-0000-000000000000'::uuid)) WHERE (revoked_at IS NULL)
 admin | access_denials | access_denials_pkey | CREATE UNIQUE INDEX access_denials_pkey ON admin.access_denials USING btree (id)
 admin | access_denials | access_denials_user_active_idx | CREATE INDEX access_denials_user_active_idx ON admin.access_denials USING btree (user_id, permission_key) WHERE (revoked_at IS NULL)
@@ -3441,6 +3444,7 @@ finance | payout_requests | payout_requests_account_id_idempotency_key_key | CRE
 finance | payout_requests | payout_requests_account_idx | CREATE INDEX payout_requests_account_idx ON finance.payout_requests USING btree (account_id, created_at DESC)
 finance | payout_requests | payout_requests_pkey | CREATE UNIQUE INDEX payout_requests_pkey ON finance.payout_requests USING btree (id)
 finance | payout_requests | payout_requests_reference_key | CREATE UNIQUE INDEX payout_requests_reference_key ON finance.payout_requests USING btree (reference)
+finance | payout_requests | payout_requests_requested_expiry_idx | CREATE INDEX payout_requests_requested_expiry_idx ON finance.payout_requests USING btree (expires_at, id) WHERE (status = 'REQUESTED'::text)
 finance | payout_requests | payout_requests_status_idx | CREATE INDEX payout_requests_status_idx ON finance.payout_requests USING btree (status, created_at) WHERE (status = ANY (ARRAY['REQUESTED'::text, 'APPROVED'::text, 'RESERVED'::text, 'PROCESSING'::text]))
 finance | postings | postings_account_idx | CREATE INDEX postings_account_idx ON finance.postings USING btree (ledger_account_id, created_at)
 finance | postings | postings_activity_idx | CREATE INDEX postings_activity_idx ON finance.postings USING btree (activity_id) WHERE (activity_id IS NOT NULL)
@@ -5821,7 +5825,7 @@ services | service_listings | postgres | TRIGGER | YES
 services | service_listings | postgres | TRUNCATE | YES
 services | service_listings | postgres | UPDATE | YES
 
-## functions (374)
+## functions (376)
 admin | accept_staff_invite | p_token_hash text, p_password_hash text, p_display_name text | true | v | search_path=""
 admin | activity_has_open_dispute | p_activity_id text, p_activity_ref uuid | true | s | search_path=""
 admin | actor_has_platform_permission | p_permission text | true | s | search_path=""
@@ -5940,9 +5944,11 @@ finance | apply_dispute_escrow_transition | p_escrow_id uuid, p_activity_id text
 finance | claim_due_auto_releases | p_worker_id text, p_limit integer, p_lease_ms bigint | true | v | search_path=""
 finance | complete_reconciliation_run | p_run_id uuid, p_provider_total numeric, p_ledger_total numeric, p_status text, p_notes text | true | v | search_path=""
 finance | dispute_escrow_view | p_escrow_id uuid | true | s | search_path=""
+finance | due_payout_request_expiries | p_limit integer | true | s | search_path=""
 finance | ensure_ledger_account | p_kind text, p_owner_type text, p_owner_id uuid, p_currency text | true | v | search_path=""
 finance | ensure_wallet_account | p_account_id uuid, p_currency text | true | v | search_path=""
 finance | escrow_held_amount | p_escrow_id uuid | true | s | search_path=""
+finance | expire_payout_request | p_request_id uuid | true | v | search_path=""
 finance | finish_auto_release_attempt | p_activity_id text, p_activity_ref uuid, p_worker_id text, p_succeeded boolean, p_reason text, p_retry_base_ms integer | true | v | search_path=""
 finance | list_reconciliation_items | p_actor_user_id uuid, p_run_id uuid, p_limit integer | true | s | search_path=""
 finance | list_reconciliation_runs | p_actor_user_id uuid, p_run_id uuid, p_limit integer, p_provider text, p_status text, p_currency text, p_before timestamp with time zone, p_before_id uuid | true | s | search_path=""
