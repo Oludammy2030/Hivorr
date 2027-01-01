@@ -2,7 +2,7 @@ import { Injectable } from "@nestjs/common"
 import type { PoolClient } from "pg"
 
 import {
-  aiApprovalRequired,
+  isKnownApprovalAction,
   validateAiUsageEvent,
   type AiApprovalStatus,
   type AiUsageEventInput,
@@ -127,7 +127,7 @@ export class AiFoundationService {
     if (summary.length < 1 || summary.length > 500) {
       throw new RangeError("AI approval summary must be between 1 and 500 characters.")
     }
-    if (!aiApprovalRequired(input.action)) {
+    if (!isKnownApprovalAction(input.action)) {
       throw new RangeError("This action does not use the AI human-approval seam.")
     }
     const result = await client.query<ApprovalRow>(

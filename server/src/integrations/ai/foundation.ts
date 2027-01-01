@@ -78,7 +78,14 @@ export class UnconfiguredAiFoundationProvider implements AiFoundationProvider {
  * Tool allowlist is empty by default (deny-by-default). A measurement, policy
  * and founder-approved task are required before any tool can be added.
  */
-export const AI_TOOL_POLICY: readonly string[] = []
+export const AI_TOOL_POLICY: readonly string[] = Object.freeze([])
+
+export class AiToolNotAllowedError extends Error {
+  constructor(readonly tool: string) {
+    super(`AI tool "${tool}" is not allowed by the deny-by-default tool policy.`)
+    this.name = "AiToolNotAllowedError"
+  }
+}
 
 export function isAiToolAllowed(tool: string): boolean {
   return AI_TOOL_POLICY.includes(tool)
@@ -86,6 +93,6 @@ export function isAiToolAllowed(tool: string): boolean {
 
 export function assertAiToolAllowed(tool: string): void {
   if (!isAiToolAllowed(tool)) {
-    throw new AiFoundationUnavailableError("not_implemented")
+    throw new AiToolNotAllowedError(tool)
   }
 }

@@ -1894,7 +1894,7 @@ services | service_listings | published_at | timestamp with time zone | timestam
 services | service_listings | created_at | timestamp with time zone | timestamptz | NO | now()
 services | service_listings | updated_at | timestamp with time zone | timestamptz | NO | now()
 
-## constraints (1276)
+## constraints (1277)
 admin | access_denials | access_denials_created_by_fkey | f | FOREIGN KEY (created_by) REFERENCES identity.users(id) ON DELETE SET NULL
 admin | access_denials | access_denials_expiry_after_creation | c | CHECK (expires_at IS NULL OR expires_at > created_at)
 admin | access_denials | access_denials_permission_key_fkey | f | FOREIGN KEY (permission_key) REFERENCES admin.permissions(key) ON DELETE CASCADE
@@ -2806,9 +2806,10 @@ platform | ai_usage_events | ai_usage_events_modality_check | c | CHECK (modalit
 platform | ai_usage_events | ai_usage_events_module_check | c | CHECK (module = ANY (ARRAY['lab'::text, 'grow'::text, 'imo'::text, 'system'::text]))
 platform | ai_usage_events | ai_usage_events_outcome_check | c | CHECK (outcome = ANY (ARRAY['blocked_unconfigured'::text, 'succeeded'::text, 'failed'::text]))
 platform | ai_usage_events | ai_usage_events_pkey | p | PRIMARY KEY (id)
+platform | ai_usage_events | ai_usage_events_provider_check | c | CHECK (provider = 'unconfigured'::text)
 platform | ai_usage_events | ai_usage_events_total_cost | c | CHECK (total_cost_micros = (usage_units::bigint * unit_cost_micros))
-platform | ai_usage_events | ai_usage_events_total_cost_micros_check | c | CHECK (total_cost_micros >= 0)
-platform | ai_usage_events | ai_usage_events_unit_cost_micros_check | c | CHECK (unit_cost_micros >= 0)
+platform | ai_usage_events | ai_usage_events_total_cost_micros_check | c | CHECK (total_cost_micros >= 0 AND total_cost_micros <= '9007199254740991'::bigint)
+platform | ai_usage_events | ai_usage_events_unit_cost_micros_check | c | CHECK (unit_cost_micros >= 0 AND unit_cost_micros <= '9007199254740991'::bigint)
 platform | ai_usage_events | ai_usage_events_usage_units_check | c | CHECK (usage_units >= 0)
 platform | audit_log | audit_log_actor_audience_check | c | CHECK (actor_audience = ANY (ARRAY['app'::text, 'control'::text, 'staff'::text, 'partner'::text, 'system'::text]))
 platform | audit_log | audit_log_actor_type_check | c | CHECK (actor_type = ANY (ARRAY['user'::text, 'staff'::text, 'admin'::text, 'partner'::text, 'developer'::text, 'system'::text]))
@@ -4173,7 +4174,7 @@ messaging | threads | threads_select | PERMISSIVE | {public} | SELECT | ((create
 messaging | threads | threads_update | PERMISSIVE | {public} | UPDATE | private.messaging_thread_participant(id) | private.messaging_thread_participant(id)
 platform | ai_approval_requests | ai_approval_requests_insert | PERMISSIVE | {hivorr_api} | INSERT | - | ((account_id = platform.current_account_id()) AND (requested_by_user_id = platform.current_user_id()) AND (status = 'pending'::text) AND (decided_by_user_id IS NULL) AND (decided_at IS NULL))
 platform | ai_approval_requests | ai_approval_requests_select | PERMISSIVE | {hivorr_api} | SELECT | (account_id = platform.current_account_id()) | -
-platform | ai_approval_requests | ai_approval_requests_update | PERMISSIVE | {hivorr_api} | UPDATE | (account_id = platform.current_account_id()) | ((account_id = platform.current_account_id()) AND (decided_by_user_id = platform.current_user_id()) AND (status = ANY (ARRAY['approved'::text, 'rejected'::text])) AND (decided_at IS NOT NULL))
+platform | ai_approval_requests | ai_approval_requests_update | PERMISSIVE | {hivorr_api} | UPDATE | ((account_id = platform.current_account_id()) AND (status = 'pending'::text)) | ((account_id = platform.current_account_id()) AND (decided_by_user_id = platform.current_user_id()) AND (requested_by_user_id <> platform.current_user_id()) AND (status = ANY (ARRAY['approved'::text, 'rejected'::text])) AND (decided_at IS NOT NULL))
 platform | ai_usage_events | ai_usage_events_insert | PERMISSIVE | {hivorr_api} | INSERT | - | (account_id = platform.current_account_id())
 platform | ai_usage_events | ai_usage_events_select | PERMISSIVE | {hivorr_api} | SELECT | (account_id = platform.current_account_id()) | -
 platform | module_registry | module_registry_select | PERMISSIVE | {hivorr_api} | SELECT | true | -
@@ -4272,7 +4273,7 @@ services | service_listings | service_listings_insert | PERMISSIVE | {public} | 
 services | service_listings | service_listings_select | PERMISSIVE | {public} | SELECT | ((platform.current_account_id() IS NOT NULL) AND ((status = 'PUBLISHED'::text) OR (professional_account_id = platform.current_account_id()))) | -
 services | service_listings | service_listings_update | PERMISSIVE | {public} | UPDATE | (professional_account_id = platform.current_account_id()) | (professional_account_id = platform.current_account_id())
 
-## table-grants (1443)
+## table-grants (1442)
 admin | access_denials | hivorr_api | SELECT | NO
 admin | access_denials | postgres | DELETE | YES
 admin | access_denials | postgres | INSERT | YES
@@ -5260,7 +5261,6 @@ messaging | threads | postgres | TRUNCATE | YES
 messaging | threads | postgres | UPDATE | YES
 platform | ai_approval_requests | hivorr_api | INSERT | NO
 platform | ai_approval_requests | hivorr_api | SELECT | NO
-platform | ai_approval_requests | hivorr_api | UPDATE | NO
 platform | ai_approval_requests | postgres | DELETE | YES
 platform | ai_approval_requests | postgres | INSERT | YES
 platform | ai_approval_requests | postgres | REFERENCES | YES
@@ -5717,7 +5717,7 @@ services | service_listings | postgres | TRIGGER | YES
 services | service_listings | postgres | TRUNCATE | YES
 services | service_listings | postgres | UPDATE | YES
 
-## functions (367)
+## functions (368)
 admin | accept_staff_invite | p_token_hash text, p_password_hash text, p_display_name text | true | v | search_path=""
 admin | activity_has_open_dispute | p_activity_id text, p_activity_ref uuid | true | s | search_path=""
 admin | actor_has_platform_permission | p_permission text | true | s | search_path=""
@@ -5911,6 +5911,7 @@ messaging | release_attachment_scan | p_id uuid, p_worker text, p_detail text | 
 messaging | sync_commerce_message_participants | p_message_id uuid | true | v | search_path=""
 messaging | sync_commerce_thread_participants | p_thread_id uuid | true | v | search_path=""
 platform | active_payment_provider |  | true | s | search_path=""
+platform | ai_approval_requests_guard_update |  | false | v | search_path=""
 platform | ai_usage_events_no_update_delete |  | false | v | search_path=""
 platform | append_outbox_event | p_event_type text, p_aggregate_type text, p_aggregate_id text, p_payload jsonb | true | v | search_path=""
 platform | create_taxonomy_attribute | p_actor_user_id uuid, p_node_id uuid, p_key text, p_label text, p_data_type text, p_is_required boolean, p_enum_values text[], p_unit text, p_sort_order integer | true | v | search_path=""

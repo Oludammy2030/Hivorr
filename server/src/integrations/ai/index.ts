@@ -72,6 +72,7 @@ export {
   AI_MODALITIES,
   AI_TOOL_POLICY,
   AiFoundationUnavailableError,
+  AiToolNotAllowedError,
   UnconfiguredAiFoundationProvider,
   assertAiToolAllowed,
   isAiToolAllowed,

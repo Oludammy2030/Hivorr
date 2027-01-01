@@ -20,6 +20,9 @@ export const AI_APPROVAL_REQUIRED_ACTIONS = [
 ] as const
 export type AiApprovalAction = (typeof AI_APPROVAL_REQUIRED_ACTIONS)[number]
 
+/** Only explicitly read/draft actions are exempt; everything else requires approval. */
+export const AI_APPROVAL_EXEMPT_ACTIONS = ["ai.read", "ai.draft", "ai.summarize"] as const
+
 export const AI_APPROVAL_STATUSES = ["pending", "approved", "rejected"] as const
 export type AiApprovalStatus = (typeof AI_APPROVAL_STATUSES)[number]
 
@@ -48,6 +51,10 @@ export function isAiAgentIdentity(value: string): value is AiAgentIdentity {
 }
 
 export function aiApprovalRequired(action: string): boolean {
+  return !(AI_APPROVAL_EXEMPT_ACTIONS as readonly string[]).includes(action)
+}
+
+export function isKnownApprovalAction(action: string): action is AiApprovalAction {
   return (AI_APPROVAL_REQUIRED_ACTIONS as readonly string[]).includes(action)
 }
 
@@ -65,6 +72,12 @@ export function calculateAiCostMicros(usageUnits: number, unitCostMicros: number
   return total
 }
 
+const AI_MODULES = ["lab", "grow", "imo", "system"] as const
+const AI_MODALITY_VALUES = ["text.generate", "image.generate", "image.edit"] as const
+const AI_OUTCOMES = ["blocked_unconfigured", "succeeded", "failed"] as const
+const MAX_AI_USAGE_UNITS = 2_147_483_647
+const MAX_AI_MICROS = 9_007_199_254_740_991
+
 export function validateAiUsageEvent(input: AiUsageEventInput): AiUsageEventRecord {
   if (!UUID_PATTERN.test(input.accountId)) {
     throw new RangeError("AI usage account id must be a UUID.")
@@ -72,7 +85,36 @@ export function validateAiUsageEvent(input: AiUsageEventInput): AiUsageEventReco
   if (!isAiAgentIdentity(input.agentIdentity)) {
     throw new RangeError("Unknown AI agent identity.")
   }
+  if (!(AI_MODULES as readonly string[]).includes(input.module)) {
+    throw new RangeError("Unknown AI usage module.")
+  }
+  if (!(AI_MODALITY_VALUES as readonly string[]).includes(input.modality)) {
+    throw new RangeError("Unknown AI modality.")
+  }
+  if (!(AI_OUTCOMES as readonly string[]).includes(input.outcome)) {
+    throw new RangeError("Unknown AI usage outcome.")
+  }
+  if (input.provider !== "unconfigured") {
+    throw new RangeError("Only the unconfigured AI provider exists in this foundation.")
+  }
+  if (
+    !Number.isSafeInteger(input.usageUnits) ||
+    input.usageUnits < 0 ||
+    input.usageUnits > MAX_AI_USAGE_UNITS
+  ) {
+    throw new RangeError("AI usage units are out of range.")
+  }
+  if (
+    !Number.isSafeInteger(input.unitCostMicros) ||
+    input.unitCostMicros < 0 ||
+    input.unitCostMicros > MAX_AI_MICROS
+  ) {
+    throw new RangeError("AI unit cost is out of range.")
+  }
   const totalCostMicros = calculateAiCostMicros(input.usageUnits, input.unitCostMicros)
+  if (totalCostMicros > MAX_AI_MICROS) {
+    throw new RangeError("AI total cost is out of range.")
+  }
   return { ...input, totalCostMicros }
 }
 

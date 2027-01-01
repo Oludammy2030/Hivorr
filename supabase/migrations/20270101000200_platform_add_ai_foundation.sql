@@ -12,12 +12,12 @@ create table platform.ai_usage_events (
   account_id uuid not null references identity.accounts (id) on delete restrict,
   module text not null check (module in ('lab', 'grow', 'imo', 'system')),
   modality text not null check (modality in ('text.generate', 'image.generate', 'image.edit')),
-  provider text not null default 'unconfigured',
+  provider text not null default 'unconfigured' check (provider = 'unconfigured'),
   agent_identity text not null check (agent_identity in ('imo', 'lab', 'grow', 'ogbon', 'oye')),
   outcome text not null check (outcome in ('blocked_unconfigured', 'succeeded', 'failed')),
   usage_units integer not null default 0 check (usage_units >= 0),
-  unit_cost_micros bigint not null default 0 check (unit_cost_micros >= 0),
-  total_cost_micros bigint not null default 0 check (total_cost_micros >= 0),
+  unit_cost_micros bigint not null default 0 check (unit_cost_micros between 0 and 9007199254740991),
+  total_cost_micros bigint not null default 0 check (total_cost_micros between 0 and 9007199254740991),
   created_at timestamptz not null default now(),
   constraint ai_usage_events_total_cost check (total_cost_micros = usage_units::bigint * unit_cost_micros)
 );
@@ -85,16 +85,18 @@ create policy ai_approval_requests_insert on platform.ai_approval_requests
 
 create policy ai_approval_requests_update on platform.ai_approval_requests
   for update to hivorr_api
-  using (account_id = platform.current_account_id())
+  using (account_id = platform.current_account_id() and status = 'pending')
   with check (
     account_id = platform.current_account_id()
     and decided_by_user_id = platform.current_user_id()
+    and requested_by_user_id <> platform.current_user_id()
     and status in ('approved', 'rejected')
     and decided_at is not null
   );
 
 grant select, insert on platform.ai_usage_events to hivorr_api;
-grant select, insert, update on platform.ai_approval_requests to hivorr_api;
+grant select, insert on platform.ai_approval_requests to hivorr_api;
+grant update (status, decided_by_user_id, decided_at) on platform.ai_approval_requests to hivorr_api;
 
 create function platform.ai_usage_events_no_update_delete()
 returns trigger
@@ -111,3 +113,37 @@ revoke all on function platform.ai_usage_events_no_update_delete() from public;
 create trigger ai_usage_events_immutable
   before update or delete on platform.ai_usage_events
   for each row execute function platform.ai_usage_events_no_update_delete();
+
+create function platform.ai_approval_requests_guard_update()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if old.status <> 'pending' then
+    raise exception 'ai_approval_request_already_decided';
+  end if;
+  if new.account_id <> old.account_id
+     or new.requested_by_user_id <> old.requested_by_user_id
+     or new.action <> old.action
+     or new.summary <> old.summary
+     or new.created_at <> old.created_at then
+    raise exception 'ai_approval_request_immutable_field';
+  end if;
+  if new.status not in ('approved', 'rejected')
+     or new.decided_by_user_id is null
+     or new.decided_at is null then
+    raise exception 'ai_approval_request_invalid_decision';
+  end if;
+  if new.decided_by_user_id = old.requested_by_user_id then
+    raise exception 'ai_approval_request_self_approval_forbidden';
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function platform.ai_approval_requests_guard_update() from public;
+
+create trigger ai_approval_requests_guard_update
+  before update on platform.ai_approval_requests
+  for each row execute function platform.ai_approval_requests_guard_update();

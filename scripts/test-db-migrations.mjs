@@ -20781,6 +20781,8 @@ try {
               has_table_privilege('hivorr_api', 'platform.ai_approval_requests', 'select') as approval_select,
               has_table_privilege('hivorr_api', 'platform.ai_approval_requests', 'insert') as approval_insert,
               has_table_privilege('hivorr_api', 'platform.ai_approval_requests', 'update') as approval_update,
+              has_column_privilege('hivorr_api', 'platform.ai_approval_requests', 'status', 'update') as approval_status_update,
+              has_column_privilege('hivorr_api', 'platform.ai_approval_requests', 'summary', 'update') as approval_summary_update,
               has_table_privilege('hivorr_api', 'platform.ai_approval_requests', 'delete') as approval_delete,
               has_table_privilege('hivorr_readonly', 'platform.ai_usage_events', 'select') as ro_usage`,
     )
@@ -20797,8 +20799,16 @@ try {
       "hivorr_api may insert AI approval requests",
     )
     assert(
-      aiPrivileges.rows[0].approval_update === true,
-      "hivorr_api may decide AI approval requests",
+      aiPrivileges.rows[0].approval_update === false,
+      "hivorr_api has no table-wide update grant on AI approval requests",
+    )
+    assert(
+      aiPrivileges.rows[0].approval_status_update === true,
+      "hivorr_api may update the AI approval decision columns",
+    )
+    assert(
+      aiPrivileges.rows[0].approval_summary_update === false,
+      "hivorr_api cannot update AI approval request details",
     )
     assert(
       aiPrivileges.rows[0].approval_delete === false,
@@ -20836,6 +20846,46 @@ try {
       "select count(*)::int as count from pg_policies where schemaname = 'platform' and tablename in ('ai_usage_events', 'ai_approval_requests')",
     )
     assert(aiPolicies.rows[0].count === 5, "AI foundation tables have their five RLS policies")
+
+    await testClient.query("reset role")
+    await testClient.query("set local role hivorr_api")
+    await testClient.query("select platform.set_identity_context($1, $2)", [accountId, userId])
+    await testClient.query(
+      `insert into platform.ai_usage_events
+         (account_id, module, modality, provider, agent_identity, outcome,
+          usage_units, unit_cost_micros, total_cost_micros)
+       values ($1, 'lab', 'image.generate', 'unconfigured', 'lab', 'blocked_unconfigured', 1, 0, 0)`,
+      [accountId],
+    )
+    const ownUsage = await testClient.query(
+      "select count(*)::int as count from platform.ai_usage_events where account_id = $1",
+      [accountId],
+    )
+    assert(ownUsage.rows[0].count >= 2, "hivorr_api can read its own AI usage events")
+
+    const approval = await testClient.query(
+      `insert into platform.ai_approval_requests
+         (account_id, requested_by_user_id, action, status, summary)
+       values ($1, $2, 'external.publish', 'pending', 'Publish approved campaign asset')
+       returning id`,
+      [accountId, userId],
+    )
+    const approvalId = approval.rows[0].id
+    await expectDbSqlState(
+      "update platform.ai_approval_requests set summary = 'tampered' where id = $1",
+      [approvalId],
+      "42501",
+      "AI approval request details are immutable",
+    )
+    await expectDbSqlState(
+      `update platform.ai_approval_requests
+          set status = 'approved', decided_by_user_id = $2, decided_at = now()
+        where id = $1`,
+      [approvalId, userId],
+      "P0001",
+      "AI approval requester cannot self-approve",
+    )
+    await testClient.query("reset role")
 
     await testClient.query("rollback")
   } catch (error) {
