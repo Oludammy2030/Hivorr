@@ -554,6 +554,29 @@ Legend: **A** = activity active · **I** = identity approved · **T** = trade ap
 
 ---
 
+### 9.6 Module capabilities (top-level environments)
+
+**[DECIDED — founder planning approval 30 December 2026, FAR-20 / EES v2.2 Amendment B]** Hivorr
+Lab and Hivorr Grow are **top-level module-capability environments**, not seventh/eighth activities,
+not account types, and not new wallets. They use the same unified account and are computed by the
+same server-side capability engine.
+
+| Module | Capability namespace | Baseline capability names (to confirm at `FND-001`) | Notes |
+| --- | --- | --- | --- |
+| Hivorr Lab | `lab.*` | `lab.access`, `lab.project.read`, `lab.project.write`, `lab.asset.publish`, `lab.template.manage` | EP-09 `Not started`; eligibility/activation UX decided with Lab implementation |
+| Hivorr Grow | `grow.*` | `grow.access`, `grow.research.run`, `grow.campaign.manage`, `grow.connection.manage` | EP-10 `Conditional`; recommended eligibility verified business/seller/professional first, ordinary-user access `[OPEN]` |
+
+Rules:
+
+- Module capabilities are computed from account state, module eligibility, verification/business
+  state and explicit grants — never stored on the client and never inferred from Hub visibility.
+- Hub visibility is not authorisation: every module route, contextual launch and API endpoint
+  re-checks capability, eligibility, ownership and consent server-side.
+- Module capability names do not change the six approved activities or their capability namespaces.
+- The `platform` module registry (FND-001) records module descriptors and computes caller-specific
+  availability (`available | needs_activation | ineligible | hidden`); no module is exposed in the
+  UI before its capabilities, routes and eligibility exist.
+
 ## 10. Dashboard access and navigation
 
 ### 10.1 What determines access
