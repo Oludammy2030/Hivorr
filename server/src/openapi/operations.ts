@@ -8,6 +8,7 @@ import {
   accountReasonRequest,
   accountTimelineListResponse,
   activityListResponse,
+  moduleHubListResponse,
   approvalRequestListResponse,
   approvalRequestViewResponse,
   addPartnerRepresentativeRequest,
@@ -349,6 +350,7 @@ export interface ApiOperation {
     | "auth"
     | "grants"
     | "activities"
+    | "hub"
     | "audit"
     | "users"
     | "staff"
@@ -746,6 +748,21 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
         status: 200,
         description: "The activity is inactive; the row is retained",
         schema: activityViewSchema,
+      },
+    ],
+  },
+  {
+    id: "listHubModules",
+    method: "get",
+    path: "/v1/hub/modules",
+    summary: "List released top-level modules and the caller's computed availability",
+    tag: "hub",
+    audience: ["app"],
+    success: [
+      {
+        status: 200,
+        description: "Released modules visible to the caller; unreleased modules are omitted",
+        schema: moduleHubListResponse,
       },
     ],
   },

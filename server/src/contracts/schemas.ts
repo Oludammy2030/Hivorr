@@ -4,6 +4,7 @@ import {
   CAPABILITY_IDS,
   ENVIRONMENT_IDS,
   KYC_TIERS,
+  MODULE_IDS,
   PAYOUT_STATES,
   PORTAL_IDS,
   activityIdSchema,
@@ -386,6 +387,20 @@ export const activityViewSchema = z.object({
 })
 
 export const activityListResponse = z.array(activityViewSchema)
+
+export const moduleHubEntrySchema = z.object({
+  id: z.enum(MODULE_IDS),
+  displayName: z.string(),
+  description: z.string(),
+  iconToken: z.string(),
+  accentToken: z.string(),
+  routeBase: z.string(),
+  availability: z.enum(["available", "needs_activation", "ineligible", "hidden"]),
+  surface: z.enum(["hub", "contextual_only", "both"]),
+  ordering: z.number().int().nonnegative(),
+})
+
+export const moduleHubListResponse = z.array(moduleHubEntrySchema)
 
 export const auditEntrySchema = z.object({
   id: z.string(),

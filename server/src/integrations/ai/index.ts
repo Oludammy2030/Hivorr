@@ -66,3 +66,22 @@ export class UnconfiguredAiProvider implements AiProvider {
     throw new AiProviderUnavailableError("not_configured")
   }
 }
+
+export {
+  AI_AGENT_IDENTITIES,
+  AI_MODALITIES,
+  AI_TOOL_POLICY,
+  AiFoundationUnavailableError,
+  AiToolNotAllowedError,
+  UnconfiguredAiFoundationProvider,
+  assertAiToolAllowed,
+  isAiToolAllowed,
+} from "./foundation"
+export type {
+  AiAgentIdentity,
+  AiFoundationProvider,
+  AiFoundationProviderStatus,
+  AiGenerationRequest,
+  AiGenerationResult,
+  AiModality,
+} from "./foundation"

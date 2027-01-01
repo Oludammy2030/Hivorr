@@ -34,6 +34,13 @@ export type {
   PaymentProviderSettingView,
   SetPaymentProviderInput,
 } from "./payment-provider-settings.service"
+export { ModuleRegistryService } from "./module-registry.service"
+export { AiFoundationService } from "./ai-foundation.service"
+export type {
+  AiApprovalRequestInput,
+  AiApprovalRequestView,
+  AiUsageEventView,
+} from "./ai-foundation.service"
 export { loadActiveTaxonomy } from "./taxonomy-read"
 export type { TaxonomyReadAttribute, TaxonomyReadNode, TaxonomyReadRegistry } from "./taxonomy-read"
 export {

@@ -7,6 +7,7 @@ import {
   type EnvironmentId,
   type GrantId,
   type KycTier,
+  type ModuleId,
   type PortalId,
   type VerificationLane,
   type VerificationState,
@@ -33,6 +34,7 @@ export const CAPABILITY_DENY_REASONS = [
   "VERIFICATION_REQUIRED",
   "KYC_REQUIRED",
   "PAYOUT_ACCOUNT_REQUIRED",
+  "MODULE_NOT_ACTIVE",
   "UNKNOWN_CAPABILITY",
 ] as const
 
@@ -59,6 +61,8 @@ export interface AccessContext {
   readonly grants: readonly GrantId[]
   /** Activities whose state is ACTIVE, RESTRICTED or SUSPENDED. */
   readonly activities?: readonly ActivityId[]
+  /** Top-level modules the account may act in (module activation/eligibility). */
+  readonly modules?: readonly ModuleId[]
   readonly verification?: Partial<Record<VerificationLane, VerificationState>>
   readonly kycTier?: KycTier
   /** Effective governance permissions composed from roles and individual grants. */
@@ -76,6 +80,8 @@ export interface AccessContext {
 export interface CapabilityRule {
   readonly audience: readonly PortalId[] | "any"
   readonly activity?: ActivityId
+  /** Top-level module activation required for this capability. */
+  readonly module?: ModuleId
   readonly verification?: VerificationLane
   /**
    * Every lane here must be APPROVED. Used where the matrix requires more than
@@ -381,6 +387,20 @@ export const CAPABILITY_RULES: Readonly<Record<CapabilityId, CapabilityRule>> = 
     audience: CONTROL,
     grant: "platform.engineering",
   },
+
+  // Top-level module capabilities (matrix §9.6, FND-001). They are not
+  // activities and do not require one of the six activities. Grow's business
+  // lane gate is a placeholder baseline pending founder confirmation; the
+  // descriptor remains hidden/disabled until that policy is approved.
+  "lab.access": { audience: APP },
+  "lab.project.read": { audience: APP },
+  "lab.project.write": { audience: APP, module: "lab" },
+  "lab.asset.publish": { audience: APP, module: "lab" },
+  "lab.template.manage": { audience: APP, module: "lab" },
+  "grow.access": { audience: APP, verification: "business" },
+  "grow.research.run": { audience: APP, verification: "business", module: "grow" },
+  "grow.campaign.manage": { audience: APP, verification: "business", module: "grow" },
+  "grow.connection.manage": { audience: APP, verification: "business", module: "grow" },
 }
 
 function deny(reason: CapabilityDenyReason): CapabilityDecision {
@@ -419,6 +439,9 @@ export function evaluateCapability(context: AccessContext, capability: string): 
   }
   if (rule.activity && !(context.activities ?? []).includes(rule.activity)) {
     return deny("ACTIVITY_INACTIVE")
+  }
+  if (rule.module && !(context.modules ?? []).includes(rule.module)) {
+    return deny("MODULE_NOT_ACTIVE")
   }
   const requiredLanes = [
     ...(rule.verification ? [rule.verification] : []),

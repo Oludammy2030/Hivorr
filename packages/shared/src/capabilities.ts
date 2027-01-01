@@ -89,7 +89,20 @@ export const CAPABILITY_IDS = [
   "staff.support.handle",
   "partner.referral.read",
   "platform.engineering.access",
+  "lab.access",
+  "lab.project.read",
+  "lab.project.write",
+  "lab.asset.publish",
+  "lab.template.manage",
+  "grow.access",
+  "grow.research.run",
+  "grow.campaign.manage",
+  "grow.connection.manage",
 ] as const
+
+/** Top-level module environments (not activities, matrix §9.6). */
+export const MODULE_IDS = ["lab", "grow"] as const
+export type ModuleId = (typeof MODULE_IDS)[number]
 
 export type CapabilityId = (typeof CAPABILITY_IDS)[number]
 

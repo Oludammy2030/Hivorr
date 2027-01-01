@@ -10,6 +10,7 @@ import { HealthController } from "../server/src/api/health.controller"
 import { IdentityController } from "../server/src/modules/identity/identity.controller"
 import { SessionController } from "../server/src/api/session.controller"
 import { ActivityController } from "../server/src/api/activity.controller"
+import { HubModulesController } from "../server/src/api/hub-modules.controller"
 import { AuditController } from "../server/src/api/audit.controller"
 import { EngineeringController } from "../server/src/api/engineering.controller"
 import { SecurityController } from "../server/src/api/security.controller"
@@ -19,6 +20,7 @@ const CONTROLLERS = [
   IdentityController,
   SessionController,
   ActivityController,
+  HubModulesController,
   AuditController,
   EngineeringController,
   SecurityController,

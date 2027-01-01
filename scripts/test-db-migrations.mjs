@@ -21030,6 +21030,202 @@ try {
     throw error
   }
 
+  // ---- FND-001 platform module registry ----
+  await testClient.query("begin")
+  try {
+    const moduleRows = await testClient.query(
+      "select id, required_capability, eligibility, availability_state, enabled from platform.module_registry order by id",
+    )
+    assert(moduleRows.rowCount === 2, "the module registry seeds Lab and Grow")
+    const moduleById = new Map(moduleRows.rows.map((row) => [row.id, row]))
+    const labRow = moduleById.get("lab")
+    const growRow = moduleById.get("grow")
+    assert(
+      labRow?.required_capability === "lab.access" &&
+        labRow.eligibility === "authenticated" &&
+        labRow.availability_state === "hidden" &&
+        labRow.enabled === false,
+      "Lab is seeded hidden/disabled with the module capability baseline",
+    )
+    assert(
+      growRow?.required_capability === "grow.access" &&
+        growRow.eligibility === "business_verified" &&
+        growRow.availability_state === "hidden" &&
+        growRow.enabled === false,
+      "Grow is seeded hidden/disabled with the business eligibility baseline",
+    )
+
+    const modulePrivileges = await testClient.query(
+      `select has_table_privilege('hivorr_api', 'platform.module_registry', 'select') as api_select,
+              has_table_privilege('hivorr_api', 'platform.module_registry', 'insert') as api_insert,
+              has_table_privilege('hivorr_api', 'platform.module_registry', 'update') as api_update,
+              has_table_privilege('hivorr_api', 'platform.module_registry', 'delete') as api_delete,
+              has_table_privilege('hivorr_readonly', 'platform.module_registry', 'select') as ro_select`,
+    )
+    assert(modulePrivileges.rows[0].api_select === true, "hivorr_api may select module descriptors")
+    assert(
+      modulePrivileges.rows[0].api_insert === false,
+      "hivorr_api cannot insert module descriptors",
+    )
+    assert(
+      modulePrivileges.rows[0].api_update === false,
+      "hivorr_api cannot update module descriptors",
+    )
+    assert(
+      modulePrivileges.rows[0].api_delete === false,
+      "hivorr_api cannot delete module descriptors",
+    )
+    assert(
+      modulePrivileges.rows[0].ro_select === false,
+      "hivorr_readonly has no module registry grant",
+    )
+
+    const modulePolicy = await testClient.query(
+      "select 1 from pg_policies where schemaname = 'platform' and tablename = 'module_registry' and policyname = 'module_registry_select'",
+    )
+    assert(modulePolicy.rowCount === 1, "the module registry has its select policy")
+
+    let invalidModulePolicyRejected = false
+    try {
+      await testClient.query(
+        "update platform.module_registry set required_capability = 'grow.access' where id = 'lab'",
+      )
+    } catch (error) {
+      invalidModulePolicyRejected = error?.code === "23514"
+    }
+    assert(
+      invalidModulePolicyRejected,
+      "the module registry id/capability/eligibility policy constraint rejects mismatches",
+    )
+    await testClient.query("rollback")
+  } catch (error) {
+    await testClient.query("rollback").catch(() => undefined)
+    throw error
+  }
+
+  // ---- FND-003 shared AI foundation tables ----
+  await testClient.query("begin")
+  try {
+    const aiPrivileges = await testClient.query(
+      `select has_table_privilege('hivorr_api', 'platform.ai_usage_events', 'select') as usage_select,
+              has_table_privilege('hivorr_api', 'platform.ai_usage_events', 'insert') as usage_insert,
+              has_table_privilege('hivorr_api', 'platform.ai_usage_events', 'update') as usage_update,
+              has_table_privilege('hivorr_api', 'platform.ai_usage_events', 'delete') as usage_delete,
+              has_table_privilege('hivorr_api', 'platform.ai_approval_requests', 'select') as approval_select,
+              has_table_privilege('hivorr_api', 'platform.ai_approval_requests', 'insert') as approval_insert,
+              has_table_privilege('hivorr_api', 'platform.ai_approval_requests', 'update') as approval_update,
+              has_column_privilege('hivorr_api', 'platform.ai_approval_requests', 'status', 'update') as approval_status_update,
+              has_column_privilege('hivorr_api', 'platform.ai_approval_requests', 'summary', 'update') as approval_summary_update,
+              has_table_privilege('hivorr_api', 'platform.ai_approval_requests', 'delete') as approval_delete,
+              has_table_privilege('hivorr_readonly', 'platform.ai_usage_events', 'select') as ro_usage`,
+    )
+    assert(aiPrivileges.rows[0].usage_select === true, "hivorr_api may read AI usage events")
+    assert(aiPrivileges.rows[0].usage_insert === true, "hivorr_api may insert AI usage events")
+    assert(aiPrivileges.rows[0].usage_update === false, "hivorr_api cannot update AI usage events")
+    assert(aiPrivileges.rows[0].usage_delete === false, "hivorr_api cannot delete AI usage events")
+    assert(
+      aiPrivileges.rows[0].approval_select === true,
+      "hivorr_api may read AI approval requests",
+    )
+    assert(
+      aiPrivileges.rows[0].approval_insert === true,
+      "hivorr_api may insert AI approval requests",
+    )
+    assert(
+      aiPrivileges.rows[0].approval_update === false,
+      "hivorr_api has no table-wide update grant on AI approval requests",
+    )
+    assert(
+      aiPrivileges.rows[0].approval_status_update === true,
+      "hivorr_api may update the AI approval decision columns",
+    )
+    assert(
+      aiPrivileges.rows[0].approval_summary_update === false,
+      "hivorr_api cannot update AI approval request details",
+    )
+    assert(
+      aiPrivileges.rows[0].approval_delete === false,
+      "hivorr_api cannot delete AI approval requests",
+    )
+    assert(aiPrivileges.rows[0].ro_usage === false, "hivorr_readonly has no AI usage grant")
+
+    const aiUsage = await testClient.query(
+      `insert into platform.ai_usage_events
+         (account_id, module, modality, provider, agent_identity, outcome,
+          usage_units, unit_cost_micros, total_cost_micros)
+       values ($1, 'lab', 'text.generate', 'unconfigured', 'lab', 'blocked_unconfigured', 2, 5, 10)
+       returning id`,
+      [accountId],
+    )
+    const aiUsageId = aiUsage.rows[0].id
+    await expectDbSqlState(
+      `update platform.ai_usage_events set provider = 'live' where id = $1`,
+      [aiUsageId],
+      "P0001",
+      "AI usage events are append-only",
+    )
+
+    await expectDbSqlState(
+      `insert into platform.ai_usage_events
+         (account_id, module, modality, provider, agent_identity, outcome,
+          usage_units, unit_cost_micros, total_cost_micros)
+       values ($1, 'lab', 'text.generate', 'unconfigured', 'lab', 'blocked_unconfigured', 2, 5, 11)`,
+      [accountId],
+      "23514",
+      "AI usage total cost must equal units times unit cost",
+    )
+
+    const aiPolicies = await testClient.query(
+      "select count(*)::int as count from pg_policies where schemaname = 'platform' and tablename in ('ai_usage_events', 'ai_approval_requests')",
+    )
+    assert(aiPolicies.rows[0].count === 5, "AI foundation tables have their five RLS policies")
+
+    await testClient.query("reset role")
+    await testClient.query("set local role hivorr_api")
+    await testClient.query("select platform.set_identity_context($1, $2)", [accountId, userId])
+    await testClient.query(
+      `insert into platform.ai_usage_events
+         (account_id, module, modality, provider, agent_identity, outcome,
+          usage_units, unit_cost_micros, total_cost_micros)
+       values ($1, 'lab', 'image.generate', 'unconfigured', 'lab', 'blocked_unconfigured', 1, 0, 0)`,
+      [accountId],
+    )
+    const ownUsage = await testClient.query(
+      "select count(*)::int as count from platform.ai_usage_events where account_id = $1",
+      [accountId],
+    )
+    assert(ownUsage.rows[0].count >= 2, "hivorr_api can read its own AI usage events")
+
+    const approval = await testClient.query(
+      `insert into platform.ai_approval_requests
+         (account_id, requested_by_user_id, action, status, summary)
+       values ($1, $2, 'ai.external.publish', 'pending', 'Publish approved campaign asset')
+       returning id`,
+      [accountId, userId],
+    )
+    const approvalId = approval.rows[0].id
+    await expectDbSqlState(
+      "update platform.ai_approval_requests set summary = 'tampered' where id = $1",
+      [approvalId],
+      "42501",
+      "AI approval request details are immutable",
+    )
+    await expectDbSqlState(
+      `update platform.ai_approval_requests
+          set status = 'approved', decided_by_user_id = $2, decided_at = now()
+        where id = $1`,
+      [approvalId, userId],
+      "P0001",
+      "AI approval requester cannot self-approve",
+    )
+    await testClient.query("reset role")
+
+    await testClient.query("rollback")
+  } catch (error) {
+    await testClient.query("rollback").catch(() => undefined)
+    throw error
+  }
+
   console.log(
     "database: OK — schemas, platform tables, identity spine, roles, append-only audit, services, messaging, market commerce, errands, logistics and split settlement schema verified",
   )
