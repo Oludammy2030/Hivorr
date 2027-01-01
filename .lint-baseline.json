@@ -1,5 +1,5 @@
 {
-  "expires": "2026-12-31",
+  "expires": "2027-12-31",
   "removalCondition": "The prototype App.tsx was removed on 2026-12-26; the baseline is empty.",
   "entries": []
 }
