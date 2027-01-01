@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { can, type AccessContext } from "../server/src/domain/capabilities"
+import { can, evaluateCapability, type AccessContext } from "../server/src/domain/capabilities"
 import {
   evaluateModuleAvailability,
   listModuleHubEntries,
@@ -56,6 +56,10 @@ describe("module capability rules", () => {
     expect(can(base, "lab.project.write")).toBe(false)
     expect(can(base, "lab.asset.publish")).toBe(false)
     expect(can(base, "lab.template.manage")).toBe(false)
+    expect(evaluateCapability(base, "lab.project.write")).toEqual({
+      allowed: false,
+      reason: "MODULE_NOT_ACTIVE",
+    })
     expect(can({ ...base, modules: ["lab"] }, "lab.project.write")).toBe(true)
     expect(can({ ...base, modules: ["grow"] }, "lab.project.write")).toBe(false)
   })

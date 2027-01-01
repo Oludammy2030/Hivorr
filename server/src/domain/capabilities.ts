@@ -389,8 +389,9 @@ export const CAPABILITY_RULES: Readonly<Record<CapabilityId, CapabilityRule>> = 
   },
 
   // Top-level module capabilities (matrix §9.6, FND-001). They are not
-  // activities and do not require one of the six activities. Grow is gated on
-  // the approved business lane for the verified-business-first baseline.
+  // activities and do not require one of the six activities. Grow's business
+  // lane gate is a placeholder baseline pending founder confirmation; the
+  // descriptor remains hidden/disabled until that policy is approved.
   "lab.access": { audience: APP },
   "lab.project.read": { audience: APP },
   "lab.project.write": { audience: APP, module: "lab" },
