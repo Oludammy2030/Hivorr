@@ -116,6 +116,7 @@ import {
 import { z } from "zod"
 
 import { ogbonInvestigationReportSchema } from "../modules/security/investigation"
+import { oyeReviewSchema } from "../modules/security/review"
 
 /**
  * The HTTP contract, expressed once in zod.
@@ -2446,4 +2447,37 @@ export const investigationReportListResponse = z.object({
   generatedAt: z.string(),
   investigationId: z.string(),
   reports: z.array(investigationReportViewResponse).max(100),
+})
+
+// --- HSI Phase 5 ÒYE independent review foundation contracts ---------------
+
+export { oyeReviewSchema }
+
+const oyeReviewDecisionSchema = z.enum(["ACCEPTED", "NEEDS REVISION", "REJECTED"])
+
+export const submitOyeReviewRequest = z.strictObject({
+  reportId: z.string().uuid(),
+  review: oyeReviewSchema,
+})
+
+export const investigationReviewViewResponse = z.object({
+  id: z.string(),
+  runId: z.string(),
+  reportId: z.string(),
+  reviewRound: z.number().int().min(1).max(3),
+  reviewerIdentity: z.literal("oye"),
+  decision: oyeReviewDecisionSchema,
+  review: oyeReviewSchema,
+  evidenceRefs: z.array(z.string()).max(100),
+  reviewDigest: z.string(),
+  escalationRequired: z.boolean(),
+  validationStatus: z.literal("validated"),
+  submittedBy: z.string(),
+  submittedAt: z.string(),
+})
+
+export const investigationReviewListResponse = z.object({
+  generatedAt: z.string(),
+  investigationId: z.string(),
+  reviews: z.array(investigationReviewViewResponse).max(100),
 })

@@ -8704,6 +8704,7 @@
                           "admin.security.read",
                           "admin.security.manage",
                           "admin.security.investigate",
+                          "admin.security.review",
                           "admin.partner.read",
                           "admin.partner.manage",
                           "staff.support.handle",
@@ -14910,6 +14911,7 @@
                           "admin.security.read",
                           "admin.security.manage",
                           "admin.security.investigate",
+                          "admin.security.review",
                           "admin.partner.read",
                           "admin.partner.manage",
                           "staff.support.handle",
@@ -15656,6 +15658,7 @@
                           "admin.security.read",
                           "admin.security.manage",
                           "admin.security.investigate",
+                          "admin.security.review",
                           "admin.partner.read",
                           "admin.partner.manage",
                           "staff.support.handle",
@@ -224795,6 +224798,1902 @@
                     "reportDigest",
                     "validationStatus",
                     "supersedesId",
+                    "submittedBy",
+                    "submittedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is not allowed to perform this action",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource was not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with the current state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error occurred",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service is temporarily unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/control/security/investigations/{id}/reviews": {
+      "get": {
+        "operationId": "listSecurityInvestigationReviews",
+        "summary": "Read immutable independent ÒYE review records for an investigation",
+        "tags": [
+          "security"
+        ],
+        "x-hivorr-audience": [
+          "control"
+        ],
+        "x-hivorr-expected": [
+          400,
+          403,
+          404,
+          429
+        ],
+        "security": [
+          {
+            "controlSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bounded newest-first immutable ÒYE (oye) independent review records with decisions, evidence references, review digest, bounded round and escalation state for a caller holding admin.security.read; read-only and audited; no AI execution is performed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "generatedAt": {
+                      "type": "string"
+                    },
+                    "investigationId": {
+                      "type": "string"
+                    },
+                    "reviews": {
+                      "maxItems": 100,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "runId": {
+                            "type": "string"
+                          },
+                          "reportId": {
+                            "type": "string"
+                          },
+                          "reviewRound": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 3
+                          },
+                          "reviewerIdentity": {
+                            "type": "string",
+                            "const": "oye"
+                          },
+                          "decision": {
+                            "type": "string",
+                            "enum": [
+                              "ACCEPTED",
+                              "NEEDS REVISION",
+                              "REJECTED"
+                            ]
+                          },
+                          "review": {
+                            "type": "object",
+                            "properties": {
+                              "summary": {
+                                "type": "string",
+                                "minLength": 5,
+                                "maxLength": 2000
+                              },
+                              "decision": {
+                                "type": "string",
+                                "enum": [
+                                  "ACCEPTED",
+                                  "NEEDS REVISION",
+                                  "REJECTED"
+                                ]
+                              },
+                              "attackerAssessmentReview": {
+                                "type": "object",
+                                "properties": {
+                                  "assessment": {
+                                    "type": "string",
+                                    "enum": [
+                                      "validated",
+                                      "challenged",
+                                      "insufficient_evidence"
+                                    ]
+                                  },
+                                  "commentary": {
+                                    "type": "string",
+                                    "minLength": 5,
+                                    "maxLength": 2000
+                                  },
+                                  "evidenceRefs": {
+                                    "minItems": 1,
+                                    "maxItems": 20,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "assessment",
+                                  "commentary",
+                                  "evidenceRefs"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "validatedFindings": {
+                                "maxItems": 50,
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "statement": {
+                                      "type": "string",
+                                      "minLength": 5,
+                                      "maxLength": 1000
+                                    },
+                                    "evidenceRefs": {
+                                      "minItems": 1,
+                                      "maxItems": 20,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "statement",
+                                    "evidenceRefs"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "challengedConclusions": {
+                                "maxItems": 50,
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "statement": {
+                                      "type": "string",
+                                      "minLength": 5,
+                                      "maxLength": 1000
+                                    },
+                                    "reason": {
+                                      "type": "string",
+                                      "minLength": 5,
+                                      "maxLength": 1000
+                                    },
+                                    "evidenceRefs": {
+                                      "minItems": 1,
+                                      "maxItems": 20,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "statement",
+                                    "reason",
+                                    "evidenceRefs"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "missingEvidence": {
+                                "maxItems": 50,
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 1000
+                                }
+                              },
+                              "unsupportedConclusions": {
+                                "maxItems": 50,
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 1000
+                                }
+                              },
+                              "additionalRisks": {
+                                "maxItems": 50,
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 1000
+                                }
+                              },
+                              "remediationAssessment": {
+                                "type": "string",
+                                "minLength": 5,
+                                "maxLength": 2000
+                              },
+                              "requiredCorrections": {
+                                "maxItems": 50,
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 1000
+                                }
+                              },
+                              "residualRisks": {
+                                "maxItems": 50,
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 1000
+                                }
+                              },
+                              "evidenceRefs": {
+                                "minItems": 1,
+                                "maxItems": 100,
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                }
+                              }
+                            },
+                            "required": [
+                              "summary",
+                              "decision",
+                              "attackerAssessmentReview",
+                              "validatedFindings",
+                              "challengedConclusions",
+                              "missingEvidence",
+                              "unsupportedConclusions",
+                              "additionalRisks",
+                              "remediationAssessment",
+                              "requiredCorrections",
+                              "residualRisks",
+                              "evidenceRefs"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "evidenceRefs": {
+                            "maxItems": 100,
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "reviewDigest": {
+                            "type": "string"
+                          },
+                          "escalationRequired": {
+                            "type": "boolean"
+                          },
+                          "validationStatus": {
+                            "type": "string",
+                            "const": "validated"
+                          },
+                          "submittedBy": {
+                            "type": "string"
+                          },
+                          "submittedAt": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "runId",
+                          "reportId",
+                          "reviewRound",
+                          "reviewerIdentity",
+                          "decision",
+                          "review",
+                          "evidenceRefs",
+                          "reviewDigest",
+                          "escalationRequired",
+                          "validationStatus",
+                          "submittedBy",
+                          "submittedAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "generatedAt",
+                    "investigationId",
+                    "reviews"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is not allowed to perform this action",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource was not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with the current state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error occurred",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The service is temporarily unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "enum": [
+                            "UNAUTHENTICATED",
+                            "FORBIDDEN",
+                            "ACTIVITY_INACTIVE",
+                            "VALIDATION_FAILED",
+                            "VERIFICATION_REQUIRED",
+                            "KYC_REQUIRED",
+                            "PAYOUT_ACCOUNT_REQUIRED",
+                            "INSUFFICIENT_FUNDS",
+                            "LIMIT_EXCEEDED",
+                            "DUPLICATE_REQUEST",
+                            "PROVIDER_ERROR",
+                            "SELF_DEALING_FORBIDDEN",
+                            "REPRESENTATIVE_REQUIRED",
+                            "INVALID_STATE_TRANSITION",
+                            "RELEASE_NOT_PERMITTED",
+                            "CONFIGURATION_MISSING",
+                            "GEO_PROVIDER_UNAVAILABLE",
+                            "DISPATCH_UNAVAILABLE",
+                            "ASSIGNMENT_ALREADY_ACCEPTED",
+                            "PAYEE_NOT_ELIGIBLE",
+                            "CANCELLATION_NOT_PERMITTED",
+                            "DELIVERY_STOP_OUT_OF_ORDER",
+                            "NOT_FOUND",
+                            "CONFLICT",
+                            "RATE_LIMITED",
+                            "SERVICE_UNAVAILABLE",
+                            "INTERNAL_ERROR"
+                          ]
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "correlationId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "submitSecurityOyeReview",
+        "summary": "Validate and append an immutable ÒYE independent review",
+        "tags": [
+          "security"
+        ],
+        "x-hivorr-audience": [
+          "control"
+        ],
+        "x-hivorr-expected": [
+          400,
+          403,
+          404,
+          409,
+          429
+        ],
+        "security": [
+          {
+            "controlSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "Reviewed report version and structured independent review with exact ACCEPTED / NEEDS REVISION / REJECTED decision, attacker-assessment review, validated findings, challenges, missing evidence, required corrections and residual risks",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reportId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "review": {
+                    "type": "object",
+                    "properties": {
+                      "summary": {
+                        "type": "string",
+                        "minLength": 5,
+                        "maxLength": 2000
+                      },
+                      "decision": {
+                        "type": "string",
+                        "enum": [
+                          "ACCEPTED",
+                          "NEEDS REVISION",
+                          "REJECTED"
+                        ]
+                      },
+                      "attackerAssessmentReview": {
+                        "type": "object",
+                        "properties": {
+                          "assessment": {
+                            "type": "string",
+                            "enum": [
+                              "validated",
+                              "challenged",
+                              "insufficient_evidence"
+                            ]
+                          },
+                          "commentary": {
+                            "type": "string",
+                            "minLength": 5,
+                            "maxLength": 2000
+                          },
+                          "evidenceRefs": {
+                            "minItems": 1,
+                            "maxItems": 20,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            }
+                          }
+                        },
+                        "required": [
+                          "assessment",
+                          "commentary",
+                          "evidenceRefs"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "validatedFindings": {
+                        "maxItems": 50,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "statement": {
+                              "type": "string",
+                              "minLength": 5,
+                              "maxLength": 1000
+                            },
+                            "evidenceRefs": {
+                              "minItems": 1,
+                              "maxItems": 20,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              }
+                            }
+                          },
+                          "required": [
+                            "statement",
+                            "evidenceRefs"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "challengedConclusions": {
+                        "maxItems": 50,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "statement": {
+                              "type": "string",
+                              "minLength": 5,
+                              "maxLength": 1000
+                            },
+                            "reason": {
+                              "type": "string",
+                              "minLength": 5,
+                              "maxLength": 1000
+                            },
+                            "evidenceRefs": {
+                              "minItems": 1,
+                              "maxItems": 20,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              }
+                            }
+                          },
+                          "required": [
+                            "statement",
+                            "reason",
+                            "evidenceRefs"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "missingEvidence": {
+                        "maxItems": 50,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1000
+                        }
+                      },
+                      "unsupportedConclusions": {
+                        "maxItems": 50,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1000
+                        }
+                      },
+                      "additionalRisks": {
+                        "maxItems": 50,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1000
+                        }
+                      },
+                      "remediationAssessment": {
+                        "type": "string",
+                        "minLength": 5,
+                        "maxLength": 2000
+                      },
+                      "requiredCorrections": {
+                        "maxItems": 50,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1000
+                        }
+                      },
+                      "residualRisks": {
+                        "maxItems": 50,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1000
+                        }
+                      },
+                      "evidenceRefs": {
+                        "minItems": 1,
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        }
+                      }
+                    },
+                    "required": [
+                      "summary",
+                      "decision",
+                      "attackerAssessmentReview",
+                      "validatedFindings",
+                      "challengedConclusions",
+                      "missingEvidence",
+                      "unsupportedConclusions",
+                      "additionalRisks",
+                      "remediationAssessment",
+                      "requiredCorrections",
+                      "residualRisks",
+                      "evidenceRefs"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "reportId",
+                  "review"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "A new immutable ÒYE independent review record linked to the latest validated report version and active clean run evidence, with an exact evidence set covered by the canonical SHA-256 review digest, bounded round and deterministic escalation; requires both admin.security.review and admin.security.read, separation from the report submitter and run registrant, rejects stale reports, blocks further report versions after a terminal ACCEPTED/REJECTED decision and never executes AI or actions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "runId": {
+                      "type": "string"
+                    },
+                    "reportId": {
+                      "type": "string"
+                    },
+                    "reviewRound": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 3
+                    },
+                    "reviewerIdentity": {
+                      "type": "string",
+                      "const": "oye"
+                    },
+                    "decision": {
+                      "type": "string",
+                      "enum": [
+                        "ACCEPTED",
+                        "NEEDS REVISION",
+                        "REJECTED"
+                      ]
+                    },
+                    "review": {
+                      "type": "object",
+                      "properties": {
+                        "summary": {
+                          "type": "string",
+                          "minLength": 5,
+                          "maxLength": 2000
+                        },
+                        "decision": {
+                          "type": "string",
+                          "enum": [
+                            "ACCEPTED",
+                            "NEEDS REVISION",
+                            "REJECTED"
+                          ]
+                        },
+                        "attackerAssessmentReview": {
+                          "type": "object",
+                          "properties": {
+                            "assessment": {
+                              "type": "string",
+                              "enum": [
+                                "validated",
+                                "challenged",
+                                "insufficient_evidence"
+                              ]
+                            },
+                            "commentary": {
+                              "type": "string",
+                              "minLength": 5,
+                              "maxLength": 2000
+                            },
+                            "evidenceRefs": {
+                              "minItems": 1,
+                              "maxItems": 20,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              }
+                            }
+                          },
+                          "required": [
+                            "assessment",
+                            "commentary",
+                            "evidenceRefs"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "validatedFindings": {
+                          "maxItems": 50,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "statement": {
+                                "type": "string",
+                                "minLength": 5,
+                                "maxLength": 1000
+                              },
+                              "evidenceRefs": {
+                                "minItems": 1,
+                                "maxItems": 20,
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                }
+                              }
+                            },
+                            "required": [
+                              "statement",
+                              "evidenceRefs"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "challengedConclusions": {
+                          "maxItems": 50,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "statement": {
+                                "type": "string",
+                                "minLength": 5,
+                                "maxLength": 1000
+                              },
+                              "reason": {
+                                "type": "string",
+                                "minLength": 5,
+                                "maxLength": 1000
+                              },
+                              "evidenceRefs": {
+                                "minItems": 1,
+                                "maxItems": 20,
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                }
+                              }
+                            },
+                            "required": [
+                              "statement",
+                              "reason",
+                              "evidenceRefs"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "missingEvidence": {
+                          "maxItems": 50,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 1000
+                          }
+                        },
+                        "unsupportedConclusions": {
+                          "maxItems": 50,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 1000
+                          }
+                        },
+                        "additionalRisks": {
+                          "maxItems": 50,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 1000
+                          }
+                        },
+                        "remediationAssessment": {
+                          "type": "string",
+                          "minLength": 5,
+                          "maxLength": 2000
+                        },
+                        "requiredCorrections": {
+                          "maxItems": 50,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 1000
+                          }
+                        },
+                        "residualRisks": {
+                          "maxItems": 50,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 1000
+                          }
+                        },
+                        "evidenceRefs": {
+                          "minItems": 1,
+                          "maxItems": 100,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          }
+                        }
+                      },
+                      "required": [
+                        "summary",
+                        "decision",
+                        "attackerAssessmentReview",
+                        "validatedFindings",
+                        "challengedConclusions",
+                        "missingEvidence",
+                        "unsupportedConclusions",
+                        "additionalRisks",
+                        "remediationAssessment",
+                        "requiredCorrections",
+                        "residualRisks",
+                        "evidenceRefs"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "evidenceRefs": {
+                      "maxItems": 100,
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "reviewDigest": {
+                      "type": "string"
+                    },
+                    "escalationRequired": {
+                      "type": "boolean"
+                    },
+                    "validationStatus": {
+                      "type": "string",
+                      "const": "validated"
+                    },
+                    "submittedBy": {
+                      "type": "string"
+                    },
+                    "submittedAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "runId",
+                    "reportId",
+                    "reviewRound",
+                    "reviewerIdentity",
+                    "decision",
+                    "review",
+                    "evidenceRefs",
+                    "reviewDigest",
+                    "escalationRequired",
+                    "validationStatus",
                     "submittedBy",
                     "submittedAt"
                   ],

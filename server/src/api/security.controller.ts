@@ -16,6 +16,7 @@ import {
   securityEvidenceListQuerySchema,
   securityEvidenceUploadRequest,
   submitInvestigationReportRequest,
+  submitOyeReviewRequest,
   supersedeSecurityEvidenceRequest,
 } from "../contracts/schemas"
 import { DatabaseService } from "../db/database.service"
@@ -61,7 +62,11 @@ export class SecurityController {
     @Inject(API_CONFIG) private readonly config: ApiConfig,
   ) {}
 
-  private async authorize(request: FastifyRequest, capability: CapabilityId) {
+  private async authorize(
+    request: FastifyRequest,
+    capability: CapabilityId,
+    companion?: CapabilityId,
+  ) {
     const context = requestContext(this.config, request)
     const session = await this.identity.getSession(accessToken(request, context), context)
     const identity = { accountId: session.accountId, userId: session.userId }
@@ -72,7 +77,9 @@ export class SecurityController {
         environment: context.environment,
       })
       const authority = await loadAdminAuthority(transaction.client, session.userId)
-      requireCapability(computeCapabilities(withPlatformAuthority(access, authority)), capability)
+      const capabilities = computeCapabilities(withPlatformAuthority(access, authority))
+      requireCapability(capabilities, capability)
+      if (companion) requireCapability(capabilities, companion)
     })
     return { context, identity }
   }
@@ -190,6 +197,35 @@ export class SecurityController {
     this.limit(identity.userId, "write")
     const input = parseBody(submitInvestigationReportRequest, body)
     return this.security.submitInvestigationReport(identity, id, { report: input.report }, context)
+  }
+
+  @Get("investigations/:id/reviews")
+  async listInvestigationReviews(@Param("id") id: string, @Req() request: FastifyRequest) {
+    const { context, identity } = await this.authorize(request, "admin.security.read")
+    this.limit(identity.userId, "read")
+    return this.security.listInvestigationReviews(identity, id, context)
+  }
+
+  @Post("investigations/:id/reviews")
+  @HttpCode(201)
+  async submitOyeReview(
+    @Param("id") id: string,
+    @Body() body: unknown,
+    @Req() request: FastifyRequest,
+  ) {
+    const { context, identity } = await this.authorize(
+      request,
+      "admin.security.review",
+      "admin.security.read",
+    )
+    this.limit(identity.userId, "write")
+    const input = parseBody(submitOyeReviewRequest, body)
+    return this.security.submitOyeReview(
+      identity,
+      id,
+      { reportId: input.reportId, review: input.review },
+      context,
+    )
   }
 
   @Get("evidence/:id")

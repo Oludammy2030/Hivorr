@@ -28,6 +28,17 @@ import {
   type RegisterInvestigationInput,
 } from "./investigation"
 import {
+  OYE_AGENT_IDENTITY,
+  collectReviewEvidenceRefs,
+  oyeReviewDigest,
+  oyeReviewSchema,
+  oyeReviewSemanticError,
+  type InvestigationReviewListResult,
+  type InvestigationReviewView,
+  type OyeDecision,
+  type OyeReviewContent,
+} from "./review"
+import {
   SECURITY_EVIDENCE_STATUSES,
   createSecurityEventFingerprint,
   hashNetworkIdentifier,
@@ -225,6 +236,22 @@ interface InvestigationReportRow {
   submitted_at: string | Date
 }
 
+interface InvestigationReviewRow {
+  id: string
+  run_id: string
+  report_id: string
+  review_round: number
+  reviewer_identity: string
+  decision: string
+  review: unknown
+  evidence_refs: unknown
+  review_digest: string
+  escalation_required: boolean
+  validation_status: string
+  submitted_by: string
+  submitted_at: string | Date
+}
+
 interface DefensiveRuleRow {
   rule_key: string
   name: string
@@ -349,6 +376,24 @@ function toInvestigationReportView(row: InvestigationReportRow): InvestigationRe
   }
 }
 
+function toInvestigationReviewView(row: InvestigationReviewRow): InvestigationReviewView {
+  return {
+    id: row.id,
+    runId: row.run_id,
+    reportId: row.report_id,
+    reviewRound: row.review_round,
+    reviewerIdentity: OYE_AGENT_IDENTITY,
+    decision: row.decision as OyeDecision,
+    review: row.review as OyeReviewContent,
+    evidenceRefs: stringArray(row.evidence_refs),
+    reviewDigest: row.review_digest,
+    escalationRequired: row.escalation_required,
+    validationStatus: "validated",
+    submittedBy: row.submitted_by,
+    submittedAt: iso(row.submitted_at),
+  }
+}
+
 function toDefensiveRule(row: DefensiveRuleRow): DefensiveRule {
   return {
     ruleKey: row.rule_key,
@@ -459,6 +504,20 @@ function mapSecurityError(error: unknown): never {
   const message = error instanceof Error ? error.message : ""
   switch (codeOf(error)) {
     case "42501":
+      if (message.includes("security_oye_review_self_approval_forbidden")) {
+        throw new ApiError(
+          "FORBIDDEN",
+          "An actor cannot independently review their own submitted report.",
+          403,
+        )
+      }
+      if (message.includes("security_oye_review_registrant_forbidden")) {
+        throw new ApiError(
+          "FORBIDDEN",
+          "An actor cannot independently review an investigation they registered.",
+          403,
+        )
+      }
       throw new ApiError(
         "FORBIDDEN",
         "You do not have permission to work with security telemetry or evidence.",
@@ -484,17 +543,26 @@ function mapSecurityError(error: unknown): never {
     case "22P02":
       throw new ApiError(
         "VALIDATION_FAILED",
-        message.includes("reason")
-          ? "A reason of at least five characters is required."
-          : "The security record is not valid.",
+        message.includes("security_oye_review_stale_report")
+          ? "The independent review must target the latest report version."
+          : message.includes("security_oye_review_revision_required")
+            ? "A new independent review round must target a newer report version."
+            : message.includes("reason")
+              ? "A reason of at least five characters is required."
+              : "The security record is not valid.",
         400,
       )
     case "23514":
       throw new ApiError(
         "CONFLICT",
-        message.includes("already_decided") || message.includes("not_active")
-          ? "The security evidence state does not allow this operation."
-          : "The security record failed a data integrity check.",
+        message.includes("security_oye_review_terminal") ||
+          message.includes("security_investigation_report_review_terminal")
+          ? "The investigation already has a terminal independent review decision."
+          : message.includes("security_oye_review_cycle_exhausted")
+            ? "The bounded independent review cycle is exhausted; human escalation is required."
+            : message.includes("already_decided") || message.includes("not_active")
+              ? "The security evidence state does not allow this operation."
+              : "The security record failed a data integrity check.",
         409,
       )
     default:
@@ -1908,6 +1976,183 @@ export class SecurityService {
             },
           })
           return toInvestigationReportView(row)
+        },
+      )
+    } catch (error) {
+      mapSecurityError(error)
+    }
+  }
+
+  async listInvestigationReviews(
+    identity: IdentityInput,
+    investigationId: string,
+    context: RequestContext,
+  ): Promise<InvestigationReviewListResult> {
+    if (!isUuid(investigationId)) throw validation("The investigation id is not valid.")
+    try {
+      return await this.database.withTransaction(
+        { identity: { accountId: identity.accountId, userId: identity.userId } },
+        async (transaction) => {
+          const run = await transaction.query<{ id: string }>(
+            "select id from security.investigation_runs where id = $1",
+            [investigationId],
+          )
+          if (!run.rows[0]) throw new ApiError("NOT_FOUND", "The investigation was not found.", 404)
+          const result = await transaction.query<InvestigationReviewRow>(
+            `select * from security.investigation_reviews
+              where run_id = $1
+              order by review_round desc
+              limit 100`,
+            [investigationId],
+          )
+          const reviews = result.rows.map(toInvestigationReviewView)
+          await appendAudit(transaction.client, {
+            actorType: "admin",
+            actorId: identity.userId,
+            actorAudience: context.audience,
+            environment: context.environment,
+            action: "security.investigation_reviews_read",
+            targetType: "security_investigation",
+            targetId: investigationId,
+            afterSummary: { investigationId, count: reviews.length },
+            capability: "admin.security.read",
+            ip: context.ip,
+            userAgent: context.userAgent,
+            correlationId: context.correlationId,
+          })
+          return { generatedAt: new Date().toISOString(), investigationId, reviews }
+        },
+      )
+    } catch (error) {
+      mapSecurityError(error)
+    }
+  }
+
+  async submitOyeReview(
+    identity: IdentityInput,
+    investigationId: string,
+    input: { readonly reportId: string; readonly review: unknown },
+    context: RequestContext,
+  ): Promise<InvestigationReviewView> {
+    if (!isUuid(investigationId)) throw validation("The investigation id is not valid.")
+    if (!isUuid(input.reportId)) throw validation("The investigation report id is not valid.")
+    const parsedReview = oyeReviewSchema.safeParse(input.review)
+    if (!parsedReview.success) {
+      throw validation("The independent review does not match the structured review contract.")
+    }
+    const review = parsedReview.data as OyeReviewContent
+    const semanticError = oyeReviewSemanticError(review)
+    if (semanticError) throw validation(semanticError)
+    const evidenceRefs = collectReviewEvidenceRefs(review)
+    const digest = oyeReviewDigest(review)
+    try {
+      return await this.database.withTransaction(
+        { identity: { accountId: identity.accountId, userId: identity.userId } },
+        async (transaction) => {
+          const run = await transaction.query<{
+            evidence_ids: unknown
+            registered_by: string
+          }>("select evidence_ids, registered_by from security.investigation_runs where id = $1", [
+            investigationId,
+          ])
+          if (!run.rows[0]) throw new ApiError("NOT_FOUND", "The investigation was not found.", 404)
+          if (run.rows[0].registered_by === identity.userId) {
+            throw new ApiError(
+              "FORBIDDEN",
+              "An actor cannot independently review an investigation they registered.",
+              403,
+            )
+          }
+          const runEvidenceIds = new Set(stringArray(run.rows[0].evidence_ids))
+          if (evidenceRefs.some((id) => !runEvidenceIds.has(id))) {
+            throw validation("Review evidence must be linked to the investigation run.")
+          }
+          const report = await transaction.query<{ submitted_by: string }>(
+            `select submitted_by from security.investigation_reports
+              where id = $1 and run_id = $2`,
+            [input.reportId, investigationId],
+          )
+          if (!report.rows[0]) {
+            throw new ApiError("NOT_FOUND", "The investigation report was not found.", 404)
+          }
+          if (report.rows[0].submitted_by === identity.userId) {
+            throw new ApiError(
+              "FORBIDDEN",
+              "An actor cannot independently review their own submitted report.",
+              403,
+            )
+          }
+          const evidenceResult = await transaction.query<{ id: string }>(
+            `select id from security.evidence
+              where id = any($1::uuid[])
+                and status = 'active'
+                and scan_state = 'CLEAN'`,
+            [evidenceRefs],
+          )
+          if (evidenceResult.rows.length !== evidenceRefs.length) {
+            throw validation("Review evidence must exist and be active and clean.")
+          }
+          const result = await transaction.query<InvestigationReviewRow>(
+            `select * from security.submit_oye_review(
+               $1, $2, $3, $4::jsonb, $5::jsonb, $6
+             )`,
+            [
+              identity.userId,
+              investigationId,
+              input.reportId,
+              JSON.stringify(review),
+              JSON.stringify(evidenceRefs),
+              digest,
+            ],
+          )
+          const row = result.rows[0]
+          if (!row) throw new Error("The independent review was not returned by the database.")
+          await appendAudit(transaction.client, {
+            actorType: "admin",
+            actorId: identity.userId,
+            actorAudience: context.audience,
+            environment: context.environment,
+            action: "security.oye_review_submitted",
+            targetType: "security_investigation_review",
+            targetId: row.id,
+            afterSummary: {
+              reviewId: row.id,
+              investigationId,
+              reportId: input.reportId,
+              reviewRound: row.review_round,
+              decision: row.decision,
+              reviewDigest: row.review_digest,
+              escalationRequired: row.escalation_required,
+              evidenceCount: evidenceRefs.length,
+            },
+            capability: "admin.security.review",
+            ip: context.ip,
+            userAgent: context.userAgent,
+            correlationId: context.correlationId,
+          })
+          await this.appendEventInTransaction(transaction.client, {
+            eventSource: "security_service",
+            eventType: "security.oye_review_submitted",
+            category: "data_access",
+            severity: "informational",
+            classification: "internal",
+            authResult: "authenticated",
+            defensiveAction: "none",
+            defensiveResult: "not_applicable",
+            actorUserId: identity.userId,
+            correlationId: context.correlationId ?? null,
+            evidenceRef: null,
+            metadata: {
+              investigationId,
+              reportId: input.reportId,
+              reviewId: row.id,
+              reviewRound: row.review_round,
+              decision: row.decision,
+              reviewDigest: row.review_digest,
+              escalationRequired: row.escalation_required,
+            },
+          })
+          return toInvestigationReviewView(row)
         },
       )
     } catch (error) {
