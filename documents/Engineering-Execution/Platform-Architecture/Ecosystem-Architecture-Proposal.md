@@ -410,7 +410,7 @@ flowchart TD
 | Queue/worker | Postgres queue + lease pattern + outbox | Generation jobs, scheduled social publishing, research crawls, usage aggregation |
 | Approvals | `admin` approval spine | Typed approval branches for AI/campaign/creative publish if needed (migration + tests) |
 | Audit/observability | `platform.audit_log`, logging redaction, existing monitoring | AI run/tool/provider observability, cost dashboards, latency/error metrics |
-| Config/secrets | configuration contract, environment isolation | AI provider credentials per environment, OAuth client credentials, encryption/KMS for social connection grants |
+| Config/secrets | configuration contract, environment isolation | Environment-isolated data storage and encryption/KMS for approved AI providers and social connections |
 | Rate limiting/abuse | existing API abuse controls | Per-account AI quotas, job concurrency limits, moderation hooks |
 | Search/retrieval | existing search where suitable | Scoped vector/keyword retrieval + embedding storage for AI context/memory |
 | Rendering/export | none | Deterministic template/layout renderer, PDF/image/video/audio encoders (heavily consider managed services behind adapters; dependency justification required) |
