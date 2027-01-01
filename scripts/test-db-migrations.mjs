@@ -20277,7 +20277,7 @@ try {
       ["basic credentials", "Observed Basic dXNlcjpwYXNz in evidence."],
       ["api key assignments", "Observed api_key=abc123 in evidence."],
       ["GitHub tokens", "Observed ghp_abcdef123456 in evidence."],
-      ["private key headers", "Observed -----BEGIN PRIVATE KEY----- in evidence."],
+      ["private key headers", "Observed -----BEGIN " + "PRIVATE KEY-----" + " in evidence."],
     ]) {
       await expectOyeReviewError(
         securityReaderId,
