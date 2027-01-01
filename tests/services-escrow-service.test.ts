@@ -105,6 +105,7 @@ interface HarnessOptions {
   readonly feeRateBps?: number
   readonly feeError?: Error
   readonly fundingFeeError?: Error
+  readonly leaveFundingPinUnset?: boolean
 }
 
 function engagementRow(overrides: Partial<EngagementRow> = {}): EngagementRow {
@@ -262,7 +263,11 @@ function harness(options: HarnessOptions = {}) {
           if (!row) return { rows: [], rowCount: 0 }
           const nextStatus: MilestoneStatus = text.includes("'FUNDED'") ? "FUNDED" : "RELEASED"
           row.status = nextStatus
-          if (nextStatus === "FUNDED" && row.fee_configuration_id === null) {
+          if (
+            nextStatus === "FUNDED" &&
+            row.fee_configuration_id === null &&
+            !options.leaveFundingPinUnset
+          ) {
             row.fee_configuration_id = FEE_CONFIG_ID
             row.fee_rate_bps = options.feeRateBps ?? 500
             row.fee_pinned_at = new Date(NOW)
@@ -648,6 +653,16 @@ describe("services escrow service — funding", () => {
     expect(h.milestones[0]?.status).toBe("PENDING_FUNDING")
     expect(h.milestones[0]?.fee_pinned_at).toBeNull()
     expect(h.engagements[0]?.status).toBe("PENDING_FUNDING")
+  })
+
+  it("fails closed after funding when the database returns no pinned fee snapshot", async () => {
+    const h = harness({ leaveFundingPinUnset: true })
+    await expect(h.service.fundEngagement(clientActor())).rejects.toMatchObject({
+      code: "CONFIGURATION_MISSING",
+      statusCode: 409,
+    })
+    expect(h.audits).toHaveLength(0)
+    expect(h.outbox).toHaveLength(0)
   })
 
   it("funds only the requested milestone and keeps other pending milestones unfunded", async () => {

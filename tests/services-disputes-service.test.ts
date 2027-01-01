@@ -1116,7 +1116,22 @@ describe("services disputes service — dual-control outcome execution", () => {
       "services.dispute_resolved",
     ])
     expect(h.audits[2]?.[15]).toBe("admin.case.approve")
+    expect(JSON.parse(String(h.audits[0]?.[8]))).toMatchObject({
+      feeConfigurationId: FEE_CONFIG_ID,
+      rateBps: 500,
+      feePinnedAt: AT,
+    })
+    expect(JSON.parse(String(h.audits[2]?.[8]))).toMatchObject({
+      feeConfigurationId: FEE_CONFIG_ID,
+      rateBps: 500,
+      feePinnedAt: AT,
+    })
     expect(h.outbox.map((row) => row[1])).toEqual(["escrow.released", "dispute.updated"])
+    expect(JSON.parse(String(h.outbox[0]?.[4]))).toMatchObject({
+      feeConfigurationId: FEE_CONFIG_ID,
+      rateBps: 500,
+      feePinnedAt: AT,
+    })
   })
 
   it("fails closed on an approved release when the legacy milestone has no pinned fee snapshot", async () => {
@@ -1304,6 +1319,11 @@ describe("services disputes service — dual-control outcome execution", () => {
       "escrow.refunded",
       "dispute.updated",
     ])
+    expect(JSON.parse(String(h.outbox[0]?.[4]))).toMatchObject({
+      feeConfigurationId: FEE_CONFIG_ID,
+      rateBps: 500,
+      feePinnedAt: AT,
+    })
   })
 
   it("rejects an outcome without moving money and records the rejection audit and outbox", async () => {

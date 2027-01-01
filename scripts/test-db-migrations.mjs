@@ -6790,6 +6790,48 @@ try {
   await testClient.query("rollback to savepoint m10_forged_update")
   assert(m10ForgedPinRejected, "callers cannot supply a fee snapshot while funding")
 
+  // Funding through the real API role under FORCE RLS exercises the
+  // security-definer trigger reading fee_configurations with the definer
+  // policy, and proves the API role cannot write snapshot columns directly.
+  await testClient.query("savepoint m10_api_role_pin")
+  await testClient.query("set local role hivorr_api")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    svcClientId,
+    svcClientUserId,
+  ])
+  const m10ApiPinned = await testClient.query(
+    `update services.milestones
+        set status = 'FUNDED'
+      where id = $1
+      returning fee_configuration_id, fee_rate_bps, fee_pinned_at`,
+    [m10MilestoneId],
+  )
+  assert(
+    m10ApiPinned.rows[0]?.fee_configuration_id === svcFeeConfigId &&
+      m10ApiPinned.rows[0]?.fee_rate_bps === 500 &&
+      m10ApiPinned.rows[0]?.fee_pinned_at !== null,
+    "the API role funds a milestone and the definer trigger pins the snapshot under FORCE RLS",
+  )
+  await expectDbSqlState(
+    "update services.milestones set fee_rate_bps = 0 where id = $1",
+    [m10MilestoneId],
+    "42501",
+    "the API role cannot update the pinned fee rate",
+  )
+  await testClient.query("reset role")
+  await testClient.query("rollback to savepoint m10_api_role_pin")
+
+  await testClient.query("savepoint m10_worker_role_pin")
+  await testClient.query("set local role hivorr_worker")
+  await expectDbSqlState(
+    "update services.milestones set fee_configuration_id = $2 where id = $1",
+    [m10MilestoneId, svcFeeConfigId],
+    "42501",
+    "the worker role cannot update the pinned fee configuration",
+  )
+  await testClient.query("reset role")
+  await testClient.query("rollback to savepoint m10_worker_role_pin")
+
   await testClient.query("savepoint m10_missing_config")
   await testClient.query(
     `update services.fee_configurations
@@ -6851,6 +6893,55 @@ try {
   }
   await testClient.query("rollback to savepoint m10_immutable_pin")
   assert(m10PinImmutableRejected, "the pinned fee snapshot is immutable after funding")
+  for (const [column, value] of [
+    ["fee_configuration_id", "null"],
+    ["fee_pinned_at", "now() + interval '1 second'"],
+  ]) {
+    await testClient.query("savepoint m10_immutable_pin_column")
+    let rejected = false
+    try {
+      await testClient.query(`update services.milestones set ${column} = ${value} where id = $1`, [
+        m10MilestoneId,
+      ])
+    } catch (error) {
+      rejected =
+        error?.code === "23514" && String(error?.message).includes("milestone_fee_pin_immutable")
+    }
+    await testClient.query("rollback to savepoint m10_immutable_pin_column")
+    assert(rejected, `the pinned ${column} is immutable after funding`)
+  }
+
+  // Guarded constraints and FK are enforced, not merely declared.
+  await testClient.query("savepoint m10_shape_constraint")
+  await testClient.query("set constraints all immediate")
+  await testClient.query("alter table services.milestones disable trigger milestones_validate")
+  await expectDbSqlState(
+    "update services.milestones set fee_pinned_at = null where id = $1",
+    [m10MilestoneId],
+    "23514",
+    "the snapshot shape constraint rejects a partial snapshot",
+  )
+  await testClient.query("rollback to savepoint m10_shape_constraint")
+
+  await testClient.query("savepoint m10_range_constraint")
+  await testClient.query("set constraints all immediate")
+  await testClient.query("alter table services.milestones disable trigger milestones_validate")
+  await expectDbSqlState(
+    "update services.milestones set fee_rate_bps = 10001 where id = $1",
+    [m10MilestoneId],
+    "23514",
+    "the snapshot range constraint rejects a rate above 10000 bps",
+  )
+  await testClient.query("rollback to savepoint m10_range_constraint")
+
+  await testClient.query("savepoint m10_fk_restrict")
+  await expectDbSqlState(
+    "delete from services.fee_configurations where id = $1",
+    [svcFeeConfigId],
+    "23503",
+    "a fee configuration referenced by a pinned milestone cannot be deleted",
+  )
+  await testClient.query("rollback to savepoint m10_fk_restrict")
   await testClient.query("rollback")
 
   // ---- Messaging schema, RLS, constraints and attachment scanning (EP-03-040) ----

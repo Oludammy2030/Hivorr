@@ -161,6 +161,11 @@ interface DisputeEvidenceReadRow {
   scan_state: EvidenceScanState
 }
 
+function toIso(value: string | Date | null): string | null {
+  if (value === null) return null
+  return value instanceof Date ? value.toISOString() : new Date(value).toISOString()
+}
+
 function parseUnits(value: string): bigint {
   const trimmed = value.trim()
   if (!/^(0|[1-9]\d{0,19})(\.\d{1,4})?$/.test(trimmed)) {
@@ -1079,6 +1084,9 @@ export class ServicesDisputesService {
     let releaseEntryId: string | null = null
     let refundEntryId: string | null = null
     let earningsEntryId: string | null = null
+    let releasedFeeConfigurationId: string | null = null
+    let releasedRateBps: number | null = null
+    let releasedFeePinnedAt: string | null = null
 
     if (split.releaseMinor > 0n) {
       if (
@@ -1101,6 +1109,9 @@ export class ServicesDisputesService {
         environment: input.context.environment,
       })
       const computation = assessment.computation
+      releasedFeeConfigurationId = assessment.feeConfigurationId
+      releasedRateBps = assessment.rateBps
+      releasedFeePinnedAt = toIso(milestone.fee_pinned_at)
       const walletId = await this.ledger.ensureWalletAccountInTransaction(
         transaction,
         engagement.professional_account_id,
@@ -1156,6 +1167,7 @@ export class ServicesDisputesService {
           net: computation.net,
           rateBps: assessment.rateBps,
           feeConfigurationId: assessment.feeConfigurationId,
+          feePinnedAt: releasedFeePinnedAt,
           source: "dispute_outcome",
         },
       })
@@ -1173,6 +1185,8 @@ export class ServicesDisputesService {
           fee: computation.fee,
           net: computation.net,
           rateBps: assessment.rateBps,
+          feeConfigurationId: assessment.feeConfigurationId,
+          feePinnedAt: releasedFeePinnedAt,
           currency: view.currency,
           clientAccountId: engagement.client_account_id,
           professionalAccountId: engagement.professional_account_id,
@@ -1307,6 +1321,9 @@ export class ServicesDisputesService {
         releaseEntryId,
         refundEntryId,
         earningsEntryId,
+        feeConfigurationId: releasedFeeConfigurationId,
+        rateBps: releasedRateBps,
+        feePinnedAt: releasedFeePinnedAt,
         milestoneStatus: nextMilestoneStatus,
         engagementStatus: nextEngagementStatus ?? engagement.status,
       },

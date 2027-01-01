@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import { ApiError } from "../server/src/common/errors"
 import type { DatabaseService } from "../server/src/db/database.service"
 import type { TransactionContext } from "../server/src/db/transaction"
+import { mapServicesError } from "../server/src/modules/services/errors"
 import { ServicesFeesService } from "../server/src/modules/services/fees.service"
 
 const PROFESSIONAL_ID = "33333333-3333-4333-8333-333333333333"
@@ -633,5 +634,30 @@ describe("services fees service — error mapping", () => {
     await expect(
       h.service.prepareReleaseProceedsInTransaction(h.transaction, releaseInput),
     ).rejects.toBe(error)
+  })
+
+  it("maps trigger fee-pin configuration failures to CONFIGURATION_MISSING and other pin guards to invalid state", () => {
+    for (const marker of ["milestone_fee_config_missing", "milestone_fee_config_ambiguous"]) {
+      let mapped: unknown
+      try {
+        mapServicesError({ code: "23514", message: `trigger: ${marker}` })
+      } catch (error) {
+        mapped = error
+      }
+      expect(mapped).toMatchObject({ code: "CONFIGURATION_MISSING", statusCode: 409 })
+    }
+    for (const marker of [
+      "milestone_fee_pin_premature",
+      "milestone_fee_pin_managed",
+      "milestone_fee_pin_immutable",
+    ]) {
+      let mapped: unknown
+      try {
+        mapServicesError({ code: "23514", message: `trigger: ${marker}` })
+      } catch (error) {
+        mapped = error
+      }
+      expect(mapped).toMatchObject({ code: "INVALID_STATE_TRANSITION", statusCode: 409 })
+    }
   })
 })
