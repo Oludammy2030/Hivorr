@@ -6792,8 +6792,17 @@ try {
 
   // Funding through the real API role under FORCE RLS exercises the
   // security-definer trigger reading fee_configurations with the definer
-  // policy, and proves the API role cannot write snapshot columns directly.
+  // policy. Temporarily hand the trigger to the non-BYPASSRLS migrator owner
+  // so the forced-RLS policy is actually exercised; the savepoint rollback
+  // restores the original owner.
   await testClient.query("savepoint m10_api_role_pin")
+  await testClient.query(
+    "alter function private.validate_services_milestone() owner to hivorr_migrator",
+  )
+  await testClient.query("grant usage on schema services to hivorr_migrator")
+  await testClient.query(
+    "grant select on services.fee_configurations, services.engagements to hivorr_migrator",
+  )
   await testClient.query("set local role hivorr_api")
   await testClient.query("select platform.set_identity_context($1, $2)", [
     svcClientId,
@@ -6810,7 +6819,7 @@ try {
     m10ApiPinned.rows[0]?.fee_configuration_id === svcFeeConfigId &&
       m10ApiPinned.rows[0]?.fee_rate_bps === 500 &&
       m10ApiPinned.rows[0]?.fee_pinned_at !== null,
-    "the API role funds a milestone and the definer trigger pins the snapshot under FORCE RLS",
+    "the API role funds a milestone and the non-bypass definer trigger pins it under FORCE RLS",
   )
   await expectDbSqlState(
     "update services.milestones set fee_rate_bps = 0 where id = $1",
@@ -6820,6 +6829,24 @@ try {
   )
   await testClient.query("reset role")
   await testClient.query("rollback to savepoint m10_api_role_pin")
+
+  await testClient.query("savepoint m10_api_premature_insert")
+  await testClient.query("set local role hivorr_api")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    svcClientId,
+    svcClientUserId,
+  ])
+  await expectDbSqlState(
+    `insert into services.milestones
+       (engagement_id, sequence, title, amount, currency,
+        fee_configuration_id, fee_rate_bps, fee_pinned_at)
+     values ($1, 2, 'API forged snapshot', 100.0000, 'NGN', $2, 500, now())`,
+    [m10EngagementId, svcFeeConfigId],
+    "23514",
+    "the API role cannot insert a milestone with a fee snapshot",
+  )
+  await testClient.query("reset role")
+  await testClient.query("rollback to savepoint m10_api_premature_insert")
 
   await testClient.query("savepoint m10_worker_role_pin")
   await testClient.query("set local role hivorr_worker")

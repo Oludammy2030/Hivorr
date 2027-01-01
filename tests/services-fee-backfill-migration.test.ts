@@ -2,7 +2,9 @@ import { readFileSync, readdirSync } from "node:fs"
 import path from "node:path"
 
 import { Client } from "pg"
-import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
+
+vi.setConfig({ testTimeout: 60_000 })
 
 /**
  * G4-009 M-10 legacy backfill migration probe. Applies migrations through the
@@ -232,5 +234,35 @@ describeIntegration("services fee snapshot legacy backfill migration", () => {
       fee_rate_bps: null,
       fee_pinned_at: null,
     })
+
+    // Re-running the backfill migration is idempotent and leaves pinned rows untouched.
+    const backfillFile = files.find((entry) =>
+      entry.includes("_services_backfill_milestone_fee_snapshot.sql"),
+    )
+    expect(backfillFile).toBeDefined()
+    await db.query(readFileSync(path.join(migrationsDirectory, backfillFile!), "utf8"))
+    const afterReplay = await db.query<{
+      sequence: number
+      fee_configuration_id: string | null
+      fee_rate_bps: number | null
+      fee_pinned_at: Date | null
+    }>(
+      `select sequence, fee_configuration_id, fee_rate_bps, fee_pinned_at
+         from services.milestones
+        where engagement_id = $1
+        order by sequence`,
+      [ngnEngagementId],
+    )
+    expect(afterReplay.rows).toEqual(pinned.rows)
+    const ambiguousAfterReplay = await db.query<{
+      fee_configuration_id: string | null
+      fee_rate_bps: number | null
+      fee_pinned_at: Date | null
+    }>(
+      `select fee_configuration_id, fee_rate_bps, fee_pinned_at
+         from services.milestones where id = $1`,
+      [usdMilestone.rows[0]!.id],
+    )
+    expect(ambiguousAfterReplay.rows[0]).toEqual(ambiguous.rows[0])
   })
 })
