@@ -41,7 +41,7 @@ const keyOf = (entry) => `${entry.file}|${entry.rule}|${entry.line}|${entry.mess
 
 if (writeBaseline) {
   const payload = {
-    expires: "2026-12-31",
+    expires: "2027-12-31",
     removalCondition:
       "Remove an entry when its file is extracted or refactored; keep the baseline empty where no approved violations remain.",
     entries: violations

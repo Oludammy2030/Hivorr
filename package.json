@@ -182,7 +182,8 @@
       "postcss": "8.5.32",
       "baseline-browser-mapping": "2.11.34",
       "@babel/core": "7.29.6",
-      "minimatch": "11.0.10"
+      "minimatch": "11.0.10",
+      "js-yaml": "4.3.3"
     }
   }
 }
