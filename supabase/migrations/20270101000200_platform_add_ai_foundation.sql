@@ -34,11 +34,11 @@ create table platform.ai_approval_requests (
   requested_by_user_id uuid not null references identity.users (id) on delete restrict,
   action text not null check (
     action in (
-      'external.publish',
-      'external.send',
-      'finance.spend',
-      'business.data_change',
-      'account.data_change'
+      'ai.external.publish',
+      'ai.external.send',
+      'ai.finance_spend',
+      'ai.business_data_change',
+      'ai.account_data_change'
     )
   ),
   status text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),

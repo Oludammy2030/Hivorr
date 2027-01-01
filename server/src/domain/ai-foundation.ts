@@ -12,11 +12,11 @@ import {
  * No provider call is made from this module.
  */
 export const AI_APPROVAL_REQUIRED_ACTIONS = [
-  "external.publish",
-  "external.send",
-  "finance.spend",
-  "business.data_change",
-  "account.data_change",
+  "ai.external.publish",
+  "ai.external.send",
+  "ai.finance_spend",
+  "ai.business_data_change",
+  "ai.account_data_change",
 ] as const
 export type AiApprovalAction = (typeof AI_APPROVAL_REQUIRED_ACTIONS)[number]
 

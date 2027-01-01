@@ -21199,7 +21199,7 @@ try {
     const approval = await testClient.query(
       `insert into platform.ai_approval_requests
          (account_id, requested_by_user_id, action, status, summary)
-       values ($1, $2, 'external.publish', 'pending', 'Publish approved campaign asset')
+       values ($1, $2, 'ai.external.publish', 'pending', 'Publish approved campaign asset')
        returning id`,
       [accountId, userId],
     )

@@ -2796,7 +2796,7 @@ messaging | threads | threads_created_by_account_id_fkey | f | FOREIGN KEY (crea
 messaging | threads | threads_participants_check | t | TRIGGER DEFERRABLE INITIALLY DEFERRED
 messaging | threads | threads_pkey | p | PRIMARY KEY (id)
 platform | ai_approval_requests | ai_approval_requests_account_id_fkey | f | FOREIGN KEY (account_id) REFERENCES identity.accounts(id) ON DELETE RESTRICT
-platform | ai_approval_requests | ai_approval_requests_action_check | c | CHECK (action = ANY (ARRAY['external.publish'::text, 'external.send'::text, 'finance.spend'::text, 'business.data_change'::text, 'account.data_change'::text]))
+platform | ai_approval_requests | ai_approval_requests_action_check | c | CHECK (action = ANY (ARRAY['ai.external.publish'::text, 'ai.external.send'::text, 'ai.finance_spend'::text, 'ai.business_data_change'::text, 'ai.account_data_change'::text]))
 platform | ai_approval_requests | ai_approval_requests_decided_by_user_id_fkey | f | FOREIGN KEY (decided_by_user_id) REFERENCES identity.users(id) ON DELETE RESTRICT
 platform | ai_approval_requests | ai_approval_requests_decision | c | CHECK (status = 'pending'::text AND decided_by_user_id IS NULL AND decided_at IS NULL OR (status = ANY (ARRAY['approved'::text, 'rejected'::text])) AND decided_by_user_id IS NOT NULL AND decided_at IS NOT NULL)
 platform | ai_approval_requests | ai_approval_requests_pkey | p | PRIMARY KEY (id)
