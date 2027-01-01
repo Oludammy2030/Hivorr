@@ -22,6 +22,11 @@ set local lock_timeout = '5s';
 alter table finance.payout_requests
   add column expires_at timestamptz;
 
+-- The predecessor validator rejects any UPDATE of a terminal payout row.
+-- Detach it for the backfill, then install the replaced validator and trigger
+-- below so existing historical rows can receive expires_at/completed_at.
+drop trigger payout_requests_validate_transition on finance.payout_requests;
+
 update finance.payout_requests
    set expires_at = created_at + interval '24 hours'
  where expires_at is null;
@@ -30,6 +35,24 @@ update finance.payout_requests
    set completed_at = coalesce(completed_at, updated_at)
  where status in ('CANCELLED', 'EXPIRED')
    and completed_at is null;
+
+do $$
+begin
+  if exists (
+    select 1 from finance.payout_requests where expires_at is null
+  ) then
+    raise exception 'payout_request_expiry_backfill_missing' using errcode = '23514';
+  end if;
+  if exists (
+    select 1
+      from finance.payout_requests
+     where status in ('CANCELLED', 'EXPIRED')
+       and completed_at is null
+  ) then
+    raise exception 'payout_request_terminal_backfill_missing' using errcode = '23514';
+  end if;
+end;
+$$;
 
 alter table finance.payout_requests
   alter column expires_at set default (now() + interval '24 hours'),
@@ -80,6 +103,8 @@ begin
     if new.approved_by is not null
        or new.provider is not null
        or new.provider_reference is not null
+       or new.failure_code is not null
+       or new.failure_message is not null
        or new.journal_entry_id is not null
        or new.reversal_entry_id is not null
        or new.completed_at is not null then
@@ -103,12 +128,30 @@ begin
     raise exception 'payout_request_immutable' using errcode = '42501';
   end if;
 
+  if old.status = 'REQUESTED' and new.status = 'REQUESTED' then
+    if new.approved_by is distinct from old.approved_by
+       or new.provider is distinct from old.provider
+       or new.provider_reference is distinct from old.provider_reference
+       or new.failure_code is distinct from old.failure_code
+       or new.failure_message is distinct from old.failure_message
+       or new.journal_entry_id is distinct from old.journal_entry_id
+       or new.reversal_entry_id is distinct from old.reversal_entry_id
+       or new.completed_at is distinct from old.completed_at then
+      raise exception 'payout_request_immutable' using errcode = '42501';
+    end if;
+  end if;
+
   if old.status in ('PAID', 'FAILED', 'CANCELLED', 'EXPIRED') then
     raise exception 'payout_request_terminal' using errcode = '23514';
   end if;
 
-  if new.status = 'EXPIRED' and old.status = 'REQUESTED' and now() < old.expires_at then
-    raise exception 'payout_request_not_due' using errcode = '23514';
+  if new.status = 'EXPIRED' and old.status = 'REQUESTED' then
+    if clock_timestamp() < old.expires_at then
+      raise exception 'payout_request_not_due' using errcode = '23514';
+    end if;
+    if current_setting('app.payout_expiry', true) is distinct from 'on' then
+      raise exception 'payout_request_expiry_system_only' using errcode = '42501';
+    end if;
   end if;
 
   if new.status <> old.status then
@@ -119,6 +162,19 @@ begin
     ) then
       raise exception 'payout_request_invalid_transition' using errcode = '23514';
     end if;
+  end if;
+
+  if new.status = 'RESERVED'
+     and (
+       new.provider is not null
+       or new.provider_reference is not null
+       or new.failure_code is not null
+       or new.failure_message is not null
+       or new.completed_at is not null
+       or new.reversal_entry_id is not null
+       or new.approved_by is not null
+     ) then
+    raise exception 'payout_request_reserved_fields_invalid' using errcode = '23514';
   end if;
 
   if new.status in ('RESERVED', 'PROCESSING', 'PAID')
@@ -148,7 +204,11 @@ begin
     end if;
     if new.journal_entry_id is not null
        or new.reversal_entry_id is not null
-       or new.provider_reference is not null then
+       or new.provider is not null
+       or new.provider_reference is not null
+       or new.failure_code is not null
+       or new.failure_message is not null
+       or new.approved_by is not null then
       raise exception 'payout_request_terminal_fields_invalid' using errcode = '23514';
     end if;
   end if;
@@ -157,20 +217,24 @@ begin
 end;
 $$;
 
+create trigger payout_requests_validate_transition
+before insert or update
+on finance.payout_requests
+for each row execute function private.validate_payout_request_transition();
+
 -- Worker-only due lookup and atomic expiry. The worker holds no direct table
 -- grant on finance.payout_requests; the definer functions return only what the
 -- expiry audit needs and re-check status/deadline under a row lock.
 create function finance.due_payout_request_expiries(p_limit integer)
 returns table (request_id uuid)
 language sql
-stable
 security definer
 set search_path = ''
 as $$
   select pr.id as request_id
     from finance.payout_requests pr
    where pr.status = 'REQUESTED'
-     and pr.expires_at <= now()
+     and pr.expires_at <= clock_timestamp()
    order by pr.expires_at asc, pr.id asc
    limit greatest(1, least(coalesce(p_limit, 50), 500));
 $$;
@@ -213,22 +277,22 @@ begin
   select pr.* into v_row
     from finance.payout_requests pr
    where pr.id = p_request_id
+     and pr.status = 'REQUESTED'
+     and pr.expires_at <= clock_timestamp()
    for update;
 
   if not found then
     return;
   end if;
 
-  if v_row.status <> 'REQUESTED' or v_row.expires_at > now() then
-    return;
-  end if;
-
+  perform set_config('app.payout_expiry', 'on', true);
   update finance.payout_requests pr
      set status = 'EXPIRED',
-         completed_at = now(),
-         updated_at = now()
+         completed_at = clock_timestamp(),
+         updated_at = clock_timestamp()
    where pr.id = p_request_id
    returning pr.* into v_row;
+  perform set_config('app.payout_expiry', 'off', true);
 
   select pa.account_number_last4 into v_last4
     from finance.payout_accounts pa

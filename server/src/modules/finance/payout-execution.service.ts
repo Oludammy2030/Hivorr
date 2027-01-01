@@ -524,7 +524,7 @@ export class PayoutExecutionService {
               pa.account_number_last4, pr.amount::text as amount,
               pr.currency, pr.status, pr.provider, pr.provider_reference,
               pr.failure_code, pr.created_at, pr.completed_at, pr.expires_at,
-              (pr.expires_at <= now()) as expired, pr.journal_entry_id
+              (pr.expires_at <= clock_timestamp()) as expired, pr.journal_entry_id
          from finance.payout_requests pr
          join finance.payout_accounts pa on pa.id = pr.payout_account_id
         where pr.id = $1 and pr.account_id = $2

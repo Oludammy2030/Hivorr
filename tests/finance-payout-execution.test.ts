@@ -498,6 +498,18 @@ describe("payout execution", () => {
     expect(test.audits).toHaveLength(0)
   })
 
+  it("still executes a RESERVED request after its REQUESTED deadline has passed", async () => {
+    const test = harness({
+      initialStatus: "RESERVED",
+      initialJournalEntryId: "entry-1",
+      expired: true,
+    })
+    const view = await test.service.execute(executeInput())
+    expect(view.status).toBe("PAID")
+    expect(test.providerCalls).toHaveLength(1)
+    expect(test.ledgerCalls).toHaveLength(0)
+  })
+
   it("returns an EXPIRED request as final without calling the provider", async () => {
     const test = harness({
       initialStatus: "EXPIRED",

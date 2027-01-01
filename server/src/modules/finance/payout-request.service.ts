@@ -536,6 +536,8 @@ export class PayoutRequestService {
               currency: view.currency,
 
               status: view.status,
+
+              expiresAt: view.expiresAt,
             },
 
             ip: input.context.ip,

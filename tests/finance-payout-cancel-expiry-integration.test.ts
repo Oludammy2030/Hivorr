@@ -273,6 +273,32 @@ async function payoutEntryCount(reference: string): Promise<number> {
   return result.rows[0]!.count
 }
 
+async function walletAvailable(accountId: string): Promise<string> {
+  const result = await db.query<{ available: string }>(
+    `select coalesce(available, 0)::numeric(20,4)::text as available
+       from finance.wallet_balances
+      where account_id = $1 and currency = 'NGN'`,
+    [accountId],
+  )
+  return result.rows[0]?.available ?? "0.0000"
+}
+
+async function waitForLockWaiter(): Promise<boolean> {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const waiting = await db.query<{ count: number }>(
+      `select count(*)::int as count
+         from pg_stat_activity
+        where datname = current_database()
+          and wait_event_type = 'Lock'
+          and query ilike '%from finance.payout_requests pr%'
+          and query ilike '%for update of pr%'`,
+    )
+    if ((waiting.rows[0]?.count ?? 0) > 0) return true
+    await new Promise((resolve) => setTimeout(resolve, 25))
+  }
+  return false
+}
+
 async function dueRequestIds(): Promise<string[]> {
   const connection = await pool.connect()
   try {
@@ -339,6 +365,7 @@ describeIntegration("payout request cancel and system expiry integration (EP-02 
     await seedDeposit(owner.accountId, "1000.0000")
     const payoutAccountId = await seedPayoutAccount(owner, "owner")
 
+    const balanceBefore = await walletAvailable(owner.accountId)
     const created = await requestPayout(owner, payoutAccountId, `cancel-owner-${RUN}-1`)
     expect(created.status).toBe("REQUESTED")
     expect(Date.parse(created.expiresAt) - Date.parse(created.createdAt)).toBe(24 * 60 * 60 * 1000)
@@ -363,6 +390,7 @@ describeIntegration("payout request cancel and system expiry integration (EP-02 
     expect(cancelled.completedAt).not.toBeNull()
     expect(await requestStatus(created.id)).toBe("CANCELLED")
     expect(await payoutEntryCount(created.reference)).toBe(0)
+    expect(await walletAvailable(owner.accountId)).toBe(balanceBefore)
 
     const repeat = await requestService().cancel({
       accountId: owner.accountId,
@@ -378,15 +406,17 @@ describeIntegration("payout request cancel and system expiry integration (EP-02 
 
     const audits = await db.query<{
       actor_type: string
+      actor_id: string
       before_summary: unknown
       after_summary: unknown
     }>(
-      `select actor_type, before_summary, after_summary from platform.audit_log
+      `select actor_type, actor_id, before_summary, after_summary from platform.audit_log
         where target_id = $1 and action = 'finance.payout_cancelled'`,
       [created.id],
     )
     expect(audits.rowCount).toBe(1)
     expect(audits.rows[0]?.actor_type).toBe("user")
+    expect(audits.rows[0]?.actor_id).toBe(owner.userId)
     expect(JSON.stringify(audits.rows[0]?.before_summary)).toContain("REQUESTED")
     expect(JSON.stringify(audits.rows[0]?.after_summary)).toContain("CANCELLED")
   })
@@ -396,6 +426,7 @@ describeIntegration("payout request cancel and system expiry integration (EP-02 
     await seedDeposit(owner.accountId, "1000.0000")
     const payoutAccountId = await seedPayoutAccount(owner, "expiry")
 
+    const balanceBefore = await walletAvailable(owner.accountId)
     const due = await requestPayout(owner, payoutAccountId, `expiry-due-${RUN}`)
     const future = await requestPayout(owner, payoutAccountId, `expiry-future-${RUN}`)
     const expiredExecution = await requestPayout(owner, payoutAccountId, `expiry-exec-${RUN}`)
@@ -441,6 +472,7 @@ describeIntegration("payout request cancel and system expiry integration (EP-02 
     expect(await requestStatus(due.id)).toBe("EXPIRED")
     expect(await requestStatus(future.id)).toBe("REQUESTED")
     expect(await payoutEntryCount(due.reference)).toBe(0)
+    expect(await walletAvailable(owner.accountId)).toBe(balanceBefore)
 
     const audits = await db.query<{ actor_type: string; actor_audience: string }>(
       `select actor_type, actor_audience from platform.audit_log
@@ -477,18 +509,14 @@ describeIntegration("payout request cancel and system expiry integration (EP-02 
         requestId: created.id,
         context,
       })
-      const firstOutcome = await Promise.race([
-        cancelAttempt.then(() => "settled"),
-        new Promise<string>((resolve) => setTimeout(() => resolve("waiting"), 100)),
-      ])
-      expect(firstOutcome).toBe("waiting")
+      expect(await waitForLockWaiter()).toBe(true)
 
-      await lockClient.query(
-        `update finance.payout_requests
-            set status = 'EXPIRED', completed_at = now(), updated_at = now()
-          where id = $1`,
+      await lockClient.query("set local role hivorr_worker")
+      const expired = await lockClient.query<{ request_id: string }>(
+        "select request_id from finance.expire_payout_request($1::uuid)",
         [created.id],
       )
+      expect(expired.rows[0]?.request_id).toBe(created.id)
       await lockClient.query("commit")
 
       const view = await cancelAttempt

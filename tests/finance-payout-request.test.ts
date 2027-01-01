@@ -302,6 +302,7 @@ describe("payout request eligibility", () => {
     const audit = JSON.stringify(test.audits[0])
     expect(audit).toContain("finance.payout_requested")
     expect(audit).toContain("6789")
+    expect(audit).toContain(EXPIRES_AT)
     expect(audit).not.toContain("0123456789")
   })
 
@@ -396,7 +397,7 @@ describe("payout request cancellation", () => {
   })
 
   it("refuses to cancel a request that already reserved or finished", async () => {
-    for (const status of ["RESERVED", "PROCESSING", "PAID", "FAILED"]) {
+    for (const status of ["APPROVED", "RESERVED", "PROCESSING", "PAID", "FAILED"]) {
       const test = harness({ cancelRow: requestRow({ status }) })
       await expect(test.service.cancel(cancelInput())).rejects.toMatchObject({
         code: "INVALID_STATE_TRANSITION",

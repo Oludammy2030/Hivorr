@@ -7018,6 +7018,7 @@ try {
     for (const [role, allowed] of [
       ["hivorr_worker", true],
       ["hivorr_api", false],
+      ["hivorr_readonly", false],
       ["public", false],
     ]) {
       const grant = await testClient.query(
@@ -7026,6 +7027,17 @@ try {
       )
       assert(grant.rows[0]?.allowed === allowed, `${role} execute on ${fn} is ${allowed}`)
     }
+  }
+
+  for (const privilege of ["select", "insert", "update", "delete"]) {
+    const workerGrant = await testClient.query(
+      `select has_table_privilege('hivorr_worker', 'finance.payout_requests', $1) as allowed`,
+      [privilege],
+    )
+    assert(
+      workerGrant.rows[0]?.allowed === false,
+      `the worker holds no direct ${privilege} grant on finance.payout_requests`,
+    )
   }
 
   await testClient.query("begin")
@@ -7121,6 +7133,28 @@ try {
     "42501",
     "the payout expiry deadline is immutable after creation",
   )
+  await expectDbSqlState(
+    "update finance.payout_requests set provider_reference = 'FORGED-REF' where id = $1",
+    [l02Request2Id],
+    "42501",
+    "a REQUESTED payout cannot be given provider evidence directly",
+  )
+  await testClient.query("savepoint l02_reserved_fields")
+  let l02ReservedFieldsRejected = false
+  try {
+    await testClient.query(
+      `update finance.payout_requests
+          set status = 'RESERVED', provider_reference = 'FORGED-RESERVE'
+        where id = $1`,
+      [l02Request2Id],
+    )
+  } catch (error) {
+    l02ReservedFieldsRejected =
+      error?.code === "23514" &&
+      String(error?.message).includes("payout_request_reserved_fields_invalid")
+  }
+  await testClient.query("rollback to savepoint l02_reserved_fields")
+  assert(l02ReservedFieldsRejected, "reserving a payout cannot carry provider evidence")
 
   const l02Request3 = await l02InsertRequest("0003")
   const l02Request3Id = l02Request3.rows[0].id
@@ -7158,6 +7192,20 @@ try {
   await testClient.query(
     "alter table finance.payout_requests enable trigger payout_requests_validate_transition",
   )
+  await testClient.query("set local role hivorr_api")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    svcClientId,
+    svcClientUserId,
+  ])
+  await expectDbSqlState(
+    `update finance.payout_requests
+        set status = 'EXPIRED', completed_at = now(), updated_at = now()
+      where id = $1`,
+    [l02Request3Id],
+    "42501",
+    "the API role cannot expire a due requested payout directly; only the worker expiry function may",
+  )
+  await testClient.query("reset role")
   await testClient.query("set local role hivorr_worker")
   const l02Due = await testClient.query(
     "select request_id from finance.due_payout_request_expiries(100)",
