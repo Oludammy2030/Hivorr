@@ -20697,6 +20697,79 @@ try {
     throw error
   }
 
+  // ---- FND-001 platform module registry ----
+  await testClient.query("begin")
+  try {
+    const moduleRows = await testClient.query(
+      "select id, required_capability, eligibility, availability_state, enabled from platform.module_registry order by id",
+    )
+    assert(moduleRows.rowCount === 2, "the module registry seeds Lab and Grow")
+    const moduleById = new Map(moduleRows.rows.map((row) => [row.id, row]))
+    const labRow = moduleById.get("lab")
+    const growRow = moduleById.get("grow")
+    assert(
+      labRow?.required_capability === "lab.access" &&
+        labRow.eligibility === "authenticated" &&
+        labRow.availability_state === "hidden" &&
+        labRow.enabled === false,
+      "Lab is seeded hidden/disabled with the module capability baseline",
+    )
+    assert(
+      growRow?.required_capability === "grow.access" &&
+        growRow.eligibility === "business_verified" &&
+        growRow.availability_state === "hidden" &&
+        growRow.enabled === false,
+      "Grow is seeded hidden/disabled with the business eligibility baseline",
+    )
+
+    const modulePrivileges = await testClient.query(
+      `select has_table_privilege('hivorr_api', 'platform.module_registry', 'select') as api_select,
+              has_table_privilege('hivorr_api', 'platform.module_registry', 'insert') as api_insert,
+              has_table_privilege('hivorr_api', 'platform.module_registry', 'update') as api_update,
+              has_table_privilege('hivorr_api', 'platform.module_registry', 'delete') as api_delete,
+              has_table_privilege('hivorr_readonly', 'platform.module_registry', 'select') as ro_select`,
+    )
+    assert(modulePrivileges.rows[0].api_select === true, "hivorr_api may select module descriptors")
+    assert(
+      modulePrivileges.rows[0].api_insert === false,
+      "hivorr_api cannot insert module descriptors",
+    )
+    assert(
+      modulePrivileges.rows[0].api_update === false,
+      "hivorr_api cannot update module descriptors",
+    )
+    assert(
+      modulePrivileges.rows[0].api_delete === false,
+      "hivorr_api cannot delete module descriptors",
+    )
+    assert(
+      modulePrivileges.rows[0].ro_select === false,
+      "hivorr_readonly has no module registry grant",
+    )
+
+    const modulePolicy = await testClient.query(
+      "select 1 from pg_policies where schemaname = 'platform' and tablename = 'module_registry' and policyname = 'module_registry_select'",
+    )
+    assert(modulePolicy.rowCount === 1, "the module registry has its select policy")
+
+    let invalidModulePolicyRejected = false
+    try {
+      await testClient.query(
+        "update platform.module_registry set required_capability = 'grow.access' where id = 'lab'",
+      )
+    } catch (error) {
+      invalidModulePolicyRejected = error?.code === "23514"
+    }
+    assert(
+      invalidModulePolicyRejected,
+      "the module registry id/capability/eligibility policy constraint rejects mismatches",
+    )
+    await testClient.query("rollback")
+  } catch (error) {
+    await testClient.query("rollback").catch(() => undefined)
+    throw error
+  }
+
   console.log(
     "database: OK — schemas, platform tables, identity spine, roles, append-only audit, services, messaging, market commerce, errands, logistics and split settlement schema verified",
   )
