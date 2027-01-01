@@ -20770,6 +20770,79 @@ try {
     throw error
   }
 
+  // ---- FND-003 shared AI foundation tables ----
+  await testClient.query("begin")
+  try {
+    const aiPrivileges = await testClient.query(
+      `select has_table_privilege('hivorr_api', 'platform.ai_usage_events', 'select') as usage_select,
+              has_table_privilege('hivorr_api', 'platform.ai_usage_events', 'insert') as usage_insert,
+              has_table_privilege('hivorr_api', 'platform.ai_usage_events', 'update') as usage_update,
+              has_table_privilege('hivorr_api', 'platform.ai_usage_events', 'delete') as usage_delete,
+              has_table_privilege('hivorr_api', 'platform.ai_approval_requests', 'select') as approval_select,
+              has_table_privilege('hivorr_api', 'platform.ai_approval_requests', 'insert') as approval_insert,
+              has_table_privilege('hivorr_api', 'platform.ai_approval_requests', 'update') as approval_update,
+              has_table_privilege('hivorr_api', 'platform.ai_approval_requests', 'delete') as approval_delete,
+              has_table_privilege('hivorr_readonly', 'platform.ai_usage_events', 'select') as ro_usage`,
+    )
+    assert(aiPrivileges.rows[0].usage_select === true, "hivorr_api may read AI usage events")
+    assert(aiPrivileges.rows[0].usage_insert === true, "hivorr_api may insert AI usage events")
+    assert(aiPrivileges.rows[0].usage_update === false, "hivorr_api cannot update AI usage events")
+    assert(aiPrivileges.rows[0].usage_delete === false, "hivorr_api cannot delete AI usage events")
+    assert(
+      aiPrivileges.rows[0].approval_select === true,
+      "hivorr_api may read AI approval requests",
+    )
+    assert(
+      aiPrivileges.rows[0].approval_insert === true,
+      "hivorr_api may insert AI approval requests",
+    )
+    assert(
+      aiPrivileges.rows[0].approval_update === true,
+      "hivorr_api may decide AI approval requests",
+    )
+    assert(
+      aiPrivileges.rows[0].approval_delete === false,
+      "hivorr_api cannot delete AI approval requests",
+    )
+    assert(aiPrivileges.rows[0].ro_usage === false, "hivorr_readonly has no AI usage grant")
+
+    const aiUsage = await testClient.query(
+      `insert into platform.ai_usage_events
+         (account_id, module, modality, provider, agent_identity, outcome,
+          usage_units, unit_cost_micros, total_cost_micros)
+       values ($1, 'lab', 'text.generate', 'unconfigured', 'lab', 'blocked_unconfigured', 2, 5, 10)
+       returning id`,
+      [accountId],
+    )
+    const aiUsageId = aiUsage.rows[0].id
+    await expectDbSqlState(
+      `update platform.ai_usage_events set provider = 'live' where id = $1`,
+      [aiUsageId],
+      "P0001",
+      "AI usage events are append-only",
+    )
+
+    await expectDbSqlState(
+      `insert into platform.ai_usage_events
+         (account_id, module, modality, provider, agent_identity, outcome,
+          usage_units, unit_cost_micros, total_cost_micros)
+       values ($1, 'lab', 'text.generate', 'unconfigured', 'lab', 'blocked_unconfigured', 2, 5, 11)`,
+      [accountId],
+      "23514",
+      "AI usage total cost must equal units times unit cost",
+    )
+
+    const aiPolicies = await testClient.query(
+      "select count(*)::int as count from pg_policies where schemaname = 'platform' and tablename in ('ai_usage_events', 'ai_approval_requests')",
+    )
+    assert(aiPolicies.rows[0].count === 5, "AI foundation tables have their five RLS policies")
+
+    await testClient.query("rollback")
+  } catch (error) {
+    await testClient.query("rollback").catch(() => undefined)
+    throw error
+  }
+
   console.log(
     "database: OK — schemas, platform tables, identity spine, roles, append-only audit, services, messaging, market commerce, errands, logistics and split settlement schema verified",
   )
