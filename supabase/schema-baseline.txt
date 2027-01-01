@@ -18,7 +18,7 @@ public
 security
 services
 
-## tables (153)
+## tables (154)
 admin | access_denials
 admin | approval_decisions
 admin | approval_requests
@@ -154,6 +154,7 @@ security | events
 security | evidence
 security | evidence_access
 security | investigation_reports
+security | investigation_reviews
 security | investigation_runs
 services | applications
 services | appointments
@@ -173,7 +174,7 @@ services | review_responses
 services | reviews
 services | service_listings
 
-## columns (1668)
+## columns (1681)
 admin | access_denials | id | uuid | uuid | NO | platform.uuidv7()
 admin | access_denials | user_id | uuid | uuid | NO | -
 admin | access_denials | permission_key | text | text | NO | -
@@ -1616,6 +1617,19 @@ security | investigation_reports | validation_status | text | text | NO | 'valid
 security | investigation_reports | supersedes_id | uuid | uuid | YES | -
 security | investigation_reports | submitted_by | uuid | uuid | NO | -
 security | investigation_reports | submitted_at | timestamp with time zone | timestamptz | NO | now()
+security | investigation_reviews | id | uuid | uuid | NO | platform.uuidv7()
+security | investigation_reviews | run_id | uuid | uuid | NO | -
+security | investigation_reviews | report_id | uuid | uuid | NO | -
+security | investigation_reviews | review_round | integer | int4 | NO | -
+security | investigation_reviews | reviewer_identity | text | text | NO | 'oye'::text
+security | investigation_reviews | decision | text | text | NO | -
+security | investigation_reviews | review | jsonb | jsonb | NO | -
+security | investigation_reviews | evidence_refs | jsonb | jsonb | NO | -
+security | investigation_reviews | review_digest | text | text | NO | -
+security | investigation_reviews | escalation_required | boolean | bool | NO | false
+security | investigation_reviews | validation_status | text | text | NO | 'validated'::text
+security | investigation_reviews | submitted_by | uuid | uuid | NO | -
+security | investigation_reviews | submitted_at | timestamp with time zone | timestamptz | NO | now()
 security | investigation_runs | id | uuid | uuid | NO | platform.uuidv7()
 security | investigation_runs | agent_identity | text | text | NO | 'ogbon'::text
 security | investigation_runs | status | text | text | NO | 'registered'::text
@@ -1843,7 +1857,7 @@ services | service_listings | published_at | timestamp with time zone | timestam
 services | service_listings | created_at | timestamp with time zone | timestamptz | NO | now()
 services | service_listings | updated_at | timestamp with time zone | timestamptz | NO | now()
 
-## constraints (1238)
+## constraints (1249)
 admin | access_denials | access_denials_created_by_fkey | f | FOREIGN KEY (created_by) REFERENCES identity.users(id) ON DELETE SET NULL
 admin | access_denials | access_denials_expiry_after_creation | c | CHECK (expires_at IS NULL OR expires_at > created_at)
 admin | access_denials | access_denials_permission_key_fkey | f | FOREIGN KEY (permission_key) REFERENCES admin.permissions(key) ON DELETE CASCADE
@@ -2921,6 +2935,17 @@ security | investigation_reports | investigation_reports_supersedes_id_fkey | f 
 security | investigation_reports | investigation_reports_validation_status_check | c | CHECK (validation_status = 'validated'::text)
 security | investigation_reports | investigation_reports_version_check | c | CHECK (version >= 1 AND version <= 100)
 security | investigation_reports | investigation_reports_version_unique | u | UNIQUE (run_id, version)
+security | investigation_reviews | investigation_reviews_decision_check | c | CHECK (decision = ANY (ARRAY['ACCEPTED'::text, 'NEEDS REVISION'::text, 'REJECTED'::text]))
+security | investigation_reviews | investigation_reviews_evidence_refs_check | c | CHECK ( CASE WHEN jsonb_typeof(evidence_refs) = 'array'::text THEN jsonb_array_length(evidence_refs) >= 1 AND jsonb_array_length(evidence_refs) <= 100 AND octet_length(evidence_refs::text) <= 8192 ELSE false END)
+security | investigation_reviews | investigation_reviews_pkey | p | PRIMARY KEY (id)
+security | investigation_reviews | investigation_reviews_report_id_fkey | f | FOREIGN KEY (report_id) REFERENCES security.investigation_reports(id) ON DELETE RESTRICT
+security | investigation_reviews | investigation_reviews_review_check | c | CHECK ( CASE WHEN jsonb_typeof(review) = 'object'::text THEN octet_length(review::text) <= 32768 AND lower(review::text) !~ '"[^"]*(password|passwd|secret|token|api_?key|apikey|authorization|cookie|private_?key|credential|card_?number|cvv)[^"]*"[[:space:]]*:'::text ELSE false END)
+security | investigation_reviews | investigation_reviews_review_digest_check | c | CHECK (review_digest ~ '^[0-9a-f]{64}$'::text)
+security | investigation_reviews | investigation_reviews_review_round_check | c | CHECK (review_round >= 1 AND review_round <= 3)
+security | investigation_reviews | investigation_reviews_reviewer_identity_check | c | CHECK (reviewer_identity = 'oye'::text)
+security | investigation_reviews | investigation_reviews_round_unique | u | UNIQUE (run_id, review_round)
+security | investigation_reviews | investigation_reviews_run_id_fkey | f | FOREIGN KEY (run_id) REFERENCES security.investigation_runs(id) ON DELETE RESTRICT
+security | investigation_reviews | investigation_reviews_validation_status_check | c | CHECK (validation_status = 'validated'::text)
 security | investigation_runs | investigation_runs_agent_identity_check | c | CHECK (agent_identity = 'ogbon'::text)
 security | investigation_runs | investigation_runs_event_ids_check | c | CHECK ( CASE WHEN jsonb_typeof(event_ids) = 'array'::text THEN jsonb_array_length(event_ids) >= 1 AND jsonb_array_length(event_ids) <= 20 AND octet_length(event_ids::text) <= 2048 ELSE false END)
 security | investigation_runs | investigation_runs_evidence_ids_check | c | CHECK ( CASE WHEN jsonb_typeof(evidence_ids) = 'array'::text THEN jsonb_array_length(evidence_ids) >= 1 AND jsonb_array_length(evidence_ids) <= 100 AND octet_length(evidence_ids::text) <= 8192 ELSE false END)
@@ -3083,7 +3108,7 @@ services | service_listings | service_listings_skills_check | c | CHECK (cardina
 services | service_listings | service_listings_status_check | c | CHECK (status = ANY (ARRAY['DRAFT'::text, 'PUBLISHED'::text, 'PAUSED'::text, 'ARCHIVED'::text]))
 services | service_listings | service_listings_title_check | c | CHECK (length(btrim(title)) >= 3 AND length(btrim(title)) <= 160)
 
-## indexes (515)
+## indexes (519)
 admin | access_denials | access_denials_active_unique | CREATE UNIQUE INDEX access_denials_active_unique ON admin.access_denials USING btree (user_id, permission_key, COALESCE(scope_type, ''::text), COALESCE(scope_id, '00000000-0000-0000-0000-000000000000'::uuid)) WHERE (revoked_at IS NULL)
 admin | access_denials | access_denials_pkey | CREATE UNIQUE INDEX access_denials_pkey ON admin.access_denials USING btree (id)
 admin | access_denials | access_denials_user_active_idx | CREATE INDEX access_denials_user_active_idx ON admin.access_denials USING btree (user_id, permission_key) WHERE (revoked_at IS NULL)
@@ -3534,6 +3559,10 @@ security | investigation_reports | investigation_reports_pkey | CREATE UNIQUE IN
 security | investigation_reports | investigation_reports_version_unique | CREATE UNIQUE INDEX investigation_reports_version_unique ON security.investigation_reports USING btree (run_id, version)
 security | investigation_reports | security_investigation_reports_recent_idx | CREATE INDEX security_investigation_reports_recent_idx ON security.investigation_reports USING btree (submitted_at DESC, id DESC)
 security | investigation_reports | security_investigation_reports_supersedes_idx | CREATE INDEX security_investigation_reports_supersedes_idx ON security.investigation_reports USING btree (supersedes_id) WHERE (supersedes_id IS NOT NULL)
+security | investigation_reviews | investigation_reviews_pkey | CREATE UNIQUE INDEX investigation_reviews_pkey ON security.investigation_reviews USING btree (id)
+security | investigation_reviews | investigation_reviews_round_unique | CREATE UNIQUE INDEX investigation_reviews_round_unique ON security.investigation_reviews USING btree (run_id, review_round)
+security | investigation_reviews | security_investigation_reviews_recent_idx | CREATE INDEX security_investigation_reviews_recent_idx ON security.investigation_reviews USING btree (submitted_at DESC, id DESC)
+security | investigation_reviews | security_investigation_reviews_report_idx | CREATE INDEX security_investigation_reviews_report_idx ON security.investigation_reviews USING btree (report_id, submitted_at DESC)
 security | investigation_runs | investigation_runs_pkey | CREATE UNIQUE INDEX investigation_runs_pkey ON security.investigation_runs USING btree (id)
 security | investigation_runs | security_investigation_runs_case_idx | CREATE INDEX security_investigation_runs_case_idx ON security.investigation_runs USING btree (source_case_id) WHERE (source_case_id IS NOT NULL)
 security | investigation_runs | security_investigation_runs_recent_idx | CREATE INDEX security_investigation_runs_recent_idx ON security.investigation_runs USING btree (registered_at DESC, id DESC)
@@ -3600,7 +3629,7 @@ services | service_listings | service_listings_profession_idx | CREATE INDEX ser
 services | service_listings | service_listings_professional_idx | CREATE INDEX service_listings_professional_idx ON services.service_listings USING btree (professional_account_id, status)
 services | service_listings | service_listings_public_idx | CREATE INDEX service_listings_public_idx ON services.service_listings USING btree (status, published_at DESC)
 
-## row-level-security (153)
+## row-level-security (154)
 admin | access_denials | true | true
 admin | approval_decisions | true | true
 admin | approval_requests | true | true
@@ -3736,6 +3765,7 @@ security | events | true | true
 security | evidence | true | true
 security | evidence_access | true | true
 security | investigation_reports | true | true
+security | investigation_reviews | true | true
 security | investigation_runs | true | true
 services | applications | true | true
 services | appointments | true | true
@@ -3755,7 +3785,7 @@ services | review_responses | true | true
 services | reviews | true | true
 services | service_listings | true | true
 
-## policies (405)
+## policies (407)
 admin | access_denials | access_denials_select_own | PERMISSIVE | {hivorr_api} | SELECT | (user_id = platform.current_user_id()) | -
 admin | approval_decisions | approval_decisions_definer_insert | PERMISSIVE | {hivorr_migrator,postgres} | INSERT | - | true
 admin | approval_decisions | approval_decisions_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
@@ -4105,6 +4135,8 @@ security | evidence_access | evidence_access_definer_all | PERMISSIVE | {hivorr_
 security | evidence_access | evidence_access_select_api | PERMISSIVE | {hivorr_api} | SELECT | admin.actor_holds_platform_permission(platform.current_user_id(), 'admin.security.read'::text) | -
 security | investigation_reports | investigation_reports_definer_all | PERMISSIVE | {hivorr_migrator,postgres} | ALL | true | true
 security | investigation_reports | investigation_reports_select_api | PERMISSIVE | {hivorr_api} | SELECT | admin.actor_holds_platform_permission(platform.current_user_id(), 'admin.security.read'::text) | -
+security | investigation_reviews | investigation_reviews_definer_all | PERMISSIVE | {hivorr_migrator,postgres} | ALL | true | true
+security | investigation_reviews | investigation_reviews_select_api | PERMISSIVE | {hivorr_api} | SELECT | admin.actor_holds_platform_permission(platform.current_user_id(), 'admin.security.read'::text) | -
 security | investigation_runs | investigation_runs_definer_all | PERMISSIVE | {hivorr_migrator,postgres} | ALL | true | true
 security | investigation_runs | investigation_runs_select_api | PERMISSIVE | {hivorr_api} | SELECT | admin.actor_holds_platform_permission(platform.current_user_id(), 'admin.security.read'::text) | -
 services | applications | applications_insert | PERMISSIVE | {public} | INSERT | - | ((professional_account_id = platform.current_account_id()) AND (EXISTS ( SELECT 1 FROM services.jobs j WHERE ((j.id = applications.job_id) AND (j.status = 'OPEN'::text) AND (j.client_account_id <> platform.current_account_id())))))
@@ -4162,7 +4194,7 @@ services | service_listings | service_listings_insert | PERMISSIVE | {public} | 
 services | service_listings | service_listings_select | PERMISSIVE | {public} | SELECT | ((platform.current_account_id() IS NOT NULL) AND ((status = 'PUBLISHED'::text) OR (professional_account_id = platform.current_account_id()))) | -
 services | service_listings | service_listings_update | PERMISSIVE | {public} | UPDATE | (professional_account_id = platform.current_account_id()) | (professional_account_id = platform.current_account_id())
 
-## table-grants (1408)
+## table-grants (1416)
 admin | access_denials | hivorr_api | SELECT | NO
 admin | access_denials | postgres | DELETE | YES
 admin | access_denials | postgres | INSERT | YES
@@ -5369,6 +5401,14 @@ security | investigation_reports | postgres | SELECT | YES
 security | investigation_reports | postgres | TRIGGER | YES
 security | investigation_reports | postgres | TRUNCATE | YES
 security | investigation_reports | postgres | UPDATE | YES
+security | investigation_reviews | hivorr_api | SELECT | NO
+security | investigation_reviews | postgres | DELETE | YES
+security | investigation_reviews | postgres | INSERT | YES
+security | investigation_reviews | postgres | REFERENCES | YES
+security | investigation_reviews | postgres | SELECT | YES
+security | investigation_reviews | postgres | TRIGGER | YES
+security | investigation_reviews | postgres | TRUNCATE | YES
+security | investigation_reviews | postgres | UPDATE | YES
 security | investigation_runs | hivorr_api | SELECT | NO
 security | investigation_runs | postgres | DELETE | YES
 security | investigation_runs | postgres | INSERT | YES
@@ -5572,7 +5612,7 @@ services | service_listings | postgres | TRIGGER | YES
 services | service_listings | postgres | TRUNCATE | YES
 services | service_listings | postgres | UPDATE | YES
 
-## functions (361)
+## functions (366)
 admin | accept_staff_invite | p_token_hash text, p_password_hash text, p_display_name text | true | v | search_path=""
 admin | activity_has_open_dispute | p_activity_id text, p_activity_ref uuid | true | s | search_path=""
 admin | actor_has_platform_permission | p_permission text | true | s | search_path=""
@@ -5901,8 +5941,10 @@ security | guard_events_append_only |  | false | v | search_path=""
 security | guard_evidence_access_append_only |  | false | v | search_path=""
 security | guard_evidence_update |  | false | v | search_path=""
 security | guard_investigation_reports_immutable |  | false | v | search_path=""
+security | guard_investigation_reviews_immutable |  | false | v | search_path=""
 security | guard_investigation_run_update |  | false | v | search_path=""
 security | investigation_report_digest | p_report jsonb | true | i | search_path=""
+security | oye_review_digest | p_review jsonb | true | i | search_path=""
 security | record_defensive_action | p_event_id uuid, p_rule_key text, p_action text, p_result text, p_target_kind text, p_target_hash text, p_reason text, p_correlation_id text, p_metadata jsonb | true | v | search_path=""
 security | record_evidence_access | p_actor_user_id uuid, p_evidence_id uuid, p_access_type text, p_purpose text, p_correlation_id text, p_result text | true | v | search_path=""
 security | record_evidence_scan | p_id uuid, p_worker text, p_state text, p_detail text | true | v | search_path=""
@@ -5913,10 +5955,13 @@ security | reject_defensive_rules_truncate |  | false | v | search_path=""
 security | reject_events_truncate |  | false | v | search_path=""
 security | reject_evidence_access_truncate |  | false | v | search_path=""
 security | reject_evidence_truncate |  | false | v | search_path=""
+security | reject_investigation_report_after_terminal_review |  | false | v | search_path=""
 security | reject_investigation_reports_truncate |  | false | v | search_path=""
+security | reject_investigation_reviews_truncate |  | false | v | search_path=""
 security | reject_investigation_runs_truncate |  | false | v | search_path=""
 security | release_evidence_scan | p_id uuid, p_worker text, p_detail text | true | v | search_path=""
 security | submit_investigation_report | p_actor_user_id uuid, p_run_id uuid, p_report jsonb, p_evidence_refs jsonb, p_digest text | true | v | search_path=""
+security | submit_oye_review | p_actor_user_id uuid, p_run_id uuid, p_report_id uuid, p_review jsonb, p_evidence_refs jsonb, p_digest text | true | v | search_path=""
 security | supersede_evidence | p_actor_user_id uuid, p_evidence_id uuid, p_replacement_id uuid, p_reason text | true | v | search_path=""
 services | appointment_overlap_exists | p_client_account_id uuid, p_professional_account_id uuid, p_starts_at timestamp with time zone, p_ends_at timestamp with time zone, p_exclude_appointment_id uuid | true | s | search_path=""
 services | claim_evidence_for_scan | p_worker text, p_limit integer, p_lease_ms bigint | true | v | search_path=""

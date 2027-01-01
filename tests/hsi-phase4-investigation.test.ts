@@ -630,6 +630,27 @@ describe("SecurityService Phase 4 investigation foundation", () => {
     })
   })
 
+  it("maps a terminal independent review decision conflict on report submission", async () => {
+    const error = Object.assign(new Error("security_investigation_report_review_terminal"), {
+      code: "23514",
+    })
+    const harness = serviceHarness({
+      failOn: { match: "from security.submit_investigation_report", error },
+    })
+    await expect(
+      harness.service.submitInvestigationReport(
+        { accountId: ACCOUNT_ID, userId: USER_ID },
+        RUN_ID,
+        { report: validReport },
+        context,
+      ),
+    ).rejects.toMatchObject({
+      code: "CONFLICT",
+      statusCode: 409,
+      message: expect.stringContaining("terminal independent review decision"),
+    })
+  })
+
   it("never invokes the AI provider during run registration/report submission", async () => {
     const provider = new UnconfiguredAiProvider()
     const investigateSpy = vi.spyOn(provider, "investigate")

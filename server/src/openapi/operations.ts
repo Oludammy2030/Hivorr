@@ -321,6 +321,9 @@ import {
   investigationRunListResponse,
   investigationReportViewResponse,
   investigationReportListResponse,
+  submitOyeReviewRequest,
+  investigationReviewViewResponse,
+  investigationReviewListResponse,
   registerSecurityEvidenceRequest,
   securityEvidenceUploadRequest,
   securityEvidenceUploadResponse,
@@ -6486,6 +6489,47 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
         description:
           "A new immutable validated report version linked to active clean evidence already registered on the run, with canonical SHA-256 digest and supersede history; requires admin.security.investigate and never executes AI or actions",
         schema: investigationReportViewResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "listSecurityInvestigationReviews",
+    method: "get",
+    path: "/v1/control/security/investigations/{id}/reviews",
+    summary: "Read immutable independent ÒYE review records for an investigation",
+    tag: "security",
+    audience: ["control"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Bounded newest-first immutable ÒYE (oye) independent review records with decisions, evidence references, review digest, bounded round and escalation state for a caller holding admin.security.read; read-only and audited; no AI execution is performed",
+        schema: investigationReviewListResponse,
+      },
+    ],
+    expected: [400, 403, 404, 429],
+  },
+  {
+    id: "submitSecurityOyeReview",
+    method: "post",
+    path: "/v1/control/security/investigations/{id}/reviews",
+    summary: "Validate and append an immutable ÒYE independent review",
+    tag: "security",
+    audience: ["control"],
+    pathParams: ["id"],
+    request: {
+      schema: submitOyeReviewRequest,
+      description:
+        "Reviewed report version and structured independent review with exact ACCEPTED / NEEDS REVISION / REJECTED decision, attacker-assessment review, validated findings, challenges, missing evidence, required corrections and residual risks",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "A new immutable ÒYE independent review record linked to the latest validated report version and active clean run evidence, with an exact evidence set covered by the canonical SHA-256 review digest, bounded round and deterministic escalation; requires both admin.security.review and admin.security.read, separation from the report submitter and run registrant, rejects stale reports, blocks further report versions after a terminal ACCEPTED/REJECTED decision and never executes AI or actions",
+        schema: investigationReviewViewResponse,
       },
     ],
     expected: [400, 403, 404, 409, 429],
