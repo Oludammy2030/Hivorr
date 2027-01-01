@@ -4967,9 +4967,29 @@ try {
   await testClient.query("update services.engagements set status = 'ACTIVE' where id = $1", [
     svcEngagementId2,
   ])
-  await testClient.query("update services.milestones set status = 'FUNDED' where id = $1", [
-    svcMilestoneId,
-  ])
+  const seededFeeRows = await testClient.query(
+    "select count(*)::int as count from services.fee_configurations",
+  )
+  assert(seededFeeRows.rows[0].count === 0, "no fee configuration row is seeded")
+  const svcFeeConfig = await testClient.query(
+    `insert into services.fee_configurations (rate_bps, currency, effective_from)
+     values (500, 'NGN', now() - interval '1 day')
+     returning id`,
+  )
+  const svcFeeConfigId = svcFeeConfig.rows[0].id
+  const fundedMilestone = await testClient.query(
+    `update services.milestones
+        set status = 'FUNDED'
+      where id = $1
+      returning fee_configuration_id, fee_rate_bps, fee_pinned_at`,
+    [svcMilestoneId],
+  )
+  assert(
+    fundedMilestone.rows[0]?.fee_configuration_id === svcFeeConfigId &&
+      fundedMilestone.rows[0]?.fee_rate_bps === 500 &&
+      fundedMilestone.rows[0]?.fee_pinned_at !== null,
+    "funding pins the single effective fee configuration and rate",
+  )
   const svcEvidence = await testClient.query(
     `insert into services.evidence_references
        (owner_account_id, object_key, content_type, size_bytes, sha256)
@@ -5615,7 +5635,7 @@ try {
   const feeRows = await testClient.query(
     "select count(*)::int as count from services.fee_configurations",
   )
-  assert(feeRows.rows[0].count === 0, "no fee configuration row is seeded")
+  assert(feeRows.rows[0].count === 1, "only the explicit probe fee configuration exists")
 
   // Earnings projection write path and fee-revenue account provisioning (EP-03-031).
   let earningsWallet = await testClient.query(
@@ -6637,6 +6657,200 @@ try {
       waveCClearedRow.rows[0]?.reason === "AUTO_RELEASE_WINDOW_ELAPSED",
     "successful auto-release attempt clears attempts and backoff",
   )
+  await testClient.query("rollback")
+
+  // ---- G4-009 M-10 probes: milestone fee snapshot pinning ----
+  const m10Columns = await testClient.query(
+    `select column_name, col_description('services.milestones'::regclass, ordinal_position) as comment
+       from information_schema.columns
+      where table_schema = 'services' and table_name = 'milestones'
+        and column_name in ('fee_configuration_id', 'fee_rate_bps', 'fee_pinned_at')`,
+  )
+  assert(
+    m10Columns.rowCount === 3 && m10Columns.rows.every((row) => Boolean(row.comment)),
+    "milestone fee snapshot columns exist with comments",
+  )
+  const m10Constraints = await testClient.query(
+    `select conname from pg_constraint
+      where conrelid = 'services.milestones'::regclass
+        and conname in ('milestones_fee_pin_shape', 'milestones_fee_rate_range')`,
+  )
+  assert(m10Constraints.rowCount === 2, "milestone fee snapshot shape and range constraints exist")
+  const m10DefinerPolicy = await testClient.query(
+    `select count(*)::int as count
+       from pg_policies
+      where schemaname = 'services'
+        and tablename = 'fee_configurations'
+        and policyname = 'fee_configurations_definer_select'
+        and cmd = 'SELECT'
+        and qual = 'true'
+        and 'hivorr_migrator' = any(roles)
+        and 'postgres' = any(roles)`,
+  )
+  assert(
+    m10DefinerPolicy.rows[0]?.count === 1,
+    "fee_configurations_definer_select lets the owner definer read fee configuration rows under forced RLS",
+  )
+  for (const role of ["hivorr_api", "hivorr_worker"]) {
+    for (const column of ["fee_configuration_id", "fee_rate_bps", "fee_pinned_at"]) {
+      const updateGrant = await testClient.query(
+        `select has_column_privilege($1, 'services.milestones', $2, 'update') as allowed`,
+        [role, column],
+      )
+      assert(
+        updateGrant.rows[0]?.allowed === false,
+        `${role} has no update grant on services.milestones.${column}`,
+      )
+      const selectGrant = await testClient.query(
+        `select has_column_privilege($1, 'services.milestones', $2, 'select') as allowed`,
+        [role, column],
+      )
+      assert(
+        selectGrant.rows[0]?.allowed === true,
+        `${role} inherits select on services.milestones.${column}`,
+      )
+    }
+  }
+
+  await testClient.query("begin")
+  const m10Job = await testClient.query(
+    `insert into services.jobs (client_account_id, title, description, budget_amount, currency)
+     values ($1, 'M-10 fee pin probe', 'Probe engagement for fee snapshot pinning', 1000.0000, 'NGN')
+     returning id`,
+    [svcClientId],
+  )
+  const m10JobId = m10Job.rows[0].id
+  await testClient.query("update services.jobs set status = 'OPEN' where id = $1", [m10JobId])
+  const m10Application = await testClient.query(
+    `insert into services.applications (job_id, professional_account_id, cover_note)
+     values ($1, $2, 'Probe application')
+     returning id`,
+    [m10JobId, svcProfessionalId],
+  )
+  const m10ApplicationId = m10Application.rows[0].id
+  await testClient.query("update services.applications set status = 'SUBMITTED' where id = $1", [
+    m10ApplicationId,
+  ])
+  await testClient.query("update services.applications set status = 'ACCEPTED' where id = $1", [
+    m10ApplicationId,
+  ])
+  const m10Engagement = await testClient.query(
+    `insert into services.engagements
+       (job_id, application_id, client_account_id, professional_account_id, title,
+        total_amount, currency, release_arrangement, terms_reference)
+     values ($1, $2, $3, $4, 'M-10 fee pin probe', 1000.0000, 'NGN', 'milestone', 'm10-terms')
+     returning id`,
+    [m10JobId, m10ApplicationId, svcClientId, svcProfessionalId],
+  )
+  const m10EngagementId = m10Engagement.rows[0].id
+  const m10Milestone = await testClient.query(
+    `insert into services.milestones (engagement_id, sequence, title, amount, currency)
+     values ($1, 1, 'M-10 milestone', 1000.0000, 'NGN')
+     returning id`,
+    [m10EngagementId],
+  )
+  const m10MilestoneId = m10Milestone.rows[0].id
+  await testClient.query("update services.engagements set status = 'ACTIVE' where id = $1", [
+    m10EngagementId,
+  ])
+
+  await testClient.query("savepoint m10_premature_insert")
+  let m10PrematureInsertRejected = false
+  try {
+    await testClient.query(
+      `insert into services.milestones
+         (engagement_id, sequence, title, amount, currency,
+          fee_configuration_id, fee_rate_bps, fee_pinned_at)
+       values ($1, 2, 'Forged snapshot', 100.0000, 'NGN', $2, 500, now())`,
+      [m10EngagementId, svcFeeConfigId],
+    )
+  } catch (error) {
+    m10PrematureInsertRejected =
+      error?.code === "23514" && String(error?.message).includes("milestone_fee_pin_premature")
+  }
+  await testClient.query("rollback to savepoint m10_premature_insert")
+  assert(m10PrematureInsertRejected, "a new milestone cannot supply a fee snapshot")
+
+  await testClient.query("savepoint m10_forged_update")
+  let m10ForgedPinRejected = false
+  try {
+    await testClient.query(
+      `update services.milestones
+          set status = 'FUNDED',
+              fee_configuration_id = $2,
+              fee_rate_bps = 500,
+              fee_pinned_at = now()
+        where id = $1`,
+      [m10MilestoneId, svcFeeConfigId],
+    )
+  } catch (error) {
+    m10ForgedPinRejected =
+      error?.code === "23514" && String(error?.message).includes("milestone_fee_pin_managed")
+  }
+  await testClient.query("rollback to savepoint m10_forged_update")
+  assert(m10ForgedPinRejected, "callers cannot supply a fee snapshot while funding")
+
+  await testClient.query("savepoint m10_missing_config")
+  await testClient.query(
+    `update services.fee_configurations
+        set effective_from = now() + interval '1 day'
+      where id = $1`,
+    [svcFeeConfigId],
+  )
+  let m10MissingRejected = false
+  try {
+    await testClient.query("update services.milestones set status = 'FUNDED' where id = $1", [
+      m10MilestoneId,
+    ])
+  } catch (error) {
+    m10MissingRejected =
+      error?.code === "23514" && String(error?.message).includes("milestone_fee_config_missing")
+  }
+  await testClient.query("rollback to savepoint m10_missing_config")
+  assert(m10MissingRejected, "funding fails closed when no effective fee configuration applies")
+
+  await testClient.query("savepoint m10_ambiguous_config")
+  await testClient.query(
+    `insert into services.fee_configurations (rate_bps, currency, effective_from)
+     values (700, 'NGN', now() - interval '12 hours')`,
+  )
+  let m10AmbiguousRejected = false
+  try {
+    await testClient.query("update services.milestones set status = 'FUNDED' where id = $1", [
+      m10MilestoneId,
+    ])
+  } catch (error) {
+    m10AmbiguousRejected =
+      error?.code === "23514" && String(error?.message).includes("milestone_fee_config_ambiguous")
+  }
+  await testClient.query("rollback to savepoint m10_ambiguous_config")
+  assert(m10AmbiguousRejected, "funding fails closed when fee configurations are ambiguous")
+
+  const m10Pinned = await testClient.query(
+    `update services.milestones
+        set status = 'FUNDED'
+      where id = $1
+      returning fee_configuration_id, fee_rate_bps, fee_pinned_at`,
+    [m10MilestoneId],
+  )
+  assert(
+    m10Pinned.rows[0]?.fee_configuration_id === svcFeeConfigId &&
+      m10Pinned.rows[0]?.fee_rate_bps === 500 &&
+      m10Pinned.rows[0]?.fee_pinned_at !== null,
+    "funding pins the single effective fee configuration, rate and database time",
+  )
+  await testClient.query("savepoint m10_immutable_pin")
+  let m10PinImmutableRejected = false
+  try {
+    await testClient.query("update services.milestones set fee_rate_bps = 600 where id = $1", [
+      m10MilestoneId,
+    ])
+  } catch (error) {
+    m10PinImmutableRejected =
+      error?.code === "23514" && String(error?.message).includes("milestone_fee_pin_immutable")
+  }
+  await testClient.query("rollback to savepoint m10_immutable_pin")
+  assert(m10PinImmutableRejected, "the pinned fee snapshot is immutable after funding")
   await testClient.query("rollback")
 
   // ---- Messaging schema, RLS, constraints and attachment scanning (EP-03-040) ----

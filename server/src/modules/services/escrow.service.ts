@@ -109,7 +109,8 @@ const ENGAGEMENT_COLUMNS = `
 
 const MILESTONE_COLUMNS = `
   id, engagement_id, sequence, title, description, amount, currency, status,
-  due_at, submitted_at, approved_at, released_at, created_at, updated_at`
+  due_at, submitted_at, approved_at, released_at, created_at, updated_at,
+  fee_configuration_id, fee_rate_bps, fee_pinned_at`
 
 const FUND_MESSAGES = {
   activity: "Activate Hire before funding an engagement.",
@@ -145,6 +146,9 @@ interface MilestoneRow {
   released_at: string | Date | null
   created_at: string | Date
   updated_at: string | Date
+  fee_configuration_id: string | null
+  fee_rate_bps: number | null
+  fee_pinned_at: string | Date | null
 }
 
 interface ReleaseActor {
@@ -308,6 +312,14 @@ export class ServicesEscrowService {
             totalMinor += amountMinor
           }
 
+          // Fee pin preflight (EP-03 M-10): fail closed before any wallet or
+          // escrow movement when no single effective configuration applies.
+          // The milestone trigger independently pins the authoritative
+          // snapshot on the funding update below.
+          await this.fees.prepareFundingFeePinInTransaction(transaction, {
+            currency: engagement.currency,
+          })
+
           const balance = await this.wallet.balanceInTransaction(
             transaction,
             input.accountId,
@@ -383,6 +395,17 @@ export class ServicesEscrowService {
             )
             const next = updated.rows[0]
             if (!next) throw new ApiError("NOT_FOUND", "The milestone was not found.", 404)
+            if (
+              next.fee_configuration_id === null ||
+              next.fee_rate_bps === null ||
+              next.fee_pinned_at === null
+            ) {
+              throw new ApiError(
+                "CONFIGURATION_MISSING",
+                "The fee configuration could not be pinned for this milestone.",
+                409,
+              )
+            }
 
             await this.audit(transaction, this.userActor(input), {
               action: ESCROW_AUDIT_ACTIONS.milestoneFunded,
@@ -396,6 +419,9 @@ export class ServicesEscrowService {
                 currency: milestone.currency,
                 escrowId: opened.id,
                 journalEntryId: entry.id,
+                feeConfigurationId: next.fee_configuration_id,
+                rateBps: next.fee_rate_bps,
+                feePinnedAt: toIso(next.fee_pinned_at),
               },
               capability: "services.engagement.fund",
             })
@@ -413,6 +439,9 @@ export class ServicesEscrowService {
                 currency: milestone.currency,
                 clientAccountId: input.accountId,
                 professionalAccountId: engagement.professional_account_id,
+                feeConfigurationId: next.fee_configuration_id,
+                rateBps: next.fee_rate_bps,
+                feePinnedAt: toIso(next.fee_pinned_at),
               },
             })
           }
@@ -705,11 +734,23 @@ export class ServicesEscrowService {
       )
     }
 
+    if (
+      milestone.fee_configuration_id === null ||
+      milestone.fee_rate_bps === null ||
+      milestone.fee_pinned_at === null
+    ) {
+      throw new ApiError(
+        "CONFIGURATION_MISSING",
+        "The milestone has no pinned fee configuration; release is blocked.",
+        409,
+      )
+    }
     const feeAssessment = await this.fees.prepareReleaseProceedsInTransaction(transaction, {
       professionalAccountId: engagement.professional_account_id,
       currency: milestone.currency,
       gross: milestone.amount,
-      at: new Date().toISOString(),
+      feeConfigurationId: milestone.fee_configuration_id,
+      pinnedRateBps: Number(milestone.fee_rate_bps),
       environment: actor.environment,
     })
     const computation = feeAssessment.computation
@@ -794,6 +835,9 @@ export class ServicesEscrowService {
         currency: milestone.currency,
         escrowId: reservation.id,
         journalEntryId: entry.id,
+        rateBps: feeAssessment.rateBps,
+        feeConfigurationId: feeAssessment.feeConfigurationId,
+        feePinnedAt: toIso(milestone.fee_pinned_at),
         triggerReason,
       },
     })
@@ -823,6 +867,7 @@ export class ServicesEscrowService {
         net: computation.net,
         rateBps: feeAssessment.rateBps,
         feeConfigurationId: feeAssessment.feeConfigurationId,
+        feePinnedAt: toIso(milestone.fee_pinned_at),
       },
     })
 
@@ -842,6 +887,8 @@ export class ServicesEscrowService {
           fee: computation.fee,
           net: computation.net,
           rateBps: feeAssessment.rateBps,
+          feeConfigurationId: feeAssessment.feeConfigurationId,
+          feePinnedAt: toIso(milestone.fee_pinned_at),
           currency: milestone.currency,
           clientAccountId: engagement.client_account_id,
           professionalAccountId: engagement.professional_account_id,

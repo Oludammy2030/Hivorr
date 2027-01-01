@@ -56,17 +56,37 @@ function errorCode(error: unknown): string | undefined {
   return undefined
 }
 
+function errorMessage(error: unknown): string {
+  if (typeof error === "object" && error !== null && "message" in error) {
+    const value = (error as { message?: unknown }).message
+    return typeof value === "string" ? value : ""
+  }
+  return ""
+}
+
 export function mapServicesError(error: unknown): never {
   if (error instanceof ApiError) throw error
   switch (errorCode(error)) {
     case "42501":
       throw new ApiError("FORBIDDEN", "You do not have permission to change this record.", 403)
-    case "23514":
+    case "23514": {
+      const message = errorMessage(error)
+      if (
+        message.includes("milestone_fee_config_missing") ||
+        message.includes("milestone_fee_config_ambiguous")
+      ) {
+        throw new ApiError(
+          "CONFIGURATION_MISSING",
+          "No single effective fee configuration is available for this milestone.",
+          409,
+        )
+      }
       throw new ApiError(
         "INVALID_STATE_TRANSITION",
         "The change is not valid for the record's current state.",
         409,
       )
+    }
     case "23505":
       throw new ApiError("CONFLICT", "That record conflicts with an existing record.", 409)
     case "23P01":

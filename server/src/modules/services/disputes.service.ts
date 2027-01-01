@@ -141,6 +141,9 @@ interface MilestoneRow {
   currency: string
   status: MilestoneStatus
   released_at: string | Date | null
+  fee_configuration_id: string | null
+  fee_rate_bps: number | null
+  fee_pinned_at: string | Date | null
 }
 
 interface DisputeEvidenceRow {
@@ -289,7 +292,8 @@ export class ServicesDisputesService {
           }
 
           const milestoneResult = await transaction.query<MilestoneRow>(
-            `select id, engagement_id, sequence, title, amount, currency, status, released_at
+            `select id, engagement_id, sequence, title, amount, currency, status, released_at,
+                    fee_configuration_id, fee_rate_bps, fee_pinned_at
                from services.milestones
               where id = $1 and engagement_id = $2
               for update`,
@@ -347,7 +351,8 @@ export class ServicesDisputesService {
             `update services.milestones
                 set status = 'DISPUTED'
               where id = $1 and engagement_id = $2
-              returning id, engagement_id, sequence, title, amount, currency, status, released_at`,
+              returning id, engagement_id, sequence, title, amount, currency, status, released_at,
+                        fee_configuration_id, fee_rate_bps, fee_pinned_at`,
             [milestone.id, engagementId],
           )
           if (!updatedMilestone.rows[0]) {
@@ -1023,7 +1028,8 @@ export class ServicesDisputesService {
     }
 
     const milestoneResult = await transaction.query<MilestoneRow>(
-      `select id, engagement_id, sequence, title, amount, currency, status, released_at
+      `select id, engagement_id, sequence, title, amount, currency, status, released_at,
+              fee_configuration_id, fee_rate_bps, fee_pinned_at
          from services.milestones
         where id = $1 and engagement_id = $2
         for update`,
@@ -1075,11 +1081,23 @@ export class ServicesDisputesService {
     let earningsEntryId: string | null = null
 
     if (split.releaseMinor > 0n) {
+      if (
+        milestone.fee_configuration_id === null ||
+        milestone.fee_rate_bps === null ||
+        milestone.fee_pinned_at === null
+      ) {
+        throw new ApiError(
+          "CONFIGURATION_MISSING",
+          "The milestone has no pinned fee configuration; release is blocked.",
+          409,
+        )
+      }
       const assessment = await this.fees.prepareReleaseProceedsInTransaction(transaction, {
         professionalAccountId: engagement.professional_account_id,
         currency: view.currency,
         gross: split.releaseAmount,
-        at: new Date().toISOString(),
+        feeConfigurationId: milestone.fee_configuration_id,
+        pinnedRateBps: Number(milestone.fee_rate_bps),
         environment: input.context.environment,
       })
       const computation = assessment.computation
@@ -1232,7 +1250,8 @@ export class ServicesDisputesService {
       `update services.milestones
           set status = $2
         where id = $1 and engagement_id = $3
-        returning id, engagement_id, sequence, title, amount, currency, status, released_at`,
+        returning id, engagement_id, sequence, title, amount, currency, status, released_at,
+                  fee_configuration_id, fee_rate_bps, fee_pinned_at`,
       [milestone.id, nextMilestoneStatus, engagement.id],
     )
     if (!updatedMilestone.rows[0]) {

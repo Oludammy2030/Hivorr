@@ -20,6 +20,7 @@ import { hasVerifiedPayoutDestinationInTransaction } from "../finance"
 import { assertServicesCurrency } from "./currency"
 import {
   computeServiceFee,
+  FEE_RATE_BPS_DENOMINATOR,
   FeeValidationError,
   selectEffectiveFeeConfiguration,
   type FeeComputation,
@@ -28,20 +29,35 @@ import {
 import { capabilityDenied, mapServicesError } from "./errors"
 
 /**
- * Services fee application and earnings read model (EP-03-031, BD-D02).
+ * Services fee application and earnings read model (EP-03-031, BD-D02;
+ * EP-03 M-10 fee pinning).
  *
  * The effective-dated rate comes from `services.fee_configurations`; missing or
- * ambiguous configuration denies. Professional eligibility uses the
+ * ambiguous configuration denies funding. The selected configuration and rate
+ * are pinned on the milestone at funding by the authoritative DB trigger, and
+ * every release computes from that pinned snapshot rather than selecting a
+ * rate at release time. Professional eligibility uses the
  * `services.earnings.receive` capability (active Offer + identity + trade +
  * KYC tier), evaluated from narrow server-side eligibility reads. The release
  * ledger entry carries the balanced fee split and the earnings projection is
  * recorded once per release entry.
  */
+export interface FundingFeePinInput {
+  readonly currency: string
+}
+
+export interface FundingFeePin {
+  readonly feeConfigurationId: string
+  readonly rateBps: number
+  readonly pinnedAt: string
+}
+
 export interface ReleaseFeeInput {
   readonly professionalAccountId: string
   readonly currency: string
   readonly gross: string
-  readonly at: string
+  readonly feeConfigurationId: string
+  readonly pinnedRateBps: number
   readonly environment: string
 }
 
@@ -83,6 +99,10 @@ interface FeeConfigurationRow {
   effective_from: string | Date
   effective_to: string | Date | null
   created_at: string | Date
+}
+
+interface EvaluatedFeeConfigurationRow extends FeeConfigurationRow {
+  evaluated_at: string | Date
 }
 
 interface EligibilityRow {
@@ -172,30 +192,29 @@ export class ServicesFeesService {
   constructor(@Inject(DatabaseService) private readonly database: DatabaseService) {}
 
   /**
-   * Resolves the effective-dated fee configuration and professional earnings
-   * eligibility for one release, then computes gross/fee/net in minor units.
-   * Runs on the release transaction; any deny leaves the escrow held.
+   * Funding preflight: resolves the single effective-dated configuration at
+   * database transaction time before any wallet/escrow movement. The milestone
+   * trigger independently pins the same selection on the funding update and is
+   * authoritative if the configuration changes between calls.
    */
-  async prepareReleaseProceedsInTransaction(
+  async prepareFundingFeePinInTransaction(
     transaction: TransactionContext,
-    input: ReleaseFeeInput,
-  ): Promise<ReleaseFeeAssessment> {
+    input: FundingFeePinInput,
+  ): Promise<FundingFeePin> {
     try {
       assertServicesCurrency(input.currency)
-      const at = new Date(input.at)
-      if (Number.isNaN(at.getTime())) {
-        throw new ApiError("VALIDATION_FAILED", "The fee assessment time is not a date.", 400)
-      }
-
-      const result = await transaction.query<FeeConfigurationRow>(
-        `select id, rate_bps, currency, effective_from, effective_to, created_at
+      const result = await transaction.query<EvaluatedFeeConfigurationRow>(
+        `select id, rate_bps, currency, effective_from, effective_to, created_at,
+                now() as evaluated_at
            from services.fee_configurations
           where currency = $1
-            and effective_from <= $2::timestamptz
-            and (effective_to is null or effective_to > $2::timestamptz)
+            and effective_from <= now()
+            and (effective_to is null or effective_to > now())
           order by effective_from asc, id asc`,
-        [input.currency, at.toISOString()],
+        [input.currency],
       )
+      const firstRow = result.rows[0]
+      const evaluatedAt = firstRow ? toIso(firstRow.evaluated_at) : null
       const configurations: readonly FeeConfigurationInput[] = result.rows.map((row) => ({
         id: row.id,
         rateBps: Number(row.rate_bps),
@@ -204,17 +223,77 @@ export class ServicesFeesService {
         effectiveTo: toIso(row.effective_to),
         createdAt: toIso(row.created_at) ?? "",
       }))
-
       const selection = selectEffectiveFeeConfiguration(configurations, {
         currency: input.currency,
-        at: at.toISOString(),
+        at: evaluatedAt ?? new Date(0).toISOString(),
       })
       if (selection.status !== "selected") {
         throw new ApiError(
           "CONFIGURATION_MISSING",
           selection.status === "ambiguous"
-            ? "Fee configuration is ambiguous for this transaction."
-            : "No approved fee configuration applies to this transaction.",
+            ? "Fee configuration is ambiguous for this funding."
+            : "No approved fee configuration applies to this funding.",
+          409,
+        )
+      }
+      return {
+        feeConfigurationId: selection.configuration.id,
+        rateBps: selection.configuration.rateBps,
+        pinnedAt: evaluatedAt ?? new Date().toISOString(),
+      }
+    } catch (error) {
+      if (error instanceof FeeValidationError) {
+        throw new ApiError("VALIDATION_FAILED", error.message, 400)
+      }
+      return mapServicesError(error)
+    }
+  }
+
+  /**
+   * Validates the milestone's pinned fee configuration and professional
+   * earnings eligibility for one release, then computes gross/fee/net from the
+   * pinned rate. No release-time effective-window selection occurs. Runs on the
+   * release transaction; any deny leaves the escrow held.
+   */
+  async prepareReleaseProceedsInTransaction(
+    transaction: TransactionContext,
+    input: ReleaseFeeInput,
+  ): Promise<ReleaseFeeAssessment> {
+    try {
+      assertServicesCurrency(input.currency)
+      if (!UUID_PATTERN.test(input.feeConfigurationId)) {
+        throw new ApiError(
+          "CONFIGURATION_MISSING",
+          "The pinned fee configuration is unavailable for this release.",
+          409,
+        )
+      }
+      const pinnedRateBps = input.pinnedRateBps
+      if (
+        !Number.isInteger(pinnedRateBps) ||
+        pinnedRateBps < 0 ||
+        pinnedRateBps > Number(FEE_RATE_BPS_DENOMINATOR)
+      ) {
+        throw new FeeValidationError(
+          "The fee rate must be an integer number of basis points (0–10000).",
+        )
+      }
+
+      const result = await transaction.query<FeeConfigurationRow>(
+        `select id, rate_bps, currency, effective_from, effective_to, created_at
+           from services.fee_configurations
+          where id = $1::uuid`,
+        [input.feeConfigurationId],
+      )
+      const configuration = result.rows[0]
+      if (
+        !configuration ||
+        configuration.currency !== input.currency ||
+        Number(configuration.rate_bps) !== pinnedRateBps
+      ) {
+        throw new ApiError(
+          "CONFIGURATION_MISSING",
+          "The pinned fee configuration is unavailable for this release.",
           409,
         )
       }
@@ -248,12 +327,12 @@ export class ServicesFeesService {
 
       const computation = computeServiceFee({
         gross: input.gross,
-        rateBps: selection.configuration.rateBps,
+        rateBps: pinnedRateBps,
       })
 
       return {
-        feeConfigurationId: selection.configuration.id,
-        rateBps: selection.configuration.rateBps,
+        feeConfigurationId: configuration.id,
+        rateBps: pinnedRateBps,
         computation,
       }
     } catch (error) {
