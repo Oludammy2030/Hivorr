@@ -532,6 +532,7 @@ jobs:
         run: |
           set -uo pipefail
           if [ -z "${PREVIOUS_RELEASE_SHA:-}" ]; then
+            echo "::warning::No previous identity was captured; the failed deploy may have left RELEASE_SHA at the new release."
             echo "No previous identity was captured; leaving RELEASE_SHA unchanged."
             exit 0
           fi

@@ -14,7 +14,14 @@ if (!databaseUrl) {
   process.exit(2)
 }
 
-const local = /^(?:127\.0\.0\.1|localhost)$/i.test(new URL(databaseUrl).hostname)
+let databaseHost
+try {
+  databaseHost = new URL(databaseUrl).hostname
+} catch {
+  console.error("verify-paystack-key-mode: REFUSED — DATABASE_URL must be a valid postgres URI")
+  process.exit(1)
+}
+const local = /^(?:127\.0\.0\.1|localhost)$/i.test(databaseHost)
 const ca = process.env.DATABASE_SSL_CA?.replace(/\\n/g, "\n")
 const ssl = local
   ? undefined

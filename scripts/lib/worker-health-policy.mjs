@@ -12,17 +12,23 @@ export function evaluateWorkerHealth(health, options = {}) {
   }
 
   if (health.status !== "ok") issues.push("worker status is not ok")
-  if (options.environment && health.environment !== options.environment) {
+  if (
+    options.environment !== undefined &&
+    options.environment !== null &&
+    health.environment !== options.environment
+  ) {
     issues.push(
       `worker environment is ${String(health.environment)}; expected ${options.environment}`,
     )
   }
-  if (options.expectReleaseSha) {
-    if (health.releaseSha !== options.expectReleaseSha) {
-      issues.push(
-        `worker releaseSha is ${String(health.releaseSha)}; expected ${options.expectReleaseSha}`,
-      )
-    }
+  if (
+    options.expectReleaseSha !== undefined &&
+    options.expectReleaseSha !== null &&
+    health.releaseSha !== options.expectReleaseSha
+  ) {
+    issues.push(
+      `worker releaseSha is ${String(health.releaseSha)}; expected ${options.expectReleaseSha}`,
+    )
   }
   if (
     health.releaseSha !== undefined &&
@@ -53,14 +59,33 @@ export function evaluateWorkerHealth(health, options = {}) {
       issues.push(`webhookInbox.pending is ${inbox.pending}; allowed maximum is ${maxPending}`)
     }
     const oldest = inbox.oldestPendingAt
+    let parsedOldest = null
     if (oldest === undefined) {
       issues.push("webhookInbox.oldestPendingAt must be an ISO timestamp or null")
     } else if (oldest !== null) {
-      const parsed = Date.parse(String(oldest))
-      if (Number.isNaN(parsed)) {
+      parsedOldest = Date.parse(String(oldest))
+      if (Number.isNaN(parsedOldest)) {
         issues.push("webhookInbox.oldestPendingAt must be an ISO timestamp or null")
-      } else if (options.maxOldestPendingMinutes !== undefined && options.now !== undefined) {
-        const ageMinutes = (Date.parse(options.now) - parsed) / 60_000
+        parsedOldest = null
+      }
+    }
+    if (Number.isInteger(inbox.pending) && inbox.pending > 0 && oldest === null) {
+      issues.push(
+        `webhookInbox.pending is ${inbox.pending} but webhookInbox.oldestPendingAt is null`,
+      )
+    }
+    if (options.maxOldestPendingMinutes !== undefined) {
+      if (
+        !Number.isFinite(options.maxOldestPendingMinutes) ||
+        options.maxOldestPendingMinutes <= 0
+      ) {
+        issues.push("maxOldestPendingMinutes must be a positive number")
+      } else if (options.now === undefined || options.now === null) {
+        issues.push("now is required when maxOldestPendingMinutes is set")
+      } else if (Number.isNaN(Date.parse(String(options.now)))) {
+        issues.push("now must be an ISO timestamp when maxOldestPendingMinutes is set")
+      } else if (parsedOldest !== null) {
+        const ageMinutes = (Date.parse(String(options.now)) - parsedOldest) / 60_000
         if (ageMinutes > options.maxOldestPendingMinutes) {
           issues.push(
             `webhookInbox oldest pending event is ${Math.round(ageMinutes)} minute(s) old; allowed is ${options.maxOldestPendingMinutes}`,

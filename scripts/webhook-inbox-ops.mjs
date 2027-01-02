@@ -70,12 +70,17 @@ try {
     )
     const totalBytes = Number(storage.rows[0]?.total_bytes ?? 0)
     const maxBytesEnv = process.env.MAX_WEBHOOK_INBOX_BYTES?.trim()
-    const maxBytes = maxBytesEnv === undefined || maxBytesEnv === "" ? null : Number(maxBytesEnv)
-    const invalidMaxBytes = maxBytes !== null && (!Number.isFinite(maxBytes) || maxBytes < 0)
+    const maxBytesConfigured = maxBytesEnv !== undefined && maxBytesEnv !== ""
+    const maxBytes = maxBytesConfigured ? Number(maxBytesEnv) : null
+    const invalidMaxBytes =
+      maxBytesConfigured &&
+      (!/^\d+$/.test(maxBytesEnv) || !Number.isFinite(maxBytes) || maxBytes < 0)
     const storageResult = {
       rows: Number(storage.rows[0]?.rows ?? 0),
       totalBytes,
-      maxBytes,
+      maxBytes: invalidMaxBytes ? null : maxBytes,
+      maxBytesConfigured,
+      invalidMaxBytes,
       overThreshold: !invalidMaxBytes && maxBytes !== null && totalBytes > maxBytes,
     }
     console.log(
@@ -85,7 +90,12 @@ try {
         2,
       ),
     )
-    if (storageResult.overThreshold) {
+    if (invalidMaxBytes) {
+      console.error(
+        "MAX_WEBHOOK_INBOX_BYTES must be a non-negative integer; refusing to report storage as within threshold",
+      )
+      process.exitCode = 2
+    } else if (storageResult.overThreshold) {
       console.error(
         `webhook inbox storage ${totalBytes} bytes exceeds MAX_WEBHOOK_INBOX_BYTES=${maxBytes}; review retention/capacity`,
       )

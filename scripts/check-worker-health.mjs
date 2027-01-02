@@ -7,9 +7,30 @@ import { readFileSync } from "node:fs"
 import { evaluateWorkerHealth } from "./lib/worker-health-policy.mjs"
 
 const args = process.argv.slice(2)
+const valueFlags = [
+  "--file",
+  "--url",
+  "--json",
+  "--expect-sha",
+  "--environment",
+  "--max-oldest-pending-minutes",
+  "--max-dead-lettered",
+  "--max-pending",
+  "--now",
+]
+for (const flag of valueFlags) {
+  const index = args.indexOf(flag)
+  if (index < 0) continue
+  const value = args[index + 1]
+  if (value === undefined || value.startsWith("--")) {
+    console.error(`check-worker-health: ${flag} requires a value`)
+    process.exit(2)
+  }
+}
+
 function valueOf(flag, fallback) {
   const index = args.indexOf(flag)
-  return index >= 0 && args[index + 1] !== undefined ? args[index + 1] : fallback
+  return index >= 0 ? args[index + 1] : fallback
 }
 
 const file = valueOf("--file", undefined)
@@ -21,6 +42,28 @@ const maxOldestRaw = valueOf("--max-oldest-pending-minutes", "10")
 const maxDeadLetteredRaw = valueOf("--max-dead-lettered", "0")
 const maxPendingRaw = valueOf("--max-pending", undefined)
 const now = valueOf("--now", new Date().toISOString())
+
+if (expectReleaseSha !== undefined && expectReleaseSha.trim() === "") {
+  console.error("check-worker-health: --expect-sha must not be empty")
+  process.exit(2)
+}
+if (environment !== undefined && environment.trim() === "") {
+  console.error("check-worker-health: --environment must not be empty")
+  process.exit(2)
+}
+if (Number.isNaN(Date.parse(now))) {
+  console.error("check-worker-health: --now must be an ISO timestamp")
+  process.exit(2)
+}
+for (const [flag, value] of [
+  ["--file", file],
+  ["--url", url],
+]) {
+  if (value !== undefined && value.trim() === "") {
+    console.error(`check-worker-health: ${flag} must not be empty`)
+    process.exit(2)
+  }
+}
 
 const maxOldestPendingMinutes = maxOldestRaw === "none" ? undefined : Number(maxOldestRaw)
 const maxDeadLettered = Number(maxDeadLetteredRaw)
