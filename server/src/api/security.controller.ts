@@ -366,21 +366,21 @@ export class SecurityController {
       "admin.security.remediation",
       "admin.security.read",
     )
-    this.limit(identity.userId, "write")
+    await this.limit(identity.userId, "write")
     return this.security.requestRemediationIssue(identity, id, context)
   }
 
   @Get("incidents/:id/remediation-issues")
   async listRemediationIssues(@Param("id") id: string, @Req() request: FastifyRequest) {
     const { context, identity } = await this.authorize(request, "admin.security.read")
-    this.limit(identity.userId, "read")
+    await this.limit(identity.userId, "read")
     return this.security.listRemediationIssues(identity, id, context)
   }
 
   @Get("remediation-issues/:issueId")
   async getRemediationIssue(@Param("issueId") issueId: string, @Req() request: FastifyRequest) {
     const { context, identity } = await this.authorize(request, "admin.security.read")
-    this.limit(identity.userId, "read")
+    await this.limit(identity.userId, "read")
     return this.security.getRemediationIssue(identity, issueId, context)
   }
 
@@ -392,7 +392,7 @@ export class SecurityController {
       "admin.security.remediation",
       "admin.security.read",
     )
-    this.limit(identity.userId, "write")
+    await this.limit(identity.userId, "write")
     return this.security.retryRemediationIssue(identity, issueId, context)
   }
 

@@ -18,7 +18,7 @@ public
 security
 services
 
-## tables (160)
+## tables (162)
 admin | access_denials
 admin | approval_decisions
 admin | approval_requests
@@ -161,6 +161,8 @@ security | incidents
 security | investigation_reports
 security | investigation_reviews
 security | investigation_runs
+security | remediation_issue_attempts
+security | remediation_issue_requests
 security | workflow_transitions
 services | applications
 services | appointments
@@ -180,7 +182,7 @@ services | review_responses
 services | reviews
 services | service_listings
 
-## columns (1755)
+## columns (1785)
 admin | access_denials | id | uuid | uuid | NO | platform.uuidv7()
 admin | access_denials | user_id | uuid | uuid | NO | -
 admin | access_denials | permission_key | text | text | NO | -
@@ -1703,6 +1705,36 @@ security | investigation_runs | reason | text | text | NO | -
 security | investigation_runs | registered_by | uuid | uuid | NO | -
 security | investigation_runs | registered_at | timestamp with time zone | timestamptz | NO | now()
 security | investigation_runs | status_updated_at | timestamp with time zone | timestamptz | NO | now()
+security | remediation_issue_attempts | id | uuid | uuid | NO | platform.uuidv7()
+security | remediation_issue_attempts | request_id | uuid | uuid | NO | -
+security | remediation_issue_attempts | attempt | integer | int4 | NO | -
+security | remediation_issue_attempts | outcome | text | text | NO | -
+security | remediation_issue_attempts | github_issue_number | integer | int4 | YES | -
+security | remediation_issue_attempts | github_issue_url | text | text | YES | -
+security | remediation_issue_attempts | error_code | text | text | YES | -
+security | remediation_issue_attempts | actor_kind | text | text | NO | -
+security | remediation_issue_attempts | worker_id | text | text | YES | -
+security | remediation_issue_attempts | recorded_at | timestamp with time zone | timestamptz | NO | now()
+security | remediation_issue_requests | id | uuid | uuid | NO | platform.uuidv7()
+security | remediation_issue_requests | incident_id | uuid | uuid | NO | -
+security | remediation_issue_requests | report_id | uuid | uuid | NO | -
+security | remediation_issue_requests | review_id | uuid | uuid | NO | -
+security | remediation_issue_requests | dedupe_key | text | text | NO | -
+security | remediation_issue_requests | github_marker | text | text | NO | -
+security | remediation_issue_requests | title | text | text | NO | -
+security | remediation_issue_requests | body | text | text | NO | -
+security | remediation_issue_requests | payload_digest | text | text | NO | -
+security | remediation_issue_requests | status | text | text | NO | 'pending'::text
+security | remediation_issue_requests | github_issue_number | integer | int4 | YES | -
+security | remediation_issue_requests | github_issue_url | text | text | YES | -
+security | remediation_issue_requests | attempts | integer | int4 | NO | 0
+security | remediation_issue_requests | last_error_code | text | text | YES | -
+security | remediation_issue_requests | next_attempt_at | timestamp with time zone | timestamptz | NO | now()
+security | remediation_issue_requests | claimed_by | text | text | YES | -
+security | remediation_issue_requests | claimed_until | timestamp with time zone | timestamptz | YES | -
+security | remediation_issue_requests | created_by | uuid | uuid | NO | -
+security | remediation_issue_requests | created_at | timestamp with time zone | timestamptz | NO | now()
+security | remediation_issue_requests | updated_at | timestamp with time zone | timestamptz | NO | now()
 security | workflow_transitions | id | uuid | uuid | NO | platform.uuidv7()
 security | workflow_transitions | incident_id | uuid | uuid | NO | -
 security | workflow_transitions | run_id | uuid | uuid | YES | -
@@ -1937,7 +1969,7 @@ services | service_listings | published_at | timestamp with time zone | timestam
 services | service_listings | created_at | timestamp with time zone | timestamptz | NO | now()
 services | service_listings | updated_at | timestamp with time zone | timestamptz | NO | now()
 
-## constraints (1314)
+## constraints (1342)
 admin | access_denials | access_denials_created_by_fkey | f | FOREIGN KEY (created_by) REFERENCES identity.users(id) ON DELETE SET NULL
 admin | access_denials | access_denials_expiry_after_creation | c | CHECK (expires_at IS NULL OR expires_at > created_at)
 admin | access_denials | access_denials_permission_key_fkey | f | FOREIGN KEY (permission_key) REFERENCES admin.permissions(key) ON DELETE CASCADE
@@ -3081,6 +3113,34 @@ security | investigation_runs | investigation_runs_provider_state_check | c | CH
 security | investigation_runs | investigation_runs_reason_check | c | CHECK (length(btrim(reason)) >= 5 AND length(btrim(reason)) <= 2000)
 security | investigation_runs | investigation_runs_source_case_id_fkey | f | FOREIGN KEY (source_case_id) REFERENCES admin.cases(id) ON DELETE RESTRICT
 security | investigation_runs | investigation_runs_status_check | c | CHECK (status = ANY (ARRAY['registered'::text, 'report_submitted'::text]))
+security | remediation_issue_attempts | remediation_issue_attempt_result_check | c | CHECK ((outcome = ANY (ARRAY['created'::text, 'linked_existing'::text])) AND github_issue_number IS NOT NULL AND github_issue_url IS NOT NULL AND error_code IS NULL OR outcome = 'failed'::text AND github_issue_number IS NULL AND github_issue_url IS NULL AND error_code IS NOT NULL)
+security | remediation_issue_attempts | remediation_issue_attempts_actor_kind_check | c | CHECK (actor_kind = ANY (ARRAY['user'::text, 'worker'::text]))
+security | remediation_issue_attempts | remediation_issue_attempts_attempt_check | c | CHECK (attempt >= 1 AND attempt <= 20)
+security | remediation_issue_attempts | remediation_issue_attempts_error_code_check | c | CHECK (error_code IS NULL OR length(error_code) >= 1 AND length(error_code) <= 100 AND error_code !~ '[[:cntrl:]]'::text)
+security | remediation_issue_attempts | remediation_issue_attempts_github_issue_number_check | c | CHECK (github_issue_number IS NULL OR github_issue_number > 0)
+security | remediation_issue_attempts | remediation_issue_attempts_github_issue_url_check | c | CHECK (github_issue_url IS NULL OR length(github_issue_url) >= 20 AND length(github_issue_url) <= 500 AND github_issue_url ~ '^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/issues/[0-9]+$'::text AND POSITION(('..'::text) IN (github_issue_url)) = 0)
+security | remediation_issue_attempts | remediation_issue_attempts_outcome_check | c | CHECK (outcome = ANY (ARRAY['created'::text, 'linked_existing'::text, 'failed'::text]))
+security | remediation_issue_attempts | remediation_issue_attempts_pkey | p | PRIMARY KEY (id)
+security | remediation_issue_attempts | remediation_issue_attempts_request_id_fkey | f | FOREIGN KEY (request_id) REFERENCES security.remediation_issue_requests(id) ON DELETE RESTRICT
+security | remediation_issue_attempts | remediation_issue_attempts_unique | u | UNIQUE (request_id, attempt)
+security | remediation_issue_attempts | remediation_issue_attempts_worker_id_check | c | CHECK (worker_id IS NULL OR length(worker_id) >= 1 AND length(worker_id) <= 200 AND worker_id !~ '[[:cntrl:]]'::text)
+security | remediation_issue_requests | remediation_issue_requests_attempts_check | c | CHECK (attempts >= 0 AND attempts <= 20)
+security | remediation_issue_requests | remediation_issue_requests_body_check | c | CHECK (length(btrim(body)) >= 10 AND length(btrim(body)) <= 8000)
+security | remediation_issue_requests | remediation_issue_requests_claimed_by_check | c | CHECK (claimed_by IS NULL OR length(claimed_by) >= 1 AND length(claimed_by) <= 200 AND claimed_by !~ '[[:cntrl:]]'::text)
+security | remediation_issue_requests | remediation_issue_requests_dedupe_key_check | c | CHECK (length(dedupe_key) >= 8 AND length(dedupe_key) <= 200)
+security | remediation_issue_requests | remediation_issue_requests_dedupe_key_key | u | UNIQUE (dedupe_key)
+security | remediation_issue_requests | remediation_issue_requests_github_issue_number_check | c | CHECK (github_issue_number IS NULL OR github_issue_number > 0)
+security | remediation_issue_requests | remediation_issue_requests_github_issue_url_check | c | CHECK (github_issue_url IS NULL OR length(github_issue_url) >= 20 AND length(github_issue_url) <= 500 AND github_issue_url ~ '^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/issues/[0-9]+$'::text AND POSITION(('..'::text) IN (github_issue_url)) = 0 AND github_issue_url !~ '[[:cntrl:]]'::text)
+security | remediation_issue_requests | remediation_issue_requests_github_marker_check | c | CHECK (length(github_marker) >= 10 AND length(github_marker) <= 120)
+security | remediation_issue_requests | remediation_issue_requests_incident_id_fkey | f | FOREIGN KEY (incident_id) REFERENCES security.incidents(id) ON DELETE RESTRICT
+security | remediation_issue_requests | remediation_issue_requests_last_error_code_check | c | CHECK (last_error_code IS NULL OR length(last_error_code) >= 1 AND length(last_error_code) <= 100 AND last_error_code !~ '[[:cntrl:]]'::text)
+security | remediation_issue_requests | remediation_issue_requests_payload_digest_check | c | CHECK (payload_digest ~ '^[0-9a-f]{64}$'::text)
+security | remediation_issue_requests | remediation_issue_requests_pkey | p | PRIMARY KEY (id)
+security | remediation_issue_requests | remediation_issue_requests_report_id_fkey | f | FOREIGN KEY (report_id) REFERENCES security.investigation_reports(id) ON DELETE RESTRICT
+security | remediation_issue_requests | remediation_issue_requests_review_id_fkey | f | FOREIGN KEY (review_id) REFERENCES security.investigation_reviews(id) ON DELETE RESTRICT
+security | remediation_issue_requests | remediation_issue_requests_status_check | c | CHECK (status = ANY (ARRAY['pending'::text, 'claimed'::text, 'created'::text, 'linked_existing'::text, 'failed'::text]))
+security | remediation_issue_requests | remediation_issue_requests_title_check | c | CHECK (length(btrim(title)) >= 5 AND length(btrim(title)) <= 200)
+security | remediation_issue_requests | remediation_issue_result_check | c | CHECK ((status = ANY (ARRAY['created'::text, 'linked_existing'::text])) AND github_issue_number IS NOT NULL AND github_issue_url IS NOT NULL OR (status = ANY (ARRAY['pending'::text, 'claimed'::text, 'failed'::text])) AND github_issue_number IS NULL AND github_issue_url IS NULL)
 security | workflow_transitions | workflow_transitions_actor_check | c | CHECK (actor_type = 'user'::text AND actor_user_id IS NOT NULL OR actor_type = 'system'::text AND actor_user_id IS NULL)
 security | workflow_transitions | workflow_transitions_actor_type_check | c | CHECK (actor_type = ANY (ARRAY['user'::text, 'system'::text]))
 security | workflow_transitions | workflow_transitions_correlation_id_check | c | CHECK (correlation_id IS NULL OR length(btrim(correlation_id)) >= 1 AND length(btrim(correlation_id)) <= 128 AND correlation_id !~ '[[:cntrl:]]'::text)
@@ -3253,7 +3313,7 @@ services | service_listings | service_listings_skills_check | c | CHECK (cardina
 services | service_listings | service_listings_status_check | c | CHECK (status = ANY (ARRAY['DRAFT'::text, 'PUBLISHED'::text, 'PAUSED'::text, 'ARCHIVED'::text]))
 services | service_listings | service_listings_title_check | c | CHECK (length(btrim(title)) >= 3 AND length(btrim(title)) <= 160)
 
-## indexes (539)
+## indexes (546)
 admin | access_denials | access_denials_active_unique | CREATE UNIQUE INDEX access_denials_active_unique ON admin.access_denials USING btree (user_id, permission_key, COALESCE(scope_type, ''::text), COALESCE(scope_id, '00000000-0000-0000-0000-000000000000'::uuid)) WHERE (revoked_at IS NULL)
 admin | access_denials | access_denials_pkey | CREATE UNIQUE INDEX access_denials_pkey ON admin.access_denials USING btree (id)
 admin | access_denials | access_denials_user_active_idx | CREATE INDEX access_denials_user_active_idx ON admin.access_denials USING btree (user_id, permission_key) WHERE (revoked_at IS NULL)
@@ -3726,6 +3786,13 @@ security | investigation_runs | investigation_runs_pkey | CREATE UNIQUE INDEX in
 security | investigation_runs | security_investigation_runs_case_idx | CREATE INDEX security_investigation_runs_case_idx ON security.investigation_runs USING btree (source_case_id) WHERE (source_case_id IS NOT NULL)
 security | investigation_runs | security_investigation_runs_recent_idx | CREATE INDEX security_investigation_runs_recent_idx ON security.investigation_runs USING btree (registered_at DESC, id DESC)
 security | investigation_runs | security_investigation_runs_status_idx | CREATE INDEX security_investigation_runs_status_idx ON security.investigation_runs USING btree (status, registered_at DESC, id DESC)
+security | remediation_issue_attempts | remediation_issue_attempts_pkey | CREATE UNIQUE INDEX remediation_issue_attempts_pkey ON security.remediation_issue_attempts USING btree (id)
+security | remediation_issue_attempts | remediation_issue_attempts_unique | CREATE UNIQUE INDEX remediation_issue_attempts_unique ON security.remediation_issue_attempts USING btree (request_id, attempt)
+security | remediation_issue_attempts | security_remediation_issue_attempts_request_idx | CREATE INDEX security_remediation_issue_attempts_request_idx ON security.remediation_issue_attempts USING btree (request_id, attempt)
+security | remediation_issue_requests | remediation_issue_requests_dedupe_key_key | CREATE UNIQUE INDEX remediation_issue_requests_dedupe_key_key ON security.remediation_issue_requests USING btree (dedupe_key)
+security | remediation_issue_requests | remediation_issue_requests_pkey | CREATE UNIQUE INDEX remediation_issue_requests_pkey ON security.remediation_issue_requests USING btree (id)
+security | remediation_issue_requests | security_remediation_issue_requests_claim_idx | CREATE INDEX security_remediation_issue_requests_claim_idx ON security.remediation_issue_requests USING btree (status, next_attempt_at, created_at, id)
+security | remediation_issue_requests | security_remediation_issue_requests_incident_idx | CREATE INDEX security_remediation_issue_requests_incident_idx ON security.remediation_issue_requests USING btree (incident_id, created_at DESC, id DESC)
 security | workflow_transitions | security_workflow_transitions_incident_idx | CREATE INDEX security_workflow_transitions_incident_idx ON security.workflow_transitions USING btree (incident_id, created_at, id)
 security | workflow_transitions | security_workflow_transitions_recent_idx | CREATE INDEX security_workflow_transitions_recent_idx ON security.workflow_transitions USING btree (created_at DESC, id DESC)
 security | workflow_transitions | security_workflow_transitions_report_idx | CREATE INDEX security_workflow_transitions_report_idx ON security.workflow_transitions USING btree (report_id) WHERE (report_id IS NOT NULL)
@@ -3794,7 +3861,7 @@ services | service_listings | service_listings_profession_idx | CREATE INDEX ser
 services | service_listings | service_listings_professional_idx | CREATE INDEX service_listings_professional_idx ON services.service_listings USING btree (professional_account_id, status)
 services | service_listings | service_listings_public_idx | CREATE INDEX service_listings_public_idx ON services.service_listings USING btree (status, published_at DESC)
 
-## row-level-security (160)
+## row-level-security (162)
 admin | access_denials | true | true
 admin | approval_decisions | true | true
 admin | approval_requests | true | true
@@ -3937,6 +4004,8 @@ security | incidents | true | true
 security | investigation_reports | true | true
 security | investigation_reviews | true | true
 security | investigation_runs | true | true
+security | remediation_issue_attempts | true | true
+security | remediation_issue_requests | true | true
 security | workflow_transitions | true | true
 services | applications | true | true
 services | appointments | true | true
@@ -3956,7 +4025,7 @@ services | review_responses | true | true
 services | reviews | true | true
 services | service_listings | true | true
 
-## policies (419)
+## policies (423)
 admin | access_denials | access_denials_select_own | PERMISSIVE | {hivorr_api} | SELECT | (user_id = platform.current_user_id()) | -
 admin | approval_decisions | approval_decisions_definer_insert | PERMISSIVE | {hivorr_migrator,postgres} | INSERT | - | true
 admin | approval_decisions | approval_decisions_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
@@ -4319,6 +4388,10 @@ security | investigation_reviews | investigation_reviews_definer_all | PERMISSIV
 security | investigation_reviews | investigation_reviews_select_api | PERMISSIVE | {hivorr_api} | SELECT | admin.actor_holds_platform_permission(platform.current_user_id(), 'admin.security.read'::text) | -
 security | investigation_runs | investigation_runs_definer_all | PERMISSIVE | {hivorr_migrator,postgres} | ALL | true | true
 security | investigation_runs | investigation_runs_select_api | PERMISSIVE | {hivorr_api} | SELECT | admin.actor_holds_platform_permission(platform.current_user_id(), 'admin.security.read'::text) | -
+security | remediation_issue_attempts | remediation_issue_attempts_definer_all | PERMISSIVE | {hivorr_migrator,postgres} | ALL | true | true
+security | remediation_issue_attempts | remediation_issue_attempts_select_api | PERMISSIVE | {hivorr_api} | SELECT | admin.actor_holds_platform_permission(platform.current_user_id(), 'admin.security.read'::text) | -
+security | remediation_issue_requests | remediation_issue_requests_definer_all | PERMISSIVE | {hivorr_migrator,postgres} | ALL | true | true
+security | remediation_issue_requests | remediation_issue_requests_select_api | PERMISSIVE | {hivorr_api} | SELECT | admin.actor_holds_platform_permission(platform.current_user_id(), 'admin.security.read'::text) | -
 security | workflow_transitions | workflow_transitions_definer_all | PERMISSIVE | {hivorr_migrator,postgres} | ALL | true | true
 security | workflow_transitions | workflow_transitions_select_api | PERMISSIVE | {hivorr_api} | SELECT | admin.actor_holds_platform_permission(platform.current_user_id(), 'admin.security.read'::text) | -
 services | applications | applications_insert | PERMISSIVE | {public} | INSERT | - | ((professional_account_id = platform.current_account_id()) AND (EXISTS ( SELECT 1 FROM services.jobs j WHERE ((j.id = applications.job_id) AND (j.status = 'OPEN'::text) AND (j.client_account_id <> platform.current_account_id())))))
@@ -4377,7 +4450,7 @@ services | service_listings | service_listings_insert | PERMISSIVE | {public} | 
 services | service_listings | service_listings_select | PERMISSIVE | {public} | SELECT | ((platform.current_account_id() IS NOT NULL) AND ((status = 'PUBLISHED'::text) OR (professional_account_id = platform.current_account_id()))) | -
 services | service_listings | service_listings_update | PERMISSIVE | {public} | UPDATE | (professional_account_id = platform.current_account_id()) | (professional_account_id = platform.current_account_id())
 
-## table-grants (1465)
+## table-grants (1481)
 admin | access_denials | hivorr_api | SELECT | NO
 admin | access_denials | postgres | DELETE | YES
 admin | access_denials | postgres | INSERT | YES
@@ -5641,6 +5714,22 @@ security | investigation_runs | postgres | SELECT | YES
 security | investigation_runs | postgres | TRIGGER | YES
 security | investigation_runs | postgres | TRUNCATE | YES
 security | investigation_runs | postgres | UPDATE | YES
+security | remediation_issue_attempts | hivorr_api | SELECT | NO
+security | remediation_issue_attempts | postgres | DELETE | YES
+security | remediation_issue_attempts | postgres | INSERT | YES
+security | remediation_issue_attempts | postgres | REFERENCES | YES
+security | remediation_issue_attempts | postgres | SELECT | YES
+security | remediation_issue_attempts | postgres | TRIGGER | YES
+security | remediation_issue_attempts | postgres | TRUNCATE | YES
+security | remediation_issue_attempts | postgres | UPDATE | YES
+security | remediation_issue_requests | hivorr_api | SELECT | NO
+security | remediation_issue_requests | postgres | DELETE | YES
+security | remediation_issue_requests | postgres | INSERT | YES
+security | remediation_issue_requests | postgres | REFERENCES | YES
+security | remediation_issue_requests | postgres | SELECT | YES
+security | remediation_issue_requests | postgres | TRIGGER | YES
+security | remediation_issue_requests | postgres | TRUNCATE | YES
+security | remediation_issue_requests | postgres | UPDATE | YES
 security | workflow_transitions | hivorr_api | SELECT | NO
 security | workflow_transitions | postgres | DELETE | YES
 security | workflow_transitions | postgres | INSERT | YES
@@ -5844,7 +5933,7 @@ services | service_listings | postgres | TRIGGER | YES
 services | service_listings | postgres | TRUNCATE | YES
 services | service_listings | postgres | UPDATE | YES
 
-## functions (378)
+## functions (386)
 admin | accept_staff_invite | p_token_hash text, p_password_hash text, p_display_name text | true | v | search_path=""
 admin | activity_has_open_dispute | p_activity_id text, p_activity_ref uuid | true | s | search_path=""
 admin | actor_has_platform_permission | p_permission text | true | s | search_path=""
@@ -6171,6 +6260,8 @@ profile | verification_transition_allowed | p_from text, p_to text | false | i |
 security | append_event | p_event jsonb | true | v | search_path=""
 security | canonical_jsonb | p_value jsonb | false | i | search_path=""
 security | claim_evidence_for_scan | p_worker text, p_limit integer, p_lease_ms bigint | true | v | search_path=""
+security | claim_remediation_issue_requests | p_worker_id text, p_limit integer, p_lease_seconds integer | true | v | search_path=""
+security | complete_remediation_issue_attempt | p_worker_id text, p_request_id uuid, p_outcome text, p_issue_number integer, p_issue_url text, p_error_code text | true | v | search_path=""
 security | create_incident | p_actor_user_id uuid, p_incident_ref text, p_event_ids jsonb, p_evidence_ids jsonb, p_case_id uuid, p_run_id uuid, p_classification_candidate text, p_severity_candidate text, p_reason text, p_correlation_id text | true | v | search_path=""
 security | get_defensive_rules |  | true | s | search_path=""
 security | get_event_defense_state | p_event_id uuid | true | s | search_path=""
@@ -6183,6 +6274,8 @@ security | guard_incident_update |  | false | v | search_path=""
 security | guard_investigation_reports_immutable |  | false | v | search_path=""
 security | guard_investigation_reviews_immutable |  | false | v | search_path=""
 security | guard_investigation_run_update |  | false | v | search_path=""
+security | guard_remediation_issue_attempts_immutable |  | false | v | search_path=""
+security | guard_remediation_issue_request_update |  | false | v | search_path=""
 security | guard_workflow_transitions_immutable |  | false | v | search_path=""
 security | investigation_report_digest | p_report jsonb | true | i | search_path=""
 security | oye_review_digest | p_review jsonb | true | i | search_path=""
@@ -6201,8 +6294,12 @@ security | reject_investigation_report_after_terminal_review |  | false | v | se
 security | reject_investigation_reports_truncate |  | false | v | search_path=""
 security | reject_investigation_reviews_truncate |  | false | v | search_path=""
 security | reject_investigation_runs_truncate |  | false | v | search_path=""
+security | reject_remediation_issue_attempts_truncate |  | false | v | search_path=""
+security | reject_remediation_issue_requests_truncate |  | false | v | search_path=""
 security | reject_workflow_transitions_truncate |  | false | v | search_path=""
 security | release_evidence_scan | p_id uuid, p_worker text, p_detail text | true | v | search_path=""
+security | request_remediation_issue | p_actor_user_id uuid, p_incident_id uuid, p_title text, p_body text, p_digest text | true | v | search_path=""
+security | request_remediation_issue_retry | p_actor_user_id uuid, p_request_id uuid | true | v | search_path=""
 security | submit_investigation_report | p_actor_user_id uuid, p_run_id uuid, p_report jsonb, p_evidence_refs jsonb, p_digest text | true | v | search_path=""
 security | submit_oye_review | p_actor_user_id uuid, p_run_id uuid, p_report_id uuid, p_review jsonb, p_evidence_refs jsonb, p_digest text | true | v | search_path=""
 security | supersede_evidence | p_actor_user_id uuid, p_evidence_id uuid, p_replacement_id uuid, p_reason text | true | v | search_path=""

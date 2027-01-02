@@ -496,7 +496,7 @@ changes.
   never reuse `ENGINEERING_GITHUB_TOKEN` or founder tokens. Credential issuance/activation in
   staging/production is a separate founder/operator step; production rollout requires separate
   approval.
-- Apply migration `20270102000100_security_add_github_remediation_foundation.sql` before deploying
+- Apply migration `20270102000200_security_add_github_remediation_foundation.sql` before deploying
   code that uses the new endpoints; staging deploys auto-apply migrations. Post-deploy verify
   definer ownership/search_path, table/attempt owners, enabled triggers, forced RLS,
   `admin.security.remediation` seed roles, API select-only/execute grants and worker only having
