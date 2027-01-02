@@ -75,7 +75,7 @@ async function readBoundedJson(response: Response): Promise<unknown> {
   }
 }
 
-function mapIssue(value: unknown): GitHubRemediationIssue | null {
+function mapIssue(value: unknown, repository: string): GitHubRemediationIssue | null {
   if (!isRecord(value)) return null
   if (isRecord(value.pull_request)) return null
   const number = value.number
@@ -91,7 +91,8 @@ function mapIssue(value: unknown): GitHubRemediationIssue | null {
     title.length < 1 ||
     title.length > 500 ||
     typeof htmlUrl !== "string" ||
-    !htmlUrl.startsWith("https://github.com/") ||
+    !/^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/issues\/[0-9]+$/.test(htmlUrl) ||
+    !htmlUrl.startsWith(`https://github.com/${repository}/issues/`) ||
     htmlUrl.length > 500 ||
     typeof state !== "string" ||
     state.length > 40 ||
@@ -203,7 +204,7 @@ export class HttpGitHubRemediationClient implements GitHubRemediationClient {
       throw new GitHubError("github_search_incomplete")
     }
     for (const item of raw.items) {
-      const issue = mapIssue(item)
+      const issue = mapIssue(item, this.repository)
       if (issue && issue.body.includes(marker)) return issue
     }
     // Search is eventually consistent; check the labelled repository issues
@@ -214,7 +215,7 @@ export class HttpGitHubRemediationClient implements GitHubRemediationClient {
     )
     if (!Array.isArray(listed)) throw new GitHubError("github_response_invalid")
     for (const item of listed) {
-      const issue = mapIssue(item)
+      const issue = mapIssue(item, this.repository)
       if (issue && issue.body.includes(marker)) return issue
     }
     return null
@@ -243,7 +244,7 @@ export class HttpGitHubRemediationClient implements GitHubRemediationClient {
       body: input.body,
       labels: [...input.labels],
     })
-    const issue = mapIssue(raw)
+    const issue = mapIssue(raw, this.repository)
     if (!issue) throw new GitHubError("github_response_invalid")
     return issue
   }

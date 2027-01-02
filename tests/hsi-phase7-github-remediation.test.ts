@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs"
+
 import { describe, expect, it, vi } from "vitest"
 
 import type { FastifyRequest } from "fastify"
@@ -222,6 +224,94 @@ describe("Phase 7 GitHub remediation payload", () => {
     expect(payload.body).toContain(payload.marker)
     expect(remediationPayloadSemanticError(payload)).toBeNull()
   })
+
+  it("screens credential, secret and PII vectors across generated report/review fields", () => {
+    const vectors: readonly (readonly [string, string])[] = [
+      ["Bearer abcdef123456", "credentials"],
+      ["Basic dXNlcjpwYXNz", "credentials"],
+      ["ghp_abcdef1234567890", "credentials"],
+      ["github_pat_abcdef1234567890", "credentials"],
+      ["sk_live_abc123456", "credentials"],
+      ["eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.signature", "credentials"],
+      [`-----BEGIN ${"RSA PRIVATE KEY-----"}`, "credentials"],
+      ["password=hunter2", "credentials"],
+      ["api_key: abcdef", "credentials"],
+      ["203.0.113.10", "network identifier"],
+      ["person@example.test", "email"],
+    ]
+    for (const [vector, expected] of vectors) {
+      expect(
+        remediationPayloadSemanticError({
+          title: "Security remediation: screening probe",
+          body: `Body contains ${vector}.\n\n<!-- ${requestRow.github_marker} -->`,
+        }),
+      ).toContain(expected)
+    }
+    const injected = buildRemediationIssuePayload({
+      ...payloadInput,
+      report: {
+        ...report,
+        rootCause: { status: "unknown", description: "Contact person@example.test." },
+        remediationRecommendations: ["Use password=hunter2 during testing."],
+      },
+      review: {
+        ...review,
+        summary: "Review leaked ghp_abcdef1234567890.",
+        validatedFindings: [
+          { statement: "Bearer abcdef123456 appeared in logs.", evidenceRefs: [EVIDENCE_ID] },
+        ],
+      },
+    })
+    expect(remediationPayloadSemanticError(injected)).toContain("credentials")
+  })
+
+  it("excludes raw evidence/facts/hypotheses and unapproved review content from the issue body", () => {
+    const excluded = {
+      facts: [{ statement: "EXCLUDED_FACT_SENTINEL", evidenceRefs: [EVIDENCE_ID] }],
+      hypotheses: [
+        {
+          statement: "EXCLUDED_HYPOTHESIS_SENTINEL",
+          rationale: "SENTINEL_RATIONALE",
+          evidenceRefs: [EVIDENCE_ID],
+        },
+      ],
+      unknowns: ["EXCLUDED_UNKNOWN_SENTINEL"],
+      conclusion: "EXCLUDED_CONCLUSION_SENTINEL",
+      challengedConclusions: [
+        {
+          statement: "EXCLUDED_CHALLENGED_SENTINEL",
+          reason: "SENTINEL_CHALLENGE_REASON",
+          evidenceRefs: [EVIDENCE_ID],
+        },
+      ],
+      missingEvidence: ["EXCLUDED_MISSING_EVIDENCE_SENTINEL"],
+      unsupportedConclusions: ["EXCLUDED_UNSUPPORTED_SENTINEL"],
+      additionalRisks: ["EXCLUDED_ADDITIONAL_RISK_SENTINEL"],
+      requiredCorrections: ["EXCLUDED_REQUIRED_CORRECTION_SENTINEL"],
+      residualRisks: ["EXCLUDED_RESIDUAL_RISK_SENTINEL"],
+    } as Partial<InvestigationReportContent> & Partial<OyeReviewContent>
+    const payload = buildRemediationIssuePayload({
+      ...payloadInput,
+      report: { ...report, ...excluded } as InvestigationReportContent,
+      review: { ...review, ...excluded } as OyeReviewContent,
+    })
+    for (const sentinel of [
+      "EXCLUDED_FACT_SENTINEL",
+      "EXCLUDED_HYPOTHESIS_SENTINEL",
+      "SENTINEL_RATIONALE",
+      "EXCLUDED_UNKNOWN_SENTINEL",
+      "EXCLUDED_CONCLUSION_SENTINEL",
+      "EXCLUDED_CHALLENGED_SENTINEL",
+      "SENTINEL_CHALLENGE_REASON",
+      "EXCLUDED_MISSING_EVIDENCE_SENTINEL",
+      "EXCLUDED_UNSUPPORTED_SENTINEL",
+      "EXCLUDED_ADDITIONAL_RISK_SENTINEL",
+      "EXCLUDED_REQUIRED_CORRECTION_SENTINEL",
+      "EXCLUDED_RESIDUAL_RISK_SENTINEL",
+    ]) {
+      expect(payload.body).not.toContain(sentinel)
+    }
+  })
 })
 
 describe("GitHub remediation adapter", () => {
@@ -410,6 +500,160 @@ describe("GitHub remediation adapter", () => {
       { code: "github_http_failed" },
     )
   })
+
+  it("handles timeouts, network failures, invalid/oversized responses and constructor validation", async () => {
+    const token = "secret-token-value"
+    try {
+      new HttpGitHubRemediationClient({
+        token,
+        repository: "bad repo",
+        timeoutMs: 1000,
+        fetchImpl: vi.fn() as unknown as typeof fetch,
+      })
+      throw new Error("expected repository validation error")
+    } catch (error) {
+      expect(error).toMatchObject({ code: "github_repository_invalid" })
+    }
+    try {
+      new HttpGitHubRemediationClient({
+        token: "invalid token",
+        repository: "Oludammy2030/Hivorr",
+        timeoutMs: 1000,
+        fetchImpl: vi.fn() as unknown as typeof fetch,
+      })
+      throw new Error("expected token validation error")
+    } catch (error) {
+      expect(error).toMatchObject({ code: "github_token_invalid" })
+    }
+
+    const timeoutClient = new HttpGitHubRemediationClient({
+      token,
+      repository: "Oludammy2030/Hivorr",
+      timeoutMs: 1000,
+      fetchImpl: (async () => {
+        throw Object.assign(new Error("timed out"), { name: "TimeoutError" })
+      }) as typeof fetch,
+    })
+    await expect(timeoutClient.findIssueByMarker(requestRow.github_marker)).rejects.toMatchObject({
+      code: "github_timeout",
+    })
+
+    const networkClient = new HttpGitHubRemediationClient({
+      token,
+      repository: "Oludammy2030/Hivorr",
+      timeoutMs: 1000,
+      fetchImpl: (async () => {
+        throw new Error(`network failed for ${token}`)
+      }) as typeof fetch,
+    })
+    await expect(
+      networkClient.findIssueByMarker(requestRow.github_marker).catch((error: unknown) => {
+        expect(String(error)).not.toContain(token)
+        throw error
+      }),
+    ).rejects.toMatchObject({ code: "github_network_failed" })
+
+    const invalidJsonClient = new HttpGitHubRemediationClient({
+      token,
+      repository: "Oludammy2030/Hivorr",
+      timeoutMs: 1000,
+      fetchImpl: (async () => new Response("{not json", { status: 200 })) as typeof fetch,
+    })
+    await expect(
+      invalidJsonClient.findIssueByMarker(requestRow.github_marker),
+    ).rejects.toMatchObject({ code: "github_response_invalid" })
+
+    const oversizedClient = new HttpGitHubRemediationClient({
+      token,
+      repository: "Oludammy2030/Hivorr",
+      timeoutMs: 1000,
+      fetchImpl: (async () =>
+        new Response(`"${"a".repeat(2_100_000)}"`, { status: 200 })) as typeof fetch,
+    })
+    await expect(oversizedClient.findIssueByMarker(requestRow.github_marker)).rejects.toMatchObject(
+      { code: "github_response_too_large" },
+    )
+
+    const nonArrayFallback = new HttpGitHubRemediationClient({
+      token,
+      repository: "Oludammy2030/Hivorr",
+      timeoutMs: 1000,
+      fetchImpl: (async (url: unknown) =>
+        String(url).includes("/search/issues")
+          ? jsonResponse({ items: [] })
+          : jsonResponse({ message: "not an array" })) as typeof fetch,
+    })
+    await expect(
+      nonArrayFallback.findIssueByMarker(requestRow.github_marker),
+    ).rejects.toMatchObject({ code: "github_response_invalid" })
+
+    const wrongRepositoryIssue = new HttpGitHubRemediationClient({
+      token,
+      repository: "Oludammy2030/Hivorr",
+      timeoutMs: 1000,
+      fetchImpl: (async (url: unknown) =>
+        String(url).includes("/search/issues")
+          ? jsonResponse({
+              items: [
+                {
+                  number: 1,
+                  title: "x",
+                  html_url: "https://github.com/other/repo/issues/1",
+                  state: "open",
+                  body: requestRow.github_marker,
+                },
+              ],
+            })
+          : jsonResponse([])) as typeof fetch,
+    })
+    await expect(
+      wrongRepositoryIssue.findIssueByMarker(requestRow.github_marker),
+    ).resolves.toBeNull()
+    const wrongRepositoryCreate = new HttpGitHubRemediationClient({
+      token,
+      repository: "Oludammy2030/Hivorr",
+      timeoutMs: 1000,
+      fetchImpl: (async () =>
+        jsonResponse(
+          {
+            number: 1,
+            title: "x",
+            html_url: "https://github.com/other/repo/issues/1",
+            state: "open",
+            body: "body",
+          },
+          201,
+        )) as typeof fetch,
+    })
+    await expect(
+      wrongRepositoryCreate.createIssue({
+        title: "Security remediation: test",
+        body: "A sufficiently detailed remediation body.",
+        labels: ["security-remediation"],
+      }),
+    ).rejects.toMatchObject({ code: "github_response_invalid" })
+
+    const rateClient = new HttpGitHubRemediationClient({
+      token,
+      repository: "Oludammy2030/Hivorr",
+      timeoutMs: 1000,
+      fetchImpl: (async () =>
+        new Response("{}", { status: 403, headers: { "retry-after": "60" } })) as typeof fetch,
+    })
+    try {
+      await rateClient.findIssueByMarker(requestRow.github_marker)
+      throw new Error("expected rate limit error")
+    } catch (error) {
+      expect(error).toMatchObject({ code: "github_rate_limited", retryAfterSeconds: 60 })
+    }
+    await expect(
+      new UnconfiguredGitHubRemediationClient().createIssue({
+        title: "Security remediation: test",
+        body: "A sufficiently detailed remediation body.",
+        labels: ["security-remediation"],
+      }),
+    ).rejects.toMatchObject({ code: "github_not_configured" })
+  })
 })
 
 describe("SecurityRemediationWorker", () => {
@@ -551,6 +795,75 @@ describe("SecurityRemediationWorker", () => {
     )
   })
 
+  it("records search failures, unexpected errors and long codes without creating issues", async () => {
+    const searchFailure = createHarness()
+    searchFailure.findIssueByMarker.mockRejectedValueOnce(new GitHubError("github_timeout"))
+    await expect(searchFailure.worker.runOnce()).resolves.toEqual({
+      claimed: 1,
+      created: 0,
+      linkedExisting: 0,
+      failed: 1,
+    })
+    expect(searchFailure.createIssue).not.toHaveBeenCalled()
+    expect(searchFailure.completeRequest).toHaveBeenCalledWith({
+      requestId: REQUEST_ID,
+      outcome: "failed",
+      issueNumber: null,
+      issueUrl: null,
+      errorCode: "github_timeout",
+    })
+
+    const unexpected = createHarness({ createError: new Error("unexpected failure") })
+    await unexpected.worker.runOnce()
+    expect(unexpected.completeRequest).toHaveBeenCalledWith(
+      expect.objectContaining({ errorCode: "github_unexpected_error" }),
+    )
+    const longCode = "x".repeat(150)
+    const truncated = createHarness({ createError: new GitHubError(longCode) })
+    await truncated.worker.runOnce()
+    expect(truncated.completeRequest).toHaveBeenCalledWith(
+      expect.objectContaining({ errorCode: "x".repeat(100) }),
+    )
+  })
+
+  it("relinks an existing issue after a completion failure instead of creating a duplicate", async () => {
+    const harness = createHarness()
+    harness.completeRequest.mockRejectedValue(new Error("completion unavailable"))
+    await expect(harness.worker.runOnce()).resolves.toEqual({
+      claimed: 1,
+      created: 0,
+      linkedExisting: 0,
+      failed: 1,
+    })
+    expect(harness.createIssue).toHaveBeenCalledTimes(1)
+    expect(harness.logger.error).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "security.remediation_complete_failed" }),
+    )
+
+    harness.completeRequest.mockResolvedValue(requestRow)
+    harness.findIssueByMarker.mockResolvedValue({
+      number: 77,
+      title: requestRow.title,
+      htmlUrl: "https://github.com/Oludammy2030/Hivorr/issues/77",
+      state: "open",
+      body: requestRow.body,
+    })
+    await expect(harness.worker.runOnce()).resolves.toEqual({
+      claimed: 1,
+      created: 0,
+      linkedExisting: 1,
+      failed: 0,
+    })
+    expect(harness.createIssue).toHaveBeenCalledTimes(1)
+    expect(harness.completeRequest).toHaveBeenLastCalledWith({
+      requestId: REQUEST_ID,
+      outcome: "linked_existing",
+      issueNumber: 77,
+      issueUrl: "https://github.com/Oludammy2030/Hivorr/issues/77",
+      errorCode: null,
+    })
+  })
+
   it("does nothing when the client is unconfigured", async () => {
     const repository = { claimRequests: vi.fn(), completeRequest: vi.fn() }
     const worker = new SecurityRemediationWorker(
@@ -572,11 +885,12 @@ describe("SecurityRemediationWorker", () => {
   })
 })
 
-function request(): FastifyRequest {
+function request(audience = "control"): FastifyRequest {
+  const cookie = audience === "control" ? "__Host-hivorr_control_sid" : "__Host-hivorr_app_sid"
   return {
-    audience: "control",
+    audience,
     headers: { "user-agent": "vitest" },
-    cookies: { "__Host-hivorr_control_sid": "session-token" },
+    cookies: { [cookie]: "session-token" },
     query: {},
     id: "request-phase7",
     correlationId: "corr-phase7",
@@ -588,7 +902,7 @@ function request(): FastifyRequest {
 }
 
 describe("SecurityController Phase 7 remediation gating", () => {
-  function controllerHarness(permissions: readonly string[]) {
+  function controllerHarness(permissions: readonly string[], denials: readonly string[] = []) {
     const serviceRequest = vi.fn(async () => ({ id: REQUEST_ID, status: "pending" }))
     const serviceList = vi.fn(async () => ({
       generatedAt: NOW,
@@ -621,7 +935,16 @@ describe("SecurityController Phase 7 remediation gating", () => {
           })),
         }
       }
-      if (sql.includes("from admin.access_denials")) return { rows: [] }
+      if (sql.includes("from admin.access_denials")) {
+        return {
+          rows: denials.map((permission) => ({
+            permission_key: permission,
+            scope_type: "platform",
+            scope_id: null,
+            expires_at: null,
+          })),
+        }
+      }
       throw new Error(`unexpected query: ${sql.slice(0, 80)}`)
     })
     const database = {
@@ -683,6 +1006,100 @@ describe("SecurityController Phase 7 remediation gating", () => {
       INCIDENT_ID,
       expect.objectContaining({ audience: "control" }),
     )
+    await expect(
+      authorized.controller.listRemediationIssues(INCIDENT_ID, request()),
+    ).resolves.toMatchObject({ incidentId: INCIDENT_ID })
+    await expect(
+      authorized.controller.getRemediationIssue(REQUEST_ID, request()),
+    ).resolves.toMatchObject({ request: { id: REQUEST_ID } })
+    expect(authorized.serviceList).toHaveBeenCalledWith(
+      { accountId: ACCOUNT_ID, userId: USER_ID },
+      INCIDENT_ID,
+      expect.objectContaining({ audience: "control" }),
+    )
+    expect(authorized.serviceGet).toHaveBeenCalledWith(
+      { accountId: ACCOUNT_ID, userId: USER_ID },
+      REQUEST_ID,
+      expect.objectContaining({ audience: "control" }),
+    )
+    expect(authorized.serviceRetry).toHaveBeenCalledWith(
+      { accountId: ACCOUNT_ID, userId: USER_ID },
+      REQUEST_ID,
+      expect.objectContaining({ audience: "control" }),
+    )
+  })
+
+  it("rejects wrong audience and denials, propagates errors and rate limits remediation requests", async () => {
+    const wrongAudience = controllerHarness(["admin.security.remediation", "admin.security.read"])
+    await expect(
+      wrongAudience.controller.requestRemediationIssue(INCIDENT_ID, request("app")),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" })
+    await expect(
+      wrongAudience.controller.listRemediationIssues(INCIDENT_ID, request("app")),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" })
+    await expect(
+      wrongAudience.controller.getRemediationIssue(REQUEST_ID, request("app")),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" })
+    await expect(
+      wrongAudience.controller.retryRemediationIssue(REQUEST_ID, request("app")),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" })
+
+    const denied = controllerHarness(
+      ["admin.security.remediation", "admin.security.read"],
+      ["admin.security.remediation", "admin.security.read"],
+    )
+    await expect(
+      denied.controller.requestRemediationIssue(INCIDENT_ID, request()),
+    ).rejects.toMatchObject({ code: "FORBIDDEN", statusCode: 403 })
+    await expect(
+      denied.controller.listRemediationIssues(INCIDENT_ID, request()),
+    ).rejects.toMatchObject({ code: "FORBIDDEN", statusCode: 403 })
+    expect(denied.serviceRequest).not.toHaveBeenCalled()
+    expect(denied.serviceList).not.toHaveBeenCalled()
+
+    const errors = controllerHarness(["admin.security.remediation", "admin.security.read"])
+    errors.serviceRequest.mockRejectedValueOnce(
+      Object.assign(new Error("conflict"), { code: "CONFLICT", statusCode: 409 }),
+    )
+    errors.serviceList.mockRejectedValueOnce(
+      Object.assign(new Error("not found"), { code: "NOT_FOUND", statusCode: 404 }),
+    )
+    errors.serviceGet.mockRejectedValueOnce(
+      Object.assign(new Error("validation"), { code: "VALIDATION_FAILED", statusCode: 400 }),
+    )
+    errors.serviceRetry.mockRejectedValueOnce(
+      Object.assign(new Error("conflict"), { code: "CONFLICT", statusCode: 409 }),
+    )
+    await expect(
+      errors.controller.requestRemediationIssue(INCIDENT_ID, request()),
+    ).rejects.toMatchObject({ code: "CONFLICT", statusCode: 409 })
+    await expect(
+      errors.controller.listRemediationIssues(INCIDENT_ID, request()),
+    ).rejects.toMatchObject({ code: "NOT_FOUND", statusCode: 404 })
+    await expect(
+      errors.controller.getRemediationIssue(REQUEST_ID, request()),
+    ).rejects.toMatchObject({ code: "VALIDATION_FAILED", statusCode: 400 })
+    await expect(
+      errors.controller.retryRemediationIssue(REQUEST_ID, request()),
+    ).rejects.toMatchObject({ code: "CONFLICT", statusCode: 409 })
+
+    const rateReader = controllerHarness(["admin.security.read"])
+    for (let index = 0; index < 60; index += 1) {
+      await rateReader.controller.listRemediationIssues(INCIDENT_ID, request())
+    }
+    await expect(
+      rateReader.controller.listRemediationIssues(INCIDENT_ID, request()),
+    ).rejects.toMatchObject({ code: "RATE_LIMITED", statusCode: 429 })
+    const rateWriter = controllerHarness(["admin.security.remediation", "admin.security.read"])
+    for (let index = 0; index < 30; index += 1) {
+      await rateWriter.controller.requestRemediationIssue(INCIDENT_ID, request())
+    }
+    await expect(
+      rateWriter.controller.requestRemediationIssue(INCIDENT_ID, request()),
+    ).rejects.toMatchObject({ code: "RATE_LIMITED", statusCode: 429 })
+    await expect(
+      rateWriter.controller.retryRemediationIssue(REQUEST_ID, request()),
+    ).rejects.toMatchObject({ code: "RATE_LIMITED", statusCode: 429 })
   })
 })
 
@@ -724,9 +1141,43 @@ describe("Phase 7 configuration fail-closed behavior", () => {
       "worker",
     )
     expect(invalidToken.enabled).toBe(false)
+
+    const missingRepository = parseSecurityGithubConfig({ SECURITY_GITHUB_TOKEN: token }, "worker")
+    expect(missingRepository.enabled).toBe(false)
+
+    const blankValues = parseSecurityGithubConfig(
+      {
+        SECURITY_GITHUB_REPOSITORY: "   ",
+        SECURITY_GITHUB_TOKEN: " ",
+      },
+      "worker",
+    )
+    expect(blankValues.enabled).toBe(false)
+
+    const invalidTuning = parseSecurityGithubConfig(
+      {
+        SECURITY_GITHUB_REPOSITORY: "Oludammy2030/Hivorr",
+        SECURITY_GITHUB_TOKEN: token,
+        SECURITY_GITHUB_POLL_INTERVAL_MS: "100",
+      },
+      "worker",
+    )
+    expect(invalidTuning.enabled).toBe(false)
   })
 
   it("enables only for a fully valid worker configuration and bounds tuning values", () => {
+    const defaults = parseSecurityGithubConfig(
+      {
+        SECURITY_GITHUB_REPOSITORY: "Oludammy2030/Hivorr",
+        SECURITY_GITHUB_TOKEN: token,
+      },
+      "worker",
+    )
+    expect(defaults).toMatchObject({
+      enabled: true,
+      pollIntervalMs: 60000,
+      requestTimeoutMs: 10000,
+    })
     const enabled = parseSecurityGithubConfig(
       {
         SECURITY_GITHUB_REPOSITORY: "Oludammy2030/Hivorr",
@@ -742,6 +1193,21 @@ describe("Phase 7 configuration fail-closed behavior", () => {
       token,
       pollIntervalMs: 120000,
       requestTimeoutMs: 5000,
+    })
+    const contract = JSON.parse(readFileSync("config/configuration-contract.json", "utf8")) as {
+      keys: { name: string; source: string; classification: string; requiredIn: string[] }[]
+    }
+    expect(contract.keys.find((entry) => entry.name === "SECURITY_GITHUB_TOKEN")).toMatchObject({
+      source: "config",
+      classification: "secret",
+      requiredIn: [],
+    })
+    expect(
+      contract.keys.find((entry) => entry.name === "SECURITY_GITHUB_REPOSITORY"),
+    ).toMatchObject({
+      source: "config",
+      classification: "public",
+      requiredIn: [],
     })
   })
 })
@@ -805,6 +1271,7 @@ describe("SecurityService Phase 7 remediation foundation", () => {
     readonly retryRow?: typeof remediationRow
     readonly retryError?: { readonly code: string; readonly message: string }
     readonly listRows?: readonly (typeof remediationRow)[]
+    readonly readRow?: typeof remediationRow | null
     readonly attemptRows?: readonly Record<string, unknown>[]
   }) {
     const auditCalls: unknown[][] = []
@@ -876,7 +1343,8 @@ describe("SecurityService Phase 7 remediation foundation", () => {
         return { rows: options?.listRows ?? [remediationRow] }
       }
       if (sql.includes("from security.remediation_issue_requests where id = $1")) {
-        return { rows: [options?.requestRow ?? remediationRow] }
+        if (options?.readRow === null) return { rows: [] }
+        return { rows: [options?.readRow ?? options?.requestRow ?? remediationRow] }
       }
       throw new Error(`unexpected query: ${sql.slice(0, 120)}`)
     })
@@ -926,6 +1394,12 @@ describe("SecurityService Phase 7 remediation foundation", () => {
     expect(harness.appendEventCalls).toHaveLength(1)
     const event = JSON.parse(String(harness.appendEventCalls[0]?.[0])) as Record<string, unknown>
     expect(event.eventType).toBe("security.remediation_issue_requested")
+    expect(JSON.stringify(harness.auditCalls)).not.toContain("Denied probing")
+    expect(JSON.stringify(harness.auditCalls)).not.toContain(
+      "A detailed screened remediation body.",
+    )
+    expect(JSON.stringify(event)).not.toContain("Denied probing")
+    expect(JSON.stringify(event)).not.toContain("A detailed screened remediation body.")
   })
 
   it("rejects ineligible incidents, missing/unaccepted reviews and sensitive payloads before the DB request", async () => {
@@ -1071,5 +1545,138 @@ describe("SecurityService Phase 7 remediation foundation", () => {
         String(call[0]).includes("security.remediation_issue_retry_requested"),
       ),
     ).toBe(true)
+  })
+
+  it("accepts every approved post-review incident state and rejects invalid ids/missing records", async () => {
+    for (const state of [
+      "REVIEW_ACCEPTED",
+      "REMEDIATION_INITIATED",
+      "REMEDIATION_VERIFIED",
+      "INCIDENT_RESOLVED",
+      "INCIDENT_CLOSED",
+    ]) {
+      const harness = remediationServiceHarness({ incidentState: state })
+      await expect(
+        harness.service.requestRemediationIssue(
+          { accountId: ACCOUNT_ID, userId: USER_ID },
+          INCIDENT_ID,
+          context,
+        ),
+      ).resolves.toMatchObject({ id: REQUEST_ID })
+    }
+    for (const invalid of ["not-a-uuid", "11111111-1111-4111-8111-11111111111z"]) {
+      const harness = remediationServiceHarness()
+      await expect(
+        harness.service.requestRemediationIssue(
+          { accountId: ACCOUNT_ID, userId: USER_ID },
+          invalid,
+          context,
+        ),
+      ).rejects.toMatchObject({ code: "VALIDATION_FAILED", statusCode: 400 })
+      await expect(
+        harness.service.listRemediationIssues(
+          { accountId: ACCOUNT_ID, userId: USER_ID },
+          invalid,
+          context,
+        ),
+      ).rejects.toMatchObject({ code: "VALIDATION_FAILED", statusCode: 400 })
+      await expect(
+        harness.service.getRemediationIssue(
+          { accountId: ACCOUNT_ID, userId: USER_ID },
+          invalid,
+          context,
+        ),
+      ).rejects.toMatchObject({ code: "VALIDATION_FAILED", statusCode: 400 })
+      await expect(
+        harness.service.retryRemediationIssue(
+          { accountId: ACCOUNT_ID, userId: USER_ID },
+          invalid,
+          context,
+        ),
+      ).rejects.toMatchObject({ code: "VALIDATION_FAILED", statusCode: 400 })
+    }
+    const missingIncident = remediationServiceHarness({ incident: null })
+    await expect(
+      missingIncident.service.requestRemediationIssue(
+        { accountId: ACCOUNT_ID, userId: USER_ID },
+        INCIDENT_ID,
+        context,
+      ),
+    ).rejects.toMatchObject({ code: "NOT_FOUND", statusCode: 404 })
+    await expect(
+      missingIncident.service.listRemediationIssues(
+        { accountId: ACCOUNT_ID, userId: USER_ID },
+        INCIDENT_ID,
+        context,
+      ),
+    ).rejects.toMatchObject({ code: "NOT_FOUND", statusCode: 404 })
+    const missingRequest = remediationServiceHarness({ readRow: null })
+    await expect(
+      missingRequest.service.getRemediationIssue(
+        { accountId: ACCOUNT_ID, userId: USER_ID },
+        REQUEST_ID,
+        context,
+      ),
+    ).rejects.toMatchObject({ code: "NOT_FOUND", statusCode: 404 })
+  })
+
+  it("maps every remediation DB error marker to a deterministic API error", async () => {
+    const digest = remediationServiceHarness({
+      requestError: { code: "22023", message: "security_remediation_digest_mismatch" },
+    })
+    await expect(
+      digest.service.requestRemediationIssue(
+        { accountId: ACCOUNT_ID, userId: USER_ID },
+        INCIDENT_ID,
+        context,
+      ),
+    ).rejects.toMatchObject({
+      code: "VALIDATION_FAILED",
+      statusCode: 400,
+      message: expect.stringContaining("digest"),
+    })
+    const payload = remediationServiceHarness({
+      requestError: { code: "22023", message: "security_remediation_payload_invalid" },
+    })
+    await expect(
+      payload.service.requestRemediationIssue(
+        { accountId: ACCOUNT_ID, userId: USER_ID },
+        INCIDENT_ID,
+        context,
+      ),
+    ).rejects.toMatchObject({
+      code: "VALIDATION_FAILED",
+      statusCode: 400,
+      message: expect.stringContaining("payload"),
+    })
+    for (const marker of [
+      "security_remediation_incident_ineligible",
+      "security_remediation_review_required",
+    ]) {
+      const conflict = remediationServiceHarness({
+        requestError: { code: "23514", message: marker },
+      })
+      await expect(
+        conflict.service.requestRemediationIssue(
+          { accountId: ACCOUNT_ID, userId: USER_ID },
+          INCIDENT_ID,
+          context,
+        ),
+      ).rejects.toMatchObject({
+        code: "CONFLICT",
+        statusCode: 409,
+        message: expect.stringContaining("not eligible"),
+      })
+    }
+    const notFound = remediationServiceHarness({
+      retryError: { code: "P0002", message: "security_remediation_request_not_found" },
+    })
+    await expect(
+      notFound.service.retryRemediationIssue(
+        { accountId: ACCOUNT_ID, userId: USER_ID },
+        REQUEST_ID,
+        context,
+      ),
+    ).rejects.toMatchObject({ code: "NOT_FOUND", statusCode: 404 })
   })
 })

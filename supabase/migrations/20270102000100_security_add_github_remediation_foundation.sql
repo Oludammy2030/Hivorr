@@ -38,6 +38,7 @@ create table security.remediation_issue_requests (
       or (
         length(github_issue_url) between 20 and 500
         and github_issue_url ~ '^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/issues/[0-9]+$'
+        and position('..' in github_issue_url) = 0
         and github_issue_url !~ '[[:cntrl:]]'
       )
     ),
@@ -80,6 +81,7 @@ create table security.remediation_issue_attempts (
       or (
         length(github_issue_url) between 20 and 500
         and github_issue_url ~ '^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/issues/[0-9]+$'
+        and position('..' in github_issue_url) = 0
       )
     ),
   error_code text
@@ -542,6 +544,7 @@ begin
        or p_issue_url is null
        or length(p_issue_url) not between 20 and 500
        or p_issue_url !~ '^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/issues/[0-9]+$'
+       or position('..' in p_issue_url) > 0
        or p_issue_url ~ '[[:cntrl:]]'
        or p_error_code is not null then
       raise exception 'security_remediation_result_invalid' using errcode = '22023';

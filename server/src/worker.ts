@@ -259,7 +259,7 @@ async function bootstrap(): Promise<void> {
             pollIntervalMs: config.securityGithub.pollIntervalMs,
             leaseSeconds: Math.max(
               60,
-              Math.ceil((config.securityGithub.requestTimeoutMs * 2 + 30_000) / 1000),
+              Math.ceil((config.securityGithub.requestTimeoutMs * 3 + 30_000) / 1000),
             ),
             logger: outboxLogger,
           },

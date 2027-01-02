@@ -208,10 +208,6 @@ export function remediationPayloadSemanticError(payload: {
   if (payload.title.includes("hivorr-remediation:")) {
     return "The remediation issue title must not contain a remediation marker."
   }
-  const markerOccurrences = payload.body.split("hivorr-remediation:").length - 1
-  if (markerOccurrences > 1) {
-    return "The remediation issue body must not contain embedded remediation markers."
-  }
   if (!payload.title.startsWith("Security remediation:")) {
     return "The remediation issue title must use the approved remediation template."
   }
@@ -220,6 +216,13 @@ export function remediationPayloadSemanticError(payload: {
   for (const line of payload.body.split("\n")) {
     const lineProblem = securitySensitiveValueError(line)
     if (lineProblem) return lineProblem
+  }
+  const markerOccurrences = payload.body.split("hivorr-remediation:").length - 1
+  if (markerOccurrences === 0) {
+    return "The remediation issue body must include the remediation marker."
+  }
+  if (markerOccurrences > 1) {
+    return "The remediation issue body must not contain embedded remediation markers."
   }
   return null
 }

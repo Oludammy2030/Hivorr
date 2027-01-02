@@ -6718,8 +6718,7 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
     id: "retrySecurityRemediationIssue",
     method: "post",
     path: "/v1/control/security/remediation-issues/{issueId}/retry",
-    summary:
-      "Requeue a pending or failed remediation issue request for another bounded worker attempt",
+    summary: "Requeue a failed remediation issue request for another bounded worker attempt",
     tag: "security",
     audience: ["control"],
     pathParams: ["issueId"],
@@ -6727,7 +6726,7 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
       {
         status: 200,
         description:
-          "The requeued remediation issue request; only pending/failed requests can be retried; prior attempts are preserved; requires admin.security.remediation and admin.security.read; audited and rate limited; no synchronous GitHub call is made",
+          "The requeued remediation issue request; only failed requests below the attempt cap can be retried; prior attempts are preserved; requires admin.security.remediation and admin.security.read; audited and rate limited; no synchronous GitHub call is made",
         schema: remediationIssueRequestViewResponse,
       },
     ],

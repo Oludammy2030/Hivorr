@@ -477,10 +477,17 @@ changes.
   `POST/GET /v1/control/security/incidents/{id}/remediation-issues`,
   `GET /v1/control/security/remediation-issues/{issueId}` and
   `POST /v1/control/security/remediation-issues/{issueId}/retry`.
-- The security remediation worker processes requests asynchronously with leases (`SKIP LOCKED`),
-  search-before-create dedupe via the hidden marker, bounded automatic retries/backoff and explicit
-  manual retry for pending/failed requests. Every attempt/result is recorded; failures remain
-  visible and never alter incident state; GitHub issue closure never closes an incident.
+- The security remediation worker processes requests asynchronously with leases (`SKIP LOCKED`,
+  one request per lease), search-before-create dedupe via the hidden marker, bounded automatic
+  retries/backoff (attempts 1-5; expired leases count as failed attempts) and explicit manual retry
+  for failed requests below the attempt cap (each manual retry allows one additional bounded
+  attempt). Every attempt/result is recorded as an immutable attempt row and security event;
+  failures remain visible and never alter incident state; GitHub issue closure never closes an
+  incident. The labelled-issue fallback lookup after an indexed-search miss inspects the first 100
+  `security-remediation` issues without pagination; ensure the `security-remediation` label exists
+  in the repository during credential provisioning, and revisit pagination if labelled issue volume
+  grows beyond that bound. Screening is deterministic pattern-based defence, not a general DLP
+  guarantee; confirm repository visibility/PII expectations before credential activation.
 - The worker is disabled/fail-closed unless separate worker-only config keys
   `SECURITY_GITHUB_REPOSITORY` and `SECURITY_GITHUB_TOKEN` are set (`SECURITY_GITHUB_POLL_INTERVAL_MS`,
   `SECURITY_GITHUB_REQUEST_TIMEOUT_MS` optional). The token must be a dedicated least-privilege
