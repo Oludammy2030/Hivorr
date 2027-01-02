@@ -25,7 +25,7 @@ export const PAYSTACK_WEBHOOK_RATE_LIMIT = { windowMs: 60_000, max: 120 } as con
 @Controller("webhooks")
 @Audience("public")
 export class PaystackWebhookController {
-  private readonly limiter = new FixedWindowRateLimiter("paystack.webhook")
+  private readonly limiter = new FixedWindowRateLimiter("rate:paystack.webhook")
 
   constructor(
     @Inject(DepositPostingService)

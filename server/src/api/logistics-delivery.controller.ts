@@ -40,7 +40,7 @@ const LIMITS = {
 @Controller("logistics/deliveries")
 @Audience("app")
 export class LogisticsDeliveryController {
-  private readonly limiter = new FixedWindowRateLimiter("logistics.delivery")
+  private readonly limiter = new FixedWindowRateLimiter("rate:logistics.delivery")
 
   constructor(
     @Inject(IdentityService) private readonly identity: IdentityService,

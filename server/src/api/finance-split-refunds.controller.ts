@@ -26,7 +26,7 @@ const LIMITS = {
 
 @Controller("control/finance")
 export class FinanceSplitRefundsController {
-  private readonly limiter = new FixedWindowRateLimiter("finance.split-refunds")
+  private readonly limiter = new FixedWindowRateLimiter("rate:finance.split-refunds")
 
   constructor(
     @Inject(IdentityService) private readonly identity: IdentityService,

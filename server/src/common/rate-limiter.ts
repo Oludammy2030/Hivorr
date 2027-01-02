@@ -51,9 +51,9 @@ export class FixedWindowRateLimiter {
 
   /**
    * `scope` namespaces the limiter's buckets. It must be stable per endpoint
-   * owner across API instances (for example "market.orders" or "identity") so
-   * shared-store counters remain isolated between controllers while matching
-   * the same controller on different instances.
+   * owner across API instances (for example rate:market.orders or
+   * rate:identity) so shared-store counters remain isolated between
+   * controllers while matching the same controller on different instances.
    */
   constructor(scope: string, maxBuckets = 10_000, store?: RateLimitStore) {
     this.scope = scope

@@ -25,7 +25,7 @@ const LIMITS = {
 @Controller("market/analytics")
 @Audience("app")
 export class MarketAnalyticsController {
-  private readonly limiter = new FixedWindowRateLimiter("market.analytics")
+  private readonly limiter = new FixedWindowRateLimiter("rate:market.analytics")
 
   constructor(
     @Inject(IdentityService) private readonly identity: IdentityService,

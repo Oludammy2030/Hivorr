@@ -23,7 +23,7 @@ const LIMITS = {
 
 @Controller()
 export class ServicesEarningsController {
-  private readonly limiter = new FixedWindowRateLimiter("services.earnings")
+  private readonly limiter = new FixedWindowRateLimiter("rate:services.earnings")
 
   constructor(
     @Inject(IdentityService) private readonly identity: IdentityService,

@@ -32,7 +32,7 @@ const LIMITS = {
 
 @Controller()
 export class CommerceRatingsController {
-  private readonly limiter = new FixedWindowRateLimiter("commerce.ratings")
+  private readonly limiter = new FixedWindowRateLimiter("rate:commerce.ratings")
 
   constructor(
     @Inject(IdentityService) private readonly identity: IdentityService,

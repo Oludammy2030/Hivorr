@@ -250,7 +250,7 @@ function isUniqueViolation(error: unknown): boolean {
 
 @Injectable()
 export class IdentityService {
-  private readonly limiter = new FixedWindowRateLimiter("identity")
+  private readonly limiter = new FixedWindowRateLimiter("rate:identity")
 
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,

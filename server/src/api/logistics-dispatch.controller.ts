@@ -25,7 +25,7 @@ const LIMITS = {
 @Controller("logistics/dispatch")
 @Audience("app")
 export class LogisticsDispatchController {
-  private readonly limiter = new FixedWindowRateLimiter("logistics.dispatch")
+  private readonly limiter = new FixedWindowRateLimiter("rate:logistics.dispatch")
 
   constructor(
     @Inject(IdentityService) private readonly identity: IdentityService,

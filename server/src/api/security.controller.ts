@@ -60,7 +60,7 @@ const LIMITS = {
 @Controller("control/security")
 @Audience("control")
 export class SecurityController {
-  private readonly limiter = new FixedWindowRateLimiter("security")
+  private readonly limiter = new FixedWindowRateLimiter("rate:security")
 
   constructor(
     @Inject(IdentityService) private readonly identity: IdentityService,

@@ -32,7 +32,7 @@ function ifMatchHeader(request: FastifyRequest): string | undefined {
 @Controller("market/seller")
 @Audience("app")
 export class MarketInvoicesController {
-  private readonly limiter = new FixedWindowRateLimiter("market.invoices")
+  private readonly limiter = new FixedWindowRateLimiter("rate:market.invoices")
 
   constructor(
     @Inject(IdentityService) private readonly identity: IdentityService,
