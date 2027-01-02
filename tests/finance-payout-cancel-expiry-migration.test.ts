@@ -16,7 +16,7 @@ const describeIntegration = baseUrl ? describe : describe.skip
 vi.setConfig({ testTimeout: 120_000 })
 
 const databaseName = `hivorr_payout_expiry_migration_test_${Date.now()}`
-const MIGRATION_FILE = "20261230001100_finance_alter_payout_request_cancel_expiry.sql"
+const MIGRATION_FILE = "20270101000400_finance_alter_payout_request_cancel_expiry.sql"
 
 let admin: Client
 let db: Client
