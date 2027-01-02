@@ -329,6 +329,9 @@ import {
   securityIncidentViewResponse,
   securityIncidentListResponse,
   securityIncidentTransitionListResponse,
+  remediationIssueRequestViewResponse,
+  remediationIssueRequestListResponse,
+  remediationIssueRequestDetailResponse,
   registerSecurityEvidenceRequest,
   securityEvidenceUploadRequest,
   securityEvidenceUploadResponse,
@@ -6653,6 +6656,78 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
         description:
           "The updated incident with one appended immutable transition row. Manual workflow transitions require admin.security.workflow and admin.security.read; investigation report completion requires admin.security.investigate; review-decision transitions require admin.security.review and bind to the latest validated report and OYE review decision. The 3-round bound is enforced, rejection/exhaustion requires human escalation, closure/reopen preserves history and no AI, notification or external state advances the incident.",
         schema: securityIncidentViewResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "requestSecurityRemediationIssue",
+    method: "post",
+    path: "/v1/control/security/incidents/{id}/remediation-issues",
+    summary: "Request a deterministic GitHub remediation issue for an accepted incident finding",
+    tag: "security",
+    audience: ["control"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 201,
+        description:
+          "An idempotent durable remediation issue request with a deterministic screened payload bound to the accepted report/review; requires admin.security.remediation and admin.security.read; audited and rate limited; no synchronous GitHub call is made (the restricted worker creates/links the issue)",
+        schema: remediationIssueRequestViewResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "listSecurityRemediationIssues",
+    method: "get",
+    path: "/v1/control/security/incidents/{id}/remediation-issues",
+    summary: "Read remediation issue requests and linked GitHub status for an incident",
+    tag: "security",
+    audience: ["control"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Newest-first bounded remediation issue requests with attempts/status/error visibility and linked GitHub issue references; requires admin.security.read; audited and rate limited",
+        schema: remediationIssueRequestListResponse,
+      },
+    ],
+    expected: [400, 403, 404, 429],
+  },
+  {
+    id: "getSecurityRemediationIssue",
+    method: "get",
+    path: "/v1/control/security/remediation-issues/{issueId}",
+    summary: "Read one remediation issue request with its immutable attempt history",
+    tag: "security",
+    audience: ["control"],
+    pathParams: ["issueId"],
+    success: [
+      {
+        status: 200,
+        description:
+          "One remediation issue request and bounded append-only attempt history; requires admin.security.read; audited and rate limited",
+        schema: remediationIssueRequestDetailResponse,
+      },
+    ],
+    expected: [400, 403, 404, 429],
+  },
+  {
+    id: "retrySecurityRemediationIssue",
+    method: "post",
+    path: "/v1/control/security/remediation-issues/{issueId}/retry",
+    summary: "Requeue a failed remediation issue request for another bounded worker attempt",
+    tag: "security",
+    audience: ["control"],
+    pathParams: ["issueId"],
+    success: [
+      {
+        status: 200,
+        description:
+          "The requeued remediation issue request; only failed requests below the attempt cap can be retried; prior attempts are preserved; requires admin.security.remediation and admin.security.read; audited and rate limited; no synchronous GitHub call is made",
+        schema: remediationIssueRequestViewResponse,
       },
     ],
     expected: [400, 403, 404, 409, 429],

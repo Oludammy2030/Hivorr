@@ -13,3 +13,12 @@ export type {
   GitHubWorkflowRun,
   HttpGitHubClientOptions,
 } from "./github.adapter"
+export {
+  HttpGitHubRemediationClient,
+  UnconfiguredGitHubRemediationClient,
+} from "./remediation.adapter"
+export type {
+  GitHubRemediationClient,
+  GitHubRemediationIssue,
+  HttpGitHubRemediationClientOptions,
+} from "./remediation.adapter"

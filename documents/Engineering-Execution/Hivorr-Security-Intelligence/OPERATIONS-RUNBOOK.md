@@ -454,6 +454,133 @@ only.
   after migration apply, revert code only; do not manually drop the new tables/functions or delete
   seeded capability rows.
 
+## Phase 7 GitHub remediation issue integration (HSI-007)
+
+Phase 7 adds durable, deterministic GitHub remediation issue requests for incidents with an
+`ACCEPTED` OYE review. It does not add code/PR/merge/deploy/security-settings writes, issue
+editing/closing/comments, AI calls, notifications, UI, blocking actions or production credential
+changes.
+
+- `security.remediation_issue_requests` stores an idempotent request linked to an eligible incident
+  (`REVIEW_ACCEPTED`, `REMEDIATION_INITIATED`, `REMEDIATION_VERIFIED`, `INCIDENT_RESOLVED`,
+  `INCIDENT_CLOSED`) and its accepted report/review, with a deterministic screened title/body,
+  SHA-256 payload digest, hidden dedupe marker, status (`pending`, `claimed`, `created`,
+  `linked_existing`, `failed`), attempts, error code and GitHub issue number/url when created.
+  `security.remediation_issue_attempts` is append-only immutable attempt history.
+- Payloads are built server-side from the validated report/review; request bodies cannot supply
+  arbitrary title/body/repository or token. Payloads are bounded and screened for secrets, raw IPv4,
+  email and bearer/JWT-style values at service and database boundaries. Issue labels are restricted
+  to `security-remediation`; repository is fixed from configuration.
+- New capability `admin.security.remediation` (founder and governance_admin only) plus
+  `admin.security.read` is required to request or retry; reads require `admin.security.read`.
+  Control-only audited/rate-limited endpoints:
+  `POST/GET /v1/control/security/incidents/{id}/remediation-issues`,
+  `GET /v1/control/security/remediation-issues/{issueId}` and
+  `POST /v1/control/security/remediation-issues/{issueId}/retry`.
+- The security remediation worker processes requests asynchronously with leases (`SKIP LOCKED`,
+  one request per lease), search-before-create dedupe via the hidden marker, bounded automatic
+  retries/backoff (attempts 1-5; expired leases count as failed attempts) and explicit manual retry
+  for failed requests below the attempt cap (each manual retry allows one additional bounded
+  attempt). Every attempt/result is recorded as an immutable attempt row and security event;
+  failures remain visible and never alter incident state; GitHub issue closure never closes an
+  incident. The labelled-issue fallback lookup after an indexed-search miss checks at most five
+  pages (up to 500) of `security-remediation` issues; ensure the `security-remediation` label exists
+  in the repository during credential provisioning, and revisit pagination if labelled issue volume
+  grows beyond that bound. The worker lease budget covers the worst-case search + five fallback
+  pages + create path. Screening is deterministic pattern-based defence, not a general DLP
+  guarantee; confirm repository visibility/PII expectations before credential activation.
+- The worker is disabled/fail-closed unless separate worker-only config keys
+  `SECURITY_GITHUB_REPOSITORY` and `SECURITY_GITHUB_TOKEN` are set (`SECURITY_GITHUB_POLL_INTERVAL_MS`,
+  `SECURITY_GITHUB_REQUEST_TIMEOUT_MS` optional). The token must be a dedicated least-privilege
+  GitHub credential scoped to `Oludammy2030/Hivorr` with minimum `issues: write` + `metadata: read`;
+  never reuse `ENGINEERING_GITHUB_TOKEN` or founder tokens. Credential issuance/activation in
+  staging/production is a separate founder/operator step; production rollout requires separate
+  approval.
+- Apply migration `20270102000200_security_add_github_remediation_foundation.sql` before deploying
+  code that uses the new endpoints; staging deploys auto-apply migrations. Post-deploy verify
+  definer ownership/search_path, table/attempt owners, enabled triggers, forced RLS,
+  `admin.security.remediation` seed roles, API select-only/execute grants and worker only having
+  execute on claim/complete functions; confirm the worker logs disabled when the credential is not
+  configured.
+
+### Credential provisioning and activation (manual operator step)
+
+The staging/production deploy workflows do not inject `SECURITY_GITHUB_*` automatically. Credential
+issuance and activation remain an explicit founder/operator step, worker-only, and never touch the
+API app or `ENGINEERING_GITHUB_TOKEN`.
+
+1. Create a dedicated fine-grained GitHub token (or GitHub App installation token equivalent)
+   scoped to `Oludammy2030/Hivorr` with only `issues: write` and `metadata: read`.
+2. Set the worker-only secrets (staging example; replace app and approval for production):
+   ```bash
+   fly secrets set --app hivorr-staging-worker --stage \
+     SECURITY_GITHUB_REPOSITORY=Oludammy2030/Hivorr \
+     SECURITY_GITHUB_TOKEN=<dedicated-token> \
+     SECURITY_GITHUB_POLL_INTERVAL_MS=60000 \
+     SECURITY_GITHUB_REQUEST_TIMEOUT_MS=10000
+   ```
+   Do not set these on `hivorr-staging-api`/`hivorr-production-api`; the API role ignores them and
+   the token must never reach API responses, logs or database rows.
+3. Redeploy/restart only the worker. Staging workflows scale `hivorr-staging-worker` to zero after
+   deployment; start it with `scripts/staging-start.ps1` (or `fly scale count 1 --app
+   hivorr-staging-worker --yes`) and confirm the worker log does **not** contain
+   `worker.security_remediation_disabled`. Production worker/scanner start remains a manual release
+   step.
+
+### Post-deploy verification and probe
+
+Run read-only checks as the migration/owner role (or an authorised operator):
+
+```sql
+-- Definer functions are approved owners with locked search_path.
+select p.proname, pg_get_userbyid(p.proowner) as owner, p.proconfig
+  from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+ where n.nspname = 'security'
+   and p.proname in ('request_remediation_issue', 'request_remediation_issue_retry',
+                     'claim_remediation_issue_requests', 'complete_remediation_issue_attempt'
+                     )
+ order by p.proname;
+
+-- Forced RLS and enabled remediation triggers.
+select relname, relrowsecurity, relforcerowsecurity
+  from pg_class c join pg_namespace n on n.oid = c.relnamespace
+ where n.nspname = 'security'
+   and relname in ('remediation_issue_requests', 'remediation_issue_attempts');
+select tgname, tgenabled
+  from pg_trigger t join pg_class c on c.oid = t.tgrelid
+  join pg_namespace n on n.oid = c.relnamespace
+ where n.nspname = 'security'
+   and c.relname in ('remediation_issue_requests', 'remediation_issue_attempts')
+ order by tgname;
+
+-- Capability seeded to founder/governance_admin only.
+select r.key from admin.role_permissions rp
+  join admin.roles r on r.id = rp.role_id
+ where rp.permission_key = 'admin.security.remediation';
+```
+
+Confirm `hivorr_api` has select-only table access plus execute on request/retry functions,
+`hivorr_worker` has execute only on claim/complete functions (plus `append_event`) and no direct
+table grants, `hivorr_readonly`/`public` have no remediation grants, and a newly inserted event
+`security.remediation_issue_*` appears after a worker attempt. Confirm the worker logs disabled
+when the credential is not configured.
+
+### Disable and rollback
+
+- **Disable GitHub writes immediately:** scale the worker to zero (`fly scale count 0 --app
+  hivorr-staging-worker --yes`) or remove the secrets (`fly secrets unset --app
+  hivorr-staging-worker --stage SECURITY_GITHUB_REPOSITORY SECURITY_GITHUB_TOKEN
+  SECURITY_GITHUB_POLL_INTERVAL_MS SECURITY_GITHUB_REQUEST_TIMEOUT_MS`) and restart the worker.
+  The worker is fail-closed and will log `worker.security_remediation_disabled`; existing requests
+  remain in their durable state and no GitHub call is made.
+- **Rollback API/code:** the migration is additive. Rolling API/worker code back leaves new tables
+  and functions unused; do not drop or truncate remediation tables/attempts (immutable audit
+  history). Restore the previous release image if needed and keep the migration applied; a future
+  forward migration handles any schema correction.
+- **Do not delete `security.remediation_issue_requests` or `security.remediation_issue_attempts`
+  rows** to clear failures; record manual retry/audit instead. Revoke the GitHub token at the
+  provider as the last step if the integration is retired.
+
 ## Limitations and open items
 
 - Retention values, deletion policy, legal-hold release procedure and

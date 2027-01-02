@@ -40,6 +40,8 @@ const CAPABILITY_LABELS: Readonly<Record<string, string>> = {
   "admin.security.review": "Submit independent reviews for validated investigation reports",
   "admin.security.workflow":
     "Create security incidents and apply deterministic workflow transitions",
+  "admin.security.remediation":
+    "Request and retry deterministic GitHub remediation issues for validated security incidents",
   "admin.report.read": "Read governance reports",
   "admin.report.export": "Export governance reports",
   "admin.partner.read": "See partner organisations",
