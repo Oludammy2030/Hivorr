@@ -526,6 +526,7 @@ describe("Paystack webhook intake", () => {
   let verifyCalls = 0
   let authorization: string | undefined
   let senderName: string | undefined = "KUTI SEMA"
+  let verifiedStatus = "success"
 
   beforeAll(async () => {
     server = createServer((request, response) => {
@@ -540,7 +541,7 @@ describe("Paystack webhook intake", () => {
               reference: "dep-1",
               amount: 5000,
               currency: "NGN",
-              status: "success",
+              status: verifiedStatus,
               paid_at: "2026-11-26T10:00:00.000Z",
               customer: { email: "user@example.com", customer_code: "CUS_1" },
               authorization: senderName === undefined ? {} : { sender_name: senderName },
@@ -741,6 +742,27 @@ describe("Paystack webhook intake", () => {
       expect(queueCalls).toEqual([[REFERENCE_ID, "payer_name_missing", null, null, "KUTI SEMA"]])
     } finally {
       senderName = "KUTI SEMA"
+    }
+  })
+
+  it("marks a provider-verified non-received deposit as terminal not_paid without collection or ledger work", async () => {
+    verifyCalls = 0
+    verifiedStatus = "failed"
+    try {
+      const { service, queries, ledgerCalls } = webhookHarness({
+        collection: { account_id: ACCOUNT_ID, owner_user_id: USER_ID },
+      })
+
+      await expect(service.processPaystackWebhook(Buffer.from(depositBody))).resolves.toEqual({
+        accepted: true,
+        posted: false,
+        reason: "not_paid",
+      })
+      expect(verifyCalls).toBe(1)
+      expect(queries.some((call) => call.text.includes("resolve_collection_account"))).toBe(false)
+      expect(ledgerCalls).toHaveLength(0)
+    } finally {
+      verifiedStatus = "success"
     }
   })
 

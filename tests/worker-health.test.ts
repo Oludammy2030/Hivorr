@@ -34,10 +34,13 @@ async function start(
       oldestPendingAt: string | null
     }>
   },
+  identity?: { workerId?: string; releaseSha?: string | null },
 ) {
   const server = await startWorkerHealthServer({
     repository: { health } as unknown as OutboxRepository,
     webhookInbox: webhookInbox as never,
+    ...(identity?.workerId ? { workerId: identity.workerId } : {}),
+    ...(identity?.releaseSha ? { releaseSha: identity.releaseSha } : {}),
     environment: "test",
     host: "127.0.0.1",
     port: 0,
@@ -117,6 +120,35 @@ describe("worker health endpoints", () => {
       "pending",
       "processing",
     ])
+  })
+
+  it("reports worker identity and release identity when supplied, omitting null releaseShas", async () => {
+    const url = await start(
+      async () => ({
+        pending: 0,
+        leased: 0,
+        deadLettered: 0,
+        oldestPendingAt: null,
+      }),
+      undefined,
+      { workerId: "worker-test-1", releaseSha: "abc123" },
+    )
+    const body = await (await fetch(`${url}/health/queue`)).json()
+    expect(body).toMatchObject({ workerId: "worker-test-1", releaseSha: "abc123" })
+
+    const noReleaseUrl = await start(
+      async () => ({
+        pending: 0,
+        leased: 0,
+        deadLettered: 0,
+        oldestPendingAt: null,
+      }),
+      undefined,
+      { workerId: "worker-test-2", releaseSha: null },
+    )
+    const noRelease = await (await fetch(`${noReleaseUrl}/health/queue`)).json()
+    expect(noRelease.workerId).toBe("worker-test-2")
+    expect("releaseSha" in noRelease).toBe(false)
   })
 
   it("fails closed when the webhook inbox health query fails", async () => {
