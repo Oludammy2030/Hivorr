@@ -1141,7 +1141,7 @@ module-capability environments, not additional Explore/Earn activities.
 | 9 | **Administration & Governance** | `admin` | admin roles, review queues, moderation, configuration, audit access, disputes, staff scopes, partner programme, typed approval requests/decisions (including engineering decision action branches) | all (read models only); Engineering Update Management approval-decision synchronisation |
 | 10 | **Shared Platform Services** | `platform` | taxonomy registry, feature flags, media, search, audit log, reference numbers, geo | — |
 | 11 | **Engineering Update Management** | `engineering` | software inventory, SBOM imports, advisory observations, registry release observations, source health, monitor and alert job leases, engineering update-decision and risk-acceptance records, founder Telegram alert and daily-digest delivery state (`engineering.telegram_alerts`), read-only GitHub release/deployment evidence snapshots (`engineering.release_evidence`) | Admin approval engine (`admin.approval_requests`/`admin.decide_approval`, typed engineering actions), Identity (actor display snapshots), Telegram Bot API (fixed-origin outbound founder operational alerts only), GitHub REST API (fixed-origin read-only GET release/deployment evidence only), and read-only/decision Control Portal surfaces |
-| 12 | **Hivorr Security Intelligence (HSI)** | `security` | bounded append-only security events (`security.events`), private R2 security evidence metadata with SHA-256 and scan state (`security.evidence`), append-only evidence access audit (`security.evidence_access`), approved deterministic defensive rule catalogue (`security.defensive_rules`) and append-only defensive action decisions (`security.defensive_actions`), registered ỌGBỌ́N investigation runs (`security.investigation_runs`), immutable validated report versions (`security.investigation_reports`), immutable ÒYE independent review records (`security.investigation_reviews`), security-owned incident records (`security.incidents`) and append-only deterministic workflow transition history (`security.workflow_transitions`); Phases 2-6 foundation only | Identity and governance authority (`admin.security.read`/`admin.security.manage`/`admin.security.investigate`/`admin.security.review`/`admin.security.workflow`), platform audit log, existing private R2 storage and ClamAV scanner worker patterns, fail-closed AI provider adapter seam, and capability-gated Control Portal API/client surface |
+| 12 | **Hivorr Security Intelligence (HSI)** | `security` | bounded append-only security events (`security.events`), private R2 security evidence metadata with SHA-256 and scan state (`security.evidence`), append-only evidence access audit (`security.evidence_access`), approved deterministic defensive rule catalogue (`security.defensive_rules`) and append-only defensive action decisions (`security.defensive_actions`), registered ỌGBỌ́N investigation runs (`security.investigation_runs`), immutable validated report versions (`security.investigation_reports`), immutable ÒYE independent review records (`security.investigation_reviews`), security-owned incident records (`security.incidents`), append-only deterministic workflow transition history (`security.workflow_transitions`), durable remediation issue requests (`security.remediation_issue_requests`) and append-only remediation issue attempts (`security.remediation_issue_attempts`); Phases 2-7 foundation only | Identity and governance authority (`admin.security.read`/`admin.security.manage`/`admin.security.investigate`/`admin.security.review`/`admin.security.workflow`/`admin.security.remediation`), platform audit log, existing private R2 storage and ClamAV scanner worker patterns, fail-closed AI provider adapter seam, separate least-privilege GitHub issue remediation adapter/worker, and capability-gated Control Portal API/client surface |
 | 13 | **Hivorr Lab** (planning-approved 30 Dec 2026; EP-09 `Not started`) | `lab` | Lab projects, templates, brand kits, generation/export jobs, asset metadata, versioning and provenance records | Identity, Profile, Platform (storage/audit/outbox), Finance (if billed), shared AI foundation and approved provider adapters |
 | 14 | **Hivorr Grow** (planning-approved 30 Dec 2026; EP-10 `Conditional`) | `grow` | business growth context references, research jobs/reports, campaign plans, social connection/token metadata, measurement records | Identity, Profile, Market/Services read contracts, Lab asset contracts, Platform, shared AI foundation, approved social adapters |
 
@@ -1372,6 +1372,45 @@ adds no external service or data transfer; all incident/workflow validation and 
 internal to PostgreSQL and the existing API/audit path. Notifications (Phase 8), GitHub remediation
 writes (Phase 7), Control Room UI (Phase 9) and any live AI invocation remain separately
 founder-approved/`[OPEN]`.
+
+**HSI Phase 7 GitHub remediation issue integration foundation (HSI-007, 2 January 2027).**
+Internal deterministic foundation for turning validated accepted security findings into bounded
+GitHub remediation issues without granting GitHub authority over Hivorr code, incidents or
+deployments: `security.remediation_issue_requests` stores durable idempotent requests linked to an
+incident/report/accepted OYE review with a deterministic server-built payload snapshot/title/body,
+SHA-256 digest, hidden dedupe marker, status and GitHub issue reference; `security.remediation_issue_attempts`
+is append-only immutable attempt history with bounded outcomes/error codes. Definer functions
+enforce actor-bound `admin.security.remediation` plus `admin.security.read` for request/retry,
+accepted-review/eligible-incident binding, exact payload digest verification and sensitive-value
+screening; restricted worker functions `security.claim_remediation_issue_requests` and
+`security.complete_remediation_issue_attempt` implement lease/claim with `SKIP LOCKED`, bounded
+automatic retries (attempts 1-5, exponential backoff) and terminal created/linked/failed outcome
+visibility. A separate fixed-origin (`https://api.github.com`) least-privilege GitHub remediation
+adapter supports only marker issue search and issue creation for the configured Hivorr repository;
+it is separate from the read-only Engineering release-evidence GitHub client and its token, refuses
+redirects, bounds responses/errors and exposes no issue edit/close/comment or PR/code/merge/deploy/
+settings operation. Search failures (`incomplete_results`) fail closed and trigger a labelled
+repository-issue fallback lookup before any create. The security remediation worker runs only when
+separate `SECURITY_GITHUB_REPOSITORY`/`SECURITY_GITHUB_TOKEN` (worker-only, minimum `issues: write`
++ `metadata: read`) are configured and otherwise remains disabled/fail-closed; search-before-create,
+one-request-per-lease claiming, expired-lease attempt settlement and immutable attempt history
+prevent duplicate issues and preserve failure visibility. Workflow status/state is never changed by
+GitHub responses or issue closure. Sensitive-value screening is a deterministic pattern-based
+defence (secrets, raw IPv4, emails, bearer/basic credentials) over server-built bounded template
+content, not a general DLP guarantee; direct Supabase Data API exposure for `hivorr_api` remains
+disabled by platform policy, so select-only grants and RLS are defence-in-depth rather than a
+public API boundary. Control-only API:
+`POST/GET /v1/control/security/incidents/{id}/remediation-issues`,
+`GET /v1/control/security/remediation-issues/{issueId}` and
+`POST /v1/control/security/remediation-issues/{issueId}/retry` (reads require
+`admin.security.read`; writes require `admin.security.remediation` plus read; audited and
+rate-limited). `admin.security.remediation` is seeded to founder and governance_admin only.
+**No AI provider/model call, prompt execution, agent orchestration, ORACLE/Telegram notification,
+Control Room UI/Attack Watch, blocking action, retention deletion or production credential/change
+is implemented by this foundation.** API-19 / DAT-33: Phase 7 introduces only the fixed-origin
+GitHub issue search/create external call when explicitly configured; all other validation and audit
+remain internal to PostgreSQL and the existing API/audit path. Phase 8 notifications and Phase 9
+Control Room UI remain separately founder-approved/`[OPEN]`.
 
 ### 9.3 How modules communicate
 

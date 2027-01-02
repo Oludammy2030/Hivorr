@@ -295,6 +295,22 @@ const engineeringGithubEnvSchema = z.object({
   ENGINEERING_GITHUB_RUNS_LIMIT: telegramNumber(1, 50, 20),
 })
 
+const securityGithubEnvSchema = z.object({
+  SECURITY_GITHUB_REPOSITORY: z.preprocess(
+    (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+    z
+      .string()
+      .refine(isValidRepositoryName, { message: "Invalid GitHub repository name." })
+      .optional(),
+  ),
+  SECURITY_GITHUB_TOKEN: z.preprocess(
+    (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+    z.string().min(1).max(500).regex(/^\S+$/).optional(),
+  ),
+  SECURITY_GITHUB_POLL_INTERVAL_MS: telegramNumber(10_000, 3_600_000, 60_000),
+  SECURITY_GITHUB_REQUEST_TIMEOUT_MS: telegramNumber(500, 30_000, 10_000),
+})
+
 /**
  * Every environment key the API reads. This is the single source of truth for
  * the configuration contract (EP-01-043); `pnpm config:check` fails when the
@@ -304,6 +320,7 @@ export const CONFIG_ENV_KEYS: readonly string[] = Object.freeze([
   ...Object.keys(baseConfigSchema.shape),
   ...Object.keys(engineeringTelegramEnvSchema.shape),
   ...Object.keys(engineeringGithubEnvSchema.shape),
+  ...Object.keys(securityGithubEnvSchema.shape),
 ])
 
 const STRICT_BASE64_32_BYTES = /^[A-Za-z0-9+/]{43}=$/
@@ -685,6 +702,36 @@ export function parseEngineeringGithubConfig(
   }
 }
 
+function disabledSecurityGithubConfig(): SecurityGithubConfig {
+  return {
+    repository: undefined,
+    token: undefined,
+    enabled: false,
+    pollIntervalMs: 60_000,
+    requestTimeoutMs: 10_000,
+  }
+}
+
+export function parseSecurityGithubConfig(
+  environment: NodeJS.ProcessEnv,
+  role: "api" | "worker" = "api",
+): SecurityGithubConfig {
+  if (role !== "worker") return disabledSecurityGithubConfig()
+  const parsed = securityGithubEnvSchema.safeParse(environment)
+  if (!parsed.success) return disabledSecurityGithubConfig()
+  const value = parsed.data
+  const repository = value.SECURITY_GITHUB_REPOSITORY?.trim()
+  const token = value.SECURITY_GITHUB_TOKEN?.trim()
+  const enabled = Boolean(repository && token)
+  return {
+    repository: enabled ? repository : undefined,
+    token: enabled ? token : undefined,
+    enabled,
+    pollIntervalMs: value.SECURITY_GITHUB_POLL_INTERVAL_MS,
+    requestTimeoutMs: value.SECURITY_GITHUB_REQUEST_TIMEOUT_MS,
+  }
+}
+
 export const API_CONFIG = "HIVORR_API_CONFIG" as const
 
 export interface WorkerConfig {
@@ -832,6 +879,15 @@ export interface EngineeringGithubConfig {
   readonly runsLimit: number
 }
 
+/** Phase 7 least-privilege GitHub remediation issue integration. Unconfigured means disabled. */
+export interface SecurityGithubConfig {
+  readonly repository: string | undefined
+  readonly token: string | undefined
+  readonly enabled: boolean
+  readonly pollIntervalMs: number
+  readonly requestTimeoutMs: number
+}
+
 export interface ApiConfig {
   readonly environment: DeploymentEnvironment
   readonly backendEnvironment: DeploymentEnvironment
@@ -868,6 +924,7 @@ export interface ApiConfig {
   readonly reconciliation: ReconciliationConfig
   readonly engineeringTelegram: EngineeringTelegramConfig
   readonly engineeringGithub: EngineeringGithubConfig
+  readonly securityGithub: SecurityGithubConfig
 }
 
 export class ConfigurationError extends Error {
@@ -1005,6 +1062,7 @@ export function parseConfig(
     },
     engineeringTelegram: parseEngineeringTelegramConfig(environment, options.role ?? "api"),
     engineeringGithub: parseEngineeringGithubConfig(environment, options.role ?? "api"),
+    securityGithub: parseSecurityGithubConfig(environment, options.role ?? "api"),
   }
 }
 

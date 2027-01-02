@@ -2573,3 +2573,52 @@ export const securityIncidentTransitionListResponse = z.object({
   incidentId: z.string(),
   transitions: z.array(workflowTransitionViewResponse).max(100),
 })
+
+// --- HSI Phase 7 GitHub remediation issue integration contracts ------------
+
+export const remediationIssueRequestViewResponse = z.object({
+  id: z.string(),
+  incidentId: z.string(),
+  reportId: z.string(),
+  reviewId: z.string(),
+  dedupeKey: z.string(),
+  githubMarker: z.string(),
+  title: z.string(),
+  body: z.string(),
+  payloadDigest: z.string(),
+  status: z.enum(["pending", "claimed", "created", "linked_existing", "failed"]),
+  githubIssueNumber: z.number().int().positive().nullable(),
+  githubIssueUrl: z.string().nullable(),
+  attempts: z.number().int().min(0).max(20),
+  lastErrorCode: z.string().nullable(),
+  nextAttemptAt: z.string(),
+  claimedBy: z.string().nullable(),
+  claimedUntil: z.string().nullable(),
+  createdBy: z.string(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+})
+
+export const remediationIssueAttemptViewResponse = z.object({
+  id: z.string(),
+  requestId: z.string(),
+  attempt: z.number().int().min(1).max(20),
+  outcome: z.enum(["created", "linked_existing", "failed"]),
+  githubIssueNumber: z.number().int().positive().nullable(),
+  githubIssueUrl: z.string().nullable(),
+  errorCode: z.string().nullable(),
+  actorKind: z.enum(["user", "worker"]),
+  workerId: z.string().nullable(),
+  recordedAt: z.string(),
+})
+
+export const remediationIssueRequestListResponse = z.object({
+  generatedAt: z.string(),
+  incidentId: z.string(),
+  requests: z.array(remediationIssueRequestViewResponse).max(100),
+})
+
+export const remediationIssueRequestDetailResponse = z.object({
+  request: remediationIssueRequestViewResponse,
+  attempts: z.array(remediationIssueAttemptViewResponse).max(50),
+})

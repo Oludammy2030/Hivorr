@@ -85,6 +85,7 @@ export const CAPABILITY_IDS = [
   "admin.security.investigate",
   "admin.security.review",
   "admin.security.workflow",
+  "admin.security.remediation",
   "admin.partner.read",
   "admin.partner.manage",
   "staff.support.handle",

@@ -125,6 +125,23 @@ export type {
   SecuritySeverity,
 } from "./security"
 export {
+  REMEDIATION_ISSUE_OUTCOMES,
+  REMEDIATION_ISSUE_STATUSES,
+  buildRemediationIssuePayload,
+  remediationDedupeKey,
+  remediationDigest,
+  remediationPayloadSemanticError,
+} from "./remediation"
+export type {
+  RemediationIssueAttemptView,
+  RemediationIssueOutcome,
+  RemediationIssuePayload,
+  RemediationIssueRequestDetailView,
+  RemediationIssueRequestListResult,
+  RemediationIssueRequestView,
+  RemediationIssueStatus,
+} from "./remediation"
+export {
   SECURITY_INCIDENT_CLASSIFICATIONS,
   SECURITY_INCIDENT_MAX_REVIEW_ROUNDS,
   SECURITY_INCIDENT_REVIEW_DECISION_TARGETS,
