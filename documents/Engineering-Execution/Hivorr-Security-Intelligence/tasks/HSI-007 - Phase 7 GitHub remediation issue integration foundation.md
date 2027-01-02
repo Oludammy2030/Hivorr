@@ -9,7 +9,7 @@
 | **Date** | 2 January 2027 |
 | **Priority** | High |
 | **GOV-09 class** | `[REVIEW]` - forward migration, external write integration, least-privilege credential, immutable issue-intent/result records, capability and audit controls |
-| **Risk level** | High - external GitHub write scope, credential least privilege, duplicate/incorrect issue creation, payload data leakage, incident/GitHub state isolation, worker retries/idempotency |
+| **Risk level** | High - external GitHub write scope; least-privilege credentials; duplicate or incorrect issue creation; payload data leakage; incident/GitHub state isolation; worker retries and idempotency |
 | **Execution order** | Phase 7 of 11 (follows completed and merged HSI-002, HSI-003, HSI-004, HSI-005 and HSI-006; Phase 8 and later remain separately authorised) |
 | **Governing documents** | `PHASE-1-ARCHITECTURE-ASSESSMENT.md` Sections 16-19, `ARCHITECTURE.md` (HSI module), `OPERATIONS-RUNBOOK.md` (Phase 6 workflow), `Database-Migration-and-Supabase-Data-API-Rules.md`, `ENGINEERING_SECURITY_AND_TECHNICAL_STANDARDS.md`, `OWASP_APPLICATION_SECURITY_STANDARD.md`, `SEQUENTIAL_PHASE_EXECUTION_PROTOCOL.md` |
 | **Selected specialists** | `code-reviewer` (mandatory), `architecture-reviewer`, `security-auditor`, `database-reviewer`, `test-reviewer`, `devops-platform-engineer` |
