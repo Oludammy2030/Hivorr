@@ -1,11 +1,17 @@
 import type { FastifyRequest } from "fastify"
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it } from "vitest"
 
 import {
   PAYSTACK_WEBHOOK_RATE_LIMIT,
   PaystackWebhookController,
 } from "../server/src/api/paystack-webhook.controller"
+import { ApiError } from "../server/src/common/errors"
+import { setRateLimitStore } from "../server/src/common/rate-limiter"
 import type { DepositPostingService } from "../server/src/modules/finance"
+
+afterEach(() => {
+  setRateLimitStore(null)
+})
 
 function harness() {
   let calls = 0
@@ -47,6 +53,25 @@ describe("Paystack webhook caller rate limit", () => {
       accepted: true,
     })
     expect(calls()).toBe(PAYSTACK_WEBHOOK_RATE_LIMIT.max + 1)
+  })
+
+  it("fails closed before processing when the shared limiter store is unavailable", async () => {
+    const { controller, calls, request } = harness()
+    setRateLimitStore({
+      async consume() {
+        throw new ApiError(
+          "SERVICE_UNAVAILABLE",
+          "The shared rate limit store is temporarily unavailable.",
+          503,
+        )
+      },
+    })
+
+    await expect(controller.handle(request("203.0.113.30"))).rejects.toMatchObject({
+      code: "SERVICE_UNAVAILABLE",
+      statusCode: 503,
+    })
+    expect(calls()).toBe(0)
   })
 
   it("limits even malformed or unsigned calls from the same caller", async () => {

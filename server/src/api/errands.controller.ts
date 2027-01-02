@@ -54,7 +54,7 @@ function ifMatchHeader(request: FastifyRequest): string | undefined {
 @Controller("errands")
 @Audience("app")
 export class ErrandsController {
-  private readonly limiter = new FixedWindowRateLimiter()
+  private readonly limiter = new FixedWindowRateLimiter("rate:errands")
 
   constructor(
     @Inject(IdentityService) private readonly identity: IdentityService,
@@ -71,7 +71,7 @@ export class ErrandsController {
   ) {
     const input = parseBody(createErrandRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     const errand = await this.errands.create({
       accountId: session.accountId,
       userId: session.userId,
@@ -90,7 +90,7 @@ export class ErrandsController {
   async listMine(@Req() request: FastifyRequest) {
     const query = parseQuery(errandListQuerySchema, request.query)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.errands.listMine({
       accountId: session.accountId,
       userId: session.userId,
@@ -108,7 +108,7 @@ export class ErrandsController {
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     const errand = await this.errands.getDetail({
       accountId: session.accountId,
       userId: session.userId,
@@ -122,7 +122,7 @@ export class ErrandsController {
   @Get(":id/review")
   async review(@Param("id") errandId: string, @Req() request: FastifyRequest) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.errands.review({
       accountId: session.accountId,
       userId: session.userId,
@@ -140,7 +140,7 @@ export class ErrandsController {
   ) {
     const input = parseBody(updateErrandDraftRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     const errand = await this.errands.updateDraft({
       accountId: session.accountId,
       userId: session.userId,
@@ -163,7 +163,7 @@ export class ErrandsController {
   ) {
     parseBody(submitErrandRequest, body ?? {})
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     const errand = await this.errands.submit({
       accountId: session.accountId,
       userId: session.userId,
@@ -185,7 +185,7 @@ export class ErrandsController {
   ) {
     const input = parseBody(cancelErrandRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     const errand = await this.errands.cancel({
       accountId: session.accountId,
       userId: session.userId,
@@ -208,7 +208,7 @@ export class ErrandsController {
   ) {
     parseBody(confirmErrandCompletionRequest, body ?? {})
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     const errand = await this.errands.confirmCompletion({
       accountId: session.accountId,
       userId: session.userId,
@@ -231,7 +231,7 @@ export class ErrandsController {
     const idempotencyKey = requireIdempotencyKey(request)
     const requestHash = requestFingerprint("POST", `/v1/errands/${errandId}/fund`, input)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     return this.errands.fundErrand({
       accountId: session.accountId,
       userId: session.userId,
@@ -245,7 +245,7 @@ export class ErrandsController {
   @Get(":id/settlement")
   async getSettlement(@Param("id") errandId: string, @Req() request: FastifyRequest) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.errands.getSettlement({
       accountId: session.accountId,
       userId: session.userId,
@@ -257,7 +257,7 @@ export class ErrandsController {
   @Get(":id/events")
   async listEvents(@Param("id") errandId: string, @Req() request: FastifyRequest) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.errands.listEvents({
       accountId: session.accountId,
       userId: session.userId,
@@ -266,8 +266,8 @@ export class ErrandsController {
     })
   }
 
-  private limit(userId: string, action: keyof typeof LIMITS): void {
-    const result = this.limiter.check(`${userId}:${action}`, LIMITS[action])
+  private async limit(userId: string, action: keyof typeof LIMITS): Promise<void> {
+    const result = await this.limiter.check(`${userId}:${action}`, LIMITS[action])
     if (!result.allowed) {
       throw new ApiError("RATE_LIMITED", "Too many errand requests. Try again later.", 429, {
         "retry-after": String(result.retryAfterSeconds),

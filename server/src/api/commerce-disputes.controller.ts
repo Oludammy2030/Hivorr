@@ -32,7 +32,7 @@ const LIMITS = {
 
 @Controller()
 export class CommerceDisputesController {
-  private readonly limiter = new FixedWindowRateLimiter()
+  private readonly limiter = new FixedWindowRateLimiter("rate:commerce.disputes")
 
   constructor(
     @Inject(IdentityService) private readonly identity: IdentityService,
@@ -50,7 +50,7 @@ export class CommerceDisputesController {
   ) {
     const input = parseBody(openCommerceDisputeRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     return this.disputes.openDispute({
       accountId: session.accountId,
       userId: session.userId,
@@ -65,7 +65,7 @@ export class CommerceDisputesController {
   @Audience("app")
   async listOrderDisputes(@Param("id") orderId: string, @Req() request: FastifyRequest) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.disputes.listPartyDisputes({
       accountId: session.accountId,
       userId: session.userId,
@@ -85,7 +85,7 @@ export class CommerceDisputesController {
   ) {
     const input = parseBody(openCommerceDisputeRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     return this.disputes.openDispute({
       accountId: session.accountId,
       userId: session.userId,
@@ -100,7 +100,7 @@ export class CommerceDisputesController {
   @Audience("app")
   async listErrandDisputes(@Param("id") errandId: string, @Req() request: FastifyRequest) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.disputes.listPartyDisputes({
       accountId: session.accountId,
       userId: session.userId,
@@ -114,7 +114,7 @@ export class CommerceDisputesController {
   @Audience("app")
   async getDispute(@Param("id") disputeId: string, @Req() request: FastifyRequest) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.disputes.getPartyDispute({
       accountId: session.accountId,
       userId: session.userId,
@@ -133,7 +133,7 @@ export class CommerceDisputesController {
   ) {
     const input = parseBody(commerceDisputeEvidenceUploadRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     return this.disputes.beginEvidenceUpload({
       accountId: session.accountId,
       userId: session.userId,
@@ -149,7 +149,7 @@ export class CommerceDisputesController {
   @Audience("app")
   async listEvidence(@Param("id") disputeId: string, @Req() request: FastifyRequest) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.disputes.listEvidence({
       accountId: session.accountId,
       userId: session.userId,
@@ -166,7 +166,7 @@ export class CommerceDisputesController {
     @Req() request: FastifyRequest,
   ) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.disputes.signedEvidenceRead({
       accountId: session.accountId,
       userId: session.userId,
@@ -181,7 +181,7 @@ export class CommerceDisputesController {
   async listControlDisputes(@Query() query: unknown, @Req() request: FastifyRequest) {
     const input = parseQuery(listCommerceDisputesQuerySchema, query)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.disputes.listControlDisputes({
       accountId: session.accountId,
       userId: session.userId,
@@ -197,7 +197,7 @@ export class CommerceDisputesController {
   @Audience("control")
   async getControlDispute(@Param("id") disputeId: string, @Req() request: FastifyRequest) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.disputes.getControlDispute({
       accountId: session.accountId,
       userId: session.userId,
@@ -216,7 +216,7 @@ export class CommerceDisputesController {
   ) {
     const input = parseBody(changeCommerceDisputeStatusRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     return this.disputes.changeStatus({
       accountId: session.accountId,
       userId: session.userId,
@@ -237,7 +237,7 @@ export class CommerceDisputesController {
   ) {
     const input = parseBody(requestCommerceDisputeOutcomeRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     return this.disputes.requestOutcome({
       accountId: session.accountId,
       userId: session.userId,
@@ -263,7 +263,7 @@ export class CommerceDisputesController {
   ) {
     const input = parseBody(decideCommerceDisputeOutcomeRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     return this.disputes.decideOutcome({
       accountId: session.accountId,
       userId: session.userId,
@@ -275,8 +275,8 @@ export class CommerceDisputesController {
     })
   }
 
-  private limit(userId: string, action: keyof typeof LIMITS): void {
-    const result = this.limiter.check(`${userId}:${action}`, LIMITS[action])
+  private async limit(userId: string, action: keyof typeof LIMITS): Promise<void> {
+    const result = await this.limiter.check(`${userId}:${action}`, LIMITS[action])
     if (!result.allowed) {
       throw new ApiError("RATE_LIMITED", "Too many dispute requests. Try again later.", 429, {
         "retry-after": String(result.retryAfterSeconds),

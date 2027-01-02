@@ -8,10 +8,10 @@ import { DepositPostingService } from "../modules/finance"
 
 /**
  * Public webhook intake limit (G4-009 Wave C, EP-02 M-03). Applied per caller
- * IP before signature verification or provider work. The limiter is per
- * process and keys on the resolved request peer; a multi-instance deployment or
- * a proxy chain that exposes X-Forwarded-For must revisit it with the shared
- * limiter tracked under EP-02 M-02.
+ * IP before signature verification or provider work. The limiter uses the
+ * shared store configured by the API bootstrap (EP-02 M-02) and keys on the
+ * resolved request peer; a proxy chain that exposes X-Forwarded-For must still
+ * configure trusted-proxy handling on the adapter.
  */
 export const PAYSTACK_WEBHOOK_RATE_LIMIT = { windowMs: 60_000, max: 120 } as const
 
@@ -25,7 +25,7 @@ export const PAYSTACK_WEBHOOK_RATE_LIMIT = { windowMs: 60_000, max: 120 } as con
 @Controller("webhooks")
 @Audience("public")
 export class PaystackWebhookController {
-  private readonly limiter = new FixedWindowRateLimiter()
+  private readonly limiter = new FixedWindowRateLimiter("rate:paystack.webhook")
 
   constructor(
     @Inject(DepositPostingService)
@@ -36,7 +36,10 @@ export class PaystackWebhookController {
   @HttpCode(200)
   async handle(@Req() request: FastifyRequest) {
     const caller = request.ip || request.socket?.remoteAddress || "unknown"
-    const limit = this.limiter.check(`paystack-webhook:${caller}`, PAYSTACK_WEBHOOK_RATE_LIMIT)
+    const limit = await this.limiter.check(
+      `paystack-webhook:${caller}`,
+      PAYSTACK_WEBHOOK_RATE_LIMIT,
+    )
     if (!limit.allowed) {
       throw rateLimited(
         limit.retryAfterSeconds,

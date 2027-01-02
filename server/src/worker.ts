@@ -54,6 +54,12 @@ import {
 import { OutboxWorker } from "./worker/outbox-worker"
 import { PayoutExpiryRepository } from "./worker/payout-expiry-repository"
 import { PayoutExpiryWorker } from "./worker/payout-expiry-worker"
+import { RateLimitCleanupRepository } from "./worker/rate-limit-cleanup-repository"
+import {
+  RATE_LIMIT_CLEANUP_BATCH_SIZE,
+  RATE_LIMIT_CLEANUP_INTERVAL_MS,
+  RateLimitCleanupWorker,
+} from "./worker/rate-limit-cleanup-worker"
 import { NotificationDispatcher } from "./worker/notification-dispatcher"
 import { createHandlerRegistry } from "./worker/handler-registry"
 import { LogisticsAssignmentExpiryService } from "./modules/logistics"
@@ -391,12 +397,19 @@ async function bootstrap(): Promise<void> {
     },
   )
 
+  const rateLimitCleanup = new RateLimitCleanupWorker(new RateLimitCleanupRepository(pool), {
+    intervalMs: RATE_LIMIT_CLEANUP_INTERVAL_MS,
+    batchSize: RATE_LIMIT_CLEANUP_BATCH_SIZE,
+    logger: outboxLogger,
+  })
+
   worker.start()
   evidenceScan?.start()
   reconciliation?.start()
   servicesRelease.start()
   autoRelease.start()
   payoutExpiry.start()
+  rateLimitCleanup.start()
   engineeringMonitor.start()
   engineeringTelegram?.start()
   engineeringGithub?.start()
@@ -428,6 +441,7 @@ async function bootstrap(): Promise<void> {
     servicesRelease: true,
     autoRelease: true,
     payoutExpiry: true,
+    rateLimitCleanup: true,
     engineeringMonitor: true,
     engineeringTelegram: engineeringTelegram !== undefined,
     engineeringGithub: engineeringGithub !== undefined,
@@ -443,6 +457,7 @@ async function bootstrap(): Promise<void> {
     await servicesRelease.stop()
     await autoRelease.stop()
     await payoutExpiry.stop()
+    await rateLimitCleanup.stop()
     await engineeringMonitor.stop()
     await engineeringTelegram?.stop()
     await engineeringGithub?.stop()

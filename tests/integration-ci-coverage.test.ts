@@ -46,6 +46,11 @@ describe("EP-04 integration CI coverage", () => {
     }
   })
 
+  it("keeps the shared rate-limit store integration suite in the CI integration script", () => {
+    const script = packageJson.scripts?.["test:integration"] ?? ""
+    expect(script).toContain("tests/rate-limit-shared-store-integration.test.ts")
+  })
+
   it("executes the EP-04 integration script from the CI database job with an env-scoped step", () => {
     const stepStart = ci.indexOf("- name: EP-04 commerce integration")
     expect(stepStart).toBeGreaterThanOrEqual(0)

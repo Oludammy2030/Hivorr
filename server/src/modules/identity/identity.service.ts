@@ -250,7 +250,7 @@ function isUniqueViolation(error: unknown): boolean {
 
 @Injectable()
 export class IdentityService {
-  private readonly limiter = new FixedWindowRateLimiter()
+  private readonly limiter = new FixedWindowRateLimiter("rate:identity")
 
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
@@ -315,7 +315,7 @@ export class IdentityService {
 
   async requestPasswordReset(email: string, context: RequestContext): Promise<void> {
     const normalized = normalizeEmail(email)
-    this.limitReset(normalized, context)
+    await this.limitReset(normalized, context)
     const token = createSessionToken()
     const tokenHash = hashSessionToken(token)
 
@@ -524,7 +524,7 @@ export class IdentityService {
 
   async signIn(input: SignInInput, context: RequestContext): Promise<SignInResult> {
     const email = normalizeEmail(input.email)
-    this.limitSignIn(email, context)
+    await this.limitSignIn(email, context)
     const client = await this.database.pool.connect()
 
     try {
@@ -1284,7 +1284,7 @@ export class IdentityService {
   }
 
   async verifyMfa(input: MfaVerificationInput, context: RequestContext): Promise<IssuedSession> {
-    this.limitOtp(hashSessionToken(input.challengeToken), context)
+    await this.limitOtp(hashSessionToken(input.challengeToken), context)
     const client = await this.database.pool.connect()
 
     try {
@@ -1412,7 +1412,7 @@ export class IdentityService {
   }
 
   async stepUp(token: string, code: string, context: RequestContext): Promise<SessionResult> {
-    this.limitOtp(hashSessionToken(token), context)
+    await this.limitOtp(hashSessionToken(token), context)
     const client = await this.database.pool.connect()
 
     try {
@@ -1900,8 +1900,8 @@ export class IdentityService {
     }
   }
 
-  private limit(key: string, max: number): void {
-    const result = this.limiter.check(key, {
+  private async limit(key: string, max: number): Promise<void> {
+    const result = await this.limiter.check(key, {
       windowMs: this.config.auth.rateLimitWindowMs,
       max,
     })
@@ -1910,19 +1910,19 @@ export class IdentityService {
     }
   }
 
-  private limitSignIn(email: string, context: RequestContext): void {
-    this.limit(`signin:id:${email}`, this.config.auth.identifierMax)
-    this.limit(`signin:ip:${context.ip ?? "unknown"}`, this.config.auth.ipMax)
+  private async limitSignIn(email: string, context: RequestContext): Promise<void> {
+    await this.limit(`signin:id:${email}`, this.config.auth.identifierMax)
+    await this.limit(`signin:ip:${context.ip ?? "unknown"}`, this.config.auth.ipMax)
   }
 
-  private limitReset(email: string, context: RequestContext): void {
-    this.limit(`reset:id:${email}`, this.config.auth.identifierMax)
-    this.limit(`reset:ip:${context.ip ?? "unknown"}`, this.config.auth.ipMax)
+  private async limitReset(email: string, context: RequestContext): Promise<void> {
+    await this.limit(`reset:id:${email}`, this.config.auth.identifierMax)
+    await this.limit(`reset:ip:${context.ip ?? "unknown"}`, this.config.auth.ipMax)
   }
 
-  private limitOtp(identifier: string, context: RequestContext): void {
-    this.limit(`otp:id:${identifier}`, this.config.auth.identifierMax)
-    this.limit(`otp:ip:${context.ip ?? "unknown"}`, this.config.auth.ipMax)
+  private async limitOtp(identifier: string, context: RequestContext): Promise<void> {
+    await this.limit(`otp:id:${identifier}`, this.config.auth.identifierMax)
+    await this.limit(`otp:ip:${context.ip ?? "unknown"}`, this.config.auth.ipMax)
   }
 
   private async audit(

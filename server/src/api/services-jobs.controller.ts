@@ -49,7 +49,7 @@ function ifMatchHeader(request: FastifyRequest): string | undefined {
 @Controller("services/jobs")
 @Audience("app")
 export class ServicesJobsController {
-  private readonly limiter = new FixedWindowRateLimiter()
+  private readonly limiter = new FixedWindowRateLimiter("rate:services.jobs")
 
   constructor(
     @Inject(IdentityService) private readonly identity: IdentityService,
@@ -62,7 +62,7 @@ export class ServicesJobsController {
   @Get()
   async search(@Req() request: FastifyRequest) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     const query = parseQuery(jobSearchQuerySchema, request.query)
     return this.jobs.search({
       accountId: session.accountId,
@@ -75,7 +75,7 @@ export class ServicesJobsController {
   @Get("mine")
   async listMine(@Req() request: FastifyRequest) {
     const { session } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.jobs.listMine({
       accountId: session.accountId,
       userId: session.userId,
@@ -85,7 +85,7 @@ export class ServicesJobsController {
   @Get(":id")
   async detail(@Param("id") id: string, @Req() request: FastifyRequest) {
     const { session } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.jobs.getDetail({
       accountId: session.accountId,
       userId: session.userId,
@@ -102,7 +102,7 @@ export class ServicesJobsController {
   ) {
     const input = parseBody(createJobRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     const view = await this.jobs.create({
       accountId: session.accountId,
       userId: session.userId,
@@ -128,7 +128,7 @@ export class ServicesJobsController {
   ) {
     const input = parseBody(updateJobRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     const view = await this.jobs.update({
       accountId: session.accountId,
       userId: session.userId,
@@ -149,7 +149,7 @@ export class ServicesJobsController {
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     const view = await this.jobs.publish({
       accountId: session.accountId,
       userId: session.userId,
@@ -169,7 +169,7 @@ export class ServicesJobsController {
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     const view = await this.jobs.pause({
       accountId: session.accountId,
       userId: session.userId,
@@ -189,7 +189,7 @@ export class ServicesJobsController {
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     const view = await this.jobs.resume({
       accountId: session.accountId,
       userId: session.userId,
@@ -209,7 +209,7 @@ export class ServicesJobsController {
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     const view = await this.jobs.close({
       accountId: session.accountId,
       userId: session.userId,
@@ -229,7 +229,7 @@ export class ServicesJobsController {
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     const view = await this.jobs.cancel({
       accountId: session.accountId,
       userId: session.userId,
@@ -244,7 +244,7 @@ export class ServicesJobsController {
   @Get(":id/applications")
   async listApplications(@Param("id") id: string, @Req() request: FastifyRequest) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.applications.listForJob({
       accountId: session.accountId,
       userId: session.userId,
@@ -260,7 +260,7 @@ export class ServicesJobsController {
     @Req() request: FastifyRequest,
   ) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.applications.getForJob({
       accountId: session.accountId,
       userId: session.userId,
@@ -281,7 +281,7 @@ export class ServicesJobsController {
   ) {
     const input = parseBody(applicationReviewDecisionRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     const view = await this.applications.decide({
       accountId: session.accountId,
       userId: session.userId,
@@ -295,8 +295,8 @@ export class ServicesJobsController {
     return view
   }
 
-  private limit(userId: string, action: keyof typeof LIMITS): void {
-    const result = this.limiter.check(`${userId}:${action}`, LIMITS[action])
+  private async limit(userId: string, action: keyof typeof LIMITS): Promise<void> {
+    const result = await this.limiter.check(`${userId}:${action}`, LIMITS[action])
     if (!result.allowed) {
       throw new ApiError("RATE_LIMITED", "Too many job requests. Try again later.", 429, {
         "retry-after": String(result.retryAfterSeconds),

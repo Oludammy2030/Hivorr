@@ -38,7 +38,7 @@ const LIMITS = {
 @Controller("market/cart")
 @Audience("app")
 export class MarketCartController {
-  private readonly limiter = new FixedWindowRateLimiter()
+  private readonly limiter = new FixedWindowRateLimiter("rate:market.cart")
 
   constructor(
     @Inject(IdentityService) private readonly identity: IdentityService,
@@ -50,7 +50,7 @@ export class MarketCartController {
   @Get()
   async getCart(@Req() request: FastifyRequest) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.cart.getCart({
       accountId: session.accountId,
       userId: session.userId,
@@ -63,7 +63,7 @@ export class MarketCartController {
   async addItem(@Body() body: unknown, @Req() request: FastifyRequest) {
     const input = parseBody(addCartItemRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     return this.cart.addItem({
       accountId: session.accountId,
       userId: session.userId,
@@ -81,7 +81,7 @@ export class MarketCartController {
   ) {
     const input = parseBody(updateCartItemRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     return this.cart.updateItem({
       accountId: session.accountId,
       userId: session.userId,
@@ -95,7 +95,7 @@ export class MarketCartController {
   @HttpCode(200)
   async removeItem(@Param("itemId") itemId: string, @Req() request: FastifyRequest) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     return this.cart.removeItem({
       accountId: session.accountId,
       userId: session.userId,
@@ -109,7 +109,7 @@ export class MarketCartController {
   async checkoutSummary(@Body() body: unknown, @Req() request: FastifyRequest) {
     const input = parseBody(checkoutRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.checkout.getSummary({
       accountId: session.accountId,
       userId: session.userId,
@@ -118,8 +118,8 @@ export class MarketCartController {
     })
   }
 
-  private limit(userId: string, action: keyof typeof LIMITS): void {
-    const result = this.limiter.check(`${userId}:${action}`, LIMITS[action])
+  private async limit(userId: string, action: keyof typeof LIMITS): Promise<void> {
+    const result = await this.limiter.check(`${userId}:${action}`, LIMITS[action])
     if (!result.allowed) {
       throw new ApiError("RATE_LIMITED", "Too many cart requests. Try again later.", 429, {
         "retry-after": String(result.retryAfterSeconds),

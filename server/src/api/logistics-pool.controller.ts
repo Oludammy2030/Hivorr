@@ -27,7 +27,7 @@ const LIMITS = {
 @Controller("logistics/request-pool")
 @Audience("app")
 export class LogisticsPoolController {
-  private readonly limiter = new FixedWindowRateLimiter()
+  private readonly limiter = new FixedWindowRateLimiter("rate:logistics.pool")
 
   constructor(
     @Inject(IdentityService) private readonly identity: IdentityService,
@@ -39,7 +39,7 @@ export class LogisticsPoolController {
   async browse(@Req() request: FastifyRequest) {
     const query = parseQuery(requestPoolQuerySchema, request.query)
     const { session, context } = await this.loadSession(request)
-    const result = this.limiter.check(`${session.userId}:read`, LIMITS.read)
+    const result = await this.limiter.check(`${session.userId}:read`, LIMITS.read)
     if (!result.allowed) {
       throw new ApiError("RATE_LIMITED", "Too many request-pool requests. Try again later.", 429, {
         "retry-after": String(result.retryAfterSeconds),

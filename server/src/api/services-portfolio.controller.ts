@@ -47,7 +47,7 @@ function ifMatchHeader(request: FastifyRequest): string | undefined {
 @Controller("services/portfolio")
 @Audience("app")
 export class ServicesPortfolioController {
-  private readonly limiter = new FixedWindowRateLimiter()
+  private readonly limiter = new FixedWindowRateLimiter("rate:services.portfolio")
 
   constructor(
     @Inject(IdentityService) private readonly identity: IdentityService,
@@ -58,7 +58,7 @@ export class ServicesPortfolioController {
   @Get()
   async listMine(@Req() request: FastifyRequest) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.portfolio.listMine({
       accountId: session.accountId,
       userId: session.userId,
@@ -75,7 +75,7 @@ export class ServicesPortfolioController {
   ) {
     const input = parseBody(createPortfolioItemRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     const view = await this.portfolio.create({
       accountId: session.accountId,
       userId: session.userId,
@@ -94,7 +94,7 @@ export class ServicesPortfolioController {
   async beginMediaUpload(@Body() body: unknown, @Req() request: FastifyRequest) {
     const input = parseBody(portfolioMediaUploadRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     return this.portfolio.beginMediaUpload({
       accountId: session.accountId,
       userId: session.userId,
@@ -110,7 +110,7 @@ export class ServicesPortfolioController {
     @Req() request: FastifyRequest,
   ) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.portfolio.listPublicForProfessional({
       accountId: session.accountId,
       userId: session.userId,
@@ -122,7 +122,7 @@ export class ServicesPortfolioController {
   @Get("public/:id")
   async getPublicItem(@Param("id") portfolioItemId: string, @Req() request: FastifyRequest) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.portfolio.getPublicItem({
       accountId: session.accountId,
       userId: session.userId,
@@ -134,7 +134,7 @@ export class ServicesPortfolioController {
   @Get(":id")
   async getMine(@Param("id") portfolioItemId: string, @Req() request: FastifyRequest) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.portfolio.getMine({
       accountId: session.accountId,
       userId: session.userId,
@@ -152,7 +152,7 @@ export class ServicesPortfolioController {
   ) {
     const input = parseBody(updatePortfolioItemRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     const view = await this.portfolio.update({
       accountId: session.accountId,
       userId: session.userId,
@@ -176,7 +176,7 @@ export class ServicesPortfolioController {
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     const view = await this.portfolio.publish({
       accountId: session.accountId,
       userId: session.userId,
@@ -196,7 +196,7 @@ export class ServicesPortfolioController {
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     const view = await this.portfolio.unpublish({
       accountId: session.accountId,
       userId: session.userId,
@@ -216,7 +216,7 @@ export class ServicesPortfolioController {
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     const view = await this.portfolio.archive({
       accountId: session.accountId,
       userId: session.userId,
@@ -228,8 +228,8 @@ export class ServicesPortfolioController {
     return view
   }
 
-  private limit(userId: string, action: keyof typeof LIMITS): void {
-    const result = this.limiter.check(`${userId}:${action}`, LIMITS[action])
+  private async limit(userId: string, action: keyof typeof LIMITS): Promise<void> {
+    const result = await this.limiter.check(`${userId}:${action}`, LIMITS[action])
     if (!result.allowed) {
       throw new ApiError("RATE_LIMITED", "Too many portfolio requests. Try again later.", 429, {
         "retry-after": String(result.retryAfterSeconds),

@@ -26,7 +26,7 @@ const LIMITS = {
 
 @Controller("control/finance")
 export class FinanceSplitRefundsController {
-  private readonly limiter = new FixedWindowRateLimiter()
+  private readonly limiter = new FixedWindowRateLimiter("rate:finance.split-refunds")
 
   constructor(
     @Inject(IdentityService) private readonly identity: IdentityService,
@@ -44,7 +44,7 @@ export class FinanceSplitRefundsController {
   ) {
     const input = parseBody(requestSplitRefundRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId)
+    await this.limit(session.userId)
     return this.refunds.requestSplitRefund({
       actor: {
         accountId: session.accountId,
@@ -75,7 +75,7 @@ export class FinanceSplitRefundsController {
   ) {
     const input = parseBody(decideSplitRefundRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId)
+    await this.limit(session.userId)
     return this.refunds.decideSplitRefund({
       actor: {
         accountId: session.accountId,
@@ -92,8 +92,8 @@ export class FinanceSplitRefundsController {
     })
   }
 
-  private limit(userId: string): void {
-    const result = this.limiter.check(`${userId}:write`, LIMITS.write)
+  private async limit(userId: string): Promise<void> {
+    const result = await this.limiter.check(`${userId}:write`, LIMITS.write)
     if (!result.allowed) {
       throw new ApiError("RATE_LIMITED", "Too many refund requests. Try again later.", 429, {
         "retry-after": String(result.retryAfterSeconds),

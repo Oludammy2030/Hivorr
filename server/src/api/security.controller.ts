@@ -60,7 +60,7 @@ const LIMITS = {
 @Controller("control/security")
 @Audience("control")
 export class SecurityController {
-  private readonly limiter = new FixedWindowRateLimiter()
+  private readonly limiter = new FixedWindowRateLimiter("rate:security")
 
   constructor(
     @Inject(IdentityService) private readonly identity: IdentityService,
@@ -115,15 +115,15 @@ export class SecurityController {
     return { context, identity }
   }
 
-  private limit(userId: string, action: keyof typeof LIMITS): void {
-    const result = this.limiter.check(`${userId}:${action}`, LIMITS[action])
+  private async limit(userId: string, action: keyof typeof LIMITS): Promise<void> {
+    const result = await this.limiter.check(`${userId}:${action}`, LIMITS[action])
     if (!result.allowed) throw rateLimited(result.retryAfterSeconds)
   }
 
   @Get("events")
   async listEvents(@Req() request: FastifyRequest) {
     const { context, identity } = await this.authorize(request, "admin.security.read")
-    this.limit(identity.userId, "read")
+    await this.limit(identity.userId, "read")
     const query = parseQuery(securityEventListQuerySchema, request.query)
     return this.security.listEvents(
       identity,
@@ -142,7 +142,7 @@ export class SecurityController {
   @Get("evidence")
   async listEvidence(@Req() request: FastifyRequest) {
     const { context, identity } = await this.authorize(request, "admin.security.read")
-    this.limit(identity.userId, "read")
+    await this.limit(identity.userId, "read")
     const query = parseQuery(securityEvidenceListQuerySchema, request.query)
     return this.security.listEvidence(
       identity,
@@ -158,14 +158,14 @@ export class SecurityController {
   @Get("defense/rules")
   async listDefenseRules(@Req() request: FastifyRequest) {
     const { context, identity } = await this.authorize(request, "admin.security.read")
-    this.limit(identity.userId, "read")
+    await this.limit(identity.userId, "read")
     return this.security.listDefenseRules(identity, context)
   }
 
   @Get("defense/actions")
   async listDefenseActions(@Req() request: FastifyRequest) {
     const { context, identity } = await this.authorize(request, "admin.security.read")
-    this.limit(identity.userId, "read")
+    await this.limit(identity.userId, "read")
     const query = parseQuery(securityDefenseActionListQuerySchema, request.query)
     return this.security.listDefenseActions(
       identity,
@@ -181,7 +181,7 @@ export class SecurityController {
   @Get("investigations")
   async listInvestigations(@Req() request: FastifyRequest) {
     const { context, identity } = await this.authorize(request, "admin.security.read")
-    this.limit(identity.userId, "read")
+    await this.limit(identity.userId, "read")
     const query = parseQuery(investigationListQuerySchema, request.query)
     return this.security.listInvestigations(
       identity,
@@ -198,7 +198,7 @@ export class SecurityController {
   @HttpCode(201)
   async registerInvestigation(@Body() body: unknown, @Req() request: FastifyRequest) {
     const { context, identity } = await this.authorize(request, "admin.security.investigate")
-    this.limit(identity.userId, "write")
+    await this.limit(identity.userId, "write")
     const input = parseBody(registerInvestigationRequest, body)
     return this.security.registerInvestigation(identity, input, context)
   }
@@ -206,14 +206,14 @@ export class SecurityController {
   @Get("investigations/:id")
   async getInvestigation(@Param("id") id: string, @Req() request: FastifyRequest) {
     const { context, identity } = await this.authorize(request, "admin.security.read")
-    this.limit(identity.userId, "read")
+    await this.limit(identity.userId, "read")
     return this.security.getInvestigation(identity, id, context)
   }
 
   @Get("investigations/:id/reports")
   async listInvestigationReports(@Param("id") id: string, @Req() request: FastifyRequest) {
     const { context, identity } = await this.authorize(request, "admin.security.read")
-    this.limit(identity.userId, "read")
+    await this.limit(identity.userId, "read")
     return this.security.listInvestigationReports(identity, id, context)
   }
 
@@ -225,7 +225,7 @@ export class SecurityController {
     @Req() request: FastifyRequest,
   ) {
     const { context, identity } = await this.authorize(request, "admin.security.investigate")
-    this.limit(identity.userId, "write")
+    await this.limit(identity.userId, "write")
     const input = parseBody(submitInvestigationReportRequest, body)
     return this.security.submitInvestigationReport(identity, id, { report: input.report }, context)
   }
@@ -233,7 +233,7 @@ export class SecurityController {
   @Get("investigations/:id/reviews")
   async listInvestigationReviews(@Param("id") id: string, @Req() request: FastifyRequest) {
     const { context, identity } = await this.authorize(request, "admin.security.read")
-    this.limit(identity.userId, "read")
+    await this.limit(identity.userId, "read")
     return this.security.listInvestigationReviews(identity, id, context)
   }
 
@@ -249,7 +249,7 @@ export class SecurityController {
       "admin.security.review",
       "admin.security.read",
     )
-    this.limit(identity.userId, "write")
+    await this.limit(identity.userId, "write")
     const input = parseBody(submitOyeReviewRequest, body)
     return this.security.submitOyeReview(
       identity,
@@ -262,7 +262,7 @@ export class SecurityController {
   @Get("incidents")
   async listSecurityIncidents(@Req() request: FastifyRequest) {
     const { context, identity } = await this.authorize(request, "admin.security.read")
-    this.limit(identity.userId, "read")
+    await this.limit(identity.userId, "read")
     const query = parseQuery(securityIncidentListQuerySchema, request.query)
     return this.security.listSecurityIncidents(
       identity,
@@ -283,7 +283,7 @@ export class SecurityController {
       "admin.security.workflow",
       "admin.security.read",
     )
-    this.limit(identity.userId, "write")
+    await this.limit(identity.userId, "write")
     const input = parseBody(createSecurityIncidentRequest, body)
     return this.security.createSecurityIncident(
       identity,
@@ -303,14 +303,14 @@ export class SecurityController {
   @Get("incidents/:id")
   async getSecurityIncident(@Param("id") id: string, @Req() request: FastifyRequest) {
     const { context, identity } = await this.authorize(request, "admin.security.read")
-    this.limit(identity.userId, "read")
+    await this.limit(identity.userId, "read")
     return this.security.getSecurityIncident(identity, id, context)
   }
 
   @Get("incidents/:id/transitions")
   async listSecurityIncidentTransitions(@Param("id") id: string, @Req() request: FastifyRequest) {
     const { context, identity } = await this.authorize(request, "admin.security.read")
-    this.limit(identity.userId, "read")
+    await this.limit(identity.userId, "read")
     const query = parseQuery(securityIncidentTransitionListQuerySchema, request.query)
     return this.security.listSecurityIncidentTransitions(
       identity,
@@ -335,7 +335,7 @@ export class SecurityController {
       ["admin.security.workflow", "admin.security.investigate", "admin.security.review"],
       "admin.security.read",
     )
-    this.limit(identity.userId, "write")
+    await this.limit(identity.userId, "write")
     const input = parseBody(transitionSecurityIncidentRequest, body)
     return this.security.transitionSecurityIncident(
       identity,
@@ -361,7 +361,7 @@ export class SecurityController {
   @Get("evidence/:id")
   async getEvidence(@Param("id") id: string, @Req() request: FastifyRequest) {
     const { context, identity } = await this.authorize(request, "admin.security.read")
-    this.limit(identity.userId, "read")
+    await this.limit(identity.userId, "read")
     return this.security.getEvidence(identity, id, context)
   }
 
@@ -369,7 +369,7 @@ export class SecurityController {
   @HttpCode(201)
   async registerEvidence(@Body() body: unknown, @Req() request: FastifyRequest) {
     const { context, identity } = await this.authorize(request, "admin.security.manage")
-    this.limit(identity.userId, "write")
+    await this.limit(identity.userId, "write")
     const input = parseBody(registerSecurityEvidenceRequest, body)
     return this.security.registerEvidence(
       identity,
@@ -394,7 +394,7 @@ export class SecurityController {
   @HttpCode(201)
   async beginEvidenceUpload(@Body() body: unknown, @Req() request: FastifyRequest) {
     const { context, identity } = await this.authorize(request, "admin.security.manage")
-    this.limit(identity.userId, "write")
+    await this.limit(identity.userId, "write")
     const input = parseBody(securityEvidenceUploadRequest, body)
     return this.security.beginEvidenceUpload(
       identity,
@@ -422,7 +422,7 @@ export class SecurityController {
     @Req() request: FastifyRequest,
   ) {
     const { context, identity } = await this.authorize(request, "admin.security.manage")
-    this.limit(identity.userId, "write")
+    await this.limit(identity.userId, "write")
     const input = parseBody(supersedeSecurityEvidenceRequest, body)
     return this.security.supersedeEvidence(identity, {
       evidenceId: id,

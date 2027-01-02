@@ -145,7 +145,7 @@ function trackingStreamNotFound(): never {
 @Injectable()
 export class LogisticsTrackingStreamService implements TrackingStreamNotifier {
   private readonly options: TrackingStreamOptions
-  private readonly openLimiter = new FixedWindowRateLimiter()
+  private readonly openLimiter = new FixedWindowRateLimiter("rate:logistics.tracking-stream")
   private readonly activeConnections = new Map<string, TrackingStreamConnection>()
   private readonly accountCounts = new Map<string, number>()
   private readonly ipCounts = new Map<string, number>()
@@ -176,7 +176,7 @@ export class LogisticsTrackingStreamService implements TrackingStreamNotifier {
       }
       const contextId = input.contextId.trim()
       const ipKey = (input.context.ip ?? "").trim() || "unknown"
-      this.checkOpenRateLimits(input.accountId, ipKey)
+      await this.checkOpenRateLimits(input.accountId, ipKey)
       const cursorEventId = resolveTrackingStreamCursor(input.cursor, input.lastEventId)
       if (!isUuid(contextId)) trackingStreamNotFound()
 
@@ -359,8 +359,8 @@ export class LogisticsTrackingStreamService implements TrackingStreamNotifier {
     wake?.()
   }
 
-  private checkOpenRateLimits(accountId: string, ipKey: string): void {
-    const account = this.openLimiter.check(`account:${accountId}`, {
+  private async checkOpenRateLimits(accountId: string, ipKey: string): Promise<void> {
+    const account = await this.openLimiter.check(`account:${accountId}`, {
       windowMs: this.options.openRateWindowMs,
       max: this.options.maxOpensPerAccount,
     })
@@ -372,7 +372,7 @@ export class LogisticsTrackingStreamService implements TrackingStreamNotifier {
         { "retry-after": String(account.retryAfterSeconds) },
       )
     }
-    const ip = this.openLimiter.check(`ip:${ipKey}`, {
+    const ip = await this.openLimiter.check(`ip:${ipKey}`, {
       windowMs: this.options.openRateWindowMs,
       max: this.options.maxOpensPerIp,
     })

@@ -41,7 +41,7 @@ function ifMatchHeader(request: FastifyRequest): string | undefined {
 @Controller("market/orders")
 @Audience("app")
 export class MarketOrdersController {
-  private readonly limiter = new FixedWindowRateLimiter()
+  private readonly limiter = new FixedWindowRateLimiter("rate:market.orders")
 
   constructor(
     @Inject(IdentityService) private readonly identity: IdentityService,
@@ -58,7 +58,7 @@ export class MarketOrdersController {
   ) {
     const input = parseBody(placeOrderRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     const idempotencyKey = requireIdempotencyKey(request)
     const order = await this.orders.placeOrder({
       accountId: session.accountId,
@@ -76,7 +76,7 @@ export class MarketOrdersController {
   async listMine(@Req() request: FastifyRequest) {
     const query = parseQuery(orderListQuerySchema, request.query)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.orders.listMine({
       accountId: session.accountId,
       userId: session.userId,
@@ -94,7 +94,7 @@ export class MarketOrdersController {
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     const order = await this.orders.getDetail({
       accountId: session.accountId,
       userId: session.userId,
@@ -108,7 +108,7 @@ export class MarketOrdersController {
   @Get(":id/events")
   async listEvents(@Param("id") orderId: string, @Req() request: FastifyRequest) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.orders.listEvents({
       accountId: session.accountId,
       userId: session.userId,
@@ -128,7 +128,7 @@ export class MarketOrdersController {
     const idempotencyKey = requireIdempotencyKey(request)
     const requestHash = requestFingerprint("POST", `/v1/market/orders/${orderId}/fund`, input)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     return this.orders.fundOrder({
       accountId: session.accountId,
       userId: session.userId,
@@ -149,7 +149,7 @@ export class MarketOrdersController {
   ) {
     parseBody(confirmOrderRequest, body ?? {})
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     const order = await this.orders.confirmOrder({
       accountId: session.accountId,
       userId: session.userId,
@@ -164,7 +164,7 @@ export class MarketOrdersController {
   @Get(":id/settlement")
   async getOrderSettlement(@Param("id") orderId: string, @Req() request: FastifyRequest) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.orders.getOrderSettlement({
       accountId: session.accountId,
       userId: session.userId,
@@ -183,7 +183,7 @@ export class MarketOrdersController {
   ) {
     const input = parseBody(cancelOrderRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     const order = await this.orders.cancel({
       accountId: session.accountId,
       userId: session.userId,
@@ -196,8 +196,8 @@ export class MarketOrdersController {
     return order
   }
 
-  private limit(userId: string, action: keyof typeof LIMITS): void {
-    const result = this.limiter.check(`${userId}:${action}`, LIMITS[action])
+  private async limit(userId: string, action: keyof typeof LIMITS): Promise<void> {
+    const result = await this.limiter.check(`${userId}:${action}`, LIMITS[action])
     if (!result.allowed) {
       throw new ApiError("RATE_LIMITED", "Too many order requests. Try again later.", 429, {
         "retry-after": String(result.retryAfterSeconds),

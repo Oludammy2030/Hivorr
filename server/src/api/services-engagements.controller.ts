@@ -32,7 +32,7 @@ function ifMatchHeader(request: FastifyRequest): string | undefined {
 @Controller("services/engagements")
 @Audience("app")
 export class ServicesEngagementsController {
-  private readonly limiter = new FixedWindowRateLimiter()
+  private readonly limiter = new FixedWindowRateLimiter("rate:services.engagements")
 
   constructor(
     @Inject(IdentityService) private readonly identity: IdentityService,
@@ -52,7 +52,7 @@ export class ServicesEngagementsController {
     const idempotencyKey = requireIdempotencyKey(request)
     const requestHash = requestFingerprint("POST", "/v1/services/engagements", body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     const view = await this.engagements.create({
       accountId: session.accountId,
       userId: session.userId,
@@ -70,7 +70,7 @@ export class ServicesEngagementsController {
   @Get()
   async listMine(@Req() request: FastifyRequest) {
     const { session } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.engagements.listMine({
       accountId: session.accountId,
       userId: session.userId,
@@ -80,7 +80,7 @@ export class ServicesEngagementsController {
   @Get(":id")
   async detail(@Param("id") id: string, @Req() request: FastifyRequest) {
     const { session } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.engagements.getDetail({
       accountId: session.accountId,
       userId: session.userId,
@@ -96,7 +96,7 @@ export class ServicesEngagementsController {
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     const view = await this.engagements.cancel({
       accountId: session.accountId,
       userId: session.userId,
@@ -108,8 +108,8 @@ export class ServicesEngagementsController {
     return view
   }
 
-  private limit(userId: string, action: keyof typeof LIMITS): void {
-    const result = this.limiter.check(`${userId}:${action}`, LIMITS[action])
+  private async limit(userId: string, action: keyof typeof LIMITS): Promise<void> {
+    const result = await this.limiter.check(`${userId}:${action}`, LIMITS[action])
     if (!result.allowed) {
       throw new ApiError("RATE_LIMITED", "Too many engagement requests. Try again later.", 429, {
         "retry-after": String(result.retryAfterSeconds),

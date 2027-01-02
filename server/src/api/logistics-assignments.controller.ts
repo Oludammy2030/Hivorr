@@ -27,7 +27,7 @@ const LIMITS = {
 @Controller("logistics/assignments")
 @Audience("app")
 export class LogisticsAssignmentsController {
-  private readonly limiter = new FixedWindowRateLimiter()
+  private readonly limiter = new FixedWindowRateLimiter("rate:logistics.assignments")
 
   constructor(
     @Inject(IdentityService) private readonly identity: IdentityService,
@@ -39,7 +39,7 @@ export class LogisticsAssignmentsController {
   async listMine(@Req() request: FastifyRequest) {
     const query = parseQuery(assignmentListQuerySchema, request.query)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.assignments.listMine({
       accountId: session.accountId,
       userId: session.userId,
@@ -53,7 +53,7 @@ export class LogisticsAssignmentsController {
   @Get(":id")
   async getAssignment(@Param("id") assignmentId: string, @Req() request: FastifyRequest) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.assignments.getAssignment({
       accountId: session.accountId,
       userId: session.userId,
@@ -73,7 +73,7 @@ export class LogisticsAssignmentsController {
     const idempotencyKey = requireIdempotencyKey(request)
     const requestHash = requestFingerprint(request.method, request.url, input)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     return this.assignments.accept({
       accountId: session.accountId,
       userId: session.userId,
@@ -84,8 +84,8 @@ export class LogisticsAssignmentsController {
     })
   }
 
-  private limit(userId: string, action: keyof typeof LIMITS): void {
-    const result = this.limiter.check(`${userId}:${action}`, LIMITS[action])
+  private async limit(userId: string, action: keyof typeof LIMITS): Promise<void> {
+    const result = await this.limiter.check(`${userId}:${action}`, LIMITS[action])
     if (!result.allowed) {
       throw new ApiError("RATE_LIMITED", "Too many assignment requests. Try again later.", 429, {
         "retry-after": String(result.retryAfterSeconds),
