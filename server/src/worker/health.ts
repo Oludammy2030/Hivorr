@@ -3,12 +3,22 @@ import { createServer, type Server } from "node:http"
 import type { OutboxRepository } from "./outbox-repository"
 import type { OutboxLogger } from "./outbox"
 
+export interface WorkerHealthInbox {
+  health(): Promise<{
+    readonly pending: number
+    readonly processing: number
+    readonly deadLettered: number
+    readonly oldestPendingAt: string | null
+  }>
+}
+
 export interface WorkerHealthOptions {
   readonly repository: OutboxRepository
   readonly environment: string
   readonly host: string
   readonly port: number
   readonly logger: OutboxLogger
+  readonly webhookInbox?: WorkerHealthInbox
 }
 
 export interface WorkerHealthServer {
@@ -49,6 +59,7 @@ export async function startWorkerHealthServer(
     if (path === "/health/ready" || path === "/health/queue") {
       try {
         const health = await options.repository.health()
+        const inbox = options.webhookInbox ? await options.webhookInbox.health() : null
         json(response, 200, {
           status: "ok",
           environment: options.environment,
@@ -56,6 +67,7 @@ export async function startWorkerHealthServer(
           leased: health.leased,
           deadLettered: health.deadLettered,
           oldestPendingAt: health.oldestPendingAt,
+          ...(inbox ? { webhookInbox: inbox } : {}),
         })
       } catch {
         json(response, 503, {

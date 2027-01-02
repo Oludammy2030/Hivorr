@@ -63,6 +63,7 @@ interface HarnessOptions {
   readonly baseUrl?: string
   readonly secretKeyTest?: string
   readonly settings?: ProviderSetting
+  readonly duplicate?: boolean
 }
 
 function config(overrides: HarnessOptions = {}): ApiConfig {
@@ -110,6 +111,23 @@ function harness(options: HarnessOptions = {}) {
       }
       queries.push({ text, values })
 
+      if (text.includes("finance.enqueue_webhook_event")) {
+        return {
+          rows: [
+            {
+              event_id: "66666666-6666-4666-8666-666666666666",
+              duplicate: options.duplicate ?? false,
+            },
+          ],
+          rowCount: 1,
+        }
+      }
+      if (text.includes("finance.resolve_collection_account")) {
+        return {
+          rows: options.collection ? [options.collection] : [],
+          rowCount: options.collection ? 1 : 0,
+        }
+      }
       if (text.includes("finance.queue_deposit_review")) {
         queueCalls.push(values ?? [])
         return { rows: [queueResult], rowCount: 1 }
@@ -569,57 +587,96 @@ describe("Paystack webhook intake", () => {
     },
   })
 
-  it("ignores a webhook while VFD is the active provider", async () => {
-    const { service } = webhookHarness({
+  it("ignores a webhook while VFD is the active provider without enqueueing", async () => {
+    const { service, queries } = webhookHarness({
       settings: { provider: "vfd", mode: "test" },
     })
 
-    await expect(service.handlePaystackWebhook(Buffer.from("{}"), "abc")).resolves.toEqual({
+    await expect(service.acceptPaystackWebhook(Buffer.from("{}"), "abc")).resolves.toEqual({
       accepted: false,
       posted: false,
       reason: "provider_paused",
     })
+    expect(queries.some((call) => call.text.includes("enqueue_webhook_event"))).toBe(false)
   })
 
   it("refuses to verify a webhook without a configured key", async () => {
-    const { service } = webhookHarness({ secretKeyTest: "" })
+    const { service, queries } = webhookHarness({ secretKeyTest: "" })
 
-    await expect(service.handlePaystackWebhook(Buffer.from("{}"), "abc")).rejects.toMatchObject({
+    await expect(service.acceptPaystackWebhook(Buffer.from("{}"), "abc")).rejects.toMatchObject({
       code: "SERVICE_UNAVAILABLE",
       statusCode: 503,
     })
+    expect(queries.some((call) => call.text.includes("enqueue_webhook_event"))).toBe(false)
   })
 
-  it("rejects a signature that does not match the body", async () => {
-    const { service } = webhookHarness()
+  it("rejects a signature that does not match the body without storing it", async () => {
+    const { service, queries } = webhookHarness()
     const body = JSON.stringify({ event: "charge.success", data: {} })
 
     await expect(
-      service.handlePaystackWebhook(Buffer.from(body), sign(`${body} `)),
+      service.acceptPaystackWebhook(Buffer.from(body), sign(`${body} `)),
     ).rejects.toMatchObject({ code: "UNAUTHENTICATED", statusCode: 401 })
+    expect(queries.some((call) => call.text.includes("enqueue_webhook_event"))).toBe(false)
   })
 
-  it("rejects a signed body that is not JSON", async () => {
-    const { service } = webhookHarness()
+  it("stores a signed body that is not JSON instead of parsing it in the request", async () => {
+    verifyCalls = 0
+    const { service, queries, ledgerCalls } = webhookHarness()
     const body = "not-json"
 
-    await expect(
-      service.handlePaystackWebhook(Buffer.from(body), sign(body)),
-    ).rejects.toMatchObject({ code: "VALIDATION_FAILED", statusCode: 400 })
+    await expect(service.acceptPaystackWebhook(Buffer.from(body), sign(body))).resolves.toEqual({
+      accepted: true,
+      posted: false,
+      reason: "queued",
+    })
+    expect(verifyCalls).toBe(0)
+    expect(ledgerCalls).toHaveLength(0)
+    const enqueue = queries.find((call) => call.text.includes("enqueue_webhook_event"))
+    expect(enqueue?.values?.[2]).toEqual(Buffer.from(body))
+
+    await expect(service.processPaystackWebhook(Buffer.from(body))).resolves.toEqual({
+      accepted: false,
+      posted: false,
+      reason: "invalid_json",
+    })
   })
 
-  it("accepts but ignores a non-deposit event", async () => {
-    const { service } = webhookHarness()
+  it("stores a signed deposit without provider or ledger work and reports duplicate deliveries", async () => {
+    verifyCalls = 0
+    const { service, queries, ledgerCalls } = webhookHarness()
+    const body = depositBody
+
+    await expect(service.acceptPaystackWebhook(Buffer.from(body), sign(body))).resolves.toEqual({
+      accepted: true,
+      posted: false,
+      reason: "queued",
+    })
+    expect(verifyCalls).toBe(0)
+    expect(ledgerCalls).toHaveLength(0)
+    const enqueue = queries.find((call) => call.text.includes("enqueue_webhook_event"))
+    expect(enqueue?.values?.[0]).toBe("paystack")
+    expect(enqueue?.values?.[2]).toEqual(Buffer.from(body))
+
+    const duplicate = webhookHarness({ duplicate: true })
+    await expect(
+      duplicate.service.acceptPaystackWebhook(Buffer.from(body), sign(body)),
+    ).resolves.toEqual({ accepted: true, posted: false, reason: "duplicate" })
+  })
+
+  it("processes a stored non-deposit event as ignored without posting", async () => {
+    const { service, ledgerCalls } = webhookHarness()
     const body = JSON.stringify({ event: "transfer.success", data: {} })
 
-    await expect(service.handlePaystackWebhook(Buffer.from(body), sign(body))).resolves.toEqual({
+    await expect(service.processPaystackWebhook(Buffer.from(body))).resolves.toEqual({
       accepted: false,
       posted: false,
       reason: "not_a_deposit",
     })
+    expect(ledgerCalls).toHaveLength(0)
   })
 
-  it("verifies a signed deposit, resolves the owner and posts it", async () => {
+  it("processes a stored deposit, verifies it and posts it once", async () => {
     verifyCalls = 0
     authorization = undefined
     senderName = "KUTI SEMA"
@@ -627,7 +684,7 @@ describe("Paystack webhook intake", () => {
       collection: { account_id: ACCOUNT_ID, owner_user_id: USER_ID },
     })
 
-    const result = await service.handlePaystackWebhook(Buffer.from(depositBody), sign(depositBody))
+    const result = await service.processPaystackWebhook(Buffer.from(depositBody))
 
     expect(result).toEqual({ accepted: true, posted: true })
     expect(verifyCalls).toBe(1)
@@ -650,10 +707,7 @@ describe("Paystack webhook intake", () => {
         collection: { account_id: ACCOUNT_ID, owner_user_id: USER_ID },
       })
 
-      const result = await service.handlePaystackWebhook(
-        Buffer.from(depositBody),
-        sign(depositBody),
-      )
+      const result = await service.processPaystackWebhook(Buffer.from(depositBody))
 
       expect(result).toEqual({
         accepted: true,
@@ -667,10 +721,10 @@ describe("Paystack webhook intake", () => {
     }
   })
 
-  it("accepts a deposit it cannot attribute to a collection account", async () => {
+  it("ignores a stored deposit it cannot attribute to a collection account", async () => {
     const { service, ledgerCalls } = webhookHarness({ collection: null })
 
-    const result = await service.handlePaystackWebhook(Buffer.from(depositBody), sign(depositBody))
+    const result = await service.processPaystackWebhook(Buffer.from(depositBody))
 
     expect(result).toEqual({
       accepted: true,
@@ -688,7 +742,7 @@ describe("Paystack webhook intake", () => {
     })
     const body = depositBody
 
-    await service.handlePaystackWebhook(Buffer.from(body), sign(body, LIVE_KEY))
+    await service.processPaystackWebhook(Buffer.from(body))
 
     expect(authorization).toBe(`Bearer ${LIVE_KEY}`)
   })

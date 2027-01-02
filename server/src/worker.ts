@@ -19,17 +19,21 @@ import {
 import { HttpGitHubClient } from "./integrations/github"
 import { HttpTelegramClient } from "./integrations/telegram"
 import {
+  DepositEligibilityService,
+  DepositPostingService,
   EscrowService,
+  FinanceLimitService,
   LedgerService,
   PayoutExpiryService,
   SplitSettlementService,
   WalletService,
 } from "./modules/finance"
+import type { PaymentProviderSettingsService } from "./modules/platform"
 import {
   ReconciliationService,
   type ReconciliationDatabase,
 } from "./modules/finance/reconciliation.service"
-import type { IdentityService } from "./modules/identity"
+import { IdentityService } from "./modules/identity"
 import { ServicesEscrowService, ServicesFeesService } from "./modules/services"
 import { MarketOrdersService } from "./modules/market"
 import { ErrandsService } from "./modules/errands"
@@ -60,6 +64,9 @@ import {
   RATE_LIMIT_CLEANUP_INTERVAL_MS,
   RateLimitCleanupWorker,
 } from "./worker/rate-limit-cleanup-worker"
+import { PaystackWebhookProcessor } from "./worker/paystack-webhook-processor"
+import { WebhookInboxRepository } from "./worker/webhook-inbox-repository"
+import { WebhookProcessingWorker } from "./worker/webhook-processing-worker"
 import { NotificationDispatcher } from "./worker/notification-dispatcher"
 import { createHandlerRegistry } from "./worker/handler-registry"
 import { LogisticsAssignmentExpiryService } from "./modules/logistics"
@@ -244,8 +251,43 @@ async function bootstrap(): Promise<void> {
         )
       : undefined
 
+  const webhookInbox = new WebhookInboxRepository(pool)
+  const webhookIdentity = new IdentityService(workerDatabase, config)
+  const webhookLimits = new FinanceLimitService(workerDatabase)
+  const webhookEligibility = new DepositEligibilityService(
+    workerDatabase,
+    webhookLimits,
+    webhookIdentity,
+  )
+  const webhookDeposits = new DepositPostingService(
+    workerDatabase,
+    config,
+    webhookIdentity,
+    webhookEligibility,
+    new LedgerService(workerDatabase),
+    {
+      activeSetting: async () => {
+        throw new Error("Worker webhook processing receives the active provider setting directly.")
+      },
+    } as unknown as PaymentProviderSettingsService,
+  )
+  const webhookWorker = new WebhookProcessingWorker(
+    webhookInbox,
+    new PaystackWebhookProcessor(webhookInbox, webhookDeposits),
+    {
+      workerId: config.worker.workerId,
+      batchSize: config.worker.batchSize,
+      pollIntervalMs: config.worker.pollIntervalMs,
+      leaseMs: config.worker.leaseMs,
+      maxAttempts: config.worker.maxAttempts,
+      retryBaseMs: config.worker.retryBaseMs,
+      logger: outboxLogger,
+    },
+  )
+
   const health = await startWorkerHealthServer({
     repository,
+    webhookInbox,
     environment: config.environment,
     host: config.worker.healthHost,
     port: config.worker.healthPort,
@@ -410,6 +452,7 @@ async function bootstrap(): Promise<void> {
   autoRelease.start()
   payoutExpiry.start()
   rateLimitCleanup.start()
+  webhookWorker.start()
   engineeringMonitor.start()
   engineeringTelegram?.start()
   engineeringGithub?.start()
@@ -442,6 +485,7 @@ async function bootstrap(): Promise<void> {
     autoRelease: true,
     payoutExpiry: true,
     rateLimitCleanup: true,
+    webhookWorker: true,
     engineeringMonitor: true,
     engineeringTelegram: engineeringTelegram !== undefined,
     engineeringGithub: engineeringGithub !== undefined,
@@ -458,6 +502,7 @@ async function bootstrap(): Promise<void> {
     await autoRelease.stop()
     await payoutExpiry.stop()
     await rateLimitCleanup.stop()
+    await webhookWorker.stop()
     await engineeringMonitor.stop()
     await engineeringTelegram?.stop()
     await engineeringGithub?.stop()

@@ -4,7 +4,7 @@
 |---|---|
 | **Register item** | `G4-009` in `G4-PRE-PRODUCTION-REMEDIATION-REGISTER.md` (EP-02 `EP-02-044` carry-over) |
 | **Task** | `EP-02-044` durable raw-payload webhook capture and asynchronous/replayable processing (carried G5 pre-public-launch condition) |
-| **Status** | **`SCOPED - NOT AUTHORISED`** - read-only scoping prepared 2027-01-02 under founder instruction `Scope EP-02-044 only (Recommended)`; no implementation, migration, code, staging or acceptance/closure authorised |
+| **Status** | **`SCOPING COMPLETE`** - read-only scoping prepared 2027-01-02 under founder instruction `Scope EP-02-044 only (Recommended)`; founder later authorised Option A implementation/review/staging under `Execute EP-02-044 only (Recommended)` (2027-01-02); see `G4-009-EP-02-044-TASK.md`/`G4-009-EP-02-044-EXECUTION.md`; acceptance/closure remains a separate founder decision |
 | **Date** | 2027-01-02 |
 | **Prepared by** | AI implementation agent from current repository state and founder policy disposition |
 | **Governing references** | `G4-009-POLICY-DISPOSITIONS.md` row EP-02 `EP-02-044`; `G4-009-INHERITED-RESIDUAL-TRIAGE.md`; `documents/Task-Implementation/EP-02/execution-records/EP-02-044.md`; `documents/Context/ARCHITECTURE.md` §16.4 #7 and webhook threat row (§1811); `ENGINEERING_SECURITY_AND_TECHNICAL_STANDARDS.md` DAT-34/AUD-35/OWASP privacy; `Database-Migration-and-Supabase-Data-API-Rules.md`; `SEQUENTIAL_PHASE_EXECUTION_PROTOCOL.md` v1.1 |
@@ -132,6 +132,4 @@ The G5 deviation record (`EP-02-044.md`) already states that the synchronous imp
 
 ## 8. Authorisation
 
-**Not authorised.** This document was prepared under founder instruction `Scope EP-02-044 only (Recommended)` (2027-01-02), which permitted read-only scoping only. No code, migration, worker, test, staging or production work has been performed for `EP-02-044`.
-
-Recommended next step if the founder chooses to proceed: authorise **`Execute EP-02-044 only (Recommended)`** limited to Option A above, with the D-01 retention "store/no purge" position and D-02 security handling recorded, implementation/review/staging only, acceptance/closure remaining a separate founder disposition. `G4-009` remains `OPEN`/carried; no production/G4 approval; EP-05 not opened; EP-04 remains Closed through G5 with tally 24 Met / 0 Partial / 0 N/A / 0 Unmet.
+**Implementation authorised 2027-01-02.** This scoping document was prepared under founder instruction `Scope EP-02-044 only (Recommended)` (2027-01-02), which permitted read-only scoping only at that time. Founder subsequently instructed **`Execute EP-02-044 only (Recommended)`**, authorising Option A implementation, independent specialist review and staging verification only; acceptance/closure remains a separate founder disposition. Implementation status and evidence are recorded in `G4-009-EP-02-044-TASK.md` and `G4-009-EP-02-044-EXECUTION.md`. `G4-009` remains `OPEN`/carried; no production/G4 approval; EP-05 not opened; EP-04 remains Closed through G5 with tally 24 Met / 0 Partial / 0 N/A / 0 Unmet.

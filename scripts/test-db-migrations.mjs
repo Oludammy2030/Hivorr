@@ -7483,6 +7483,317 @@ try {
   await testClient.query("reset role")
   await testClient.query("rollback")
 
+  // ---- G4-009 EP-02-044 probes: durable webhook inbox ----
+  const webhookTable = await testClient.query(
+    `select c.relrowsecurity as enabled, c.relforcerowsecurity as forced
+       from pg_class c
+      where c.relnamespace = 'finance'::regnamespace
+        and c.relname = 'webhook_inbox_events'`,
+  )
+  assert(
+    webhookTable.rows[0]?.enabled === true && webhookTable.rows[0]?.forced === true,
+    "finance.webhook_inbox_events exists with forced RLS",
+  )
+  for (const role of [
+    "hivorr_api",
+    "hivorr_worker",
+    "hivorr_readonly",
+    "hivorr_breakglass",
+    "public",
+  ]) {
+    for (const privilege of ["select", "insert", "update", "delete"]) {
+      const tableGrant = await testClient.query(
+        "select has_table_privilege($1, 'finance.webhook_inbox_events', $2) as allowed",
+        [role, privilege],
+      )
+      assert(
+        tableGrant.rows[0]?.allowed === false,
+        `${role} holds no direct ${privilege} grant on finance.webhook_inbox_events`,
+      )
+    }
+  }
+  const webhookPolicy = await testClient.query(
+    `select count(*)::int as count
+       from pg_policies
+      where schemaname = 'finance'
+        and tablename = 'webhook_inbox_events'
+        and policyname = 'webhook_inbox_events_definer_all'
+        and 'hivorr_migrator' = any(roles)
+        and 'postgres' = any(roles)`,
+  )
+  assert(webhookPolicy.rows[0]?.count === 1, "webhook inbox definer policy covers owner roles")
+
+  for (const [fn, allowedRoles] of [
+    ["finance.enqueue_webhook_event(text, text, bytea, text)", ["hivorr_api"]],
+    ["finance.resolve_collection_account(text)", ["hivorr_api", "hivorr_worker"]],
+    ["finance.claim_webhook_events(integer, integer, text)", ["hivorr_worker"]],
+    ["finance.complete_webhook_event(uuid, text, text, text, text)", ["hivorr_worker"]],
+    [
+      "finance.reschedule_webhook_event(uuid, text, timestamptz, boolean, text, text)",
+      ["hivorr_worker"],
+    ],
+    ["finance.requeue_webhook_event(uuid)", ["hivorr_worker"]],
+    ["finance.webhook_inbox_health()", ["hivorr_worker"]],
+  ]) {
+    for (const [role, allowed] of [
+      ["hivorr_api", allowedRoles.includes("hivorr_api")],
+      ["hivorr_worker", allowedRoles.includes("hivorr_worker")],
+      ["hivorr_readonly", false],
+      ["hivorr_breakglass", false],
+      ["public", false],
+    ]) {
+      const grant = await testClient.query(
+        "select has_function_privilege($1, $2, 'execute') as allowed",
+        [role, fn],
+      )
+      assert(grant.rows[0]?.allowed === allowed, `${role} execute on ${fn} is ${allowed}`)
+    }
+    const metadata = await testClient.query(
+      `select p.prosecdef as definer,
+              coalesce(array_to_string(p.proconfig, ','), '') as config,
+              pg_get_userbyid(p.proowner) as owner
+         from pg_proc p
+        where p.oid = $1::regprocedure`,
+      [fn],
+    )
+    const row = metadata.rows[0]
+    assert(
+      row?.definer === true &&
+        String(row?.config).includes('search_path=""') &&
+        ["hivorr_migrator", "postgres"].includes(row?.owner),
+      `${fn} is security definer with pinned search_path and approved owner`,
+    )
+  }
+  for (const fn of [
+    "finance.queue_deposit_review(uuid, text, text, text, text)",
+    "identity.set_kyc_upgrade_hold(uuid)",
+  ]) {
+    const grant = await testClient.query(
+      "select has_function_privilege('hivorr_worker', $1, 'execute') as allowed",
+      [fn],
+    )
+    assert(grant.rows[0]?.allowed === true, `worker can execute ${fn}`)
+  }
+  const workerPolicyCount = await testClient.query(
+    `select count(*)::int as count
+       from pg_policies
+      where (schemaname = 'finance' and tablename in ('limits', 'provider_references')
+             or schemaname = 'identity' and tablename = 'accounts')
+        and 'hivorr_worker' = any(roles)`,
+  )
+  assert(
+    Number(workerPolicyCount.rows[0]?.count) >= 5,
+    "worker least-privilege RLS policies exist for deposit posting tables",
+  )
+
+  await testClient.query("begin")
+  await testClient.query("set local role hivorr_api")
+  const webhookRaw = Buffer.from('{"event":"charge.success","probe":true}')
+  const webhookDigest = "a".repeat(64)
+  const webhookKey = `probe-webhook-${Date.now()}`
+  const webhookEnqueued = await testClient.query(
+    `select event_id, duplicate
+       from finance.enqueue_webhook_event($1, $2, $3, $4)`,
+    ["paystack", webhookKey, webhookRaw, webhookDigest],
+  )
+  const webhookEventId = webhookEnqueued.rows[0]?.event_id
+  assert(
+    Boolean(webhookEventId) && webhookEnqueued.rows[0]?.duplicate === false,
+    "the API enqueues a raw webhook event once",
+  )
+  const webhookDuplicate = await testClient.query(
+    `select event_id, duplicate
+       from finance.enqueue_webhook_event($1, $2, $3, $4)`,
+    ["paystack", webhookKey, webhookRaw, webhookDigest],
+  )
+  assert(
+    webhookDuplicate.rows[0]?.event_id === webhookEventId &&
+      webhookDuplicate.rows[0]?.duplicate === true,
+    "a duplicate webhook delivery returns the existing event without a second row",
+  )
+  await expectDbSqlState(
+    "select * from finance.enqueue_webhook_event('paystack', $1, $2, $3)",
+    ["", webhookRaw, webhookDigest],
+    "22023",
+    "an empty webhook event key is rejected",
+  )
+  await expectDbSqlState(
+    "select * from finance.enqueue_webhook_event('paystack', $1, $2, $3)",
+    ["probe-empty-body", Buffer.alloc(0), webhookDigest],
+    "22023",
+    "an empty webhook body is rejected",
+  )
+  await expectDbSqlState(
+    "select * from finance.enqueue_webhook_event('paystack', $1, $2, $3)",
+    ["probe-bad-digest", webhookRaw, "not-a-digest"],
+    "22023",
+    "an invalid webhook payload digest is rejected",
+  )
+  await expectDbSqlState(
+    "select count(*) from finance.webhook_inbox_events",
+    [],
+    "42501",
+    "the API role cannot read webhook inbox rows directly",
+  )
+  await expectDbSqlState(
+    "select * from finance.claim_webhook_events(10, 60000, 'probe-worker')",
+    [],
+    "42501",
+    "the API role cannot claim webhook inbox events",
+  )
+  await testClient.query("reset role")
+
+  await testClient.query("set local role hivorr_worker")
+  await expectDbSqlState(
+    "select * from finance.enqueue_webhook_event('paystack', 'probe-worker', $1, $2)",
+    [webhookRaw, webhookDigest],
+    "42501",
+    "the worker role cannot enqueue webhook events",
+  )
+  await expectDbSqlState(
+    "select count(*) from finance.webhook_inbox_events",
+    [],
+    "42501",
+    "the worker role cannot read webhook inbox rows directly",
+  )
+  await expectDbSqlState(
+    "select * from finance.claim_webhook_events(0, 60000, 'probe-worker')",
+    [],
+    "22023",
+    "claim rejects a zero batch limit",
+  )
+  await expectDbSqlState(
+    "select * from finance.claim_webhook_events(10, 500, 'probe-worker')",
+    [],
+    "22023",
+    "claim rejects a lease shorter than one second",
+  )
+  const webhookClaimed = await testClient.query(
+    `select id, provider, event_key, encode(raw_body, 'hex') as raw_hex,
+            payload_sha256, attempts
+       from finance.claim_webhook_events(10, 60000, 'probe-worker')`,
+  )
+  assert(
+    webhookClaimed.rowCount === 1 &&
+      webhookClaimed.rows[0]?.id === webhookEventId &&
+      webhookClaimed.rows[0]?.provider === "paystack" &&
+      webhookClaimed.rows[0]?.event_key === webhookKey &&
+      webhookClaimed.rows[0]?.raw_hex === webhookRaw.toString("hex") &&
+      webhookClaimed.rows[0]?.payload_sha256 === webhookDigest &&
+      Number(webhookClaimed.rows[0]?.attempts) === 1,
+    "the worker claims a due event with exact raw bytes and increments attempts",
+  )
+  await expectDbSqlState(
+    "select finance.complete_webhook_event($1, 'probe-worker', 'processing', 'posted', null)",
+    [webhookEventId],
+    "22023",
+    "completion rejects a non-terminal status",
+  )
+  const webhookCompleted = await testClient.query(
+    "select finance.complete_webhook_event($1, 'probe-worker', 'completed', 'posted', 'charge.success') as ok",
+    [webhookEventId],
+  )
+  assert(webhookCompleted.rows[0]?.ok === true, "the worker completes a processed event")
+  const webhookCompletedAgain = await testClient.query(
+    "select finance.complete_webhook_event($1, 'probe-worker', 'completed', 'posted', null) as ok",
+    [webhookEventId],
+  )
+  assert(
+    webhookCompletedAgain.rows[0]?.ok === false,
+    "a stale completion after the status changed does not overwrite it",
+  )
+  const webhookHealth = await testClient.query(
+    "select pending, processing, dead_lettered from finance.webhook_inbox_health()",
+  )
+  assert(
+    Number(webhookHealth.rows[0]?.pending) === 0 &&
+      Number(webhookHealth.rows[0]?.processing) === 0 &&
+      Number(webhookHealth.rows[0]?.dead_lettered) === 0,
+    "webhook inbox health counts include only active queues",
+  )
+  const webhookRequeued = await testClient.query("select finance.requeue_webhook_event($1) as ok", [
+    webhookEventId,
+  ])
+  assert(webhookRequeued.rows[0]?.ok === true, "the worker requeues a terminal event for replay")
+  const webhookReclaimed = await testClient.query(
+    "select id, attempts from finance.claim_webhook_events(10, 60000, 'probe-worker')",
+  )
+  assert(
+    webhookReclaimed.rowCount === 1 &&
+      webhookReclaimed.rows[0]?.id === webhookEventId &&
+      Number(webhookReclaimed.rows[0]?.attempts) === 1,
+    "a requeued event is claimable again with a fresh attempt count",
+  )
+  const webhookRescheduled = await testClient.query(
+    `select finance.reschedule_webhook_event($1, 'probe-worker', clock_timestamp() + interval '1 hour', false, 'temporary failure', 'PROVIDER_UNAVAILABLE') as ok`,
+    [webhookEventId],
+  )
+  assert(webhookRescheduled.rows[0]?.ok === true, "the worker reschedules a transient failure")
+  const webhookNotDue = await testClient.query(
+    "select count(*)::int as count from finance.claim_webhook_events(10, 60000, 'probe-worker')",
+  )
+  assert(
+    Number(webhookNotDue.rows[0]?.count) === 0,
+    "a rescheduled event is not claimed before its available_at time",
+  )
+  await testClient.query("reset role")
+  await testClient.query(
+    `update finance.webhook_inbox_events
+        set available_at = clock_timestamp(), locked_at = clock_timestamp() - interval '2 minutes'
+      where id = $1`,
+    [webhookEventId],
+  )
+  await testClient.query("set local role hivorr_worker")
+  const webhookLeaseReclaimed = await testClient.query(
+    "select id, attempts from finance.claim_webhook_events(10, 60000, 'probe-worker-2')",
+  )
+  assert(
+    webhookLeaseReclaimed.rowCount === 1 &&
+      webhookLeaseReclaimed.rows[0]?.id === webhookEventId &&
+      Number(webhookLeaseReclaimed.rows[0]?.attempts) === 2,
+    "an expired processing lease is reclaimable by another worker",
+  )
+  const webhookStaleComplete = await testClient.query(
+    "select finance.complete_webhook_event($1, 'probe-worker', 'completed', 'posted', null) as ok",
+    [webhookEventId],
+  )
+  assert(
+    webhookStaleComplete.rows[0]?.ok === false,
+    "the original worker cannot complete after its lease was reclaimed",
+  )
+  const webhookDead = await testClient.query(
+    `select finance.reschedule_webhook_event($1, 'probe-worker-2', clock_timestamp(), true, 'permanent failure', 'ProviderRejected') as ok`,
+    [webhookEventId],
+  )
+  assert(webhookDead.rows[0]?.ok === true, "the worker dead-letters a permanent failure")
+  const webhookDeadHealth = await testClient.query(
+    "select dead_lettered from finance.webhook_inbox_health()",
+  )
+  assert(
+    Number(webhookDeadHealth.rows[0]?.dead_lettered) === 1,
+    "health reports dead-lettered webhook events",
+  )
+  await testClient.query("reset role")
+  const webhookRow = await testClient.query(
+    "select status, result_code, last_error, processed_at from finance.webhook_inbox_events where id = $1",
+    [webhookEventId],
+  )
+  assert(
+    webhookRow.rows[0]?.status === "dead_lettered" &&
+      webhookRow.rows[0]?.result_code === "ProviderRejected" &&
+      webhookRow.rows[0]?.last_error === "permanent failure" &&
+      webhookRow.rows[0]?.processed_at !== null,
+    "dead-lettered webhook events retain their terminal state and sanitised error",
+  )
+  const unknownCollection = await testClient.query(
+    "select count(*)::int as count from finance.resolve_collection_account('0000000000')",
+  )
+  assert(
+    Number(unknownCollection.rows[0]?.count) === 0,
+    "collection lookup returns no row for an unknown reference",
+  )
+  await testClient.query("rollback")
+
   // ---- Messaging schema, RLS, constraints and attachment scanning (EP-03-040) ----
   const messagingTables = await testClient.query(
     "select tablename from pg_tables where schemaname = 'messaging' order by tablename",

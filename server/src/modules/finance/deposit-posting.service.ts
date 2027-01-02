@@ -1,14 +1,19 @@
+import { createHash } from "node:crypto"
+
 import { Inject, Injectable } from "@nestjs/common"
 
 import { ApiError } from "../../common/errors"
-import { API_CONFIG, type ApiConfig } from "../../config"
+import { API_CONFIG, type ApiConfig, type PaymentMode, type PaymentProviderKey } from "../../config"
 import { DatabaseService } from "../../db/database.service"
 import {
   PaystackCollectionsClient,
   verifyPaystackSignature,
   type PaystackCollectionsOptions,
 } from "../../integrations/paystack"
-import type { DepositEvent } from "../../integrations/payments/payment-provider"
+import {
+  PaymentProviderError,
+  type DepositEvent,
+} from "../../integrations/payments/payment-provider"
 import type { RequestContext } from "../identity"
 import { IdentityService } from "../identity"
 import { PaymentProviderSettingsService } from "../platform"
@@ -68,8 +73,13 @@ export class DepositPostingService {
     private readonly settings: PaymentProviderSettingsService,
   ) {}
 
-  /** Handles a raw Paystack webhook. Returns without posting for ignored events. */
-  async handlePaystackWebhook(
+  /**
+   * API intake for a Paystack webhook (EP-02-044). Signature verification is
+   * authentication, not interpretation: after it succeeds, the exact raw bytes
+   * are durably enqueued and the request returns without parsing, provider
+   * verification or posting. The worker processes the stored event.
+   */
+  async acceptPaystackWebhook(
     rawBody: Buffer,
     signature: string,
   ): Promise<{
@@ -96,11 +106,59 @@ export class DepositPostingService {
       throw new ApiError("UNAUTHENTICATED", "The webhook signature is not valid.", 401)
     }
 
+    const payloadSha256 = createHash("sha256").update(rawBody).digest("hex")
+    const queued = await this.database.withTransaction({}, (transaction) =>
+      transaction.query<{ event_id: string; duplicate: boolean }>(
+        `select event_id, duplicate
+           from finance.enqueue_webhook_event($1, $2, $3, $4)`,
+        ["paystack", payloadSha256, rawBody, payloadSha256],
+      ),
+    )
+    const row = queued.rows[0]
+    if (!row?.event_id) {
+      throw new Error("The webhook event could not be enqueued.")
+    }
+    return {
+      accepted: true,
+      posted: false,
+      reason: row.duplicate ? "duplicate" : "queued",
+    }
+  }
+
+  /**
+   * Worker-side processing of a stored raw Paystack webhook. The signature was
+   * verified before storage; the provider transaction query remains the
+   * authority for amount, currency and status before any posting.
+   */
+  async processPaystackWebhook(
+    rawBody: Buffer,
+    activeSetting?: { readonly provider: PaymentProviderKey; readonly mode: PaymentMode },
+  ): Promise<{
+    accepted: boolean
+    posted: boolean
+    reason?: string
+  }> {
+    const active = activeSetting ?? (await this.settings.activeSetting())
+    if (active.provider !== "paystack") {
+      return { accepted: false, posted: false, reason: "provider_paused" }
+    }
+    const secretKey =
+      active.mode === "live"
+        ? this.config.paystack.secretKeyLive
+        : this.config.paystack.secretKeyTest
+    if (!secretKey) {
+      throw new ApiError(
+        "SERVICE_UNAVAILABLE",
+        `The Paystack ${active.mode} secret key is not configured.`,
+        503,
+      )
+    }
+
     let parsed: unknown
     try {
       parsed = JSON.parse(rawBody.toString("utf8"))
     } catch {
-      throw new ApiError("VALIDATION_FAILED", "The webhook body is not valid JSON.", 400)
+      return { accepted: false, posted: false, reason: "invalid_json" }
     }
 
     const client = this.client(active.mode, secretKey)
@@ -109,13 +167,35 @@ export class DepositPostingService {
       event = client.normaliseDepositEvent(parsed)
     } catch (error) {
       if (error instanceof ApiError) throw error
-      return { accepted: false, posted: false, reason: "not_a_deposit" }
+      if (error instanceof PaymentProviderError) {
+        return { accepted: false, posted: false, reason: "not_a_deposit" }
+      }
+      throw error
     }
     if (event.status !== "received") {
       return { accepted: true, posted: false, reason: "not_received" }
     }
 
-    const verified = await client.verifyTransaction(event.reference)
+    let verified: DepositEvent
+    try {
+      verified = await client.verifyTransaction(event.reference)
+    } catch (error) {
+      if (
+        error instanceof PaymentProviderError &&
+        !error.retryable &&
+        error.code === "PROVIDER_NOT_FOUND"
+      ) {
+        return { accepted: true, posted: false, reason: "not_verified" }
+      }
+      if (
+        error instanceof PaymentProviderError &&
+        !error.retryable &&
+        error.code === "PROVIDER_INVALID_PAYLOAD"
+      ) {
+        return { accepted: false, posted: false, reason: "invalid_payload" }
+      }
+      throw error
+    }
     if (verified.status !== "received") {
       return { accepted: true, posted: false, reason: "not_verified" }
     }
@@ -124,14 +204,9 @@ export class DepositPostingService {
       transaction.query<{
         account_id: string
         owner_user_id: string
-      }>(
-        `select account_id, owner_user_id
-           from finance.collection_accounts
-          where account_number = $1
-             or provider_customer_code = $1
-          limit 1`,
-        [verified.collectionAccountReference],
-      ),
+      }>("select account_id, owner_user_id from finance.resolve_collection_account($1)", [
+        verified.collectionAccountReference,
+      ]),
     )
     const target = collection.rows[0]
     if (!target) {
@@ -423,6 +498,10 @@ export class DepositPostingService {
               ip: input.context.ip,
               userAgent: input.context.userAgent,
               correlationId: input.context.correlationId,
+              // Deposits are posted from a stored provider webhook, not a user
+              // session; the system posting path avoids a RETURNING read the
+              // least-privilege worker role cannot perform.
+              system: true,
             },
           )
 

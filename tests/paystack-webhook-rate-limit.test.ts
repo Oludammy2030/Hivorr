@@ -16,7 +16,7 @@ afterEach(() => {
 function harness() {
   let calls = 0
   const deposits = {
-    async handlePaystackWebhook() {
+    async acceptPaystackWebhook() {
       calls += 1
       return { accepted: true, posted: false, reason: "not_a_deposit" }
     },
