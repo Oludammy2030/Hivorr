@@ -4,14 +4,15 @@
 |---|---|
 | **Task** | `G4-009-EP-02-044-RELEASE-HARDENING-TASK.md` |
 | **Register item** | `G4-009` (EP-02-044 recorded production pre-conditions P-1..P-4); remains `OPEN` |
-| **Status** | `IMPLEMENTED - INDEPENDENT REVIEW COMPLETE - STAGING VERIFIED - FOUNDER DISPOSITION PENDING` |
+| **Status** | `CLOSED - VERIFIED` - founder explicit disposition `Accept/close P-1..P-4 with residuals (Recommended)` recorded 2027-01-02 |
 | **Date** | 2027-01-02 |
 | **Authorisation** | Founder instruction `Implement P-1..P-4 release hardening (Recommended)` (2027-01-02): repository/CI/workflow/doc changes only, no production deployment/secrets; after provider usage limits affected initial review capacity, founder selected `Fix review capacity, then review/merge (Recommended)`; acceptance/closure is a separate founder decision |
 | **Branch** | `feat/g4-009-ep-02-044-release-hardening` |
 | **Base** | `origin/staging` at `556953f` (EP-02-044 closure docs) |
 | **Implementation commits** | `296752e` (release-pipeline hardening core), `4f01767` (health-policy strictness, ops storage threshold, execution record), `de19f1a` (worker health probe helper, promotion dependencies, rollback wiring), `f666bf5` (fail-closed worker health validation/CLI/storage threshold, workflow dependency tests) |
 | **Merge** | PR #550 merged to `staging` as `2c763597f5ee9af112d9717f7eb7d1e03a06dc8b` at 2027-01-02T10:47:06Z |
-| **Documentation commit** | Follow-up docs branch `docs/g4-009-ep-02-044-release-hardening` (this record, task record, policy dispositions, register `0.43`) |
+| **Documentation commits** | `18903ce` (PR #552 merged staging `0bdc60519c7812b41c9fb5b5c22a6f311ca6bc81`): this record, task record, policy dispositions, register `0.43`; founder acceptance/closure records merged via follow-up docs PR |
+| **Founder disposition** | `Accept/close P-1..P-4 with residuals (Recommended)` (2027-01-02): P-1..P-4 accepted/closed as `CLOSED - VERIFIED` with section 4 residuals/conditions carried; `G4-009` remains `OPEN`; no production/G4 approval; EP-05 not opened |
 
 ## 1. What was implemented
 
@@ -103,4 +104,4 @@ These are non-blocking implementation residuals/operational conditions carried w
 
 ## 5. Founder disposition
 
-Pending. `G4-009` remains `OPEN`; P-1..P-4 acceptance/closure is a separate explicit founder decision after independent specialist review and staging CI/deploy verification. No production deployment, production secret change, production data access or real money movement was performed; no production/G4 approval; EP-05 not opened; EP-04 remains Closed through G5 with tally 24 Met / 0 Partial / 0 N/A / 0 Unmet.
+Founder explicit disposition **`Accept/close P-1..P-4 with residuals (Recommended)`** recorded 2027-01-02: P-1..P-4 accepted/closed as **`CLOSED - VERIFIED`** with the section 4 residuals/conditions carried as pre-production prerequisites/conditions. No production deployment, production secret change, production data access or real money movement was performed; no production/G4 approval; EP-05 not opened; `G4-009` remains `OPEN`/carried; EP-04 remains Closed through G5 with tally 24 Met / 0 Partial / 0 N/A / 0 Unmet.
