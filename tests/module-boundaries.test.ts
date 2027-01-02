@@ -213,6 +213,7 @@ describe("twelve-module skeleton", () => {
       "payout-account-crypto.ts",
       "payout-account.service.ts",
       "payout-execution.service.ts",
+      "payout-expiry.service.ts",
       "payout-request.service.ts",
       "provider-reference.service.ts",
       "reconciliation-report.ts",

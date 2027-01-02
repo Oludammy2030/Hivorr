@@ -110,8 +110,10 @@ begin
        or new.completed_at is not null then
       raise exception 'payout_request_insert_fields' using errcode = '23514';
     end if;
-    -- Creation time and the REQUESTED expiry deadline are server-managed.
-    new.created_at := now();
+    -- The REQUESTED expiry deadline is server-managed. Preserve a valid
+    -- historical created_at (for imports/fixtures) but never accept a future
+    -- creation time.
+    new.created_at := least(coalesce(new.created_at, now()), now());
     new.expires_at := new.created_at + interval '24 hours';
     return new;
   end if;
