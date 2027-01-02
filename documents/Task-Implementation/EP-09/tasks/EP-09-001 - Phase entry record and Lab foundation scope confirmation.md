@@ -1,6 +1,6 @@
 # EP-09-001 — Phase entry record and Lab foundation scope confirmation
 
-> Prepared from `TASK_TEMPLATE.md` for EP-09 Hivorr Lab. **Status: Ready — awaiting founder approval to start.**
+> Prepared from `TASK_TEMPLATE.md` for EP-09 Hivorr Lab. **Status: COMPLETED — founder approval recorded 2 January 2027.** Execution record: `../execution-records/EP-09-001.md`; entry record: `documents/Engineering-Execution/Engineering-Phase-Records/EP-09/EP-09-ENTRY-RECORD.md`.
 
 ## 1. Task identification
 
