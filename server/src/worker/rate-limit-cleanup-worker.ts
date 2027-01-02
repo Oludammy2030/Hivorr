@@ -9,6 +9,7 @@ import type { OutboxLogger } from "./outbox"
  */
 export const RATE_LIMIT_CLEANUP_INTERVAL_MS = 5 * 60 * 1_000
 export const RATE_LIMIT_CLEANUP_BATCH_SIZE = 1_000
+export const RATE_LIMIT_CLEANUP_MAX_BATCHES_PER_RUN = 10
 
 export interface RateLimitCleanupRunner {
   prune(limit: number): Promise<number>
@@ -35,14 +36,19 @@ export class RateLimitCleanupWorker {
   ) {}
 
   async runOnce(): Promise<number> {
-    const deleted = await this.repository.prune(this.options.batchSize)
-    if (deleted > 0) {
+    let total = 0
+    for (let batch = 0; batch < RATE_LIMIT_CLEANUP_MAX_BATCHES_PER_RUN; batch += 1) {
+      const deleted = await this.repository.prune(this.options.batchSize)
+      total += deleted
+      if (deleted < this.options.batchSize) break
+    }
+    if (total > 0) {
       this.options.logger.info({
         message: "rate-limit buckets pruned",
-        deleted,
+        deleted: total,
       })
     }
-    return deleted
+    return total
   }
 
   start(): void {

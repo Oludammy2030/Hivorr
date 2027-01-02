@@ -25,7 +25,7 @@ create table platform.rate_limit_buckets (
 comment on table platform.rate_limit_buckets is
   'Shared fixed-window rate-limit counters (EP-02 M-02). Accessed only through platform.consume_rate_limit; no direct API/worker grants.';
 comment on column platform.rate_limit_buckets.limit_key is
-  'Stable caller scope key (for example user id, IP, or webhook caller); never exposed back to callers.';
+  'SHA-256 hex digest of the scoped caller key; raw identifiers are never stored or exposed back to callers.';
 comment on column platform.rate_limit_buckets.reset_at is
   'End of the current fixed window. Rows older than one hour are removed by the bounded worker prune function.';
 

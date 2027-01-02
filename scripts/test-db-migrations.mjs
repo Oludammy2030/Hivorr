@@ -7282,6 +7282,7 @@ try {
     ["hivorr_api", true],
     ["hivorr_worker", false],
     ["hivorr_readonly", false],
+    ["hivorr_breakglass", false],
     ["public", false],
   ]) {
     const functionGrant = await testClient.query(
@@ -7301,6 +7302,7 @@ try {
       ["hivorr_api", allowedRoles.includes("hivorr_api")],
       ["hivorr_worker", allowedRoles.includes("hivorr_worker")],
       ["hivorr_readonly", false],
+      ["hivorr_breakglass", false],
       ["public", false],
     ]) {
       const grant = await testClient.query(
@@ -7320,7 +7322,7 @@ try {
     const row = metadata.rows[0]
     assert(
       row?.definer === true &&
-        String(row?.config).includes("search_path=") &&
+        String(row?.config).includes('search_path=""') &&
         ["hivorr_migrator", "postgres"].includes(row?.owner),
       `${fn} is security definer with pinned search_path and approved owner`,
     )
@@ -7434,26 +7436,42 @@ try {
 
   const pruneStaleOne = `probe-stale-one-${Date.now()}`
   const pruneStaleTwo = `probe-stale-two-${Date.now()}`
+  const pruneBoundary = `probe-boundary-${Date.now()}`
   const pruneActive = `probe-active-${Date.now()}`
   await testClient.query(
     `insert into platform.rate_limit_buckets (limit_key, count, reset_at, updated_at)
      values ($1, 1, now() - interval '2 hours', now() - interval '2 hours'),
             ($2, 1, now() - interval '2 hours', now() - interval '2 hours'),
-            ($3, 1, now() + interval '1 hour', now())`,
-    [pruneStaleOne, pruneStaleTwo, pruneActive],
+            ($3, 1, now() - interval '30 minutes', now() - interval '30 minutes'),
+            ($4, 1, now() + interval '1 hour', now())`,
+    [pruneStaleOne, pruneStaleTwo, pruneBoundary, pruneActive],
   )
   await testClient.query("set local role hivorr_worker")
+  const prunedClamped = await testClient.query(
+    "select platform.prune_rate_limit_buckets(0) as deleted",
+  )
+  assert(
+    Number(prunedClamped.rows[0]?.deleted) === 1,
+    "the worker prune clamps a zero limit to one row",
+  )
   const pruned = await testClient.query("select platform.prune_rate_limit_buckets(100) as deleted")
-  assert(Number(pruned.rows[0]?.deleted) >= 2, "the worker prunes stale rate-limit buckets")
+  assert(Number(pruned.rows[0]?.deleted) === 1, "the worker prunes remaining stale buckets")
+  const prunedNull = await testClient.query(
+    "select platform.prune_rate_limit_buckets(null) as deleted",
+  )
+  assert(Number(prunedNull.rows[0]?.deleted) === 0, "the worker prune accepts a null limit")
   await testClient.query("reset role")
   const pruneRemaining = await testClient.query(
     `select limit_key from platform.rate_limit_buckets
-      where limit_key in ($1, $2, $3)`,
-    [pruneStaleOne, pruneStaleTwo, pruneActive],
+      where limit_key in ($1, $2, $3, $4)`,
+    [pruneStaleOne, pruneStaleTwo, pruneBoundary, pruneActive],
   )
+  const remainingKeys = new Set(pruneRemaining.rows.map((row) => row.limit_key))
   assert(
-    pruneRemaining.rowCount === 1 && pruneRemaining.rows[0]?.limit_key === pruneActive,
-    "rate-limit pruning removes only stale buckets and keeps active ones",
+    pruneRemaining.rowCount === 2 &&
+      remainingKeys.has(pruneBoundary) &&
+      remainingKeys.has(pruneActive),
+    "rate-limit pruning removes only buckets stale for over one hour and keeps active/boundary rows",
   )
   await testClient.query("set local role hivorr_api")
   await expectDbSqlState(

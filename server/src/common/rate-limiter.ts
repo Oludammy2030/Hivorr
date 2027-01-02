@@ -55,7 +55,7 @@ export class FixedWindowRateLimiter {
    * shared-store counters remain isolated between controllers while matching
    * the same controller on different instances.
    */
-  constructor(scope = "default", maxBuckets = 10_000, store?: RateLimitStore) {
+  constructor(scope: string, maxBuckets = 10_000, store?: RateLimitStore) {
     this.scope = scope
     this.maxBuckets = maxBuckets
     this.store = store

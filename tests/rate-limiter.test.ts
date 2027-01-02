@@ -12,7 +12,7 @@ afterEach(() => {
 
 describe("fixed-window rate limiter", () => {
   it("allows up to the limit and denies the next attempt", async () => {
-    const limiter = new FixedWindowRateLimiter()
+    const limiter = new FixedWindowRateLimiter("test")
     const options = { windowMs: 60_000, max: 3 }
     for (let attempt = 1; attempt <= 3; attempt += 1) {
       expect((await limiter.check("key", options, 1_000)).allowed).toBe(true)
@@ -23,7 +23,7 @@ describe("fixed-window rate limiter", () => {
   })
 
   it("starts a fresh window after expiry", async () => {
-    const limiter = new FixedWindowRateLimiter()
+    const limiter = new FixedWindowRateLimiter("test")
     const options = { windowMs: 1_000, max: 1 }
     expect((await limiter.check("key", options, 0)).allowed).toBe(true)
     expect((await limiter.check("key", options, 500)).allowed).toBe(false)
@@ -31,7 +31,7 @@ describe("fixed-window rate limiter", () => {
   })
 
   it("keeps identifiers and IPs in separate buckets", async () => {
-    const limiter = new FixedWindowRateLimiter()
+    const limiter = new FixedWindowRateLimiter("test")
     const options = { windowMs: 60_000, max: 1 }
     expect((await limiter.check("id:person@example.test", options, 0)).allowed).toBe(true)
     expect((await limiter.check("ip:203.0.113.1", options, 0)).allowed).toBe(true)
@@ -39,7 +39,7 @@ describe("fixed-window rate limiter", () => {
   })
 
   it("resets all buckets", async () => {
-    const limiter = new FixedWindowRateLimiter()
+    const limiter = new FixedWindowRateLimiter("test")
     const options = { windowMs: 60_000, max: 1 }
     await limiter.check("key", options, 0)
     limiter.reset()
@@ -117,7 +117,7 @@ describe("fixed-window rate limiter", () => {
   })
 
   it("resets at the exact window boundary", async () => {
-    const limiter = new FixedWindowRateLimiter()
+    const limiter = new FixedWindowRateLimiter("test")
     const options = { windowMs: 1_000, max: 1 }
     expect((await limiter.check("key", options, 0)).allowed).toBe(true)
     expect((await limiter.check("key", options, 1_000)).allowed).toBe(true)
@@ -129,7 +129,7 @@ describe("fixed-window rate limiter", () => {
         throw new Error("shared store unavailable")
       },
     })
-    const limiter = new FixedWindowRateLimiter()
+    const limiter = new FixedWindowRateLimiter("test")
     await expect(limiter.check("key", { windowMs: 60_000, max: 1 })).rejects.toThrow(
       "shared store unavailable",
     )
