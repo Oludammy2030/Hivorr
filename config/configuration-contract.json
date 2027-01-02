@@ -648,6 +648,34 @@
       "description": "Maximum recent workflow runs/issues read per GitHub poll. Defaults to 20."
     },
     {
+      "name": "SECURITY_GITHUB_REPOSITORY",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Owner/repository for Phase 7 security remediation issue integration. Unset keeps the remediation worker disabled."
+    },
+    {
+      "name": "SECURITY_GITHUB_TOKEN",
+      "source": "config",
+      "classification": "secret",
+      "requiredIn": [],
+      "description": "Worker-only least-privilege GitHub token (issues: write + metadata: read) for Phase 7 security remediation issues; separate from ENGINEERING_GITHUB_TOKEN. Never logged, persisted or exposed to clients."
+    },
+    {
+      "name": "SECURITY_GITHUB_POLL_INTERVAL_MS",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Security remediation issue worker poll interval. Defaults to 60000."
+    },
+    {
+      "name": "SECURITY_GITHUB_REQUEST_TIMEOUT_MS",
+      "source": "config",
+      "classification": "public",
+      "requiredIn": [],
+      "description": "Timeout for a single security remediation GitHub API request. Defaults to 10000."
+    },
+    {
       "name": "EXPECTED_SUPABASE_PROJECT_REF",
       "source": "tooling",
       "classification": "public",

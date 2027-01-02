@@ -18323,9 +18323,9 @@ try {
       order by c.relname`,
   )
   assert(
-    securityTables.rowCount === 10 &&
+    securityTables.rowCount === 12 &&
       securityTables.rows.every((row) => row.relrowsecurity && row.relforcerowsecurity),
-    "ten security tables exist and all force RLS",
+    "twelve security tables exist and all force RLS",
   )
   const securityApiPolicies = await testClient.query(
     `select count(*)::int as count
@@ -18336,13 +18336,14 @@ try {
           'defensive_rules_select_api', 'defensive_actions_select_api',
           'investigation_runs_select_api', 'investigation_reports_select_api',
           'investigation_reviews_select_api', 'incidents_select_api',
-          'workflow_transitions_select_api'
+          'workflow_transitions_select_api', 'remediation_issue_requests_select_api',
+          'remediation_issue_attempts_select_api'
         )
         and qual like '%admin.security.read%'`,
   )
   assert(
-    securityApiPolicies.rows[0].count === 10,
-    "all ten security tables have capability-gated API select policies",
+    securityApiPolicies.rows[0].count === 12,
+    "all twelve security tables have capability-gated API select policies",
   )
   const securityDefinerPolicies = await testClient.query(
     `select policyname, cmd, roles
@@ -18352,7 +18353,7 @@ try {
       order by policyname`,
   )
   assert(
-    securityDefinerPolicies.rowCount === 10 &&
+    securityDefinerPolicies.rowCount === 12 &&
       securityDefinerPolicies.rows.every(
         (row) =>
           row.cmd === "ALL" &&
@@ -18362,7 +18363,7 @@ try {
           !row.roles.includes("hivorr_worker") &&
           !row.roles.includes("hivorr_readonly"),
       ),
-    "all ten security tables have migration-owner-only definer policies under forced RLS",
+    "all twelve security tables have migration-owner-only definer policies under forced RLS",
   )
   const securityTriggerRows = await testClient.query(
     `select c.relname, t.tgname
@@ -18395,6 +18396,10 @@ try {
     "security_incidents_no_truncate",
     "security_workflow_transitions_immutable",
     "security_workflow_transitions_no_truncate",
+    "security_remediation_issue_requests_guard",
+    "security_remediation_issue_requests_no_truncate",
+    "security_remediation_issue_attempts_immutable",
+    "security_remediation_issue_attempts_no_truncate",
   ]) {
     assert(securityTriggerNames.has(triggerName), `security trigger ${triggerName} exists`)
   }
@@ -18446,6 +18451,18 @@ try {
     securityWorkflowPermission.rows[0].total === 2 &&
       securityWorkflowPermission.rows[0].allowed === 2,
     "security workflow permission maps exclusively to founder and governance_admin",
+  )
+  const securityRemediationPermission = await testClient.query(
+    `select count(*)::int as total,
+            count(*) filter (where r.key in ('founder', 'governance_admin'))::int as allowed
+       from admin.role_permissions rp
+       join admin.roles r on r.id = rp.role_id
+      where rp.permission_key = 'admin.security.remediation'`,
+  )
+  assert(
+    securityRemediationPermission.rows[0].total === 2 &&
+      securityRemediationPermission.rows[0].allowed === 2,
+    "security remediation permission maps exclusively to founder and governance_admin",
   )
   const securityGrants = await testClient.query(
     `select
@@ -18557,7 +18574,30 @@ try {
        has_table_privilege('hivorr_api', 'security.workflow_transitions', 'delete') as api_transitions_delete,
        has_table_privilege('hivorr_worker', 'security.workflow_transitions', 'select') as worker_transitions_select,
        has_table_privilege('hivorr_readonly', 'security.workflow_transitions', 'select') as readonly_transitions_select,
-       has_table_privilege('public', 'security.workflow_transitions', 'select') as public_transitions_select`,
+       has_table_privilege('public', 'security.workflow_transitions', 'select') as public_transitions_select,
+       has_function_privilege('public', 'security.request_remediation_issue(uuid,uuid,text,text,text)', 'execute') as public_remediation_request,
+       has_function_privilege('hivorr_api', 'security.request_remediation_issue(uuid,uuid,text,text,text)', 'execute') as api_remediation_request,
+       has_function_privilege('hivorr_worker', 'security.request_remediation_issue(uuid,uuid,text,text,text)', 'execute') as worker_remediation_request,
+       has_function_privilege('hivorr_api', 'security.request_remediation_issue_retry(uuid,uuid)', 'execute') as api_remediation_retry,
+       has_function_privilege('hivorr_worker', 'security.request_remediation_issue_retry(uuid,uuid)', 'execute') as worker_remediation_retry,
+       has_function_privilege('public', 'security.claim_remediation_issue_requests(text,integer,integer)', 'execute') as public_remediation_claim,
+       has_function_privilege('hivorr_api', 'security.claim_remediation_issue_requests(text,integer,integer)', 'execute') as api_remediation_claim,
+       has_function_privilege('hivorr_worker', 'security.claim_remediation_issue_requests(text,integer,integer)', 'execute') as worker_remediation_claim,
+       has_function_privilege('hivorr_readonly', 'security.claim_remediation_issue_requests(text,integer,integer)', 'execute') as readonly_remediation_claim,
+       has_function_privilege('hivorr_api', 'security.complete_remediation_issue_attempt(text,uuid,text,integer,text,text)', 'execute') as api_remediation_complete,
+       has_function_privilege('hivorr_worker', 'security.complete_remediation_issue_attempt(text,uuid,text,integer,text,text)', 'execute') as worker_remediation_complete,
+       has_table_privilege('hivorr_api', 'security.remediation_issue_requests', 'select') as api_remediation_requests_select,
+       has_table_privilege('hivorr_api', 'security.remediation_issue_requests', 'insert') as api_remediation_requests_insert,
+       has_table_privilege('hivorr_api', 'security.remediation_issue_requests', 'update') as api_remediation_requests_update,
+       has_table_privilege('hivorr_api', 'security.remediation_issue_requests', 'delete') as api_remediation_requests_delete,
+       has_table_privilege('hivorr_api', 'security.remediation_issue_attempts', 'select') as api_remediation_attempts_select,
+       has_table_privilege('hivorr_api', 'security.remediation_issue_attempts', 'insert') as api_remediation_attempts_insert,
+       has_table_privilege('hivorr_worker', 'security.remediation_issue_requests', 'select') as worker_remediation_requests_select,
+       has_table_privilege('hivorr_readonly', 'security.remediation_issue_requests', 'select') as readonly_remediation_requests_select,
+       has_table_privilege('public', 'security.remediation_issue_requests', 'select') as public_remediation_requests_select,
+       has_table_privilege('hivorr_worker', 'security.remediation_issue_attempts', 'select') as worker_remediation_attempts_select,
+       has_table_privilege('hivorr_readonly', 'security.remediation_issue_attempts', 'select') as readonly_remediation_attempts_select,
+       has_table_privilege('public', 'security.remediation_issue_attempts', 'select') as public_remediation_attempts_select`,
   )
   const securityGrantRow = securityGrants.rows[0]
   assert(
@@ -18633,6 +18673,29 @@ try {
       securityGrantRow.worker_transitions_select === false &&
       securityGrantRow.readonly_transitions_select === false &&
       securityGrantRow.public_transitions_select === false &&
+      securityGrantRow.public_remediation_request === false &&
+      securityGrantRow.api_remediation_request === true &&
+      securityGrantRow.worker_remediation_request === false &&
+      securityGrantRow.api_remediation_retry === true &&
+      securityGrantRow.worker_remediation_retry === false &&
+      securityGrantRow.public_remediation_claim === false &&
+      securityGrantRow.api_remediation_claim === false &&
+      securityGrantRow.worker_remediation_claim === true &&
+      securityGrantRow.readonly_remediation_claim === false &&
+      securityGrantRow.api_remediation_complete === false &&
+      securityGrantRow.worker_remediation_complete === true &&
+      securityGrantRow.api_remediation_requests_select === true &&
+      securityGrantRow.api_remediation_requests_insert === false &&
+      securityGrantRow.api_remediation_requests_update === false &&
+      securityGrantRow.api_remediation_requests_delete === false &&
+      securityGrantRow.api_remediation_attempts_select === true &&
+      securityGrantRow.api_remediation_attempts_insert === false &&
+      securityGrantRow.worker_remediation_requests_select === false &&
+      securityGrantRow.readonly_remediation_requests_select === false &&
+      securityGrantRow.public_remediation_requests_select === false &&
+      securityGrantRow.worker_remediation_attempts_select === false &&
+      securityGrantRow.readonly_remediation_attempts_select === false &&
+      securityGrantRow.public_remediation_attempts_select === false &&
       securityGrantRow.readonly_rules === false &&
       securityGrantRow.readonly_schema === false &&
       securityGrantRow.api_def_rules_select === true &&
@@ -18690,6 +18753,10 @@ try {
     "security.oye_review_digest(jsonb)",
     "security.create_incident(uuid,text,jsonb,jsonb,uuid,uuid,text,text,text,text)",
     "security.transition_incident(uuid,uuid,text,text,uuid,uuid,uuid,text,text,text,text,jsonb)",
+    "security.request_remediation_issue(uuid,uuid,text,text,text)",
+    "security.request_remediation_issue_retry(uuid,uuid)",
+    "security.claim_remediation_issue_requests(text,integer,integer)",
+    "security.complete_remediation_issue_attempt(text,uuid,text,integer,text,text)",
   ]) {
     const metadata = await testClient.query(
       `select p.prosecdef as secdef,
@@ -22537,6 +22604,208 @@ try {
       "security.incidents cannot be truncated",
       "Phase 6 incidents reject truncate",
     )
+    // ---- HSI Phase 7 GitHub remediation issue integration ----
+    await testClient.query(
+      `insert into admin.permission_grants (user_id, permission_key, scope_type, reason)
+       values ($1, 'admin.security.remediation', 'platform', 'Security Phase 7 DB test')
+       on conflict do nothing`,
+      [securityManagerId],
+    )
+    await testClient.query("set local role hivorr_api")
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityManagerAccountId,
+      securityManagerId,
+    ])
+    const phase7Title = "Security remediation: Phase 7 DB probe"
+    const phase7Body =
+      "## Security remediation issue\n\nDeterministic Phase 7 remediation probe body for an accepted incident."
+    const phase7Digest = (
+      await testClient.query(
+        "select encode(sha256(convert_to($1 || E'\\n' || $2, 'UTF8')), 'hex') as digest",
+        [phase7Title, phase7Body],
+      )
+    ).rows[0]?.digest
+    const phase7Request = await testClient.query(
+      "select * from security.request_remediation_issue($1, $2, $3, $4, $5)",
+      [securityManagerId, acceptedIncidentId, phase7Title, phase7Body, phase7Digest],
+    )
+    const phase7RequestId = phase7Request.rows[0]?.id
+    assert(
+      typeof phase7RequestId === "string" &&
+        phase7Request.rows[0]?.status === "pending" &&
+        phase7Request.rows[0]?.attempts === 0 &&
+        phase7Request.rows[0]?.report_id === acceptedReportId &&
+        phase7Request.rows[0]?.review_id === acceptedReviewId &&
+        phase7Request.rows[0]?.github_marker ===
+          `hivorr-remediation:${acceptedIncidentId}:${acceptedReviewId}`,
+      "Phase 7 creates a pending remediation issue request bound to the accepted report/review",
+    )
+    const phase7Duplicate = await testClient.query(
+      "select * from security.request_remediation_issue($1, $2, $3, $4, $5)",
+      [securityManagerId, acceptedIncidentId, phase7Title, phase7Body, phase7Digest],
+    )
+    assert(
+      phase7Duplicate.rows[0]?.id === phase7RequestId,
+      "Phase 7 remediation issue request creation is idempotent per incident/review",
+    )
+    await expectDbSqlState(
+      "select * from security.request_remediation_issue($1, $2, $3, $4, $5)",
+      [
+        securityManagerId,
+        acceptedIncidentId,
+        phase7Title,
+        "Sensitive raw 203.0.113.10 body text.",
+        phase7Digest,
+      ],
+      "22023",
+      "Phase 7 rejects sensitive values in remediation issue payload",
+    )
+    await expectDbSqlState(
+      "select * from security.request_remediation_issue($1, $2, $3, $4, $5)",
+      [securityManagerId, acceptedIncidentId, phase7Title, phase7Body, "b".repeat(64)],
+      "22023",
+      "Phase 7 rejects a remediation payload digest mismatch",
+    )
+    await expectDbSqlState(
+      "select * from security.request_remediation_issue($1, $2, $3, $4, $5)",
+      [securityManagerId, phase6IncidentId, phase7Title, phase7Body, phase7Digest],
+      "23514",
+      "Phase 7 rejects remediation issue requests for ineligible incident states",
+    )
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      phase5ReadOnlyAccountId,
+      phase5ReadOnlyId,
+    ])
+    await expectDbSqlState(
+      "select * from security.request_remediation_issue($1, $2, $3, $4, $5)",
+      [phase5ReadOnlyId, acceptedIncidentId, phase7Title, phase7Body, phase7Digest],
+      "42501",
+      "Phase 7 remediation request requires admin.security.remediation",
+    )
+
+    await testClient.query("reset role")
+    await testClient.query("set local role hivorr_worker")
+    const phase7Claim = await testClient.query(
+      "select * from security.claim_remediation_issue_requests($1, $2, $3)",
+      ["phase7-worker", 5, 60],
+    )
+    assert(
+      phase7Claim.rowCount === 1 &&
+        phase7Claim.rows[0]?.id === phase7RequestId &&
+        phase7Claim.rows[0]?.status === "claimed" &&
+        phase7Claim.rows[0]?.claimed_by === "phase7-worker",
+      "Phase 7 restricted worker claims pending remediation issue requests",
+    )
+    const phase7Complete = await testClient.query(
+      "select * from security.complete_remediation_issue_attempt($1, $2, 'created', $3, $4, null)",
+      [
+        "phase7-worker",
+        phase7RequestId,
+        4242,
+        "https://github.com/Oludammy2030/Hivorr/issues/4242",
+      ],
+    )
+    assert(
+      phase7Complete.rows[0]?.status === "created" &&
+        phase7Complete.rows[0]?.github_issue_number === 4242 &&
+        phase7Complete.rows[0]?.github_issue_url ===
+          "https://github.com/Oludammy2030/Hivorr/issues/4242" &&
+        phase7Complete.rows[0]?.attempts === 1,
+      "Phase 7 worker completion records the created issue reference and attempt",
+    )
+    await testClient.query("reset role")
+    const phase7Attempts = await testClient.query(
+      "select * from security.remediation_issue_attempts where request_id = $1",
+      [phase7RequestId],
+    )
+    assert(
+      phase7Attempts.rowCount === 1 &&
+        phase7Attempts.rows[0]?.attempt === 1 &&
+        phase7Attempts.rows[0]?.outcome === "created" &&
+        phase7Attempts.rows[0]?.actor_kind === "worker",
+      "Phase 7 completion appends one immutable attempt row",
+    )
+    await expectDbSqlState(
+      "select * from security.request_remediation_issue_retry($1, $2)",
+      [securityManagerId, phase7RequestId],
+      "42501",
+      "Phase 7 retry requires matching actor context",
+    )
+    await testClient.query("set local role hivorr_api")
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityManagerAccountId,
+      securityManagerId,
+    ])
+    await expectDbSqlState(
+      "select * from security.request_remediation_issue_retry($1, $2)",
+      [securityManagerId, phase7RequestId],
+      "23514",
+      "Phase 7 retry rejects already-created remediation issue requests",
+    )
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityReaderAccountId,
+      securityReaderId,
+    ])
+    const phase7ReaderRequests = await testClient.query(
+      "select count(*)::int as count from security.remediation_issue_requests where id = $1",
+      [phase7RequestId],
+    )
+    assert(
+      phase7ReaderRequests.rows[0].count === 1,
+      "reader with admin.security.read sees remediation request",
+    )
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityOutsiderAccountId,
+      securityOutsiderId,
+    ])
+    const phase7OutsiderRequests = await testClient.query(
+      "select count(*)::int as count from security.remediation_issue_requests",
+    )
+    assert(phase7OutsiderRequests.rows[0].count === 0, "outsider sees no remediation requests")
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityOutsiderAccountId,
+      securityOutsiderId,
+    ])
+    const phase7OutsiderAttempts = await testClient.query(
+      "select count(*)::int as count from security.remediation_issue_attempts",
+    )
+    assert(phase7OutsiderAttempts.rows[0].count === 0, "outsider sees no remediation attempts")
+    await testClient.query("reset role")
+    await expectDbSqlState(
+      "update security.remediation_issue_requests set title = 'changed' where id = $1",
+      [phase7RequestId],
+      "42501",
+      "Phase 7 remediation request payload fields are immutable",
+    )
+    await expectDbSqlState(
+      "delete from security.remediation_issue_requests where id = $1",
+      [phase7RequestId],
+      "42501",
+      "Phase 7 remediation requests cannot be deleted",
+    )
+    await expectDbSqlState(
+      "update security.remediation_issue_attempts set outcome = 'failed' where request_id = $1",
+      [phase7RequestId],
+      "42501",
+      "Phase 7 remediation attempts reject update",
+    )
+    await expectSecurityGuardError(
+      "truncate security.remediation_issue_attempts",
+      "security.remediation_issue_attempts is append-only and cannot be truncated",
+      "Phase 7 remediation attempts reject truncate",
+    )
+    await testClient.query(
+      "alter table security.remediation_issue_attempts disable trigger security_remediation_issue_attempts_no_truncate",
+    )
+    await expectSecurityGuardError(
+      "truncate security.remediation_issue_requests cascade",
+      "security.remediation_issue_requests cannot be truncated",
+      "Phase 7 remediation requests reject truncate",
+    )
+    await testClient.query(
+      "alter table security.remediation_issue_attempts enable trigger security_remediation_issue_attempts_no_truncate",
+    )
+
     await testClient.query("rollback")
   } catch (error) {
     await testClient.query("rollback").catch(() => undefined)

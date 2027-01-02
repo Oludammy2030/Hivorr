@@ -358,6 +358,44 @@ export class SecurityController {
     )
   }
 
+  @Post("incidents/:id/remediation-issues")
+  @HttpCode(201)
+  async requestRemediationIssue(@Param("id") id: string, @Req() request: FastifyRequest) {
+    const { context, identity } = await this.authorize(
+      request,
+      "admin.security.remediation",
+      "admin.security.read",
+    )
+    this.limit(identity.userId, "write")
+    return this.security.requestRemediationIssue(identity, id, context)
+  }
+
+  @Get("incidents/:id/remediation-issues")
+  async listRemediationIssues(@Param("id") id: string, @Req() request: FastifyRequest) {
+    const { context, identity } = await this.authorize(request, "admin.security.read")
+    this.limit(identity.userId, "read")
+    return this.security.listRemediationIssues(identity, id, context)
+  }
+
+  @Get("remediation-issues/:issueId")
+  async getRemediationIssue(@Param("issueId") issueId: string, @Req() request: FastifyRequest) {
+    const { context, identity } = await this.authorize(request, "admin.security.read")
+    this.limit(identity.userId, "read")
+    return this.security.getRemediationIssue(identity, issueId, context)
+  }
+
+  @Post("remediation-issues/:issueId/retry")
+  @HttpCode(200)
+  async retryRemediationIssue(@Param("issueId") issueId: string, @Req() request: FastifyRequest) {
+    const { context, identity } = await this.authorize(
+      request,
+      "admin.security.remediation",
+      "admin.security.read",
+    )
+    this.limit(identity.userId, "write")
+    return this.security.retryRemediationIssue(identity, issueId, context)
+  }
+
   @Get("evidence/:id")
   async getEvidence(@Param("id") id: string, @Req() request: FastifyRequest) {
     const { context, identity } = await this.authorize(request, "admin.security.read")

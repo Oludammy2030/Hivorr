@@ -16,7 +16,7 @@ import {
   UnconfiguredObjectStorage,
   type ObjectStorage,
 } from "./integrations/storage"
-import { HttpGitHubClient } from "./integrations/github"
+import { HttpGitHubClient, HttpGitHubRemediationClient } from "./integrations/github"
 import { HttpTelegramClient } from "./integrations/telegram"
 import {
   EscrowService,
@@ -51,6 +51,8 @@ import {
   EngineeringReleaseEvidenceWorker,
   releaseEvidenceLeaseMs,
 } from "./worker/engineering-release-evidence-worker"
+import { SecurityRemediationRepository } from "./worker/security-remediation-repository"
+import { SecurityRemediationWorker } from "./worker/security-remediation-worker"
 import { OutboxWorker } from "./worker/outbox-worker"
 import { PayoutExpiryRepository } from "./worker/payout-expiry-repository"
 import { PayoutExpiryWorker } from "./worker/payout-expiry-worker"
@@ -244,6 +246,27 @@ async function bootstrap(): Promise<void> {
         )
       : undefined
 
+  const securityRemediation =
+    config.securityGithub.enabled && config.securityGithub.repository && config.securityGithub.token
+      ? new SecurityRemediationWorker(
+          new SecurityRemediationRepository(pool, config.worker.workerId),
+          new HttpGitHubRemediationClient({
+            token: config.securityGithub.token,
+            repository: config.securityGithub.repository,
+            timeoutMs: config.securityGithub.requestTimeoutMs,
+          }),
+          {
+            pollIntervalMs: config.securityGithub.pollIntervalMs,
+            batchSize: config.worker.batchSize,
+            leaseSeconds: Math.max(
+              60,
+              Math.ceil((config.securityGithub.requestTimeoutMs * 2 + 30_000) / 1000),
+            ),
+            logger: outboxLogger,
+          },
+        )
+      : undefined
+
   const health = await startWorkerHealthServer({
     repository,
     environment: config.environment,
@@ -413,6 +436,7 @@ async function bootstrap(): Promise<void> {
   engineeringMonitor.start()
   engineeringTelegram?.start()
   engineeringGithub?.start()
+  securityRemediation?.start()
   if (!evidenceScan) {
     logger.warn("worker.evidence_scan_disabled", {
       storage: storage.configured,
@@ -432,6 +456,11 @@ async function bootstrap(): Promise<void> {
       reason: "ENGINEERING_GITHUB_CONFIGURATION_UNSET_OR_INVALID",
     })
   }
+  if (!securityRemediation) {
+    logger.warn("worker.security_remediation_disabled", {
+      reason: "SECURITY_GITHUB_CONFIGURATION_UNSET_OR_INVALID",
+    })
+  }
   logger.info("worker.started", {
     environment: config.environment,
     workerId: config.worker.workerId,
@@ -445,6 +474,7 @@ async function bootstrap(): Promise<void> {
     engineeringMonitor: true,
     engineeringTelegram: engineeringTelegram !== undefined,
     engineeringGithub: engineeringGithub !== undefined,
+    securityRemediation: securityRemediation !== undefined,
     notifications: true,
     smsConfigured: smsAdapter.configured,
   })
@@ -461,6 +491,7 @@ async function bootstrap(): Promise<void> {
     await engineeringMonitor.stop()
     await engineeringTelegram?.stop()
     await engineeringGithub?.stop()
+    await securityRemediation?.stop()
     await stopWorkerHealthServer(health.server, outboxLogger)
     await pool.end()
     process.exit(0)

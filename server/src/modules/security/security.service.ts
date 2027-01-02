@@ -39,6 +39,14 @@ import {
   type OyeReviewContent,
 } from "./review"
 import {
+  buildRemediationIssuePayload,
+  remediationPayloadSemanticError,
+  type RemediationIssueAttemptView,
+  type RemediationIssueRequestDetailView,
+  type RemediationIssueRequestListResult,
+  type RemediationIssueRequestView,
+} from "./remediation"
+import {
   SECURITY_INCIDENT_STATES,
   createSecurityIncidentSchema,
   incidentTransitionAllowed,
@@ -273,6 +281,42 @@ interface InvestigationReviewRow {
   submitted_at: string | Date
 }
 
+interface RemediationIssueRequestRow {
+  id: string
+  incident_id: string
+  report_id: string
+  review_id: string
+  dedupe_key: string
+  github_marker: string
+  title: string
+  body: string
+  payload_digest: string
+  status: string
+  github_issue_number: number | null
+  github_issue_url: string | null
+  attempts: number
+  last_error_code: string | null
+  next_attempt_at: string | Date
+  claimed_by: string | null
+  claimed_until: string | Date | null
+  created_by: string
+  created_at: string | Date
+  updated_at: string | Date
+}
+
+interface RemediationIssueAttemptRow {
+  id: string
+  request_id: string
+  attempt: number
+  outcome: string
+  github_issue_number: number | null
+  github_issue_url: string | null
+  error_code: string | null
+  actor_kind: string
+  worker_id: string | null
+  recorded_at: string | Date
+}
+
 interface SecurityIncidentRow {
   id: string
   incident_ref: string
@@ -450,6 +494,50 @@ function toInvestigationReviewView(row: InvestigationReviewRow): InvestigationRe
     validationStatus: "validated",
     submittedBy: row.submitted_by,
     submittedAt: iso(row.submitted_at),
+  }
+}
+
+function toRemediationIssueRequestView(
+  row: RemediationIssueRequestRow,
+): RemediationIssueRequestView {
+  return {
+    id: row.id,
+    incidentId: row.incident_id,
+    reportId: row.report_id,
+    reviewId: row.review_id,
+    dedupeKey: row.dedupe_key,
+    githubMarker: row.github_marker,
+    title: row.title,
+    body: row.body,
+    payloadDigest: row.payload_digest,
+    status: row.status as RemediationIssueRequestView["status"],
+    githubIssueNumber: row.github_issue_number === null ? null : Number(row.github_issue_number),
+    githubIssueUrl: row.github_issue_url,
+    attempts: Number(row.attempts),
+    lastErrorCode: row.last_error_code,
+    nextAttemptAt: iso(row.next_attempt_at),
+    claimedBy: row.claimed_by,
+    claimedUntil: isoOrNull(row.claimed_until),
+    createdBy: row.created_by,
+    createdAt: iso(row.created_at),
+    updatedAt: iso(row.updated_at),
+  }
+}
+
+function toRemediationIssueAttemptView(
+  row: RemediationIssueAttemptRow,
+): RemediationIssueAttemptView {
+  return {
+    id: row.id,
+    requestId: row.request_id,
+    attempt: Number(row.attempt),
+    outcome: row.outcome as RemediationIssueAttemptView["outcome"],
+    githubIssueNumber: row.github_issue_number === null ? null : Number(row.github_issue_number),
+    githubIssueUrl: row.github_issue_url,
+    errorCode: row.error_code,
+    actorKind: row.actor_kind as RemediationIssueAttemptView["actorKind"],
+    workerId: row.worker_id,
+    recordedAt: iso(row.recorded_at),
   }
 }
 
@@ -637,6 +725,13 @@ function mapSecurityError(error: unknown): never {
           403,
         )
       }
+      if (message.includes("security_remediation_forbidden")) {
+        throw new ApiError(
+          "FORBIDDEN",
+          "You do not have permission to perform this security remediation action.",
+          403,
+        )
+      }
       throw new ApiError(
         "FORBIDDEN",
         "You do not have permission to work with security telemetry or evidence.",
@@ -668,23 +763,29 @@ function mapSecurityError(error: unknown): never {
           ? "The independent review must target the latest report version."
           : message.includes("security_oye_review_revision_required")
             ? "A new independent review round must target a newer report version."
-            : message.includes("security_incident_verification_required")
-              ? "A verification reference is required for this security incident transition."
-              : message.includes("security_incident_report_stale")
-                ? "The incident transition must reference the latest validated report version."
-                : message.includes("security_incident_report")
-                  ? "The incident report reference is not valid for this transition."
-                  : message.includes("security_incident_review")
-                    ? "The incident review reference is not valid for this transition."
-                    : message.includes("security_incident_evidence")
-                      ? "Incident evidence must be linked, active and clean."
-                      : message.includes("security_incident_run")
-                        ? "A valid investigation run is required for this transition."
-                        : message.includes("security_incident_")
-                          ? "The security incident request is not valid."
-                          : message.includes("reason")
-                            ? "A reason of at least five characters is required."
-                            : "The security record is not valid.",
+            : message.includes("security_remediation_payload_sensitive")
+              ? "The remediation issue payload contains sensitive values and cannot be sent to GitHub."
+              : message.includes("security_remediation_digest")
+                ? "The remediation issue payload digest is not valid."
+                : message.includes("security_remediation_payload")
+                  ? "The remediation issue payload is not valid."
+                  : message.includes("security_incident_verification_required")
+                    ? "A verification reference is required for this security incident transition."
+                    : message.includes("security_incident_report_stale")
+                      ? "The incident transition must reference the latest validated report version."
+                      : message.includes("security_incident_report")
+                        ? "The incident report reference is not valid for this transition."
+                        : message.includes("security_incident_review")
+                          ? "The incident review reference is not valid for this transition."
+                          : message.includes("security_incident_evidence")
+                            ? "Incident evidence must be linked, active and clean."
+                            : message.includes("security_incident_run")
+                              ? "A valid investigation run is required for this transition."
+                              : message.includes("security_incident_")
+                                ? "The security incident request is not valid."
+                                : message.includes("reason")
+                                  ? "A reason of at least five characters is required."
+                                  : "The security record is not valid.",
         400,
       )
     case "23514":
@@ -696,15 +797,20 @@ function mapSecurityError(error: unknown): never {
           : message.includes("security_oye_review_cycle_exhausted") ||
               message.includes("security_incident_cycle_exhausted")
             ? "The bounded independent review cycle is exhausted; human escalation is required."
-            : message.includes("security_incident_transition_invalid")
-              ? "This security incident state transition is not allowed."
-              : message.includes("security_incident_validation_immutable")
-                ? "The validated incident classification or severity is immutable."
-                : message.includes("security_incident_cycle_invalid")
-                  ? "The security incident cycle state is not valid."
-                  : message.includes("already_decided") || message.includes("not_active")
-                    ? "The security evidence state does not allow this operation."
-                    : "The security record failed a data integrity check.",
+            : message.includes("security_remediation_incident_ineligible") ||
+                message.includes("security_remediation_review_required")
+              ? "The security incident is not eligible for remediation issue creation."
+              : message.includes("security_remediation_retry_not_allowed")
+                ? "This remediation issue request cannot be retried in its current state."
+                : message.includes("security_incident_transition_invalid")
+                  ? "This security incident state transition is not allowed."
+                  : message.includes("security_incident_validation_immutable")
+                    ? "The validated incident classification or severity is immutable."
+                    : message.includes("security_incident_cycle_invalid")
+                      ? "The security incident cycle state is not valid."
+                      : message.includes("already_decided") || message.includes("not_active")
+                        ? "The security evidence state does not allow this operation."
+                        : "The security record failed a data integrity check.",
         409,
       )
     default:
@@ -2789,6 +2895,311 @@ export class SecurityService {
             },
           })
           return toSecurityIncidentView(row)
+        },
+      )
+    } catch (error) {
+      mapSecurityError(error)
+    }
+  }
+
+  async requestRemediationIssue(
+    identity: IdentityInput,
+    incidentId: string,
+    context: RequestContext,
+  ): Promise<RemediationIssueRequestView> {
+    if (!isUuid(incidentId)) throw validation("The incident id is not valid.")
+    try {
+      return await this.database.withTransaction(
+        { identity: { accountId: identity.accountId, userId: identity.userId } },
+        async (transaction) => {
+          const incidentResult = await transaction.query<SecurityIncidentRow>(
+            "select * from security.incidents where id = $1",
+            [incidentId],
+          )
+          const incident = incidentResult.rows[0]
+          if (!incident) {
+            throw new ApiError("NOT_FOUND", "The security incident was not found.", 404)
+          }
+          if (
+            ![
+              "REVIEW_ACCEPTED",
+              "REMEDIATION_INITIATED",
+              "REMEDIATION_VERIFIED",
+              "INCIDENT_RESOLVED",
+              "INCIDENT_CLOSED",
+            ].includes(incident.state)
+          ) {
+            throw new ApiError(
+              "CONFLICT",
+              "The security incident is not eligible for remediation issue creation until an independent review is ACCEPTED.",
+              409,
+            )
+          }
+          const bindingResult = await transaction.query<{
+            report_id: string
+            review_id: string
+            report: unknown
+            review: unknown
+            decision: string
+          }>(
+            `select t.report_id, t.review_id, p.report, r.review, r.decision
+               from security.workflow_transitions t
+               join security.investigation_reports p on p.id = t.report_id
+               join security.investigation_reviews r on r.id = t.review_id and r.report_id = t.report_id
+              where t.incident_id = $1
+                and t.to_state = 'REVIEW_ACCEPTED'
+                and t.report_id is not null
+                and t.review_id is not null
+              order by t.created_at desc, t.id desc
+              limit 1`,
+            [incidentId],
+          )
+          const binding = bindingResult.rows[0]
+          if (!binding || binding.decision !== "ACCEPTED") {
+            throw new ApiError(
+              "CONFLICT",
+              "A validated ACCEPTED independent review is required before requesting a remediation issue.",
+              409,
+            )
+          }
+          const payload = buildRemediationIssuePayload({
+            incidentRef: incident.incident_ref,
+            incidentId,
+            reportId: binding.report_id,
+            reviewId: binding.review_id,
+            classification: incident.classification_candidate as SecurityIncidentClassification,
+            severity: incident.severity_candidate as SecurityIncidentSeverity,
+            validatedClassification:
+              incident.classification_validated === null
+                ? null
+                : (incident.classification_validated as SecurityIncidentClassification),
+            validatedSeverity:
+              incident.severity_validated === null
+                ? null
+                : (incident.severity_validated as SecurityIncidentSeverity),
+            report: binding.report as InvestigationReportContent,
+            review: binding.review as OyeReviewContent,
+          })
+          const semanticError = remediationPayloadSemanticError(payload)
+          if (semanticError) throw validation(semanticError)
+          const result = await transaction.query<RemediationIssueRequestRow>(
+            `select * from security.request_remediation_issue($1, $2, $3, $4, $5)`,
+            [identity.userId, incidentId, payload.title, payload.body, payload.digest],
+          )
+          const row = result.rows[0]
+          if (!row)
+            throw new Error("The remediation issue request was not returned by the database.")
+          await appendAudit(transaction.client, {
+            actorType: "admin",
+            actorId: identity.userId,
+            actorAudience: context.audience,
+            environment: context.environment,
+            action: "security.remediation_issue_requested",
+            targetType: "security_remediation_issue",
+            targetId: row.id,
+            afterSummary: {
+              requestId: row.id,
+              incidentId,
+              reportId: row.report_id,
+              reviewId: row.review_id,
+              status: row.status,
+              payloadDigest: row.payload_digest,
+              attempts: Number(row.attempts),
+            },
+            reason: `Remediation issue requested for incident ${incident.incident_ref}`,
+            capability: "admin.security.remediation",
+            ip: context.ip,
+            userAgent: context.userAgent,
+            correlationId: context.correlationId,
+          })
+          await this.appendEventInTransaction(transaction.client, {
+            eventSource: "security_service",
+            eventType: "security.remediation_issue_requested",
+            category: "data_access",
+            severity: "informational",
+            classification: "internal",
+            authResult: "authenticated",
+            defensiveAction: "none",
+            defensiveResult: "not_applicable",
+            actorUserId: identity.userId,
+            correlationId: context.correlationId ?? null,
+            evidenceRef: null,
+            metadata: {
+              requestId: row.id,
+              incidentId,
+              reportId: row.report_id,
+              reviewId: row.review_id,
+              status: row.status,
+              attempts: Number(row.attempts),
+            },
+          })
+          return toRemediationIssueRequestView(row)
+        },
+      )
+    } catch (error) {
+      mapSecurityError(error)
+    }
+  }
+
+  async listRemediationIssues(
+    identity: IdentityInput,
+    incidentId: string,
+    context: RequestContext,
+  ): Promise<RemediationIssueRequestListResult> {
+    if (!isUuid(incidentId)) throw validation("The incident id is not valid.")
+    try {
+      return await this.database.withTransaction(
+        { identity: { accountId: identity.accountId, userId: identity.userId } },
+        async (transaction) => {
+          const incident = await transaction.query<{ id: string }>(
+            "select id from security.incidents where id = $1",
+            [incidentId],
+          )
+          if (!incident.rows[0]) {
+            throw new ApiError("NOT_FOUND", "The security incident was not found.", 404)
+          }
+          const result = await transaction.query<RemediationIssueRequestRow>(
+            `select * from security.remediation_issue_requests
+              where incident_id = $1
+              order by created_at desc, id desc
+              limit 100`,
+            [incidentId],
+          )
+          const requests = result.rows.map(toRemediationIssueRequestView)
+          await appendAudit(transaction.client, {
+            actorType: "admin",
+            actorId: identity.userId,
+            actorAudience: context.audience,
+            environment: context.environment,
+            action: "security.remediation_issues_read",
+            targetType: "security_incident",
+            targetId: incidentId,
+            afterSummary: { incidentId, count: requests.length },
+            capability: "admin.security.read",
+            ip: context.ip,
+            userAgent: context.userAgent,
+            correlationId: context.correlationId,
+          })
+          return { generatedAt: new Date().toISOString(), incidentId, requests }
+        },
+      )
+    } catch (error) {
+      mapSecurityError(error)
+    }
+  }
+
+  async getRemediationIssue(
+    identity: IdentityInput,
+    requestId: string,
+    context: RequestContext,
+  ): Promise<RemediationIssueRequestDetailView> {
+    if (!isUuid(requestId)) throw validation("The remediation issue request id is not valid.")
+    try {
+      return await this.database.withTransaction(
+        { identity: { accountId: identity.accountId, userId: identity.userId } },
+        async (transaction) => {
+          const requestResult = await transaction.query<RemediationIssueRequestRow>(
+            "select * from security.remediation_issue_requests where id = $1",
+            [requestId],
+          )
+          const requestRow = requestResult.rows[0]
+          if (!requestRow) {
+            throw new ApiError("NOT_FOUND", "The remediation issue request was not found.", 404)
+          }
+          const attemptsResult = await transaction.query<RemediationIssueAttemptRow>(
+            `select * from security.remediation_issue_attempts
+              where request_id = $1
+              order by attempt asc
+              limit 50`,
+            [requestId],
+          )
+          const request = toRemediationIssueRequestView(requestRow)
+          const attempts = attemptsResult.rows.map(toRemediationIssueAttemptView)
+          await appendAudit(transaction.client, {
+            actorType: "admin",
+            actorId: identity.userId,
+            actorAudience: context.audience,
+            environment: context.environment,
+            action: "security.remediation_issue_read",
+            targetType: "security_remediation_issue",
+            targetId: requestId,
+            afterSummary: {
+              requestId,
+              incidentId: requestRow.incident_id,
+              status: requestRow.status,
+              attempts: Number(requestRow.attempts),
+            },
+            capability: "admin.security.read",
+            ip: context.ip,
+            userAgent: context.userAgent,
+            correlationId: context.correlationId,
+          })
+          return { request, attempts }
+        },
+      )
+    } catch (error) {
+      mapSecurityError(error)
+    }
+  }
+
+  async retryRemediationIssue(
+    identity: IdentityInput,
+    requestId: string,
+    context: RequestContext,
+  ): Promise<RemediationIssueRequestView> {
+    if (!isUuid(requestId)) throw validation("The remediation issue request id is not valid.")
+    try {
+      return await this.database.withTransaction(
+        { identity: { accountId: identity.accountId, userId: identity.userId } },
+        async (transaction) => {
+          const result = await transaction.query<RemediationIssueRequestRow>(
+            `select * from security.request_remediation_issue_retry($1, $2)`,
+            [identity.userId, requestId],
+          )
+          const row = result.rows[0]
+          if (!row) {
+            throw new Error("The remediation issue request was not returned by the database.")
+          }
+          await appendAudit(transaction.client, {
+            actorType: "admin",
+            actorId: identity.userId,
+            actorAudience: context.audience,
+            environment: context.environment,
+            action: "security.remediation_issue_retry_requested",
+            targetType: "security_remediation_issue",
+            targetId: row.id,
+            afterSummary: {
+              requestId: row.id,
+              incidentId: row.incident_id,
+              status: row.status,
+              attempts: Number(row.attempts),
+            },
+            reason: "Security remediation issue retry requested",
+            capability: "admin.security.remediation",
+            ip: context.ip,
+            userAgent: context.userAgent,
+            correlationId: context.correlationId,
+          })
+          await this.appendEventInTransaction(transaction.client, {
+            eventSource: "security_service",
+            eventType: "security.remediation_issue_retry_requested",
+            category: "data_access",
+            severity: "informational",
+            classification: "internal",
+            authResult: "authenticated",
+            defensiveAction: "none",
+            defensiveResult: "not_applicable",
+            actorUserId: identity.userId,
+            correlationId: context.correlationId ?? null,
+            evidenceRef: null,
+            metadata: {
+              requestId: row.id,
+              incidentId: row.incident_id,
+              status: row.status,
+              attempts: Number(row.attempts),
+            },
+          })
+          return toRemediationIssueRequestView(row)
         },
       )
     } catch (error) {
