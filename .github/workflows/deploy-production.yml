@@ -268,6 +268,21 @@ jobs:
           fi
           echo "Staging reports release $RELEASE_SHA."
 
+      - name: Install pnpm 10.34.9
+        uses: pnpm/action-setup@7088e561eb65bb68695d245aa206f005ef30921d # v4.1.0
+        with:
+          version: 10.34.9
+          run_install: false
+
+      - name: Install Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Frozen install
+        run: pnpm install --frozen-lockfile
+
       - name: Verify the production backend target
         env:
           HIVORR_ENV: production
@@ -407,7 +422,7 @@ jobs:
           RELEASE_SHA: ${{ inputs.release_sha }}
         run: |
           set -euo pipefail
-          probe='node -e "fetch(''http://127.0.0.1:3001/health/queue'').then(r=>r.text()).then(t=>{console.log(t);process.exit(r.ok?0:1)}).catch(e=>{console.error(e.message);process.exit(1)})"'
+          probe="$(node scripts/worker-health-probe.mjs)"
           for attempt in $(seq 1 30); do
             if bash scripts/flyctl-ci.sh ssh console --app "$PRODUCTION_WORKER_DEPLOY_TARGET" -C "$probe" > "$RUNNER_TEMP/worker-health.json" 2>/dev/null; then
               if node scripts/check-worker-health.mjs --file "$RUNNER_TEMP/worker-health.json" \
@@ -420,15 +435,6 @@ jobs:
           done
           echo "Production worker did not report healthy with release $RELEASE_SHA and webhookInbox"
           exit 1
-
-      - name: Restore the previous worker release identity if the deploy failed
-        if: steps.deploy-worker.outcome == 'failure'
-        env:
-          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_WORKER }}
-          PRODUCTION_WORKER_DEPLOY_TARGET: ${{ vars.PRODUCTION_WORKER_DEPLOY_TARGET || 'hivorr-production-worker' }}
-        run: |
-          echo "Worker image deploy failed before the release identity was verified; see the deploy log."
-          echo "The API job did not run because it depends on this worker verification."
 
   deploy-api:
     name: promote the verified image to production
@@ -519,7 +525,7 @@ jobs:
             --config fly.production.api.toml --app "$PRODUCTION_DEPLOY_TARGET"
 
       - name: Restore the previous release identity if the deploy failed
-        if: steps.deploy.outcome == 'failure'
+        if: failure() && steps.deploy.outcome == 'failure'
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_API }}
           PRODUCTION_DEPLOY_TARGET: ${{ vars.PRODUCTION_DEPLOY_TARGET }}

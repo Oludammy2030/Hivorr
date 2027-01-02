@@ -13,6 +13,7 @@ import { createReleaseManifest, verifyReleaseManifest } from "./lib/release-mani
 import { evaluateFounderApproval, parseApprovalCommand } from "./lib/founder-approval.mjs"
 import { evaluatePaystackKeyPreflight } from "./lib/paystack-key-preflight.mjs"
 import { evaluateWorkerHealth } from "./lib/worker-health-policy.mjs"
+import { buildWorkerHealthProbeCommand } from "./lib/worker-health-probe.mjs"
 
 const SHA = "0123456789abcdef0123456789abcdef01234567"
 const OTHER_SHA = "fedcba9876543210fedcba9876543210fedcba98"
@@ -388,6 +389,19 @@ try {
     ).ok,
   )
 
+  const probe = buildWorkerHealthProbeCommand()
+  const probeMatch = /^node -e '(.+)'$/.exec(probe)
+  check(
+    "worker health probe command wraps JavaScript in a POSIX single-quoted argument",
+    Boolean(probeMatch),
+  )
+  try {
+    new Function(probeMatch?.[1] ?? "")
+    check("worker health probe JavaScript compiles", Boolean(probeMatch))
+  } catch (error) {
+    check("worker health probe JavaScript compiles", false, String(error))
+  }
+
   const productionWorkflow = readFileSync(
     ".github/workflows/deploy-production.yml",
     "utf8",
@@ -410,12 +424,36 @@ try {
     productionWorkflow.includes("verify-migration-history.mjs") &&
       productionWorkflow.includes("verify-paystack-key-mode.mjs"),
   )
+  const promoteStart = productionWorkflow.indexOf("  promote-release:")
+  const installIndex = productionWorkflow.indexOf("pnpm install --frozen-lockfile", promoteStart)
+  const migrationPreflightIndex = productionWorkflow.indexOf(
+    "verify-migration-history.mjs",
+    promoteStart,
+  )
+  check(
+    "production promotion installs dependencies before pg-based migration/key preflights",
+    installIndex > promoteStart && installIndex < migrationPreflightIndex,
+  )
+  check(
+    "production deploy captures the worker probe through the tested helper",
+    productionWorkflow.includes("node scripts/worker-health-probe.mjs") &&
+      !productionWorkflow.includes("probe='node -e"),
+  )
+  check(
+    "production API release-identity restore runs after a failed deploy step",
+    productionWorkflow.includes("if: failure() && steps.deploy.outcome == 'failure'"),
+  )
   const stagingWorkflow = readFileSync(".github/workflows/deploy-fly-staging.yml", "utf8")
   check(
     "staging deploy smokes the worker queue health with release identity before scaling down",
     stagingWorkflow.includes("Smoke test the worker queue health and release identity") &&
       stagingWorkflow.indexOf("Smoke test the worker queue health and release identity") <
         stagingWorkflow.indexOf("Scale staging to its idle shape"),
+  )
+  check(
+    "staging worker smoke uses the tested probe helper",
+    stagingWorkflow.includes("node scripts/worker-health-probe.mjs") &&
+      !stagingWorkflow.includes("probe='node -e"),
   )
   const monitorWorkflow = readFileSync(
     ".github/workflows/monitor-production-worker.yml",
@@ -426,6 +464,11 @@ try {
     monitorWorkflow.includes("schedule:") &&
       monitorWorkflow.includes("check-worker-health.mjs") &&
       monitorWorkflow.includes("--max-oldest-pending-minutes"),
+  )
+  check(
+    "production worker monitor uses the tested probe helper",
+    monitorWorkflow.includes("node scripts/worker-health-probe.mjs") &&
+      !monitorWorkflow.includes("probe='node -e"),
   )
 } catch (error) {
   console.error(error instanceof Error ? error.stack : String(error))

@@ -69,6 +69,22 @@
   - Raw webhook payload retention remains open (`DAT-34`/`AUD-35`); storage alerting is visibility only, no purge/deletion path added.
   - Local `test:api`/full `pnpm test` failures are to be compared with staging CI; staging CI runs `pnpm verify` and will exercise the standard toolchain.
 
-## 4. Founder disposition
+## 4. Independent specialist review - cycle 1 (DevOps)
+
+The first delegated DevOps review ran after provider capacity recovered and issued **CHANGES REQUESTED** with findings remediated on this branch:
+
+| Finding | Severity | Disposition |
+|---|---|---|
+| F1: probe literal `probe='node -e "fetch(''...''...)"'` is invalid in bash (PowerShell quoting copied into YAML); would fail deploy-worker/staging smoke/monitor and block production promotion | Blocking | Fixed: added `scripts/lib/worker-health-probe.mjs` + `scripts/worker-health-probe.mjs`; all three workflows now set `probe="$(node scripts/worker-health-probe.mjs)"`; test compiles the generated JavaScript and checks workflow use/no legacy literal |
+| F2: `promote-release` ran `verify-migration-history.mjs`/`verify-paystack-key-mode.mjs` (both import `pg`) without dependency installation | Blocking/High | Fixed: added pnpm 10.34.9 + Node 22 + `pnpm install --frozen-lockfile` before the production preflights; test asserts install precedes migration preflight |
+| F3: no-op worker restore step, implicit `success()` on restore conditions, worker smoke failure leaves worker new/API old without documented rollback | Medium/High | Fixed: removed no-op worker step; API restore condition is now `if: failure() && steps.deploy.outcome == 'failure'`; runbook documents worker-smoke-failure operator rollback and API identity restore behavior |
+| F4: monitor operational risks (protected environment pending runs, default-branch/60-day schedule, transient rollout drift, Actions-run-as-alert visibility, brittle sed parse) | Medium | Documented monitor prerequisites and transient drift in the runbook; sed parse remains consistent with existing deploy-api health parsing and is covered by release-workflow checks |
+| F5: Paystack preflight checks GitHub secrets + DB mode, not actual Fly runtime secret state | Medium | Documented residual and runtime selection/no-fallback behavior in the runbook; no Fly production secret inspection was authorised |
+| F6: production environment secrets/variables cannot be verified from repo | Medium | Documented explicit production environment prerequisites in the runbook; confirmation remains a founder/operator precondition |
+| F7: minor script/workflow notes (`--stage` vs `--detach`, top-level URL parse, SSL fallback, invalid storage threshold) | Low | Reviewed; storage threshold blank/invalid handling already hardened; remaining notes recorded as minor/residual, no code change required before re-review |
+
+Re-review of the fixed branch by all four specialists is pending at the time of this record.
+
+## 5. Founder disposition
 
 Pending. `G4-009` remains `OPEN`; P-1..P-4 acceptance/closure is a separate explicit founder decision after independent specialist review and staging CI/deploy verification. No production deployment, production secret change, production data access or real money movement was performed.

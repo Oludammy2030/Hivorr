@@ -50,7 +50,7 @@ jobs:
             echo "Production API health does not report a release SHA; alerting on worker release drift."
             exit 1
           fi
-          probe='node -e "fetch(''http://127.0.0.1:3001/health/queue'').then(r=>r.text()).then(t=>{console.log(t);process.exit(r.ok?0:1)}).catch(e=>{console.error(e.message);process.exit(1)})"'
+          probe="$(node scripts/worker-health-probe.mjs)"
           if ! bash scripts/flyctl-ci.sh ssh console --app "$PRODUCTION_WORKER_DEPLOY_TARGET" -C "$probe" > "$RUNNER_TEMP/worker-health.json" 2>/dev/null; then
             echo "Production worker health probe failed or queue endpoint is unhealthy."
             exit 1

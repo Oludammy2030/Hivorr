@@ -402,7 +402,7 @@ jobs:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
         run: |
           set -euo pipefail
-          probe='node -e "fetch(''http://127.0.0.1:3001/health/queue'').then(r=>r.text()).then(t=>{console.log(t);process.exit(r.ok?0:1)}).catch(e=>{console.error(e.message);process.exit(1)})"'
+          probe="$(node scripts/worker-health-probe.mjs)"
           for attempt in $(seq 1 20); do
             if bash scripts/flyctl-ci.sh ssh console --app hivorr-staging-worker -C "$probe" > "$RUNNER_TEMP/worker-health.json" 2>/dev/null; then
               if node scripts/check-worker-health.mjs --file "$RUNNER_TEMP/worker-health.json" \
