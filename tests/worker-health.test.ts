@@ -14,12 +14,11 @@ const silentLogger: OutboxLogger = {
   error: () => undefined,
 }
 
-let started: WorkerHealthServer | undefined
+const started: WorkerHealthServer[] = []
 
 afterEach(async () => {
-  if (started) {
-    await stopWorkerHealthServer(started.server, silentLogger)
-    started = undefined
+  for (const server of started.splice(0)) {
+    await stopWorkerHealthServer(server.server, silentLogger)
   }
 })
 
@@ -39,14 +38,13 @@ async function start(
   const server = await startWorkerHealthServer({
     repository: { health } as unknown as OutboxRepository,
     webhookInbox: webhookInbox as never,
-    ...(identity?.workerId ? { workerId: identity.workerId } : {}),
-    ...(identity?.releaseSha ? { releaseSha: identity.releaseSha } : {}),
+    ...(identity ?? {}),
     environment: "test",
     host: "127.0.0.1",
     port: 0,
     logger: silentLogger,
   })
-  started = server
+  started.push(server)
   return server.url
 }
 
