@@ -43,7 +43,7 @@ create table finance.webhook_inbox_events (
   received_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (provider, event_key),
-  check (
+  constraint webhook_inbox_events_lock_shape_check check (
     (
       status = 'processing'
       and locked_at is not null
@@ -57,10 +57,12 @@ create table finance.webhook_inbox_events (
       and locked_by is null
     )
   ),
-  check (
+  constraint webhook_inbox_events_terminal_processed_check check (
     (status in ('completed', 'ignored', 'dead_lettered')) = (processed_at is not null)
   ),
-  check (locked_until is null or locked_until >= locked_at)
+  constraint webhook_inbox_events_locked_window_check check (
+    locked_until is null or locked_until >= locked_at
+  )
 );
 
 comment on table finance.webhook_inbox_events is
@@ -114,6 +116,20 @@ $$;
 create trigger webhook_inbox_events_immutable
 before update or delete on finance.webhook_inbox_events
 for each row execute function private.validate_webhook_inbox_immutable();
+
+create function private.reject_webhook_inbox_truncate()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  raise exception 'webhook_inbox_truncate_forbidden' using errcode = '42501';
+end;
+$$;
+
+create trigger webhook_inbox_events_no_truncate
+before truncate on finance.webhook_inbox_events
+for each statement execute function private.reject_webhook_inbox_truncate();
 
 -- ---- Definer functions -----------------------------------------------------
 
@@ -189,6 +205,7 @@ as $$
        ca.account_number = p_reference
        or ca.provider_customer_code = p_reference
      )
+     and ca.provider = 'paystack'
      and ca.status = 'active'
    order by case when ca.account_number = p_reference then 0 else 1 end, ca.created_at
    limit 1

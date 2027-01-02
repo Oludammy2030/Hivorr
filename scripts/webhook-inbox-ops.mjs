@@ -23,9 +23,18 @@ if (
   process.exit(1)
 }
 
-const connectionString = process.env.WORKER_DATABASE_URL ?? process.env.DATABASE_URL
+// --requeue executes the worker-only definer function (worker credential is
+// correct). Listing reads metadata directly, which is intentionally owner-only
+// because the inbox table has no app-role grants; use the migrator credential.
+const connectionString = requeueId
+  ? (process.env.WORKER_DATABASE_URL ?? process.env.DATABASE_URL)
+  : (process.env.MIGRATOR_DATABASE_URL ?? process.env.DATABASE_URL)
 if (!connectionString) {
-  console.error("WORKER_DATABASE_URL or DATABASE_URL is required")
+  console.error(
+    requeueId
+      ? "WORKER_DATABASE_URL or DATABASE_URL is required for --requeue"
+      : "MIGRATOR_DATABASE_URL or owner DATABASE_URL is required for read-only listing",
+  )
   process.exit(1)
 }
 
@@ -57,7 +66,14 @@ try {
     console.log(JSON.stringify({ health: health.rows[0] ?? null, events: events.rows }, null, 2))
   }
 } catch (error) {
-  console.error(error instanceof Error ? error.message : "webhook inbox operation failed")
+  const code = error && typeof error === "object" && "code" in error ? error.code : undefined
+  if (code === "42501" && !requeueId) {
+    console.error(
+      "permission denied: read-only listing requires the migrator/owner credential (MIGRATOR_DATABASE_URL or owner DATABASE_URL); WORKER_DATABASE_URL is only for --requeue",
+    )
+  } else {
+    console.error(error instanceof Error ? error.message : "webhook inbox operation failed")
+  }
   process.exitCode = 1
 } finally {
   await client.end().catch(() => undefined)

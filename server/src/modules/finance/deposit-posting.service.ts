@@ -198,7 +198,7 @@ export class DepositPostingService {
       throw error
     }
     if (verified.status !== "received") {
-      return { accepted: true, posted: false, reason: "not_verified" }
+      return { accepted: true, posted: false, reason: "not_paid" }
     }
 
     const collection = await this.database.withTransaction({}, (transaction) =>

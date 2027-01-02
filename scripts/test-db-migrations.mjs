@@ -7894,6 +7894,18 @@ try {
     "42501",
     "webhook inbox rows cannot be deleted",
   )
+  await expectDbSqlState(
+    "update finance.webhook_inbox_events set raw_body = $2 where id = $1",
+    [webhookEventId, Buffer.from("tampered")],
+    "42501",
+    "webhook inbox raw bytes are immutable",
+  )
+  await expectDbSqlState(
+    "truncate table finance.webhook_inbox_events",
+    [],
+    "42501",
+    "webhook inbox table cannot be truncated",
+  )
   await testClient.query("rollback")
 
   // ---- G4-009 EP-02-044 probes: worker RLS/least-privilege negative checks ----

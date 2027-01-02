@@ -288,6 +288,8 @@ async function bootstrap(): Promise<void> {
   const health = await startWorkerHealthServer({
     repository,
     webhookInbox,
+    workerId: config.worker.workerId,
+    releaseSha: config.releaseSha,
     environment: config.environment,
     host: config.worker.healthHost,
     port: config.worker.healthPort,
@@ -475,9 +477,18 @@ async function bootstrap(): Promise<void> {
       reason: "ENGINEERING_GITHUB_CONFIGURATION_UNSET_OR_INVALID",
     })
   }
+  if (!config.paystack.secretKeyTest && !config.paystack.secretKeyLive) {
+    logger.warn("worker.webhook_paystack_key_missing", {
+      reason: "PAYSTACK_SECRET_KEY_TEST_OR_LIVE_UNSET",
+      webhookWorker: true,
+    })
+  }
   logger.info("worker.started", {
     environment: config.environment,
     workerId: config.worker.workerId,
+    releaseSha: config.releaseSha,
+    paystackKeyTestConfigured: Boolean(config.paystack.secretKeyTest),
+    paystackKeyLiveConfigured: Boolean(config.paystack.secretKeyLive),
     health: health.url,
     evidenceScan: evidenceScan !== undefined,
     reconciliation: reconciliation !== undefined,

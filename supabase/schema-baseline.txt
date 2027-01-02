@@ -2503,13 +2503,12 @@ finance | split_settlements | split_settlements_seller_commission_check | c | CH
 finance | split_settlements | split_settlements_seller_payout_check | c | CHECK (seller_payout IS NULL OR seller_payout >= 0::numeric)
 finance | split_settlements | split_settlements_status_check | c | CHECK (status = ANY (ARRAY['funded'::text, 'released'::text, 'refunded'::text, 'partially_refunded'::text]))
 finance | webhook_inbox_events | webhook_inbox_events_attempts_check | c | CHECK (attempts >= 0)
-finance | webhook_inbox_events | webhook_inbox_events_check | c | CHECK (status = 'processing'::text AND locked_at IS NOT NULL AND locked_until IS NOT NULL AND locked_by IS NOT NULL OR status <> 'processing'::text AND locked_at IS NULL AND locked_until IS NULL AND locked_by IS NULL)
-finance | webhook_inbox_events | webhook_inbox_events_check1 | c | CHECK ((status = ANY (ARRAY['completed'::text, 'ignored'::text, 'dead_lettered'::text])) = (processed_at IS NOT NULL))
-finance | webhook_inbox_events | webhook_inbox_events_check2 | c | CHECK (locked_until IS NULL OR locked_until >= locked_at)
 finance | webhook_inbox_events | webhook_inbox_events_event_key_check | c | CHECK (length(event_key) >= 1 AND length(event_key) <= 200)
 finance | webhook_inbox_events | webhook_inbox_events_event_type_check | c | CHECK (event_type IS NULL OR length(event_type) >= 1 AND length(event_type) <= 200)
 finance | webhook_inbox_events | webhook_inbox_events_last_error_check | c | CHECK (last_error IS NULL OR length(last_error) <= 2000)
+finance | webhook_inbox_events | webhook_inbox_events_lock_shape_check | c | CHECK (status = 'processing'::text AND locked_at IS NOT NULL AND locked_until IS NOT NULL AND locked_by IS NOT NULL OR status <> 'processing'::text AND locked_at IS NULL AND locked_until IS NULL AND locked_by IS NULL)
 finance | webhook_inbox_events | webhook_inbox_events_locked_by_check | c | CHECK (locked_by IS NULL OR length(locked_by) >= 1 AND length(locked_by) <= 200)
+finance | webhook_inbox_events | webhook_inbox_events_locked_window_check | c | CHECK (locked_until IS NULL OR locked_until >= locked_at)
 finance | webhook_inbox_events | webhook_inbox_events_payload_sha256_check | c | CHECK (payload_sha256 ~ '^[0-9a-f]{64}$'::text)
 finance | webhook_inbox_events | webhook_inbox_events_pkey | p | PRIMARY KEY (id)
 finance | webhook_inbox_events | webhook_inbox_events_provider_check | c | CHECK (provider ~ '^[a-z][a-z0-9_-]{1,39}$'::text)
@@ -2518,6 +2517,7 @@ finance | webhook_inbox_events | webhook_inbox_events_raw_body_check | c | CHECK
 finance | webhook_inbox_events | webhook_inbox_events_replay_count_check | c | CHECK (replay_count >= 0)
 finance | webhook_inbox_events | webhook_inbox_events_result_code_check | c | CHECK (result_code IS NULL OR length(result_code) <= 100)
 finance | webhook_inbox_events | webhook_inbox_events_status_check | c | CHECK (status = ANY (ARRAY['received'::text, 'processing'::text, 'completed'::text, 'ignored'::text, 'dead_lettered'::text]))
+finance | webhook_inbox_events | webhook_inbox_events_terminal_processed_check | c | CHECK ((status = ANY (ARRAY['completed'::text, 'ignored'::text, 'dead_lettered'::text])) = (processed_at IS NOT NULL))
 identity | accounts | accounts_financial_hold_reason_check | c | CHECK (financial_hold_reason = 'kyc_upgrade_required'::text)
 identity | accounts | accounts_kyc_tier_check | c | CHECK (kyc_tier = ANY (ARRAY['tier_0'::text, 'tier_1'::text, 'tier_2'::text, 'tier_3'::text]))
 identity | accounts | accounts_pkey | p | PRIMARY KEY (id)
@@ -5907,7 +5907,7 @@ services | service_listings | postgres | TRIGGER | YES
 services | service_listings | postgres | TRUNCATE | YES
 services | service_listings | postgres | UPDATE | YES
 
-## functions (386)
+## functions (387)
 admin | accept_staff_invite | p_token_hash text, p_password_hash text, p_display_name text | true | v | search_path=""
 admin | activity_has_open_dispute | p_activity_id text, p_activity_ref uuid | true | s | search_path=""
 admin | actor_has_platform_permission | p_permission text | true | s | search_path=""
@@ -6170,6 +6170,7 @@ private | reject_messaging_append_only |  | true | v | search_path=""
 private | reject_notification_delete |  | true | v | search_path=""
 private | reject_payout_account_delete |  | true | v | search_path=""
 private | reject_services_append_only |  | true | v | search_path=""
+private | reject_webhook_inbox_truncate |  | false | v | search_path=""
 private | services_assert_engagement_milestones |  | true | v | search_path=""
 private | services_deliverable_participant | p_deliverable_id uuid | true | s | search_path=""
 private | services_engagement_participant | p_engagement_id uuid | true | s | search_path=""

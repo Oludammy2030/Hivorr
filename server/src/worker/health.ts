@@ -20,6 +20,8 @@ export interface WorkerHealthOptions {
   readonly port: number
   readonly logger: OutboxLogger
   readonly webhookInbox?: WorkerHealthInbox
+  readonly workerId?: string
+  readonly releaseSha?: string | null
 }
 
 export interface WorkerHealthServer {
@@ -64,6 +66,8 @@ export async function startWorkerHealthServer(
         json(response, 200, {
           status: "ok",
           environment: options.environment,
+          ...(options.workerId ? { workerId: options.workerId } : {}),
+          ...(options.releaseSha ? { releaseSha: options.releaseSha } : {}),
           pending: health.pending,
           leased: health.leased,
           deadLettered: health.deadLettered,

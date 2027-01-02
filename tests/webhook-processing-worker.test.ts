@@ -375,6 +375,7 @@ describe("Paystack webhook processor", () => {
       "invalid_json",
       "not_a_deposit",
       "not_received",
+      "not_paid",
       "invalid_payload",
       "payer_name_missing",
     ]
