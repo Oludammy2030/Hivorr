@@ -45,21 +45,30 @@ export function getRateLimitStore(): RateLimitStore | null {
  */
 export class FixedWindowRateLimiter {
   private readonly buckets = new Map<string, Bucket>()
+  private readonly scope: string
   private readonly maxBuckets: number
   private readonly store: RateLimitStore | undefined
 
-  constructor(maxBuckets = 10_000, store?: RateLimitStore) {
+  /**
+   * `scope` namespaces the limiter's buckets. It must be stable per endpoint
+   * owner across API instances (for example "market.orders" or "identity") so
+   * shared-store counters remain isolated between controllers while matching
+   * the same controller on different instances.
+   */
+  constructor(scope = "default", maxBuckets = 10_000, store?: RateLimitStore) {
+    this.scope = scope
     this.maxBuckets = maxBuckets
     this.store = store
   }
 
   async check(key: string, options: RateLimitOptions, now = Date.now()): Promise<RateLimitResult> {
+    const scopedKey = `${this.scope}:${key}`
     const store = this.store ?? activeStore
-    if (store) return store.consume(key, options)
+    if (store) return store.consume(scopedKey, options)
 
-    const existing = this.buckets.get(key)
+    const existing = this.buckets.get(scopedKey)
     if (!existing || existing.resetAt <= now) {
-      this.buckets.set(key, {
+      this.buckets.set(scopedKey, {
         count: 1,
         resetAt: now + Math.max(1, options.windowMs),
       })
@@ -87,6 +96,7 @@ export class FixedWindowRateLimiter {
     }
   }
 
+  /** Clears only this limiter's in-memory buckets; shared-store buckets expire normally. */
   reset(): void {
     this.buckets.clear()
   }

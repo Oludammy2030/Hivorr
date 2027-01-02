@@ -51,7 +51,7 @@ function toStatus(view: LaneView): LaneStatus {
 @Controller("verification")
 @Audience("app")
 export class VerificationLaneController {
-  private readonly limiter = new FixedWindowRateLimiter()
+  private readonly limiter = new FixedWindowRateLimiter("verification.lane")
 
   constructor(
     @Inject(IdentityService) private readonly identity: IdentityService,

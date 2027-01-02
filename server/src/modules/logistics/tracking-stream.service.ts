@@ -145,7 +145,7 @@ function trackingStreamNotFound(): never {
 @Injectable()
 export class LogisticsTrackingStreamService implements TrackingStreamNotifier {
   private readonly options: TrackingStreamOptions
-  private readonly openLimiter = new FixedWindowRateLimiter()
+  private readonly openLimiter = new FixedWindowRateLimiter("logistics.tracking-stream")
   private readonly activeConnections = new Map<string, TrackingStreamConnection>()
   private readonly accountCounts = new Map<string, number>()
   private readonly ipCounts = new Map<string, number>()

@@ -111,7 +111,7 @@ function mapDatabaseError(error: unknown, messages: DatabaseErrorMessages = {}):
 
 @Injectable()
 export class StaffService {
-  private readonly limiter = new FixedWindowRateLimiter()
+  private readonly limiter = new FixedWindowRateLimiter("admin.staff")
 
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,

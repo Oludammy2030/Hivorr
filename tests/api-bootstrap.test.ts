@@ -22,10 +22,13 @@ async function boot() {
 describe("API runtime configuration", () => {
   it("installs the shared Postgres rate-limit store and clears it on close", async () => {
     const { app } = await boot()
-    expect(getRateLimitStore()).toBeInstanceOf(PostgresRateLimitStore)
-    await app.close()
+    try {
+      expect(getRateLimitStore()).toBeInstanceOf(PostgresRateLimitStore)
+    } finally {
+      await app.close()
+    }
     expect(getRateLimitStore()).toBeNull()
-  })
+  }, 15_000)
 
   it("mounts the API under /v1 only", async () => {
     const { app, instance } = await boot()

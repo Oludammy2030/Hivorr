@@ -38,7 +38,7 @@ const LIMITS = {
 @Controller("wallet")
 @Audience("app")
 export class WalletController {
-  private readonly limiter = new FixedWindowRateLimiter()
+  private readonly limiter = new FixedWindowRateLimiter("wallet")
 
   constructor(
     @Inject(IdentityService) private readonly identity: IdentityService,

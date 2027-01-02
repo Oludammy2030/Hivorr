@@ -7247,7 +7247,13 @@ try {
     rateLimitTable.rows[0]?.enabled === true && rateLimitTable.rows[0]?.forced === true,
     "platform.rate_limit_buckets exists with forced RLS",
   )
-  for (const role of ["hivorr_api", "hivorr_worker", "hivorr_readonly"]) {
+  for (const role of [
+    "hivorr_api",
+    "hivorr_worker",
+    "hivorr_readonly",
+    "hivorr_breakglass",
+    "public",
+  ]) {
     for (const privilege of ["select", "insert", "update", "delete"]) {
       const tableGrant = await testClient.query(
         `select has_table_privilege($1, 'platform.rate_limit_buckets', $2) as allowed`,
@@ -7285,6 +7291,38 @@ try {
     assert(
       functionGrant.rows[0]?.allowed === allowed,
       `${role} execute on platform.consume_rate_limit is ${allowed}`,
+    )
+  }
+  for (const [fn, allowedRoles] of [
+    ["platform.consume_rate_limit(text, integer, integer)", ["hivorr_api"]],
+    ["platform.prune_rate_limit_buckets(integer)", ["hivorr_worker"]],
+  ]) {
+    for (const [role, allowed] of [
+      ["hivorr_api", allowedRoles.includes("hivorr_api")],
+      ["hivorr_worker", allowedRoles.includes("hivorr_worker")],
+      ["hivorr_readonly", false],
+      ["public", false],
+    ]) {
+      const grant = await testClient.query(
+        "select has_function_privilege($1, $2, 'execute') as allowed",
+        [role, fn],
+      )
+      assert(grant.rows[0]?.allowed === allowed, `${role} execute on ${fn} is ${allowed}`)
+    }
+    const metadata = await testClient.query(
+      `select p.prosecdef as definer,
+              coalesce(array_to_string(p.proconfig, ','), '') as config,
+              pg_get_userbyid(p.proowner) as owner
+         from pg_proc p
+        where p.oid = $1::regprocedure`,
+      [fn],
+    )
+    const row = metadata.rows[0]
+    assert(
+      row?.definer === true &&
+        String(row?.config).includes("search_path=") &&
+        ["hivorr_migrator", "postgres"].includes(row?.owner),
+      `${fn} is security definer with pinned search_path and approved owner`,
     )
   }
   const rateLimitFunctionShape = await testClient.query(
@@ -7340,6 +7378,39 @@ try {
     "an invalid rate-limit max is rejected",
   )
   await expectDbSqlState(
+    "select * from platform.consume_rate_limit(null, 60000, 2)",
+    [],
+    "22023",
+    "a null rate-limit key is rejected",
+  )
+  await expectDbSqlState(
+    "select * from platform.consume_rate_limit(repeat('k', 401), 60000, 2)",
+    [],
+    "22023",
+    "an overlong rate-limit key is rejected",
+  )
+  await expectDbSqlState(
+    "select * from platform.consume_rate_limit('probe-max-window', 3600001, 2)",
+    [],
+    "22023",
+    "an overlong rate-limit window is rejected",
+  )
+  await expectDbSqlState(
+    "select * from platform.consume_rate_limit('probe-max-count', 60000, 100001)",
+    [],
+    "22023",
+    "an oversized rate-limit max is rejected",
+  )
+  const rateBoundary = await testClient.query(
+    `select allowed, remaining
+       from platform.consume_rate_limit(repeat('k', 400), 3600000, 100000)`,
+    [],
+  )
+  assert(
+    rateBoundary.rows[0]?.allowed === true && rateBoundary.rows[0]?.remaining === 99999,
+    "rate-limit validation accepts the upper boundary values",
+  )
+  await expectDbSqlState(
     "select count(*) from platform.rate_limit_buckets",
     [],
     "42501",
@@ -7358,6 +7429,38 @@ try {
   assert(
     rateAfterExpiry.rows[0]?.allowed === true && rateAfterExpiry.rows[0]?.remaining === 1,
     "an expired shared rate-limit window starts fresh",
+  )
+  await testClient.query("reset role")
+
+  const pruneStaleOne = `probe-stale-one-${Date.now()}`
+  const pruneStaleTwo = `probe-stale-two-${Date.now()}`
+  const pruneActive = `probe-active-${Date.now()}`
+  await testClient.query(
+    `insert into platform.rate_limit_buckets (limit_key, count, reset_at, updated_at)
+     values ($1, 1, now() - interval '2 hours', now() - interval '2 hours'),
+            ($2, 1, now() - interval '2 hours', now() - interval '2 hours'),
+            ($3, 1, now() + interval '1 hour', now())`,
+    [pruneStaleOne, pruneStaleTwo, pruneActive],
+  )
+  await testClient.query("set local role hivorr_worker")
+  const pruned = await testClient.query("select platform.prune_rate_limit_buckets(100) as deleted")
+  assert(Number(pruned.rows[0]?.deleted) >= 2, "the worker prunes stale rate-limit buckets")
+  await testClient.query("reset role")
+  const pruneRemaining = await testClient.query(
+    `select limit_key from platform.rate_limit_buckets
+      where limit_key in ($1, $2, $3)`,
+    [pruneStaleOne, pruneStaleTwo, pruneActive],
+  )
+  assert(
+    pruneRemaining.rowCount === 1 && pruneRemaining.rows[0]?.limit_key === pruneActive,
+    "rate-limit pruning removes only stale buckets and keeps active ones",
+  )
+  await testClient.query("set local role hivorr_api")
+  await expectDbSqlState(
+    "select platform.prune_rate_limit_buckets(10)",
+    [],
+    "42501",
+    "the API role cannot invoke worker rate-limit pruning",
   )
   await testClient.query("reset role")
   await testClient.query("rollback")

@@ -25,7 +25,7 @@ const LIMITS = {
 @Controller("errands")
 @Audience("app")
 export class ErrandsLifecycleController {
-  private readonly limiter = new FixedWindowRateLimiter()
+  private readonly limiter = new FixedWindowRateLimiter("errands.lifecycle")
 
   constructor(
     @Inject(IdentityService) private readonly identity: IdentityService,

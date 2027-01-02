@@ -5844,7 +5844,7 @@ services | service_listings | postgres | TRIGGER | YES
 services | service_listings | postgres | TRUNCATE | YES
 services | service_listings | postgres | UPDATE | YES
 
-## functions (377)
+## functions (378)
 admin | accept_staff_invite | p_token_hash text, p_password_hash text, p_display_name text | true | v | search_path=""
 admin | activity_has_open_dispute | p_activity_id text, p_activity_ref uuid | true | s | search_path=""
 admin | actor_has_platform_permission | p_permission text | true | s | search_path=""
@@ -6050,6 +6050,7 @@ platform | current_account_id |  | true | s | search_path=private, pg_temp
 platform | current_user_id |  | true | s | search_path=private, pg_temp
 platform | get_payment_provider | p_actor_user_id uuid | true | s | search_path=""
 platform | outbox_health |  | true | s | search_path=""
+platform | prune_rate_limit_buckets | p_limit integer | true | v | search_path=""
 platform | reject_append_only_mutation |  | false | v | -
 platform | resolve_audit_actor | p_actor_id text | true | s | search_path=""
 platform | set_identity_context | account_id uuid, user_id uuid | true | v | search_path=private, pg_temp

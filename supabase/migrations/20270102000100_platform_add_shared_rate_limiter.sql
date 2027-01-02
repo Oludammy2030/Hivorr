@@ -6,10 +6,12 @@
 -- security-definer consume function so every API instance observes one
 -- consistent fixed-window counter.
 --
--- The table has no API/worker/readonly table grants; all access is through
--- platform.consume_rate_limit, which is granted only to hivorr_api. The
--- function uses database clock_timestamp(), locks one bucket row, and returns
--- allowed/retry-after/remaining without exposing other callers' keys.
+-- The table has no API/worker/readonly table grants; consumption is through
+-- platform.consume_rate_limit (granted only to hivorr_api). The function uses
+-- database clock_timestamp(), locks one bucket row, and returns
+-- allowed/retry-after/remaining without exposing other callers' keys. Stale
+-- row cleanup is a separate worker-only bounded SKIP LOCKED prune function so
+-- the hot path never takes cross-row cleanup locks.
 
 set local lock_timeout = '5s';
 
@@ -25,7 +27,7 @@ comment on table platform.rate_limit_buckets is
 comment on column platform.rate_limit_buckets.limit_key is
   'Stable caller scope key (for example user id, IP, or webhook caller); never exposed back to callers.';
 comment on column platform.rate_limit_buckets.reset_at is
-  'End of the current fixed window. Rows are deleted opportunistically once older than one hour.';
+  'End of the current fixed window. Rows older than one hour are removed by the bounded worker prune function.';
 
 create index rate_limit_buckets_reset_at_idx
   on platform.rate_limit_buckets (reset_at);
@@ -53,7 +55,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_now timestamptz := clock_timestamp();
+  v_now timestamptz;
   v_window interval;
   v_row platform.rate_limit_buckets%rowtype;
   v_retry integer;
@@ -71,13 +73,15 @@ begin
   v_window := make_interval(secs => p_window_ms::double precision / 1000.0);
 
   insert into platform.rate_limit_buckets as buckets (limit_key, count, reset_at, updated_at)
-  values (p_key, 0, v_now, v_now)
+  values (p_key, 0, clock_timestamp(), clock_timestamp())
   on conflict (limit_key) do nothing;
 
   select buckets.* into v_row
     from platform.rate_limit_buckets buckets
    where buckets.limit_key = p_key
    for update;
+
+  v_now := clock_timestamp();
 
   if v_row.reset_at <= v_now then
     update platform.rate_limit_buckets buckets
@@ -86,10 +90,6 @@ begin
            updated_at = v_now
      where buckets.limit_key = p_key
      returning buckets.* into v_row;
-
-    delete from platform.rate_limit_buckets buckets
-     where buckets.reset_at <= v_now - interval '1 hour'
-       and buckets.limit_key <> p_key;
 
     return query select true, 0, greatest(0, p_max - 1);
   elsif v_row.count >= p_max then
@@ -115,3 +115,40 @@ comment on function platform.consume_rate_limit(text, integer, integer) is
 
 revoke all on function platform.consume_rate_limit(text, integer, integer) from public;
 grant execute on function platform.consume_rate_limit(text, integer, integer) to hivorr_api;
+
+-- Worker-only bounded cleanup for expired buckets. SKIP LOCKED ensures pruning
+-- never waits on (or deadlocks with) an active consume call on another key.
+create function platform.prune_rate_limit_buckets(p_limit integer)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_limit integer := greatest(1, least(coalesce(p_limit, 1000), 5000));
+  v_deleted integer;
+begin
+  with candidates as (
+    select buckets.ctid as row_id
+      from platform.rate_limit_buckets buckets
+     where buckets.reset_at <= clock_timestamp() - interval '1 hour'
+     order by buckets.reset_at asc
+     limit v_limit
+     for update skip locked
+  ),
+  removed as (
+    delete from platform.rate_limit_buckets buckets
+     where buckets.ctid in (select candidates.row_id from candidates)
+    returning 1
+  )
+  select count(*)::integer into v_deleted from removed;
+
+  return coalesce(v_deleted, 0);
+end;
+$$;
+
+comment on function platform.prune_rate_limit_buckets(integer) is
+  'Worker-only bounded cleanup of rate-limit buckets expired for more than one hour (EP-02 M-02).';
+
+revoke all on function platform.prune_rate_limit_buckets(integer) from public;
+grant execute on function platform.prune_rate_limit_buckets(integer) to hivorr_worker;

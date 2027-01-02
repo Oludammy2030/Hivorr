@@ -37,7 +37,7 @@ const LIMITS = {
 @Controller("messaging")
 @Audience("app")
 export class MessagingController {
-  private readonly limiter = new FixedWindowRateLimiter()
+  private readonly limiter = new FixedWindowRateLimiter("messaging")
 
   constructor(
     @Inject(IdentityService) private readonly identity: IdentityService,

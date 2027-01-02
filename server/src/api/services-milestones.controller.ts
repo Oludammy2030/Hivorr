@@ -30,7 +30,7 @@ const LIMITS = {
 @Controller("services/engagements")
 @Audience("app")
 export class ServicesMilestonesController {
-  private readonly limiter = new FixedWindowRateLimiter()
+  private readonly limiter = new FixedWindowRateLimiter("services.milestones")
 
   constructor(
     @Inject(IdentityService) private readonly identity: IdentityService,

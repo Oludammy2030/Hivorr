@@ -27,7 +27,7 @@ const LIMITS = {
 @Controller("notifications")
 @Audience("app")
 export class NotificationsController {
-  private readonly limiter = new FixedWindowRateLimiter()
+  private readonly limiter = new FixedWindowRateLimiter("notifications")
 
   constructor(
     @Inject(IdentityService) private readonly identity: IdentityService,

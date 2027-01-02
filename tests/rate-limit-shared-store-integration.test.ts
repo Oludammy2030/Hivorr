@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { readFileSync, readdirSync } from "node:fs"
 import path from "node:path"
 
@@ -16,6 +17,10 @@ const describeIntegration = baseUrl ? describe : describe.skip
 vi.setConfig({ testTimeout: 60_000 })
 
 const databaseName = `hivorr_rate_limit_shared_test_${Date.now()}`
+
+function bucketKey(key: string): string {
+  return createHash("sha256").update(key).digest("hex")
+}
 
 let admin: Client
 let db: Client
@@ -82,7 +87,7 @@ describeIntegration("shared rate limit store integration (EP-02 M-02)", () => {
       `update platform.rate_limit_buckets
           set reset_at = now() - interval '1 second'
         where limit_key = $1`,
-      [key],
+      [bucketKey(key)],
     )
     expect((await storeB.consume(key, options)).allowed).toBe(true)
   })
@@ -99,7 +104,7 @@ describeIntegration("shared rate limit store integration (EP-02 M-02)", () => {
     expect(results.filter((result) => !result.allowed)).toHaveLength(7)
     const row = await db.query<{ count: number }>(
       "select count from platform.rate_limit_buckets where limit_key = $1",
-      [key],
+      [bucketKey(key)],
     )
     expect(row.rows[0]?.count).toBe(3)
   })

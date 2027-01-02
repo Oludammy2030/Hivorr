@@ -26,7 +26,7 @@ const LIMITS = {
 
 @Controller()
 export class ServicesEscrowController {
-  private readonly limiter = new FixedWindowRateLimiter()
+  private readonly limiter = new FixedWindowRateLimiter("services.escrow")
 
   constructor(
     @Inject(IdentityService) private readonly identity: IdentityService,

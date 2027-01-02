@@ -38,7 +38,7 @@ const LIMITS = {
 @Controller("market/cart")
 @Audience("app")
 export class MarketCartController {
-  private readonly limiter = new FixedWindowRateLimiter()
+  private readonly limiter = new FixedWindowRateLimiter("market.cart")
 
   constructor(
     @Inject(IdentityService) private readonly identity: IdentityService,

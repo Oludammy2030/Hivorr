@@ -27,7 +27,7 @@ const LIMITS = {
 @Controller("logistics/request-pool")
 @Audience("app")
 export class LogisticsPoolController {
-  private readonly limiter = new FixedWindowRateLimiter()
+  private readonly limiter = new FixedWindowRateLimiter("logistics.pool")
 
   constructor(
     @Inject(IdentityService) private readonly identity: IdentityService,

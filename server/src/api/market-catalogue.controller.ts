@@ -26,7 +26,7 @@ const LIMITS = {
 @Controller("market/catalogue")
 @Audience("app")
 export class MarketCatalogueController {
-  private readonly limiter = new FixedWindowRateLimiter()
+  private readonly limiter = new FixedWindowRateLimiter("market.catalogue")
 
   constructor(
     @Inject(IdentityService) private readonly identity: IdentityService,
