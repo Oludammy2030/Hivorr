@@ -40,6 +40,7 @@ const MODULES = [
   "platform",
   "engineering",
   "security",
+  "lab",
 ]
 
 /**
@@ -61,6 +62,7 @@ const CODE_MODULES = new Set([
   "logistics",
   "engineering",
   "security",
+  "lab",
 ])
 
 const modulesRoot = path.join(root, "server", "src", "modules")

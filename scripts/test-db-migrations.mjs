@@ -22228,6 +22228,42 @@ try {
     throw error
   }
 
+  // ---- EP-09-002 Lab foundation schema/RLS/grants ----
+  await testClient.query("begin")
+  try {
+    const labPrivileges = await testClient.query(
+      `select has_schema_privilege('hivorr_api', 'lab', 'usage') as api_usage,
+              has_table_privilege('hivorr_api', 'lab.projects', 'select') as api_select,
+              has_table_privilege('hivorr_api', 'lab.projects', 'delete') as api_delete,
+              (select count(*)::int from pg_class c join pg_namespace n on n.oid = c.relnamespace
+                where n.nspname = 'lab' and c.relkind = 'r' and c.relrowsecurity and c.relforcerowsecurity) as forced_rls`,
+    )
+    assert(labPrivileges.rows[0].api_usage === true, "hivorr_api has usage on lab schema")
+    assert(labPrivileges.rows[0].api_select === true, "hivorr_api can select own Lab rows")
+    assert(labPrivileges.rows[0].api_delete === false, "hivorr_api has no Lab delete grant")
+    assert(labPrivileges.rows[0].forced_rls === 5, "all five Lab tables have forced RLS")
+
+    await testClient.query("set local role hivorr_api")
+    await testClient.query("select platform.set_identity_context($1, $2)", [accountId, userId])
+    const labProject = await testClient.query(
+      `insert into lab.projects (owner_account_id, title, created_by_user_id)
+       values ($1, 'Weekend flyer', $2) returning id`,
+      [accountId, userId],
+    )
+    assert(labProject.rowCount === 1, "hivorr_api can create an own-account Lab project")
+    await expectDbSqlState(
+      "insert into lab.assets (owner_account_id, project_id, kind, format, storage_key, evidence_admissible) values ($1, $2, 'image', 'png', 'lab/x.png', true)",
+      [accountId, labProject.rows[0].id],
+      "23514",
+      "Lab assets can never be evidence-admissible",
+    )
+    await testClient.query("reset role")
+    await testClient.query("rollback")
+  } catch (error) {
+    await testClient.query("rollback").catch(() => undefined)
+    throw error
+  }
+
   console.log(
     "database: OK — schemas, platform tables, identity spine, roles, append-only audit, services, messaging, market commerce, errands, logistics and split settlement schema verified",
   )
