@@ -397,6 +397,25 @@ jobs:
           IMAGE: registry.fly.io/hivorr-staging-api:staging-${{ github.sha }}
         run: bash scripts/flyctl-ci.sh deploy --image "$IMAGE" --config fly.staging.worker.toml
 
+      - name: Smoke test the worker queue health and release identity
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          probe='node -e "fetch(''http://127.0.0.1:3001/health/queue'').then(r=>r.text()).then(t=>{console.log(t);process.exit(r.ok?0:1)}).catch(e=>{console.error(e.message);process.exit(1)})"'
+          for attempt in $(seq 1 20); do
+            if bash scripts/flyctl-ci.sh ssh console --app hivorr-staging-worker -C "$probe" > "$RUNNER_TEMP/worker-health.json" 2>/dev/null; then
+              if node scripts/check-worker-health.mjs --file "$RUNNER_TEMP/worker-health.json" \
+                --expect-sha "$GITHUB_SHA" --environment staging --max-oldest-pending-minutes 10; then
+                echo "Staging worker is healthy on $GITHUB_SHA"
+                exit 0
+              fi
+            fi
+            sleep 5
+          done
+          echo "Staging worker did not report healthy with release $GITHUB_SHA and webhookInbox"
+          exit 1
+
       - name: Smoke test the API and its release identity
         run: |
           set -euo pipefail

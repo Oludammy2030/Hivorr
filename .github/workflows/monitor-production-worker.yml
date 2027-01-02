@@ -1,0 +1,60 @@
+name: Production worker health monitor
+
+# Read-only production monitoring for the worker queue, release identity and
+# Paystack webhook inbox (G4-009 EP-02-044 P-4). A failed run is the alert:
+# dead-lettered events, a stale pending event, release drift from the API, or an
+# unreachable worker health endpoint fails the job. Never prints payloads.
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-worker-monitor
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    name: monitor production worker health
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: production
+    steps:
+      - name: Checkout the monitoring scripts
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Pull the pinned flyctl image
+        run: docker pull flyio/flyctl:v0.5.5
+
+      - name: Check production worker queue health, release identity and backlog
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_WORKER }}
+          PRODUCTION_WORKER_DEPLOY_TARGET: ${{ vars.PRODUCTION_WORKER_DEPLOY_TARGET || 'hivorr-production-worker' }}
+          PRODUCTION_DEPLOY_TARGET: ${{ vars.PRODUCTION_DEPLOY_TARGET || 'hivorr-production-api' }}
+          MAX_WEBHOOK_OLDEST_PENDING_MINUTES: "10"
+        run: |
+          set -euo pipefail
+          if [ -z "$FLY_API_TOKEN" ]; then
+            echo "FLY_API_TOKEN_WORKER is not configured; refusing to report a healthy worker."
+            exit 1
+          fi
+          api="$(curl -fsS --max-time 10 "https://$PRODUCTION_DEPLOY_TARGET.fly.dev/v1/health/live")"
+          expected="$(printf '%s' "$api" | sed -n 's/.*"releaseSha":"\([^"]*\)".*/\1/p')"
+          if [ -z "$expected" ]; then
+            echo "Production API health does not report a release SHA; alerting on worker release drift."
+            exit 1
+          fi
+          probe='node -e "fetch(''http://127.0.0.1:3001/health/queue'').then(r=>r.text()).then(t=>{console.log(t);process.exit(r.ok?0:1)}).catch(e=>{console.error(e.message);process.exit(1)})"'
+          if ! bash scripts/flyctl-ci.sh ssh console --app "$PRODUCTION_WORKER_DEPLOY_TARGET" -C "$probe" > "$RUNNER_TEMP/worker-health.json" 2>/dev/null; then
+            echo "Production worker health probe failed or queue endpoint is unhealthy."
+            exit 1
+          fi
+          node scripts/check-worker-health.mjs --file "$RUNNER_TEMP/worker-health.json" \
+            --expect-sha "$expected" --environment production \
+            --max-oldest-pending-minutes "$MAX_WEBHOOK_OLDEST_PENDING_MINUTES"

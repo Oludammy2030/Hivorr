@@ -63,7 +63,33 @@ try {
         limit $1`,
       [limit],
     )
-    console.log(JSON.stringify({ health: health.rows[0] ?? null, events: events.rows }, null, 2))
+    const storage = await client.query(
+      `select count(*)::int as rows,
+              pg_total_relation_size('finance.webhook_inbox_events')::bigint as total_bytes
+         from finance.webhook_inbox_events`,
+    )
+    const totalBytes = Number(storage.rows[0]?.total_bytes ?? 0)
+    const maxBytesEnv = process.env.MAX_WEBHOOK_INBOX_BYTES
+    const maxBytes = maxBytesEnv === undefined ? null : Number(maxBytesEnv)
+    const storageResult = {
+      rows: Number(storage.rows[0]?.rows ?? 0),
+      totalBytes,
+      maxBytes,
+      overThreshold: maxBytes !== null && Number.isFinite(maxBytes) && totalBytes > maxBytes,
+    }
+    console.log(
+      JSON.stringify(
+        { health: health.rows[0] ?? null, storage: storageResult, events: events.rows },
+        null,
+        2,
+      ),
+    )
+    if (storageResult.overThreshold) {
+      console.error(
+        `webhook inbox storage ${totalBytes} bytes exceeds MAX_WEBHOOK_INBOX_BYTES=${maxBytes}; review retention/capacity`,
+      )
+      process.exitCode = 3
+    }
   }
 } catch (error) {
   const code = error && typeof error === "object" && "code" in error ? error.code : undefined
