@@ -5,7 +5,7 @@
 | **Task ID** | `HSI-006` |
 | **Task title** | Phase 6 - Deterministic security workflow, incident lifecycle and human escalation foundation |
 | **Programme** | Hivorr Security Intelligence (HSI) |
-| **Status** | **COMPLETED - internal deterministic security workflow and incident lifecycle foundation implemented, verified, final specialist confirmations recorded and explicit founder completion approval `FOUNDER-HSI-006-2027-01-01` granted 1 January 2027; merge evidence recorded separately after staging merge; no external AI provider calls/credentials, production or Phase 7+ changes** |
+| **Status** | **COMPLETED - internal deterministic security workflow and incident lifecycle foundation implemented, verified, final specialist confirmations recorded and explicit founder completion approval `FOUNDER-HSI-006-2027-01-01` granted 1 January 2027; merged to `staging` via PR #509 at `7f66f6c` (2 January 2027); no external AI provider calls/credentials, production or Phase 7+ changes** |
 | **Date** | 1 January 2027 |
 | **Priority** | High |
 | **GOV-09 class** | `[REVIEW]` - forward migration, incident lifecycle/state model, append-only workflow transitions, new capability, human escalation and closure controls |
@@ -275,7 +275,7 @@ action or UI.
 
 | Field | Value |
 |---|---|
-| **Status** | `COMPLETED` - founder completion approval recorded 1 January 2027; merge evidence recorded separately |
+| **Status** | `COMPLETED` - founder completion approval recorded 1 January 2027; merged to `staging` via PR #509 at `7f66f6c` (2 January 2027) |
 | **Execution date** | 1 January 2027 |
 | **Execution record** | to be created at `execution-records/HSI-006.md` |
 | **Specialist review completion** | not started |
