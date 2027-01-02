@@ -128,6 +128,10 @@ create policy lab_projects_update on lab.projects
   using (owner_account_id = platform.current_account_id())
   with check (owner_account_id = platform.current_account_id());
 
+create policy lab_templates_owner_all on lab.templates
+  for all to postgres, hivorr_migrator
+  using (true)
+  with check (true);
 create policy lab_templates_select on lab.templates
   for select to hivorr_api
   using (owner_account_id is null or owner_account_id = platform.current_account_id());

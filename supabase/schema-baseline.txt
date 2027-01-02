@@ -4058,7 +4058,7 @@ services | review_responses | true | true
 services | reviews | true | true
 services | service_listings | true | true
 
-## policies (435)
+## policies (436)
 admin | access_denials | access_denials_select_own | PERMISSIVE | {hivorr_api} | SELECT | (user_id = platform.current_user_id()) | -
 admin | approval_decisions | approval_decisions_definer_insert | PERMISSIVE | {hivorr_migrator,postgres} | INSERT | - | true
 admin | approval_decisions | approval_decisions_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
@@ -4261,6 +4261,7 @@ lab | projects | lab_projects_insert | PERMISSIVE | {hivorr_api} | INSERT | - | 
 lab | projects | lab_projects_select | PERMISSIVE | {hivorr_api} | SELECT | (owner_account_id = platform.current_account_id()) | -
 lab | projects | lab_projects_update | PERMISSIVE | {hivorr_api} | UPDATE | (owner_account_id = platform.current_account_id()) | (owner_account_id = platform.current_account_id())
 lab | templates | lab_templates_insert | PERMISSIVE | {hivorr_api} | INSERT | - | (owner_account_id = platform.current_account_id())
+lab | templates | lab_templates_owner_all | PERMISSIVE | {hivorr_migrator,postgres} | ALL | true | true
 lab | templates | lab_templates_select | PERMISSIVE | {hivorr_api} | SELECT | ((owner_account_id IS NULL) OR (owner_account_id = platform.current_account_id())) | -
 lab | templates | lab_templates_update | PERMISSIVE | {hivorr_api} | UPDATE | (owner_account_id = platform.current_account_id()) | (owner_account_id = platform.current_account_id())
 logistics | assignments | assignments_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
@@ -6161,7 +6162,7 @@ identity | set_grant_department | p_actor_user_id uuid, p_grant_id uuid, p_depar
 identity | set_kyc_tier | p_actor_user_id uuid, p_account_id uuid, p_tier text, p_reason text | true | v | search_path=""
 identity | set_kyc_upgrade_hold | p_account_id uuid | true | v | search_path=""
 lab | guard_asset_changes |  | false | v | search_path=""
-lab | guard_project_changes |  | false | v | search_path=""
+lab | guard_project_changes |  | true | v | search_path=""
 logistics | cancel_competing_dispatch_offers | p_winning_assignment_id uuid | true | v | search_path=""
 logistics | claim_evidence_for_scan | p_worker text, p_limit integer, p_lease_ms bigint | true | v | search_path=""
 logistics | consume_delivery_confirmation | p_delivery_id uuid | true | v | search_path=""
