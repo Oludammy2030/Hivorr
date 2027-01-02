@@ -53,7 +53,9 @@ export function evaluateWorkerHealth(health, options = {}) {
       issues.push(`webhookInbox.pending is ${inbox.pending}; allowed maximum is ${maxPending}`)
     }
     const oldest = inbox.oldestPendingAt
-    if (oldest !== null && oldest !== undefined) {
+    if (oldest === undefined) {
+      issues.push("webhookInbox.oldestPendingAt must be an ISO timestamp or null")
+    } else if (oldest !== null) {
       const parsed = Date.parse(String(oldest))
       if (Number.isNaN(parsed)) {
         issues.push("webhookInbox.oldestPendingAt must be an ISO timestamp or null")

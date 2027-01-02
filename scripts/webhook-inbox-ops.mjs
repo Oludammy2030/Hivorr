@@ -69,13 +69,14 @@ try {
          from finance.webhook_inbox_events`,
     )
     const totalBytes = Number(storage.rows[0]?.total_bytes ?? 0)
-    const maxBytesEnv = process.env.MAX_WEBHOOK_INBOX_BYTES
-    const maxBytes = maxBytesEnv === undefined ? null : Number(maxBytesEnv)
+    const maxBytesEnv = process.env.MAX_WEBHOOK_INBOX_BYTES?.trim()
+    const maxBytes = maxBytesEnv === undefined || maxBytesEnv === "" ? null : Number(maxBytesEnv)
+    const invalidMaxBytes = maxBytes !== null && (!Number.isFinite(maxBytes) || maxBytes < 0)
     const storageResult = {
       rows: Number(storage.rows[0]?.rows ?? 0),
       totalBytes,
       maxBytes,
-      overThreshold: maxBytes !== null && Number.isFinite(maxBytes) && totalBytes > maxBytes,
+      overThreshold: !invalidMaxBytes && maxBytes !== null && totalBytes > maxBytes,
     }
     console.log(
       JSON.stringify(

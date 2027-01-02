@@ -372,6 +372,21 @@ try {
       { environment: "production" },
     ).ok,
   )
+  check(
+    "missing oldestPendingAt fails the monitor",
+    !evaluateWorkerHealth(
+      {
+        ...healthyWorker,
+        webhookInbox: {
+          pending: 0,
+          processing: 0,
+          ignored: 0,
+          deadLettered: 0,
+        },
+      },
+      { environment: "production" },
+    ).ok,
+  )
 
   const productionWorkflow = readFileSync(
     ".github/workflows/deploy-production.yml",
