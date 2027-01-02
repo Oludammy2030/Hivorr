@@ -2,7 +2,6 @@ import { Inject, Injectable } from "@nestjs/common"
 
 import { DatabaseService } from "../../db/database.service"
 import {
-  assertLabText,
   canTransitionLabProject,
   isLabProjectStatus,
   validateLabAssetInput,
