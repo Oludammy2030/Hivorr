@@ -324,6 +324,11 @@ import {
   submitOyeReviewRequest,
   investigationReviewViewResponse,
   investigationReviewListResponse,
+  createSecurityIncidentRequest,
+  transitionSecurityIncidentRequest,
+  securityIncidentViewResponse,
+  securityIncidentListResponse,
+  securityIncidentTransitionListResponse,
   registerSecurityEvidenceRequest,
   securityEvidenceUploadRequest,
   securityEvidenceUploadResponse,
@@ -6530,6 +6535,106 @@ export const API_OPERATIONS: readonly ApiOperation[] = [
         description:
           "A new immutable ÒYE independent review record linked to the latest validated report version and active clean run evidence, with an exact evidence set covered by the canonical SHA-256 review digest, bounded round and deterministic escalation; requires both admin.security.review and admin.security.read, separation from the report submitter and run registrant, rejects stale reports, blocks further report versions after a terminal ACCEPTED/REJECTED decision and never executes AI or actions",
         schema: investigationReviewViewResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "listSecurityIncidents",
+    method: "get",
+    path: "/v1/control/security/incidents",
+    summary: "Read bounded security incident records with deterministic workflow state",
+    tag: "security",
+    audience: ["control"],
+    optionalQueryParams: ["limit", "cursor", "state"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Bounded newest-first security-owned incident records with candidate and validated classification/severity, linked event/evidence/case/run references, current lifecycle state and cycle for a caller holding admin.security.read; audited and rate limited",
+        schema: securityIncidentListResponse,
+      },
+    ],
+    expected: [400, 403, 429],
+  },
+  {
+    id: "createSecurityIncident",
+    method: "post",
+    path: "/v1/control/security/incidents",
+    summary: "Create a security incident in DETECTED state",
+    tag: "security",
+    audience: ["control"],
+    request: {
+      schema: createSecurityIncidentRequest,
+      description:
+        "Existing security event ids, optional active clean evidence ids, optional case/run ids, candidate classification/severity and reason; no AI or external instruction is accepted",
+    },
+    success: [
+      {
+        status: 201,
+        description:
+          "A new security-owned incident in DETECTED state with appended NULL -> DETECTED transition; requires both admin.security.workflow and admin.security.read; validates references; never invokes AI, notification or external systems",
+        schema: securityIncidentViewResponse,
+      },
+    ],
+    expected: [400, 403, 404, 409, 429],
+  },
+  {
+    id: "getSecurityIncident",
+    method: "get",
+    path: "/v1/control/security/incidents/{id}",
+    summary: "Read one security incident record",
+    tag: "security",
+    audience: ["control"],
+    pathParams: ["id"],
+    success: [
+      {
+        status: 200,
+        description:
+          "One security incident with candidate and separately recorded validated values, linked references, current state and cycle; requires admin.security.read; audited and rate limited",
+        schema: securityIncidentViewResponse,
+      },
+    ],
+    expected: [400, 403, 404, 429],
+  },
+  {
+    id: "listSecurityIncidentTransitions",
+    method: "get",
+    path: "/v1/control/security/incidents/{id}/transitions",
+    summary: "Read paginated append-only workflow transition history for an incident",
+    tag: "security",
+    audience: ["control"],
+    pathParams: ["id"],
+    optionalQueryParams: ["limit", "cursor"],
+    success: [
+      {
+        status: 200,
+        description:
+          "Paginated ordered append-only transition history with from/to state, actor, reason, linked report/review references, verification reference and correlation id; requires admin.security.read; audited and rate limited",
+        schema: securityIncidentTransitionListResponse,
+      },
+    ],
+    expected: [400, 403, 404, 429],
+  },
+  {
+    id: "transitionSecurityIncident",
+    method: "post",
+    path: "/v1/control/security/incidents/{id}/transitions",
+    summary: "Apply one allowed deterministic security incident state transition",
+    tag: "security",
+    audience: ["control"],
+    pathParams: ["id"],
+    request: {
+      schema: transitionSecurityIncidentRequest,
+      description:
+        "Target lifecycle state, reason, optional report/review/run references, evidence references for evidence preservation, verification reference for remediation/resolution/closure and optional validated classification/severity; invalid transitions, stale/reused reports or reviews and manual override of review-derived transitions are rejected",
+    },
+    success: [
+      {
+        status: 200,
+        description:
+          "The updated incident with one appended immutable transition row. Manual workflow transitions require admin.security.workflow and admin.security.read; investigation report completion requires admin.security.investigate; review-decision transitions require admin.security.review and bind to the latest validated report and OYE review decision. The 3-round bound is enforced, rejection/exhaustion requires human escalation, closure/reopen preserves history and no AI, notification or external state advances the incident.",
+        schema: securityIncidentViewResponse,
       },
     ],
     expected: [400, 403, 404, 409, 429],

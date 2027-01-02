@@ -39,6 +39,27 @@ import {
   type OyeReviewContent,
 } from "./review"
 import {
+  SECURITY_INCIDENT_STATES,
+  createSecurityIncidentSchema,
+  incidentTransitionAllowed,
+  isSecurityIncidentClassification,
+  isSecurityIncidentSeverity,
+  isSecurityIncidentState,
+  securityIncidentSemanticError,
+  transitionSecurityIncidentSchema,
+  type CreateSecurityIncidentInput,
+  type SecurityIncidentClassification,
+  type SecurityIncidentListFilters,
+  type SecurityIncidentListResult,
+  type SecurityIncidentSeverity,
+  type SecurityIncidentState,
+  type SecurityIncidentTransitionListFilters,
+  type SecurityIncidentTransitionListResult,
+  type SecurityIncidentView,
+  type TransitionSecurityIncidentInput,
+  type WorkflowTransitionView,
+} from "./workflow"
+import {
   SECURITY_EVIDENCE_STATUSES,
   createSecurityEventFingerprint,
   hashNetworkIdentifier,
@@ -252,6 +273,44 @@ interface InvestigationReviewRow {
   submitted_at: string | Date
 }
 
+interface SecurityIncidentRow {
+  id: string
+  incident_ref: string
+  state: string
+  classification_candidate: string
+  severity_candidate: string
+  classification_validated: string | null
+  severity_validated: string | null
+  event_ids: unknown
+  evidence_ids: unknown
+  case_id: string | null
+  run_id: string | null
+  reason: string
+  cycle: number
+  created_by: string
+  created_at: string | Date
+  updated_by: string
+  updated_at: string | Date
+}
+
+interface WorkflowTransitionRow {
+  id: string
+  incident_id: string
+  run_id: string | null
+  evidence_ids: unknown
+  from_state: string | null
+  to_state: string
+  actor_type: string
+  actor_user_id: string | null
+  reason: string
+  report_id: string | null
+  review_id: string | null
+  verification_reference: string | null
+  validation_result: string
+  correlation_id: string | null
+  created_at: string | Date
+}
+
 interface DefensiveRuleRow {
   rule_key: string
   name: string
@@ -394,6 +453,52 @@ function toInvestigationReviewView(row: InvestigationReviewRow): InvestigationRe
   }
 }
 
+function toSecurityIncidentView(row: SecurityIncidentRow): SecurityIncidentView {
+  return {
+    id: row.id,
+    incidentRef: row.incident_ref,
+    state: row.state as SecurityIncidentState,
+    classificationCandidate: row.classification_candidate as SecurityIncidentClassification,
+    severityCandidate: row.severity_candidate as SecurityIncidentSeverity,
+    classificationValidated:
+      row.classification_validated === null
+        ? null
+        : (row.classification_validated as SecurityIncidentClassification),
+    severityValidated:
+      row.severity_validated === null ? null : (row.severity_validated as SecurityIncidentSeverity),
+    eventIds: stringArray(row.event_ids),
+    evidenceIds: stringArray(row.evidence_ids),
+    caseId: row.case_id,
+    runId: row.run_id,
+    reason: row.reason,
+    cycle: Number(row.cycle),
+    createdBy: row.created_by,
+    createdAt: iso(row.created_at),
+    updatedBy: row.updated_by,
+    updatedAt: iso(row.updated_at),
+  }
+}
+
+function toWorkflowTransitionView(row: WorkflowTransitionRow): WorkflowTransitionView {
+  return {
+    id: row.id,
+    incidentId: row.incident_id,
+    runId: row.run_id ?? null,
+    evidenceIds: stringArray(row.evidence_ids),
+    fromState: row.from_state as SecurityIncidentState | null,
+    toState: row.to_state as SecurityIncidentState,
+    actorType: row.actor_type as WorkflowTransitionView["actorType"],
+    actorUserId: row.actor_user_id,
+    reason: row.reason,
+    reportId: row.report_id,
+    reviewId: row.review_id,
+    verificationReference: row.verification_reference,
+    validationResult: "accepted",
+    correlationId: row.correlation_id,
+    createdAt: iso(row.created_at),
+  }
+}
+
 function toDefensiveRule(row: DefensiveRuleRow): DefensiveRule {
   return {
     ruleKey: row.rule_key,
@@ -518,6 +623,20 @@ function mapSecurityError(error: unknown): never {
           403,
         )
       }
+      if (message.includes("security_incident_forbidden")) {
+        throw new ApiError(
+          "FORBIDDEN",
+          "You do not have permission to perform this security workflow action.",
+          403,
+        )
+      }
+      if (message.includes("security_incident_verification_independent_required")) {
+        throw new ApiError(
+          "FORBIDDEN",
+          "Remediation verification must be recorded by an independent workflow actor.",
+          403,
+        )
+      }
       throw new ApiError(
         "FORBIDDEN",
         "You do not have permission to work with security telemetry or evidence.",
@@ -528,7 +647,9 @@ function mapSecurityError(error: unknown): never {
     case "23505":
       throw new ApiError(
         "CONFLICT",
-        "The security storage key or event fingerprint already exists.",
+        message.includes("incident_ref")
+          ? "A security incident with this reference already exists."
+          : "The security storage key or event fingerprint already exists.",
         409,
       )
     case "23503":
@@ -547,9 +668,23 @@ function mapSecurityError(error: unknown): never {
           ? "The independent review must target the latest report version."
           : message.includes("security_oye_review_revision_required")
             ? "A new independent review round must target a newer report version."
-            : message.includes("reason")
-              ? "A reason of at least five characters is required."
-              : "The security record is not valid.",
+            : message.includes("security_incident_verification_required")
+              ? "A verification reference is required for this security incident transition."
+              : message.includes("security_incident_report_stale")
+                ? "The incident transition must reference the latest validated report version."
+                : message.includes("security_incident_report")
+                  ? "The incident report reference is not valid for this transition."
+                  : message.includes("security_incident_review")
+                    ? "The incident review reference is not valid for this transition."
+                    : message.includes("security_incident_evidence")
+                      ? "Incident evidence must be linked, active and clean."
+                      : message.includes("security_incident_run")
+                        ? "A valid investigation run is required for this transition."
+                        : message.includes("security_incident_")
+                          ? "The security incident request is not valid."
+                          : message.includes("reason")
+                            ? "A reason of at least five characters is required."
+                            : "The security record is not valid.",
         400,
       )
     case "23514":
@@ -558,11 +693,18 @@ function mapSecurityError(error: unknown): never {
         message.includes("security_oye_review_terminal") ||
           message.includes("security_investigation_report_review_terminal")
           ? "The investigation already has a terminal independent review decision."
-          : message.includes("security_oye_review_cycle_exhausted")
+          : message.includes("security_oye_review_cycle_exhausted") ||
+              message.includes("security_incident_cycle_exhausted")
             ? "The bounded independent review cycle is exhausted; human escalation is required."
-            : message.includes("already_decided") || message.includes("not_active")
-              ? "The security evidence state does not allow this operation."
-              : "The security record failed a data integrity check.",
+            : message.includes("security_incident_transition_invalid")
+              ? "This security incident state transition is not allowed."
+              : message.includes("security_incident_validation_immutable")
+                ? "The validated incident classification or severity is immutable."
+                : message.includes("security_incident_cycle_invalid")
+                  ? "The security incident cycle state is not valid."
+                  : message.includes("already_decided") || message.includes("not_active")
+                    ? "The security evidence state does not allow this operation."
+                    : "The security record failed a data integrity check.",
         409,
       )
     default:
@@ -2153,6 +2295,500 @@ export class SecurityService {
             },
           })
           return toInvestigationReviewView(row)
+        },
+      )
+    } catch (error) {
+      mapSecurityError(error)
+    }
+  }
+
+  async createSecurityIncident(
+    identity: IdentityInput,
+    input: CreateSecurityIncidentInput,
+    context: RequestContext,
+  ): Promise<SecurityIncidentView> {
+    const parsed = createSecurityIncidentSchema.safeParse(input)
+    if (!parsed.success) {
+      throw validation("The security incident does not match the incident contract.")
+    }
+    const eventIds = [...new Set(parsed.data.eventIds)].sort()
+    const evidenceIds = [...new Set(parsed.data.evidenceIds ?? [])].sort()
+    if (eventIds.length !== parsed.data.eventIds.length) {
+      throw validation("Incident event references must be unique.")
+    }
+    if (evidenceIds.length !== (parsed.data.evidenceIds ?? []).length) {
+      throw validation("Incident evidence references must be unique.")
+    }
+    const reason = parsed.data.reason.trim()
+    if (reason.length < 5 || reason.length > 2000) {
+      throw validation("An incident reason of between 5 and 2000 characters is required.")
+    }
+    const semanticError = securityIncidentSemanticError({
+      reason,
+      correlationId: context.correlationId ?? null,
+    })
+    if (semanticError) throw validation(semanticError)
+    if (
+      !isSecurityIncidentClassification(parsed.data.classification) ||
+      !isSecurityIncidentSeverity(parsed.data.severity)
+    ) {
+      throw validation("The incident classification or severity is not valid.")
+    }
+    const caseId = parsed.data.caseId?.trim() || null
+    if (caseId !== null && !isUuid(caseId)) {
+      throw validation("The incident case id is not valid.")
+    }
+    const runId = parsed.data.runId?.trim() || null
+    if (runId !== null && !isUuid(runId)) {
+      throw validation("The incident run id is not valid.")
+    }
+    const dateStamp = new Date().toISOString().slice(0, 10).split("-").join("")
+    const incidentRef = `INC-${dateStamp}-${randomUUID().split("-").join("").slice(0, 8).toUpperCase()}`
+
+    try {
+      return await this.database.withTransaction(
+        { identity: { accountId: identity.accountId, userId: identity.userId } },
+        async (transaction) => {
+          const eventsResult = await transaction.query<{ id: string }>(
+            "select id from security.events where id = any($1::uuid[])",
+            [eventIds],
+          )
+          if (eventsResult.rows.length !== eventIds.length) {
+            throw validation("One or more incident events were not found.")
+          }
+          if (evidenceIds.length > 0) {
+            const evidenceResult = await transaction.query<{ id: string }>(
+              `select id from security.evidence
+                where id = any($1::uuid[])
+                  and status = 'active'
+                  and scan_state = 'CLEAN'`,
+              [evidenceIds],
+            )
+            if (evidenceResult.rows.length !== evidenceIds.length) {
+              throw validation("Incident evidence must exist and be active and clean.")
+            }
+          }
+          if (runId !== null) {
+            const runResult = await transaction.query<{ id: string }>(
+              "select id from security.investigation_runs where id = $1",
+              [runId],
+            )
+            if (!runResult.rows[0])
+              throw validation("The incident investigation run was not found.")
+          }
+          const result = await transaction.query<SecurityIncidentRow>(
+            `select * from security.create_incident(
+               $1, $2, $3::jsonb, $4::jsonb, $5, $6, $7, $8, $9, $10
+             )`,
+            [
+              identity.userId,
+              incidentRef,
+              JSON.stringify(eventIds),
+              JSON.stringify(evidenceIds),
+              caseId,
+              runId,
+              parsed.data.classification,
+              parsed.data.severity,
+              reason,
+              context.correlationId ?? null,
+            ],
+          )
+          const row = result.rows[0]
+          if (!row) throw new Error("The security incident was not returned by the database.")
+          await appendAudit(transaction.client, {
+            actorType: "admin",
+            actorId: identity.userId,
+            actorAudience: context.audience,
+            environment: context.environment,
+            action: "security.incident_created",
+            targetType: "security_incident",
+            targetId: row.id,
+            afterSummary: {
+              incidentId: row.id,
+              incidentRef: row.incident_ref,
+              state: row.state,
+              classificationCandidate: row.classification_candidate,
+              severityCandidate: row.severity_candidate,
+              eventCount: eventIds.length,
+              evidenceCount: evidenceIds.length,
+              caseId,
+              runId,
+            },
+            reason,
+            capability: "admin.security.workflow",
+            ip: context.ip,
+            userAgent: context.userAgent,
+            correlationId: context.correlationId,
+          })
+          await this.appendEventInTransaction(transaction.client, {
+            eventSource: "security_service",
+            eventType: "security.incident_created",
+            category: "data_access",
+            severity: "informational",
+            classification: "internal",
+            authResult: "authenticated",
+            defensiveAction: "none",
+            defensiveResult: "not_applicable",
+            actorUserId: identity.userId,
+            correlationId: context.correlationId ?? null,
+            evidenceRef: null,
+            metadata: {
+              incidentId: row.id,
+              incidentRef: row.incident_ref,
+              state: row.state,
+              eventCount: eventIds.length,
+              evidenceCount: evidenceIds.length,
+            },
+          })
+          return toSecurityIncidentView(row)
+        },
+      )
+    } catch (error) {
+      mapSecurityError(error)
+    }
+  }
+
+  async listSecurityIncidents(
+    identity: IdentityInput,
+    filters: SecurityIncidentListFilters,
+    context: RequestContext,
+  ): Promise<SecurityIncidentListResult> {
+    const limit = limitFrom(filters.limit)
+    const cursor = parseListCursor(filters.cursor)
+    if (filters.state !== undefined && !isSecurityIncidentState(filters.state)) {
+      throw validation("The incident state filter is not valid.")
+    }
+    try {
+      return await this.database.withTransaction(
+        { identity: { accountId: identity.accountId, userId: identity.userId } },
+        async (transaction) => {
+          const parameters: unknown[] = []
+          const clauses: string[] = []
+          if (filters.state !== undefined) {
+            parameters.push(filters.state)
+            clauses.push(`i.state = $${parameters.length}`)
+          }
+          if (cursor) {
+            parameters.push(cursor.at)
+            const atParam = parameters.length
+            parameters.push(cursor.id)
+            const idParam = parameters.length
+            clauses.push(`(i.created_at, i.id) < ($${atParam}::timestamptz, $${idParam}::uuid)`)
+          }
+          parameters.push(limit + 1)
+          const where = clauses.length > 0 ? `where ${clauses.join(" and ")}` : ""
+          const result = await transaction.query<SecurityIncidentRow>(
+            `select i.*
+               from security.incidents i
+               ${where}
+              order by i.created_at desc, i.id desc
+              limit $${parameters.length}`,
+            parameters,
+          )
+          const hasMore = result.rows.length > limit
+          const page = result.rows.slice(0, limit)
+          const incidents = page.map(toSecurityIncidentView)
+          const nextCursor = cursorFor(
+            hasMore,
+            page.map((row) => ({ at: row.created_at, id: row.id })),
+          )
+          await appendAudit(transaction.client, {
+            actorType: "admin",
+            actorId: identity.userId,
+            actorAudience: context.audience,
+            environment: context.environment,
+            action: "security.incidents_read",
+            targetType: "security_incident",
+            targetId: "recent",
+            afterSummary: {
+              limit,
+              cursor: filters.cursor ?? null,
+              nextCursor,
+              state: filters.state ?? null,
+              count: incidents.length,
+            },
+            capability: "admin.security.read",
+            ip: context.ip,
+            userAgent: context.userAgent,
+            correlationId: context.correlationId,
+          })
+          return { generatedAt: new Date().toISOString(), limit, nextCursor, incidents }
+        },
+      )
+    } catch (error) {
+      mapSecurityError(error)
+    }
+  }
+
+  async getSecurityIncident(
+    identity: IdentityInput,
+    incidentId: string,
+    context: RequestContext,
+  ): Promise<SecurityIncidentView> {
+    if (!isUuid(incidentId)) throw validation("The incident id is not valid.")
+    try {
+      return await this.database.withTransaction(
+        { identity: { accountId: identity.accountId, userId: identity.userId } },
+        async (transaction) => {
+          const result = await transaction.query<SecurityIncidentRow>(
+            "select * from security.incidents where id = $1",
+            [incidentId],
+          )
+          const row = result.rows[0]
+          if (!row) throw new ApiError("NOT_FOUND", "The security incident was not found.", 404)
+          await appendAudit(transaction.client, {
+            actorType: "admin",
+            actorId: identity.userId,
+            actorAudience: context.audience,
+            environment: context.environment,
+            action: "security.incident_read",
+            targetType: "security_incident",
+            targetId: incidentId,
+            afterSummary: {
+              incidentId,
+              incidentRef: row.incident_ref,
+              state: row.state,
+              cycle: Number(row.cycle),
+            },
+            capability: "admin.security.read",
+            ip: context.ip,
+            userAgent: context.userAgent,
+            correlationId: context.correlationId,
+          })
+          return toSecurityIncidentView(row)
+        },
+      )
+    } catch (error) {
+      mapSecurityError(error)
+    }
+  }
+
+  async listSecurityIncidentTransitions(
+    identity: IdentityInput,
+    incidentId: string,
+    filters: SecurityIncidentTransitionListFilters,
+    context: RequestContext,
+  ): Promise<SecurityIncidentTransitionListResult> {
+    if (!isUuid(incidentId)) throw validation("The incident id is not valid.")
+    const limit = limitFrom(filters.limit)
+    const cursor = parseListCursor(filters.cursor)
+    try {
+      return await this.database.withTransaction(
+        { identity: { accountId: identity.accountId, userId: identity.userId } },
+        async (transaction) => {
+          const incident = await transaction.query<{ id: string }>(
+            "select id from security.incidents where id = $1",
+            [incidentId],
+          )
+          if (!incident.rows[0]) {
+            throw new ApiError("NOT_FOUND", "The security incident was not found.", 404)
+          }
+          const parameters: unknown[] = [incidentId]
+          let cursorClause = ""
+          if (cursor) {
+            parameters.push(cursor.at)
+            const atParam = parameters.length
+            parameters.push(cursor.id)
+            const idParam = parameters.length
+            cursorClause = `and (created_at, id) > ($${atParam}::timestamptz, $${idParam}::uuid)`
+          }
+          parameters.push(limit + 1)
+          const result = await transaction.query<WorkflowTransitionRow>(
+            `select * from security.workflow_transitions
+              where incident_id = $1
+              ${cursorClause}
+              order by created_at asc, id asc
+              limit $${parameters.length}`,
+            parameters,
+          )
+          const hasMore = result.rows.length > limit
+          const page = result.rows.slice(0, limit)
+          const transitions = page.map(toWorkflowTransitionView)
+          const nextCursor = cursorFor(
+            hasMore,
+            page.map((row) => ({ at: row.created_at, id: row.id })),
+          )
+          await appendAudit(transaction.client, {
+            actorType: "admin",
+            actorId: identity.userId,
+            actorAudience: context.audience,
+            environment: context.environment,
+            action: "security.incident_transitions_read",
+            targetType: "security_incident",
+            targetId: incidentId,
+            afterSummary: {
+              incidentId,
+              limit,
+              cursor: filters.cursor ?? null,
+              nextCursor,
+              count: transitions.length,
+            },
+            capability: "admin.security.read",
+            ip: context.ip,
+            userAgent: context.userAgent,
+            correlationId: context.correlationId,
+          })
+          return {
+            generatedAt: new Date().toISOString(),
+            limit,
+            nextCursor,
+            incidentId,
+            transitions,
+          }
+        },
+      )
+    } catch (error) {
+      mapSecurityError(error)
+    }
+  }
+
+  async transitionSecurityIncident(
+    identity: IdentityInput,
+    incidentId: string,
+    input: TransitionSecurityIncidentInput,
+    context: RequestContext,
+  ): Promise<SecurityIncidentView> {
+    if (!isUuid(incidentId)) throw validation("The incident id is not valid.")
+    const parsed = transitionSecurityIncidentSchema.safeParse(input)
+    if (!parsed.success) {
+      throw validation("The incident transition does not match the transition contract.")
+    }
+    const reason = parsed.data.reason.trim()
+    if (reason.length < 5 || reason.length > 2000) {
+      throw validation("A transition reason of between 5 and 2000 characters is required.")
+    }
+    if (!SECURITY_INCIDENT_STATES.includes(parsed.data.targetState)) {
+      throw validation("The incident target state is not valid.")
+    }
+    const verificationReference = parsed.data.verificationReference?.trim() || null
+    if (verificationReference !== null && verificationReference.length > 500) {
+      throw validation("The verification reference is too long.")
+    }
+    const evidenceIds = parsed.data.evidenceIds
+      ? [...new Set(parsed.data.evidenceIds)].sort()
+      : null
+    if (evidenceIds !== null && evidenceIds.length !== (parsed.data.evidenceIds ?? []).length) {
+      throw validation("Incident evidence references must be unique.")
+    }
+    const semanticError = securityIncidentSemanticError({
+      reason,
+      verificationReference,
+      correlationId: context.correlationId ?? null,
+    })
+    if (semanticError) throw validation(semanticError)
+    try {
+      return await this.database.withTransaction(
+        { identity: { accountId: identity.accountId, userId: identity.userId } },
+        async (transaction) => {
+          const current = await transaction.query<{ state: string }>(
+            "select state from security.incidents where id = $1",
+            [incidentId],
+          )
+          const currentState = current.rows[0]?.state
+          if (!currentState) {
+            throw new ApiError("NOT_FOUND", "The security incident was not found.", 404)
+          }
+          if (
+            !isSecurityIncidentState(currentState) ||
+            !incidentTransitionAllowed(currentState, parsed.data.targetState)
+          ) {
+            throw new ApiError(
+              "CONFLICT",
+              "This security incident state transition is not allowed.",
+              409,
+            )
+          }
+          const result = await transaction.query<SecurityIncidentRow>(
+            `select * from security.transition_incident(
+               $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
+             )`,
+            [
+              identity.userId,
+              incidentId,
+              parsed.data.targetState,
+              reason,
+              parsed.data.runId ?? null,
+              parsed.data.reportId ?? null,
+              parsed.data.reviewId ?? null,
+              verificationReference,
+              parsed.data.validatedClassification ?? null,
+              parsed.data.validatedSeverity ?? null,
+              context.correlationId ?? null,
+              evidenceIds === null ? null : JSON.stringify(evidenceIds),
+            ],
+          )
+          const row = result.rows[0]
+          if (!row) throw new Error("The security incident was not returned by the database.")
+          const transitionResult = await transaction.query<WorkflowTransitionRow>(
+            `select * from security.workflow_transitions
+              where incident_id = $1
+              order by created_at desc, id desc
+              limit 1`,
+            [incidentId],
+          )
+          const transition = transitionResult.rows[0]
+          const fromState = transition?.from_state ?? null
+          const capability =
+            fromState === "INDEPENDENT_REVIEW_INITIATED" &&
+            ["REVIEW_ACCEPTED", "REVIEW_NEEDS_REVISION", "REVIEW_REJECTED"].includes(row.state)
+              ? "admin.security.review"
+              : fromState === "INVESTIGATION_INITIATED" &&
+                  row.state === "PRIMARY_INVESTIGATION_COMPLETED"
+                ? "admin.security.investigate"
+                : "admin.security.workflow"
+          await appendAudit(transaction.client, {
+            actorType: "admin",
+            actorId: identity.userId,
+            actorAudience: context.audience,
+            environment: context.environment,
+            action: "security.incident_transitioned",
+            targetType: "security_incident",
+            targetId: row.id,
+            afterSummary: {
+              incidentId: row.id,
+              incidentRef: row.incident_ref,
+              fromState,
+              toState: row.state,
+              cycle: Number(row.cycle),
+              reportId: transition?.report_id ?? null,
+              reviewId: transition?.review_id ?? null,
+              classificationValidated: row.classification_validated,
+              severityValidated: row.severity_validated,
+              hasVerificationReference:
+                transition?.verification_reference !== undefined &&
+                transition.verification_reference !== null,
+            },
+            reason,
+            capability,
+            ip: context.ip,
+            userAgent: context.userAgent,
+            correlationId: context.correlationId,
+          })
+          await this.appendEventInTransaction(transaction.client, {
+            eventSource: "security_service",
+            eventType: "security.incident_transitioned",
+            category: "data_access",
+            severity: "informational",
+            classification: "internal",
+            authResult: "authenticated",
+            defensiveAction: "none",
+            defensiveResult: "not_applicable",
+            actorUserId: identity.userId,
+            correlationId: context.correlationId ?? null,
+            evidenceRef: null,
+            metadata: {
+              incidentId: row.id,
+              incidentRef: row.incident_ref,
+              fromState,
+              toState: row.state,
+              cycle: Number(row.cycle),
+              reportId: transition?.report_id ?? null,
+              reviewId: transition?.review_id ?? null,
+              classificationValidated: row.classification_validated,
+              severityValidated: row.severity_validated,
+            },
+          })
+          return toSecurityIncidentView(row)
         },
       )
     } catch (error) {

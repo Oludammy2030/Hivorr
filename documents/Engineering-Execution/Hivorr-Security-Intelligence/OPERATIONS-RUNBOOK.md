@@ -368,6 +368,89 @@ modified by review.
   automated production action or tool execution; human/founder review remains required for
   unresolved disagreement, rejection or exhausted cycles.
 
+## Phase 6 deterministic workflow and incident lifecycle (HSI-006)
+
+Phase 6 establishes the deterministic security incident lifecycle state machine; it does not add
+an AI provider/model call, prompt execution, live OG BON/OYE/ORACLE invocation, notification,
+GitHub write, Control UI or blocking action. Incidents and transitions are internal audited records
+only.
+
+- `security.incidents` is security-owned and may optionally link an `admin.cases` case, security
+  events, active clean evidence and an investigation run. `classification_candidate` and
+  `severity_candidate` are explicit candidates; validated values are stored separately and can be
+  recorded only through an actor holding `admin.security.workflow`. Generic `admin.cases` closure
+  cannot close a security incident.
+- `security.workflow_transitions` is append-only immutable history. Every accepted transition
+  appends exactly one row containing from/to state, actor, reason, linked report/review references,
+  optional verification reference, validation result, correlation id and timestamp. Creation
+  appends the initial `NULL -> DETECTED` transition.
+- States and allowed transitions: `DETECTED -> EVIDENCE_PRESERVED -> INVESTIGATION_INITIATED ->
+  PRIMARY_INVESTIGATION_COMPLETED -> INDEPENDENT_REVIEW_INITIATED ->` (`REVIEW_ACCEPTED |
+  REVIEW_NEEDS_REVISION | REVIEW_REJECTED`). `REVIEW_NEEDS_REVISION` may return to
+  `INVESTIGATION_INITIATED` only while the 3-round review bound remains, otherwise escalation is
+  required; `REVIEW_REJECTED` only allows `ESCALATED_TO_HUMAN`. `REVIEW_ACCEPTED` allows
+  `REMEDIATION_INITIATED` or (with verification reference) `INCIDENT_RESOLVED`.
+  `ESCALATED_TO_HUMAN` allows human-authorised `INVESTIGATION_INITIATED`, `REMEDIATION_INITIATED`,
+  `INCIDENT_RESOLVED` or `INCIDENT_CLOSED` (resolution/closure require a verification reference).
+  `REMEDIATION_INITIATED -> REMEDIATION_VERIFIED` and `REMEDIATION_VERIFIED -> INCIDENT_RESOLVED`
+  require a verification reference; `INCIDENT_RESOLVED -> INCIDENT_CLOSED` requires authorisation
+  and a verification reference; `INCIDENT_CLOSED -> REOPENED` increments the cycle and preserves all
+  prior history; `REOPENED -> INVESTIGATION_INITIATED` starts the next traceable cycle and
+  requires a fresh investigation run distinct from the prior cycle (as does
+  `ESCALATED_TO_HUMAN -> INVESTIGATION_INITIATED`). Evidence references may be bound/replaced while
+  preserving evidence or entering investigation only when the supplied evidence is active and
+  clean; once investigation starts, evidence references are fixed.
+- Review binding is deterministic: `PRIMARY_INVESTIGATION_COMPLETED` requires the latest validated
+  report version for the run; `INDEPENDENT_REVIEW_INITIATED -> REVIEW_*` requires the latest OYE
+  review and its decision must match the target state exactly; manual override is rejected.
+  Bound-cycle enforcement uses the existing Phase 5 review records; no second counter can diverge.
+- Capabilities: manual incident/workflow actions (create, evidence preservation, assignment,
+  escalation handling, remediation, closure, reopen, validated fields) require
+  `admin.security.workflow` and `admin.security.read`; report completion requires
+  `admin.security.investigate` and `admin.security.read`; review-decision transitions require
+  `admin.security.review` and `admin.security.read`. `admin.security.workflow` is seeded to founder
+  and governance_admin only. `hivorr_api` has select-only table grants plus execute on the approved
+  definer functions; `hivorr_worker` and `hivorr_readonly` have no access to incident/workflow
+  objects; forced RLS and immutability/truncate guards apply. As in Phases 2-5, the trusted
+  migration/owner role (`postgres`/`hivorr_migrator`) is the database administration trust boundary:
+  placing a state mutation without a transition row requires that owner role and is not reachable
+  through the API or worker roles. Single-actor closure/reopen and verification independence follow
+  the founder-approved Phase 6 defaults: remediation verification requires an actor distinct from
+  remediation initiation, while closure/reopen requires an authorised `admin.security.workflow`
+  actor (no dual-control requirement was approved).
+- Control-only API: `GET /v1/control/security/incidents` (`admin.security.read`),
+  `POST /v1/control/security/incidents` (`admin.security.workflow` plus read),
+  `GET /v1/control/security/incidents/{id}` (`admin.security.read`),
+  `GET /v1/control/security/incidents/{id}/transitions` (`admin.security.read`) and
+  `POST /v1/control/security/incidents/{id}/transitions` (one of workflow/investigate/review plus
+  read, with the exact capability determined by the transition). All reads/writes are audited,
+  writes are rate-limited and no endpoint returns evidence payloads.
+- Apply migration `20270101000300_security_add_workflow_foundation.sql` before deploying code using
+  the new endpoints. Staging auto-applies migrations on merge to `staging`; production uses
+  `migrate-production.yml` with `release_sha` set to the merged `main` release commit,
+  `confirmation=APPLY_PRODUCTION_MIGRATIONS` and `expected_pending` listing exactly the pending
+  release migrations (including `20270101000300_security_add_workflow_foundation`, ordered after
+  `20270101000200_platform_add_ai_foundation`). Do not include already-applied migrations in `expected_pending`.
+- Post-deploy staging/production probe (read-only as migration/owner operator):
+  - `security.create_incident` and `security.transition_incident`: `prosecdef = true`, owner in
+    (`postgres`, `hivorr_migrator`), and `proconfig` includes a pinned `search_path=`.
+  - Owners of `security.incidents`, `security.workflow_transitions` and the guard/reject functions
+    `security.guard_incident_update`, `security.reject_incidents_truncate`,
+    `security.guard_workflow_transitions_immutable`, `security.reject_workflow_transitions_truncate`
+    must be `postgres` or `hivorr_migrator`; confirm triggers `security_incidents_guard`,
+    `security_incidents_no_truncate`, `security_workflow_transitions_immutable`,
+    `security_workflow_transitions_no_truncate` are enabled, both tables force RLS, and the
+    `incidents_select_api`/`workflow_transitions_select_api` policies reference
+    `admin.security.read`.
+  - `admin.permissions`/`admin.role_permissions` contain `admin.security.workflow` for `founder`
+    and `governance_admin` only; `hivorr_api` has select/execute grants and `hivorr_worker`/
+    `hivorr_readonly` have none for the new tables/functions.
+  - Migration history verifies the applied count includes the Phase 6 migration.
+  Notifications (Phase 8), GitHub remediation writes (Phase 7), Control Room UI (Phase 9) and live
+  AI invocation remain separately founder-approved and unimplemented. If an API rollback is needed
+  after migration apply, revert code only; do not manually drop the new tables/functions or delete
+  seeded capability rows.
+
 ## Limitations and open items
 
 - Retention values, deletion policy, legal-hold release procedure and

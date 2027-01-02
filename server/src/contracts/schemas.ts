@@ -118,6 +118,13 @@ import { z } from "zod"
 
 import { ogbonInvestigationReportSchema } from "../modules/security/investigation"
 import { oyeReviewSchema } from "../modules/security/review"
+import {
+  createSecurityIncidentSchema,
+  securityIncidentClassificationSchema,
+  securityIncidentSeveritySchema,
+  securityIncidentStateSchema,
+  transitionSecurityIncidentSchema,
+} from "../modules/security/workflow"
 
 /**
  * The HTTP contract, expressed once in zod.
@@ -2495,4 +2502,73 @@ export const investigationReviewListResponse = z.object({
   generatedAt: z.string(),
   investigationId: z.string(),
   reviews: z.array(investigationReviewViewResponse).max(100),
+})
+
+// --- HSI Phase 6 deterministic workflow and incident lifecycle contracts ----
+
+export const createSecurityIncidentRequest = createSecurityIncidentSchema
+export const transitionSecurityIncidentRequest = transitionSecurityIncidentSchema
+
+export const securityIncidentListQuerySchema = z.strictObject({
+  limit: securityListLimitSchema.optional(),
+  cursor: z.string().min(3).max(200).optional(),
+  state: securityIncidentStateSchema.optional(),
+})
+
+export const securityIncidentViewResponse = z.object({
+  id: z.string(),
+  incidentRef: z.string(),
+  state: securityIncidentStateSchema,
+  classificationCandidate: securityIncidentClassificationSchema,
+  severityCandidate: securityIncidentSeveritySchema,
+  classificationValidated: securityIncidentClassificationSchema.nullable(),
+  severityValidated: securityIncidentSeveritySchema.nullable(),
+  eventIds: z.array(z.string()).max(20),
+  evidenceIds: z.array(z.string()).max(100),
+  caseId: z.string().nullable(),
+  runId: z.string().nullable(),
+  reason: z.string(),
+  cycle: z.number().int().min(1).max(100),
+  createdBy: z.string(),
+  createdAt: z.string(),
+  updatedBy: z.string(),
+  updatedAt: z.string(),
+})
+
+export const securityIncidentListResponse = z.object({
+  generatedAt: z.string(),
+  limit: z.number().int().min(1).max(100),
+  nextCursor: z.string().nullable(),
+  incidents: z.array(securityIncidentViewResponse).max(100),
+})
+
+export const workflowTransitionViewResponse = z.object({
+  id: z.string(),
+  incidentId: z.string(),
+  runId: z.string().nullable(),
+  evidenceIds: z.array(z.string()).max(100),
+  fromState: securityIncidentStateSchema.nullable(),
+  toState: securityIncidentStateSchema,
+  actorType: z.enum(["user", "system"]),
+  actorUserId: z.string().nullable(),
+  reason: z.string(),
+  reportId: z.string().nullable(),
+  reviewId: z.string().nullable(),
+  verificationReference: z.string().nullable(),
+  validationResult: z.literal("accepted"),
+  correlationId: z.string().nullable(),
+  createdAt: z.string(),
+})
+
+export const securityIncidentTransitionListQuerySchema = z.strictObject({
+  limit: securityListLimitSchema.optional(),
+  cursor: z.string().min(3).max(200).optional(),
+})
+
+export const securityIncidentTransitionListResponse = z.object({
+  generatedAt: z.string(),
+  limit: z.number().int().min(1).max(100),
+  nextCursor: z.string().nullable(),
+  incidentId: z.string(),
+  transitions: z.array(workflowTransitionViewResponse).max(100),
 })

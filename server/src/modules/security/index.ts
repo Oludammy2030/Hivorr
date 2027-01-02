@@ -124,6 +124,35 @@ export type {
   SecurityScanState,
   SecuritySeverity,
 } from "./security"
+export {
+  SECURITY_INCIDENT_CLASSIFICATIONS,
+  SECURITY_INCIDENT_MAX_REVIEW_ROUNDS,
+  SECURITY_INCIDENT_REVIEW_DECISION_TARGETS,
+  SECURITY_INCIDENT_SEVERITIES,
+  SECURITY_INCIDENT_STATES,
+  SECURITY_INCIDENT_TRANSITIONS,
+  createSecurityIncidentSchema,
+  incidentTransitionAllowed,
+  isSecurityIncidentClassification,
+  isSecurityIncidentSeverity,
+  isSecurityIncidentState,
+  reviewDecisionTargetState,
+  securityIncidentSemanticError,
+  transitionSecurityIncidentSchema,
+} from "./workflow"
+export type {
+  CreateSecurityIncidentInput,
+  SecurityIncidentClassification,
+  SecurityIncidentListFilters,
+  SecurityIncidentListResult,
+  SecurityIncidentSeverity,
+  SecurityIncidentState,
+  SecurityIncidentTransitionListFilters,
+  SecurityIncidentTransitionListResult,
+  SecurityIncidentView,
+  TransitionSecurityIncidentInput,
+  WorkflowTransitionView,
+} from "./workflow"
 export { SecurityService } from "./security.service"
 export type {
   DefensiveActionView,

@@ -18,7 +18,7 @@ public
 security
 services
 
-## tables (157)
+## tables (159)
 admin | access_denials
 admin | approval_decisions
 admin | approval_requests
@@ -156,9 +156,11 @@ security | defensive_rules
 security | events
 security | evidence
 security | evidence_access
+security | incidents
 security | investigation_reports
 security | investigation_reviews
 security | investigation_runs
+security | workflow_transitions
 services | applications
 services | appointments
 services | availability_windows
@@ -177,7 +179,7 @@ services | review_responses
 services | reviews
 services | service_listings
 
-## columns (1718)
+## columns (1750)
 admin | access_denials | id | uuid | uuid | NO | platform.uuidv7()
 admin | access_denials | user_id | uuid | uuid | NO | -
 admin | access_denials | permission_key | text | text | NO | -
@@ -1644,6 +1646,23 @@ security | evidence_access | result | text | text | NO | -
 security | evidence_access | purpose | text | text | NO | -
 security | evidence_access | correlation_id | text | text | YES | -
 security | evidence_access | occurred_at | timestamp with time zone | timestamptz | NO | now()
+security | incidents | id | uuid | uuid | NO | platform.uuidv7()
+security | incidents | incident_ref | text | text | NO | -
+security | incidents | state | text | text | NO | 'DETECTED'::text
+security | incidents | classification_candidate | text | text | NO | -
+security | incidents | severity_candidate | text | text | NO | -
+security | incidents | classification_validated | text | text | YES | -
+security | incidents | severity_validated | text | text | YES | -
+security | incidents | event_ids | jsonb | jsonb | NO | -
+security | incidents | evidence_ids | jsonb | jsonb | NO | '[]'::jsonb
+security | incidents | case_id | uuid | uuid | YES | -
+security | incidents | run_id | uuid | uuid | YES | -
+security | incidents | reason | text | text | NO | -
+security | incidents | cycle | integer | int4 | NO | 1
+security | incidents | created_by | uuid | uuid | NO | -
+security | incidents | created_at | timestamp with time zone | timestamptz | NO | now()
+security | incidents | updated_by | uuid | uuid | NO | -
+security | incidents | updated_at | timestamp with time zone | timestamptz | NO | now()
 security | investigation_reports | id | uuid | uuid | NO | platform.uuidv7()
 security | investigation_reports | run_id | uuid | uuid | NO | -
 security | investigation_reports | version | integer | int4 | NO | -
@@ -1678,6 +1697,21 @@ security | investigation_runs | reason | text | text | NO | -
 security | investigation_runs | registered_by | uuid | uuid | NO | -
 security | investigation_runs | registered_at | timestamp with time zone | timestamptz | NO | now()
 security | investigation_runs | status_updated_at | timestamp with time zone | timestamptz | NO | now()
+security | workflow_transitions | id | uuid | uuid | NO | platform.uuidv7()
+security | workflow_transitions | incident_id | uuid | uuid | NO | -
+security | workflow_transitions | run_id | uuid | uuid | YES | -
+security | workflow_transitions | evidence_ids | jsonb | jsonb | NO | '[]'::jsonb
+security | workflow_transitions | from_state | text | text | YES | -
+security | workflow_transitions | to_state | text | text | NO | -
+security | workflow_transitions | actor_type | text | text | NO | -
+security | workflow_transitions | actor_user_id | uuid | uuid | YES | -
+security | workflow_transitions | reason | text | text | NO | -
+security | workflow_transitions | report_id | uuid | uuid | YES | -
+security | workflow_transitions | review_id | uuid | uuid | YES | -
+security | workflow_transitions | verification_reference | text | text | YES | -
+security | workflow_transitions | validation_result | text | text | NO | 'accepted'::text
+security | workflow_transitions | correlation_id | text | text | YES | -
+security | workflow_transitions | created_at | timestamp with time zone | timestamptz | NO | now()
 services | applications | id | uuid | uuid | NO | platform.uuidv7()
 services | applications | job_id | uuid | uuid | NO | -
 services | applications | professional_account_id | uuid | uuid | NO | -
@@ -1897,7 +1931,7 @@ services | service_listings | published_at | timestamp with time zone | timestam
 services | service_listings | created_at | timestamp with time zone | timestamptz | NO | now()
 services | service_listings | updated_at | timestamp with time zone | timestamptz | NO | now()
 
-## constraints (1280)
+## constraints (1309)
 admin | access_denials | access_denials_created_by_fkey | f | FOREIGN KEY (created_by) REFERENCES identity.users(id) ON DELETE SET NULL
 admin | access_denials | access_denials_expiry_after_creation | c | CHECK (expires_at IS NULL OR expires_at > created_at)
 admin | access_denials | access_denials_permission_key_fkey | f | FOREIGN KEY (permission_key) REFERENCES admin.permissions(key) ON DELETE CASCADE
@@ -2993,6 +3027,20 @@ security | evidence_access | evidence_access_pkey | p | PRIMARY KEY (id)
 security | evidence_access | evidence_access_purpose_check | c | CHECK (length(btrim(purpose)) >= 3 AND length(btrim(purpose)) <= 500)
 security | evidence_access | evidence_access_result_check | c | CHECK (result = ANY (ARRAY['allowed'::text, 'denied'::text, 'failed'::text]))
 security | evidence_access | security_evidence_access_actor_check | c | CHECK (actor_user_id IS NOT NULL OR actor_system IS NOT NULL)
+security | incidents | incidents_case_id_fkey | f | FOREIGN KEY (case_id) REFERENCES admin.cases(id) ON DELETE RESTRICT
+security | incidents | incidents_classification_candidate_check | c | CHECK (classification_candidate = ANY (ARRAY['authentication'::text, 'authorization'::text, 'api_abuse'::text, 'malware'::text, 'data_access'::text, 'configuration'::text, 'infrastructure'::text, 'other'::text]))
+security | incidents | incidents_classification_validated_check | c | CHECK (classification_validated IS NULL OR (classification_validated = ANY (ARRAY['authentication'::text, 'authorization'::text, 'api_abuse'::text, 'malware'::text, 'data_access'::text, 'configuration'::text, 'infrastructure'::text, 'other'::text])))
+security | incidents | incidents_cycle_check | c | CHECK (cycle >= 1 AND cycle <= 100)
+security | incidents | incidents_event_ids_check | c | CHECK ( CASE WHEN jsonb_typeof(event_ids) = 'array'::text THEN jsonb_array_length(event_ids) >= 1 AND jsonb_array_length(event_ids) <= 20 AND octet_length(event_ids::text) <= 2048 ELSE false END)
+security | incidents | incidents_evidence_ids_check | c | CHECK ( CASE WHEN jsonb_typeof(evidence_ids) = 'array'::text THEN jsonb_array_length(evidence_ids) >= 0 AND jsonb_array_length(evidence_ids) <= 100 AND octet_length(evidence_ids::text) <= 8192 ELSE false END)
+security | incidents | incidents_incident_ref_check | c | CHECK (incident_ref ~ '^INC-[A-Z0-9-]{4,32}$'::text)
+security | incidents | incidents_incident_ref_key | u | UNIQUE (incident_ref)
+security | incidents | incidents_pkey | p | PRIMARY KEY (id)
+security | incidents | incidents_reason_check | c | CHECK (length(btrim(reason)) >= 5 AND length(btrim(reason)) <= 2000)
+security | incidents | incidents_run_id_fkey | f | FOREIGN KEY (run_id) REFERENCES security.investigation_runs(id) ON DELETE RESTRICT
+security | incidents | incidents_severity_candidate_check | c | CHECK (severity_candidate = ANY (ARRAY['critical'::text, 'high'::text, 'medium'::text, 'low'::text, 'informational'::text, 'unknown'::text]))
+security | incidents | incidents_severity_validated_check | c | CHECK (severity_validated IS NULL OR (severity_validated = ANY (ARRAY['critical'::text, 'high'::text, 'medium'::text, 'low'::text, 'informational'::text, 'unknown'::text])))
+security | incidents | incidents_state_check | c | CHECK (state = ANY (ARRAY['DETECTED'::text, 'EVIDENCE_PRESERVED'::text, 'INVESTIGATION_INITIATED'::text, 'PRIMARY_INVESTIGATION_COMPLETED'::text, 'INDEPENDENT_REVIEW_INITIATED'::text, 'REVIEW_ACCEPTED'::text, 'REVIEW_NEEDS_REVISION'::text, 'REVIEW_REJECTED'::text, 'ESCALATED_TO_HUMAN'::text, 'REMEDIATION_INITIATED'::text, 'REMEDIATION_VERIFIED'::text, 'INCIDENT_RESOLVED'::text, 'INCIDENT_CLOSED'::text, 'REOPENED'::text]))
 security | investigation_reports | investigation_reports_evidence_refs_check | c | CHECK ( CASE WHEN jsonb_typeof(evidence_refs) = 'array'::text THEN jsonb_array_length(evidence_refs) >= 1 AND jsonb_array_length(evidence_refs) <= 100 AND octet_length(evidence_refs::text) <= 8192 ELSE false END)
 security | investigation_reports | investigation_reports_not_self_supersede | c | CHECK (supersedes_id IS NULL OR supersedes_id <> id)
 security | investigation_reports | investigation_reports_pkey | p | PRIMARY KEY (id)
@@ -3022,6 +3070,21 @@ security | investigation_runs | investigation_runs_provider_state_check | c | CH
 security | investigation_runs | investigation_runs_reason_check | c | CHECK (length(btrim(reason)) >= 5 AND length(btrim(reason)) <= 2000)
 security | investigation_runs | investigation_runs_source_case_id_fkey | f | FOREIGN KEY (source_case_id) REFERENCES admin.cases(id) ON DELETE RESTRICT
 security | investigation_runs | investigation_runs_status_check | c | CHECK (status = ANY (ARRAY['registered'::text, 'report_submitted'::text]))
+security | workflow_transitions | workflow_transitions_actor_check | c | CHECK (actor_type = 'user'::text AND actor_user_id IS NOT NULL OR actor_type = 'system'::text AND actor_user_id IS NULL)
+security | workflow_transitions | workflow_transitions_actor_type_check | c | CHECK (actor_type = ANY (ARRAY['user'::text, 'system'::text]))
+security | workflow_transitions | workflow_transitions_correlation_id_check | c | CHECK (correlation_id IS NULL OR length(btrim(correlation_id)) >= 1 AND length(btrim(correlation_id)) <= 128 AND correlation_id !~ '[[:cntrl:]]'::text)
+security | workflow_transitions | workflow_transitions_evidence_ids_check | c | CHECK ( CASE WHEN jsonb_typeof(evidence_ids) = 'array'::text THEN jsonb_array_length(evidence_ids) >= 0 AND jsonb_array_length(evidence_ids) <= 100 AND octet_length(evidence_ids::text) <= 8192 ELSE false END)
+security | workflow_transitions | workflow_transitions_from_state_check | c | CHECK (from_state IS NULL OR (from_state = ANY (ARRAY['DETECTED'::text, 'EVIDENCE_PRESERVED'::text, 'INVESTIGATION_INITIATED'::text, 'PRIMARY_INVESTIGATION_COMPLETED'::text, 'INDEPENDENT_REVIEW_INITIATED'::text, 'REVIEW_ACCEPTED'::text, 'REVIEW_NEEDS_REVISION'::text, 'REVIEW_REJECTED'::text, 'ESCALATED_TO_HUMAN'::text, 'REMEDIATION_INITIATED'::text, 'REMEDIATION_VERIFIED'::text, 'INCIDENT_RESOLVED'::text, 'INCIDENT_CLOSED'::text, 'REOPENED'::text])))
+security | workflow_transitions | workflow_transitions_incident_id_fkey | f | FOREIGN KEY (incident_id) REFERENCES security.incidents(id) ON DELETE RESTRICT
+security | workflow_transitions | workflow_transitions_initial_check | c | CHECK ((from_state IS NULL) = (to_state = 'DETECTED'::text))
+security | workflow_transitions | workflow_transitions_pkey | p | PRIMARY KEY (id)
+security | workflow_transitions | workflow_transitions_reason_check | c | CHECK (length(btrim(reason)) >= 5 AND length(btrim(reason)) <= 2000)
+security | workflow_transitions | workflow_transitions_report_id_fkey | f | FOREIGN KEY (report_id) REFERENCES security.investigation_reports(id) ON DELETE RESTRICT
+security | workflow_transitions | workflow_transitions_review_id_fkey | f | FOREIGN KEY (review_id) REFERENCES security.investigation_reviews(id) ON DELETE RESTRICT
+security | workflow_transitions | workflow_transitions_run_id_fkey | f | FOREIGN KEY (run_id) REFERENCES security.investigation_runs(id) ON DELETE RESTRICT
+security | workflow_transitions | workflow_transitions_to_state_check | c | CHECK (to_state = ANY (ARRAY['DETECTED'::text, 'EVIDENCE_PRESERVED'::text, 'INVESTIGATION_INITIATED'::text, 'PRIMARY_INVESTIGATION_COMPLETED'::text, 'INDEPENDENT_REVIEW_INITIATED'::text, 'REVIEW_ACCEPTED'::text, 'REVIEW_NEEDS_REVISION'::text, 'REVIEW_REJECTED'::text, 'ESCALATED_TO_HUMAN'::text, 'REMEDIATION_INITIATED'::text, 'REMEDIATION_VERIFIED'::text, 'INCIDENT_RESOLVED'::text, 'INCIDENT_CLOSED'::text, 'REOPENED'::text]))
+security | workflow_transitions | workflow_transitions_validation_result_check | c | CHECK (validation_result = 'accepted'::text)
+security | workflow_transitions | workflow_transitions_verification_reference_check | c | CHECK (verification_reference IS NULL OR length(btrim(verification_reference)) >= 1 AND length(btrim(verification_reference)) <= 500 AND verification_reference !~ '[[:cntrl:]]'::text)
 services | applications | applications_check | c | CHECK ((proposed_amount IS NULL) = (currency IS NULL))
 services | applications | applications_check1 | c | CHECK ((status = 'DRAFT'::text) = (submitted_at IS NULL))
 services | applications | applications_cover_note_check | c | CHECK (length(btrim(cover_note)) >= 1 AND length(btrim(cover_note)) <= 4000)
@@ -3179,7 +3242,7 @@ services | service_listings | service_listings_skills_check | c | CHECK (cardina
 services | service_listings | service_listings_status_check | c | CHECK (status = ANY (ARRAY['DRAFT'::text, 'PUBLISHED'::text, 'PAUSED'::text, 'ARCHIVED'::text]))
 services | service_listings | service_listings_title_check | c | CHECK (length(btrim(title)) >= 3 AND length(btrim(title)) <= 160)
 
-## indexes (524)
+## indexes (536)
 admin | access_denials | access_denials_active_unique | CREATE UNIQUE INDEX access_denials_active_unique ON admin.access_denials USING btree (user_id, permission_key, COALESCE(scope_type, ''::text), COALESCE(scope_id, '00000000-0000-0000-0000-000000000000'::uuid)) WHERE (revoked_at IS NULL)
 admin | access_denials | access_denials_pkey | CREATE UNIQUE INDEX access_denials_pkey ON admin.access_denials USING btree (id)
 admin | access_denials | access_denials_user_active_idx | CREATE INDEX access_denials_user_active_idx ON admin.access_denials USING btree (user_id, permission_key) WHERE (revoked_at IS NULL)
@@ -3631,6 +3694,12 @@ security | evidence | security_evidence_supersedes_idx | CREATE INDEX security_e
 security | evidence_access | evidence_access_pkey | CREATE UNIQUE INDEX evidence_access_pkey ON security.evidence_access USING btree (id)
 security | evidence_access | security_evidence_access_evidence_idx | CREATE INDEX security_evidence_access_evidence_idx ON security.evidence_access USING btree (evidence_id, occurred_at DESC, id DESC)
 security | evidence_access | security_evidence_access_recent_idx | CREATE INDEX security_evidence_access_recent_idx ON security.evidence_access USING btree (occurred_at DESC, id DESC)
+security | incidents | incidents_incident_ref_key | CREATE UNIQUE INDEX incidents_incident_ref_key ON security.incidents USING btree (incident_ref)
+security | incidents | incidents_pkey | CREATE UNIQUE INDEX incidents_pkey ON security.incidents USING btree (id)
+security | incidents | security_incidents_case_idx | CREATE INDEX security_incidents_case_idx ON security.incidents USING btree (case_id) WHERE (case_id IS NOT NULL)
+security | incidents | security_incidents_recent_idx | CREATE INDEX security_incidents_recent_idx ON security.incidents USING btree (created_at DESC, id DESC)
+security | incidents | security_incidents_run_idx | CREATE INDEX security_incidents_run_idx ON security.incidents USING btree (run_id) WHERE (run_id IS NOT NULL)
+security | incidents | security_incidents_state_idx | CREATE INDEX security_incidents_state_idx ON security.incidents USING btree (state, created_at DESC, id DESC)
 security | investigation_reports | investigation_reports_pkey | CREATE UNIQUE INDEX investigation_reports_pkey ON security.investigation_reports USING btree (id)
 security | investigation_reports | investigation_reports_version_unique | CREATE UNIQUE INDEX investigation_reports_version_unique ON security.investigation_reports USING btree (run_id, version)
 security | investigation_reports | security_investigation_reports_recent_idx | CREATE INDEX security_investigation_reports_recent_idx ON security.investigation_reports USING btree (submitted_at DESC, id DESC)
@@ -3643,6 +3712,12 @@ security | investigation_runs | investigation_runs_pkey | CREATE UNIQUE INDEX in
 security | investigation_runs | security_investigation_runs_case_idx | CREATE INDEX security_investigation_runs_case_idx ON security.investigation_runs USING btree (source_case_id) WHERE (source_case_id IS NOT NULL)
 security | investigation_runs | security_investigation_runs_recent_idx | CREATE INDEX security_investigation_runs_recent_idx ON security.investigation_runs USING btree (registered_at DESC, id DESC)
 security | investigation_runs | security_investigation_runs_status_idx | CREATE INDEX security_investigation_runs_status_idx ON security.investigation_runs USING btree (status, registered_at DESC, id DESC)
+security | workflow_transitions | security_workflow_transitions_incident_idx | CREATE INDEX security_workflow_transitions_incident_idx ON security.workflow_transitions USING btree (incident_id, created_at, id)
+security | workflow_transitions | security_workflow_transitions_recent_idx | CREATE INDEX security_workflow_transitions_recent_idx ON security.workflow_transitions USING btree (created_at DESC, id DESC)
+security | workflow_transitions | security_workflow_transitions_report_idx | CREATE INDEX security_workflow_transitions_report_idx ON security.workflow_transitions USING btree (report_id) WHERE (report_id IS NOT NULL)
+security | workflow_transitions | security_workflow_transitions_review_idx | CREATE INDEX security_workflow_transitions_review_idx ON security.workflow_transitions USING btree (review_id) WHERE (review_id IS NOT NULL)
+security | workflow_transitions | security_workflow_transitions_run_idx | CREATE INDEX security_workflow_transitions_run_idx ON security.workflow_transitions USING btree (run_id) WHERE (run_id IS NOT NULL)
+security | workflow_transitions | workflow_transitions_pkey | CREATE UNIQUE INDEX workflow_transitions_pkey ON security.workflow_transitions USING btree (id)
 services | applications | applications_active_idx | CREATE UNIQUE INDEX applications_active_idx ON services.applications USING btree (job_id, professional_account_id) WHERE (status = ANY (ARRAY['DRAFT'::text, 'SUBMITTED'::text, 'SHORTLISTED'::text, 'ACCEPTED'::text]))
 services | applications | applications_job_idx | CREATE INDEX applications_job_idx ON services.applications USING btree (job_id, status)
 services | applications | applications_pkey | CREATE UNIQUE INDEX applications_pkey ON services.applications USING btree (id)
@@ -3705,7 +3780,7 @@ services | service_listings | service_listings_profession_idx | CREATE INDEX ser
 services | service_listings | service_listings_professional_idx | CREATE INDEX service_listings_professional_idx ON services.service_listings USING btree (professional_account_id, status)
 services | service_listings | service_listings_public_idx | CREATE INDEX service_listings_public_idx ON services.service_listings USING btree (status, published_at DESC)
 
-## row-level-security (157)
+## row-level-security (159)
 admin | access_denials | true | true
 admin | approval_decisions | true | true
 admin | approval_requests | true | true
@@ -3843,9 +3918,11 @@ security | defensive_rules | true | true
 security | events | true | true
 security | evidence | true | true
 security | evidence_access | true | true
+security | incidents | true | true
 security | investigation_reports | true | true
 security | investigation_reviews | true | true
 security | investigation_runs | true | true
+security | workflow_transitions | true | true
 services | applications | true | true
 services | appointments | true | true
 services | availability_windows | true | true
@@ -3864,7 +3941,7 @@ services | review_responses | true | true
 services | reviews | true | true
 services | service_listings | true | true
 
-## policies (414)
+## policies (418)
 admin | access_denials | access_denials_select_own | PERMISSIVE | {hivorr_api} | SELECT | (user_id = platform.current_user_id()) | -
 admin | approval_decisions | approval_decisions_definer_insert | PERMISSIVE | {hivorr_migrator,postgres} | INSERT | - | true
 admin | approval_decisions | approval_decisions_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
@@ -4218,12 +4295,16 @@ security | evidence | evidence_definer_all | PERMISSIVE | {hivorr_migrator,postg
 security | evidence | evidence_select_api | PERMISSIVE | {hivorr_api} | SELECT | admin.actor_holds_platform_permission(platform.current_user_id(), 'admin.security.read'::text) | -
 security | evidence_access | evidence_access_definer_all | PERMISSIVE | {hivorr_migrator,postgres} | ALL | true | true
 security | evidence_access | evidence_access_select_api | PERMISSIVE | {hivorr_api} | SELECT | admin.actor_holds_platform_permission(platform.current_user_id(), 'admin.security.read'::text) | -
+security | incidents | incidents_definer_all | PERMISSIVE | {hivorr_migrator,postgres} | ALL | true | true
+security | incidents | incidents_select_api | PERMISSIVE | {hivorr_api} | SELECT | admin.actor_holds_platform_permission(platform.current_user_id(), 'admin.security.read'::text) | -
 security | investigation_reports | investigation_reports_definer_all | PERMISSIVE | {hivorr_migrator,postgres} | ALL | true | true
 security | investigation_reports | investigation_reports_select_api | PERMISSIVE | {hivorr_api} | SELECT | admin.actor_holds_platform_permission(platform.current_user_id(), 'admin.security.read'::text) | -
 security | investigation_reviews | investigation_reviews_definer_all | PERMISSIVE | {hivorr_migrator,postgres} | ALL | true | true
 security | investigation_reviews | investigation_reviews_select_api | PERMISSIVE | {hivorr_api} | SELECT | admin.actor_holds_platform_permission(platform.current_user_id(), 'admin.security.read'::text) | -
 security | investigation_runs | investigation_runs_definer_all | PERMISSIVE | {hivorr_migrator,postgres} | ALL | true | true
 security | investigation_runs | investigation_runs_select_api | PERMISSIVE | {hivorr_api} | SELECT | admin.actor_holds_platform_permission(platform.current_user_id(), 'admin.security.read'::text) | -
+security | workflow_transitions | workflow_transitions_definer_all | PERMISSIVE | {hivorr_migrator,postgres} | ALL | true | true
+security | workflow_transitions | workflow_transitions_select_api | PERMISSIVE | {hivorr_api} | SELECT | admin.actor_holds_platform_permission(platform.current_user_id(), 'admin.security.read'::text) | -
 services | applications | applications_insert | PERMISSIVE | {public} | INSERT | - | ((professional_account_id = platform.current_account_id()) AND (EXISTS ( SELECT 1 FROM services.jobs j WHERE ((j.id = applications.job_id) AND (j.status = 'OPEN'::text) AND (j.client_account_id <> platform.current_account_id())))))
 services | applications | applications_select | PERMISSIVE | {public} | SELECT | ((platform.current_account_id() IS NOT NULL) AND ((professional_account_id = platform.current_account_id()) OR (EXISTS ( SELECT 1 FROM services.jobs j WHERE ((j.id = applications.job_id) AND (j.client_account_id = platform.current_account_id())))))) | -
 services | applications | applications_update | PERMISSIVE | {public} | UPDATE | ((professional_account_id = platform.current_account_id()) OR (EXISTS ( SELECT 1 FROM services.jobs j WHERE ((j.id = applications.job_id) AND (j.client_account_id = platform.current_account_id()))))) | ((professional_account_id = platform.current_account_id()) OR (EXISTS ( SELECT 1 FROM services.jobs j WHERE ((j.id = applications.job_id) AND (j.client_account_id = platform.current_account_id())))))
@@ -4280,7 +4361,7 @@ services | service_listings | service_listings_insert | PERMISSIVE | {public} | 
 services | service_listings | service_listings_select | PERMISSIVE | {public} | SELECT | ((platform.current_account_id() IS NOT NULL) AND ((status = 'PUBLISHED'::text) OR (professional_account_id = platform.current_account_id()))) | -
 services | service_listings | service_listings_update | PERMISSIVE | {public} | UPDATE | (professional_account_id = platform.current_account_id()) | (professional_account_id = platform.current_account_id())
 
-## table-grants (1442)
+## table-grants (1458)
 admin | access_denials | hivorr_api | SELECT | NO
 admin | access_denials | postgres | DELETE | YES
 admin | access_denials | postgres | INSERT | YES
@@ -5505,6 +5586,14 @@ security | evidence_access | postgres | SELECT | YES
 security | evidence_access | postgres | TRIGGER | YES
 security | evidence_access | postgres | TRUNCATE | YES
 security | evidence_access | postgres | UPDATE | YES
+security | incidents | hivorr_api | SELECT | NO
+security | incidents | postgres | DELETE | YES
+security | incidents | postgres | INSERT | YES
+security | incidents | postgres | REFERENCES | YES
+security | incidents | postgres | SELECT | YES
+security | incidents | postgres | TRIGGER | YES
+security | incidents | postgres | TRUNCATE | YES
+security | incidents | postgres | UPDATE | YES
 security | investigation_reports | hivorr_api | SELECT | NO
 security | investigation_reports | postgres | DELETE | YES
 security | investigation_reports | postgres | INSERT | YES
@@ -5529,6 +5618,14 @@ security | investigation_runs | postgres | SELECT | YES
 security | investigation_runs | postgres | TRIGGER | YES
 security | investigation_runs | postgres | TRUNCATE | YES
 security | investigation_runs | postgres | UPDATE | YES
+security | workflow_transitions | hivorr_api | SELECT | NO
+security | workflow_transitions | postgres | DELETE | YES
+security | workflow_transitions | postgres | INSERT | YES
+security | workflow_transitions | postgres | REFERENCES | YES
+security | workflow_transitions | postgres | SELECT | YES
+security | workflow_transitions | postgres | TRIGGER | YES
+security | workflow_transitions | postgres | TRUNCATE | YES
+security | workflow_transitions | postgres | UPDATE | YES
 services | applications | hivorr_api | INSERT | NO
 services | applications | hivorr_api | SELECT | NO
 services | applications | postgres | DELETE | YES
@@ -5724,7 +5821,7 @@ services | service_listings | postgres | TRIGGER | YES
 services | service_listings | postgres | TRUNCATE | YES
 services | service_listings | postgres | UPDATE | YES
 
-## functions (368)
+## functions (374)
 admin | accept_staff_invite | p_token_hash text, p_password_hash text, p_display_name text | true | v | search_path=""
 admin | activity_has_open_dispute | p_activity_id text, p_activity_ref uuid | true | s | search_path=""
 admin | actor_has_platform_permission | p_permission text | true | s | search_path=""
@@ -6047,6 +6144,7 @@ profile | verification_transition_allowed | p_from text, p_to text | false | i |
 security | append_event | p_event jsonb | true | v | search_path=""
 security | canonical_jsonb | p_value jsonb | false | i | search_path=""
 security | claim_evidence_for_scan | p_worker text, p_limit integer, p_lease_ms bigint | true | v | search_path=""
+security | create_incident | p_actor_user_id uuid, p_incident_ref text, p_event_ids jsonb, p_evidence_ids jsonb, p_case_id uuid, p_run_id uuid, p_classification_candidate text, p_severity_candidate text, p_reason text, p_correlation_id text | true | v | search_path=""
 security | get_defensive_rules |  | true | s | search_path=""
 security | get_event_defense_state | p_event_id uuid | true | s | search_path=""
 security | guard_defensive_actions_append_only |  | false | v | search_path=""
@@ -6054,9 +6152,11 @@ security | guard_defensive_rules_append_only |  | false | v | search_path=""
 security | guard_events_append_only |  | false | v | search_path=""
 security | guard_evidence_access_append_only |  | false | v | search_path=""
 security | guard_evidence_update |  | false | v | search_path=""
+security | guard_incident_update |  | false | v | search_path=""
 security | guard_investigation_reports_immutable |  | false | v | search_path=""
 security | guard_investigation_reviews_immutable |  | false | v | search_path=""
 security | guard_investigation_run_update |  | false | v | search_path=""
+security | guard_workflow_transitions_immutable |  | false | v | search_path=""
 security | investigation_report_digest | p_report jsonb | true | i | search_path=""
 security | oye_review_digest | p_review jsonb | true | i | search_path=""
 security | record_defensive_action | p_event_id uuid, p_rule_key text, p_action text, p_result text, p_target_kind text, p_target_hash text, p_reason text, p_correlation_id text, p_metadata jsonb | true | v | search_path=""
@@ -6069,14 +6169,17 @@ security | reject_defensive_rules_truncate |  | false | v | search_path=""
 security | reject_events_truncate |  | false | v | search_path=""
 security | reject_evidence_access_truncate |  | false | v | search_path=""
 security | reject_evidence_truncate |  | false | v | search_path=""
+security | reject_incidents_truncate |  | false | v | search_path=""
 security | reject_investigation_report_after_terminal_review |  | false | v | search_path=""
 security | reject_investigation_reports_truncate |  | false | v | search_path=""
 security | reject_investigation_reviews_truncate |  | false | v | search_path=""
 security | reject_investigation_runs_truncate |  | false | v | search_path=""
+security | reject_workflow_transitions_truncate |  | false | v | search_path=""
 security | release_evidence_scan | p_id uuid, p_worker text, p_detail text | true | v | search_path=""
 security | submit_investigation_report | p_actor_user_id uuid, p_run_id uuid, p_report jsonb, p_evidence_refs jsonb, p_digest text | true | v | search_path=""
 security | submit_oye_review | p_actor_user_id uuid, p_run_id uuid, p_report_id uuid, p_review jsonb, p_evidence_refs jsonb, p_digest text | true | v | search_path=""
 security | supersede_evidence | p_actor_user_id uuid, p_evidence_id uuid, p_replacement_id uuid, p_reason text | true | v | search_path=""
+security | transition_incident | p_actor_user_id uuid, p_incident_id uuid, p_target_state text, p_reason text, p_run_id uuid, p_report_id uuid, p_review_id uuid, p_verification_reference text, p_validated_classification text, p_validated_severity text, p_correlation_id text, p_evidence_ids jsonb | true | v | search_path=""
 services | appointment_overlap_exists | p_client_account_id uuid, p_professional_account_id uuid, p_starts_at timestamp with time zone, p_ends_at timestamp with time zone, p_exclude_appointment_id uuid | true | s | search_path=""
 services | claim_evidence_for_scan | p_worker text, p_limit integer, p_lease_ms bigint | true | v | search_path=""
 services | deliverable_evidence_metadata | p_deliverable_id uuid | true | s | search_path=""
