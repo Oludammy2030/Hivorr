@@ -1041,6 +1041,7 @@ export const payoutRequestViewResponse = z.object({
   failureCode: z.string().nullable(),
   createdAt: z.string(),
   completedAt: z.string().nullable(),
+  expiresAt: z.string(),
 })
 
 export const payoutRequestListResponse = z.array(payoutRequestViewResponse)

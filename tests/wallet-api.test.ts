@@ -38,6 +38,7 @@ function request(): FastifyRequest {
 
 function harness() {
   const calls: string[] = []
+  const cancelInputs: Record<string, unknown>[] = []
   const session = { accountId: ACCOUNT_ID, userId: USER_ID }
 
   const identity = {
@@ -76,6 +77,11 @@ function harness() {
       return { id: "44444444-4444-4444-8444-444444444444" }
     },
     list: async () => [],
+    cancel: async (input: { accountId: string; userId: string; requestId: string }) => {
+      calls.push(`cancel:${input.requestId}`)
+      cancelInputs.push(input)
+      return { id: input.requestId, status: "CANCELLED" }
+    },
   }
 
   const execution = {
@@ -105,7 +111,7 @@ function harness() {
     config,
   )
 
-  return { controller, calls, session }
+  return { controller, calls, cancelInputs, session }
 }
 
 describe("wallet provider writes", () => {
@@ -134,6 +140,22 @@ describe("wallet provider writes", () => {
       code: "RATE_LIMITED",
       statusCode: 429,
       headers: { "retry-after": expect.any(String) },
+    })
+  })
+
+  it("cancels the caller's requested payout through the payout request service", async () => {
+    const { controller, calls, cancelInputs } = harness()
+    await expect(
+      controller.cancelPayout("44444444-4444-4444-8444-444444444444", request()),
+    ).resolves.toMatchObject({
+      id: "44444444-4444-4444-8444-444444444444",
+      status: "CANCELLED",
+    })
+    expect(calls).toContain("cancel:44444444-4444-4444-8444-444444444444")
+    expect(cancelInputs[0]).toMatchObject({
+      accountId: ACCOUNT_ID,
+      userId: USER_ID,
+      requestId: "44444444-4444-4444-8444-444444444444",
     })
   })
 

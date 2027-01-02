@@ -66,6 +66,7 @@ function requestRow(overrides: Row = {}): Row {
     failure_code: null,
     created_at: "2026-11-23T10:00:00.000Z",
     completed_at: null,
+    expires_at: "2026-11-24T10:00:00.000Z",
     journal_entry_id: null,
     ...overrides,
   }
@@ -108,6 +109,7 @@ function harness(
     readonly providerError?: Error
     readonly apiConfig?: ReturnType<typeof apiConfig>
     readonly hold?: string | null
+    readonly expired?: boolean
   } = {},
 ) {
   const state = {
@@ -147,11 +149,14 @@ function harness(
       if (text.includes("from finance.payout_requests pr")) {
         return {
           rows: [
-            requestRow({
-              status: state.status,
-              journal_entry_id: state.journalEntryId,
-              provider: state.status === "PROCESSING" ? "fake" : null,
-            }),
+            {
+              ...requestRow({
+                status: state.status,
+                journal_entry_id: state.journalEntryId,
+                provider: state.status === "PROCESSING" ? "fake" : null,
+              }),
+              expired: options.expired ?? false,
+            },
           ],
         }
       }
@@ -480,6 +485,40 @@ describe("payout execution", () => {
     const view = await test.service.execute(executeInput())
     expect(view.status).toBe("FAILED")
     expect(test.ledgerCalls.map((call) => call.kind)).toEqual(["payout", "reversal"])
+  })
+
+  it("refuses to execute an expired REQUESTED payout without reserving or calling the provider", async () => {
+    const test = harness({ expired: true })
+    await expect(test.service.execute(executeInput())).rejects.toMatchObject({
+      code: "INVALID_STATE_TRANSITION",
+      statusCode: 409,
+    })
+    expect(test.ledgerCalls).toHaveLength(0)
+    expect(test.providerCalls).toHaveLength(0)
+    expect(test.audits).toHaveLength(0)
+  })
+
+  it("still executes a RESERVED request after its REQUESTED deadline has passed", async () => {
+    const test = harness({
+      initialStatus: "RESERVED",
+      initialJournalEntryId: "entry-1",
+      expired: true,
+    })
+    const view = await test.service.execute(executeInput())
+    expect(view.status).toBe("PAID")
+    expect(test.providerCalls).toHaveLength(1)
+    expect(test.ledgerCalls).toHaveLength(0)
+  })
+
+  it("returns an EXPIRED request as final without calling the provider", async () => {
+    const test = harness({
+      initialStatus: "EXPIRED",
+      initialJournalEntryId: null,
+    })
+    const view = await test.service.execute(executeInput())
+    expect(view.status).toBe("EXPIRED")
+    expect(test.providerCalls).toHaveLength(0)
+    expect(test.ledgerCalls).toHaveLength(0)
   })
 
   it("returns a final request without calling the provider again", async () => {

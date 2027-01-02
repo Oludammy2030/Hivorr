@@ -103,6 +103,7 @@ export const PAYOUT_STATES = [
   "PAID",
   "FAILED",
   "CANCELLED",
+  "EXPIRED",
 ] as const
 
 export type PayoutState = (typeof PAYOUT_STATES)[number]

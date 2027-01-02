@@ -218,6 +218,7 @@ export type {
   FinancialTraceView,
 } from "./trace"
 export type {
+  CancelPayoutInput,
   PayoutRequestRow,
   PayoutRequestView,
   RequestPayoutInput,
@@ -225,6 +226,8 @@ export type {
 export { payoutRequestToView } from "./payout-request.service"
 export { PAYOUT_PROVIDER, PayoutExecutionService } from "./payout-execution.service"
 export type { ExecutePayoutInput, PayoutProviderPort } from "./payout-execution.service"
+export { PAYOUT_SYSTEM_ACTOR_ID, PayoutExpiryService } from "./payout-expiry.service"
+export type { ExpirePayoutInput } from "./payout-expiry.service"
 export type {
   BindPayoutAccountInput,
   DisablePayoutAccountInput,

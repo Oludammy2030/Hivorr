@@ -159,6 +159,20 @@ describe("OpenAPI 3.1 contract", () => {
     expect(requested[1]).toBe("https://api.test/v1/wallet/statement")
   })
 
+  it("documents the owner payout cancel operation and its expiry-aware response", () => {
+    const operation = document.paths["/v1/wallet/payouts/{id}/cancel"]?.post
+    expect(operation?.operationId).toBe("cancelPayout")
+    expect(operation?.["x-hivorr-audience"]).toEqual(["app"])
+    expect(Object.keys(operation?.responses ?? {})).toEqual(
+      expect.arrayContaining(["200", "400", "404", "409"]),
+    )
+    const schema = operation?.responses["200"]?.content?.["application/json"]?.schema as
+      | { properties?: Record<string, unknown> }
+      | undefined
+    expect(schema?.properties?.status).toBeDefined()
+    expect(schema?.properties?.expiresAt).toBeDefined()
+  })
+
   it("declares one host-only cookie scheme per portal", () => {
     const schemes = document.components?.securitySchemes as
       | Record<

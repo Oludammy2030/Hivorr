@@ -83,6 +83,7 @@ const payout = {
   failureCode: null,
   createdAt: AT,
   completedAt: AT,
+  expiresAt: AT,
 }
 
 const withdrawBody = {

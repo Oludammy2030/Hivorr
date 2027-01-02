@@ -282,6 +282,13 @@ const EP02_AUDIT_ACTIONS: readonly Ep02AuditAction[] = [
     beforeSummary: "not_applicable",
   },
   {
+    action: "finance.payout_cancelled",
+    targetType: "payout_request",
+    authority: { kind: "self_service", note: SELF_SERVICE_OWNER },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
     action: "finance.payout_reserved",
     targetType: "payout_request",
     authority: {
@@ -318,6 +325,16 @@ const EP02_AUDIT_ACTIONS: readonly Ep02AuditAction[] = [
     authority: {
       kind: "system",
       note: "the provider refused the transfer or could not be reached",
+    },
+    reason: "not_applicable",
+    beforeSummary: "required",
+  },
+  {
+    action: "finance.payout_expired",
+    targetType: "payout_request",
+    authority: {
+      kind: "system",
+      note: "the scheduled payout expiry worker terminalises a REQUESTED payout past its expires_at deadline",
     },
     reason: "not_applicable",
     beforeSummary: "required",

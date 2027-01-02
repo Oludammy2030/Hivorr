@@ -24,8 +24,9 @@ import { FINANCIALLY_ELIGIBLE_TIERS } from "./limits"
  * that require a second human, so maker-checker is not applied here.
  *
  * This increment creates the durable request row and audits it. It does not
- * reserve funds, call a provider or transition the status: execution and the
- * manual path land in later increments, through security-definer functions.
+ * reserve funds or call a provider; execution, owner cancellation and system
+ * expiry move the status through guarded transitions (EP-02 L-02 adds
+ * REQUESTED -> CANCELLED/EXPIRED with no ledger movement).
  */
 
 export interface RequestPayoutInput {
@@ -79,6 +80,18 @@ export interface PayoutRequestView {
   readonly createdAt: string
 
   readonly completedAt: string | null
+
+  readonly expiresAt: string
+}
+
+export interface CancelPayoutInput {
+  readonly accountId: string
+
+  readonly userId: string
+
+  readonly requestId: string
+
+  readonly context: RequestContext
 }
 
 export interface PayoutRequestRow {
@@ -105,6 +118,8 @@ export interface PayoutRequestRow {
   created_at: string | Date
 
   completed_at: string | Date | null
+
+  expires_at: string | Date
 }
 
 interface PayoutAccountRow {
@@ -148,6 +163,8 @@ export function payoutRequestToView(row: PayoutRequestRow): PayoutRequestView {
     createdAt: toIso(row.created_at),
 
     completedAt: row.completed_at === null ? null : toIso(row.completed_at),
+
+    expiresAt: toIso(row.expires_at),
   }
 }
 
@@ -167,7 +184,7 @@ function mapRequestError(error: unknown): never {
       throw new ApiError(
         "FORBIDDEN",
 
-        "You do not have permission to request a payout.",
+        "You do not have permission to change this payout request.",
 
         403,
       )
@@ -237,7 +254,7 @@ export class PayoutRequestService {
                     pa.account_number_last4, pr.amount::text as amount,
                     pr.currency, pr.status, pr.provider,
                     pr.provider_reference, pr.failure_code,
-                    pr.created_at, pr.completed_at
+                    pr.created_at, pr.completed_at, pr.expires_at
                from finance.payout_requests pr
                join finance.payout_accounts pa on pa.id = pr.payout_account_id
               where pr.account_id = $1
@@ -355,7 +372,7 @@ export class PayoutRequestService {
                     pa.account_number_last4, pr.amount::text as amount,
                     pr.currency, pr.status, pr.provider,
                     pr.provider_reference, pr.failure_code,
-                    pr.created_at, pr.completed_at
+                    pr.created_at, pr.completed_at, pr.expires_at
                from finance.payout_requests pr
                join finance.payout_accounts pa on pa.id = pr.payout_account_id
               where pr.account_id = $1 and pr.idempotency_key = $2`,
@@ -458,7 +475,8 @@ export class PayoutRequestService {
              values ($1, $2, $3, $4, $5::numeric, $6, 'REQUESTED', $7, $8)
              returning id, reference, payout_account_id,
                        amount::text as amount, currency, status, provider,
-                       provider_reference, failure_code, created_at, completed_at`,
+                       provider_reference, failure_code, created_at, completed_at,
+                       expires_at`,
 
             [
               id,
@@ -518,6 +536,8 @@ export class PayoutRequestService {
               currency: view.currency,
 
               status: view.status,
+
+              expiresAt: view.expiresAt,
             },
 
             ip: input.context.ip,
@@ -533,6 +553,112 @@ export class PayoutRequestService {
     } catch (error) {
       if (error instanceof ApiError) throw error
 
+      mapRequestError(error)
+    }
+  }
+
+  /**
+   * Owner cancellation (EP-02 L-02) of a REQUESTED payout that has not moved
+   * any funds. A repeated cancel of an already CANCELLED/EXPIRED request is
+   * idempotent and returns the current state; any RESERVED/PROCESSING/PAID or
+   * FAILED request is refused with INVALID_STATE_TRANSITION. The row is locked
+   * `for update` so cancellation and execution/expiry cannot both win.
+   */
+  async cancel(input: CancelPayoutInput): Promise<PayoutRequestView> {
+    if (!UUID_PATTERN.test(input.requestId)) {
+      throw new ApiError("VALIDATION_FAILED", "The payout request identifier is invalid.", 400)
+    }
+
+    try {
+      return await this.database.withTransaction(
+        { identity: { accountId: input.accountId, userId: input.userId } },
+        async (transaction) => {
+          const current = await transaction.query<PayoutRequestRow>(
+            `select pr.id, pr.reference, pr.payout_account_id,
+                    pa.account_number_last4, pr.amount::text as amount,
+                    pr.currency, pr.status, pr.provider,
+                    pr.provider_reference, pr.failure_code,
+                    pr.created_at, pr.completed_at, pr.expires_at
+               from finance.payout_requests pr
+               join finance.payout_accounts pa on pa.id = pr.payout_account_id
+              where pr.id = $1 and pr.account_id = $2
+              for update of pr`,
+            [input.requestId, input.accountId],
+          )
+          const row = current.rows[0]
+          if (!row) {
+            throw new ApiError("NOT_FOUND", "That payout request does not exist.", 404)
+          }
+          if (row.status === "CANCELLED" || row.status === "EXPIRED") {
+            return payoutRequestToView(row)
+          }
+          if (row.status !== "REQUESTED") {
+            throw new ApiError(
+              "INVALID_STATE_TRANSITION",
+              "Only a requested payout can be cancelled.",
+              409,
+            )
+          }
+
+          const updated = await transaction.query<PayoutRequestRow>(
+            `update finance.payout_requests
+                set status = 'CANCELLED', completed_at = now(), updated_at = now()
+              where id = $1 and account_id = $2 and status = 'REQUESTED'
+              returning id, reference, payout_account_id,
+                        amount::text as amount, currency, status, provider,
+                        provider_reference, failure_code, created_at, completed_at,
+                        expires_at`,
+            [input.requestId, input.accountId],
+          )
+          const cancelled = updated.rows[0]
+          if (!cancelled) {
+            throw new ApiError(
+              "INVALID_STATE_TRANSITION",
+              "The payout request changed before it could be cancelled.",
+              409,
+            )
+          }
+          const view = payoutRequestToView({
+            ...cancelled,
+            account_number_last4: row.account_number_last4,
+          })
+
+          await appendAudit(transaction.client, {
+            actorType: "user",
+            actorId: input.userId,
+            actorAudience: input.context.audience,
+            environment: input.context.environment,
+            action: "finance.payout_cancelled",
+            targetType: "payout_request",
+            targetId: view.id,
+            beforeSummary: { status: row.status },
+            afterSummary: {
+              reference: view.reference,
+              payoutAccountId: view.payoutAccountId,
+              accountNumberLast4: view.accountNumberLast4,
+              amount: view.amount,
+              currency: view.currency,
+              status: view.status,
+              completedAt: view.completedAt,
+              expiresAt: view.expiresAt,
+            },
+            ip: input.context.ip,
+            userAgent: input.context.userAgent,
+            correlationId: input.context.correlationId,
+          })
+
+          return view
+        },
+      )
+    } catch (error) {
+      if (error instanceof ApiError) throw error
+      if (codeOf(error) === "23514") {
+        throw new ApiError(
+          "INVALID_STATE_TRANSITION",
+          "Only a requested payout can be cancelled.",
+          409,
+        )
+      }
       mapRequestError(error)
     }
   }

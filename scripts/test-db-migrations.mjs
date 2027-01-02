@@ -6972,6 +6972,270 @@ try {
   await testClient.query("rollback to savepoint m10_fk_restrict")
   await testClient.query("rollback")
 
+  // ---- G4-009 EP-02 L-02 probes: payout request cancel/expiry ----
+  const l02Column = await testClient.query(
+    `select is_nullable, column_default
+       from information_schema.columns
+      where table_schema = 'finance' and table_name = 'payout_requests'
+        and column_name = 'expires_at'`,
+  )
+  assert(
+    l02Column.rowCount === 1 && l02Column.rows[0].is_nullable === "NO",
+    "payout_requests.expires_at exists and is not null",
+  )
+  const l02Constraints = await testClient.query(
+    `select conname from pg_constraint
+      where conrelid = 'finance.payout_requests'::regclass
+        and conname in ('payout_requests_status_check',
+                        'payout_requests_expiry_window',
+                        'payout_requests_terminal_completion')`,
+  )
+  assert(l02Constraints.rowCount === 3, "payout request expiry/status/completion constraints exist")
+  const l02StatusConstraint = await testClient.query(
+    `select pg_get_constraintdef(oid) as def from pg_constraint
+      where conrelid = 'finance.payout_requests'::regclass
+        and conname = 'payout_requests_status_check'`,
+  )
+  assert(
+    String(l02StatusConstraint.rows[0]?.def).includes("'EXPIRED'"),
+    "payout request status check includes EXPIRED",
+  )
+  const l02ExpiryIndex = await testClient.query(
+    `select indexname from pg_indexes
+      where schemaname = 'finance' and tablename = 'payout_requests'
+        and indexname = 'payout_requests_requested_expiry_idx'`,
+  )
+  assert(l02ExpiryIndex.rowCount === 1, "payout request expiry lookup index exists")
+  for (const [fn, signature] of [
+    ["finance.due_payout_request_expiries(integer)", "integer"],
+    ["finance.expire_payout_request(uuid)", "uuid"],
+  ]) {
+    const shape = await testClient.query(
+      "select pg_get_function_result($1::regprocedure) as result",
+      [fn],
+    )
+    assert(shape.rowCount === 1, `${fn} exists (${signature})`)
+    for (const [role, allowed] of [
+      ["hivorr_worker", true],
+      ["hivorr_api", false],
+      ["hivorr_readonly", false],
+      ["public", false],
+    ]) {
+      const grant = await testClient.query(
+        "select has_function_privilege($1, $2, 'execute') as allowed",
+        [role, fn],
+      )
+      assert(grant.rows[0]?.allowed === allowed, `${role} execute on ${fn} is ${allowed}`)
+    }
+  }
+
+  for (const privilege of ["select", "insert", "update", "delete"]) {
+    const workerGrant = await testClient.query(
+      `select has_table_privilege('hivorr_worker', 'finance.payout_requests', $1) as allowed`,
+      [privilege],
+    )
+    assert(
+      workerGrant.rows[0]?.allowed === false,
+      `the worker holds no direct ${privilege} grant on finance.payout_requests`,
+    )
+  }
+
+  await testClient.query("begin")
+  await testClient.query(
+    `update identity.accounts
+        set kyc_tier = 'tier_1', financial_hold_reason = null, financial_hold_at = null
+      where id = $1`,
+    [svcClientId],
+  )
+  const l02PayoutAccount = await testClient.query(
+    `insert into finance.payout_accounts
+       (account_id, bank_code, bank_name, account_name, account_name_normalized,
+        account_number_ciphertext, encryption_key_id, account_number_last4,
+        account_number_fingerprint, status, verified_at)
+     values ($1, '058', 'L02 Bank', 'L02 Account', 'l02 account',
+             $2, 'test-key-1', '4321', $3, 'verified', now())
+     returning id`,
+    [svcClientId, Buffer.alloc(32, 21), "c".repeat(64)],
+  )
+  const l02PayoutAccountId = l02PayoutAccount.rows[0].id
+  const l02InsertRequest = async (suffix, options = {}) => {
+    const forgedExpiry = options.forgedExpiry ?? false
+    return testClient.query(
+      `insert into finance.payout_requests
+         (reference, account_id, payout_account_id, amount, currency,
+          idempotency_key, requested_by, expires_at)
+       values ($1, $2, $3, 10.0000, 'NGN', $4, $5,
+               ${forgedExpiry ? "now() + interval '90 days'" : "default"})
+       returning id, status, created_at, expires_at,
+                 extract(epoch from expires_at - created_at)::int as expiry_seconds`,
+      [
+        `PAY-L02PROBE${suffix}`,
+        svcClientId,
+        l02PayoutAccountId,
+        `l02-idem-${suffix}`,
+        svcClientUserId,
+      ],
+    )
+  }
+
+  await testClient.query("set local role hivorr_api")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    svcClientId,
+    svcClientUserId,
+  ])
+  const l02Request1 = await l02InsertRequest("0001", { forgedExpiry: true })
+  assert(
+    l02Request1.rows[0]?.status === "REQUESTED" && l02Request1.rows[0]?.expiry_seconds === 86400,
+    "a requested payout gets a trigger-managed 24-hour expiry regardless of supplied expires_at",
+  )
+  const l02Request1Id = l02Request1.rows[0].id
+  const l02Cancelled = await testClient.query(
+    `update finance.payout_requests
+        set status = 'CANCELLED', completed_at = now(), updated_at = now()
+      where id = $1
+      returning status, completed_at`,
+    [l02Request1Id],
+  )
+  assert(
+    l02Cancelled.rows[0]?.status === "CANCELLED" && l02Cancelled.rows[0]?.completed_at !== null,
+    "the owner can cancel a REQUESTED payout",
+  )
+  await expectDbSqlState(
+    `update finance.payout_requests
+        set status = 'CANCELLED', completed_at = now(), updated_at = now()
+      where id = $1`,
+    [l02Request1Id],
+    "23514",
+    "a terminal cancelled payout cannot transition again",
+  )
+
+  const l02Request2 = await l02InsertRequest("0002")
+  const l02Request2Id = l02Request2.rows[0].id
+  await expectDbSqlState(
+    `update finance.payout_requests
+        set status = 'EXPIRED', completed_at = now(), updated_at = now()
+      where id = $1`,
+    [l02Request2Id],
+    "23514",
+    "a requested payout cannot expire before its expires_at deadline",
+  )
+  await expectDbSqlState(
+    `update finance.payout_requests
+        set status = 'CANCELLED', updated_at = now()
+      where id = $1`,
+    [l02Request2Id],
+    "23514",
+    "a cancelled payout requires completed_at",
+  )
+  await expectDbSqlState(
+    "update finance.payout_requests set expires_at = now() + interval '2 days' where id = $1",
+    [l02Request2Id],
+    "42501",
+    "the payout expiry deadline is immutable after creation",
+  )
+  await expectDbSqlState(
+    "update finance.payout_requests set provider_reference = 'FORGED-REF' where id = $1",
+    [l02Request2Id],
+    "42501",
+    "a REQUESTED payout cannot be given provider evidence directly",
+  )
+  await testClient.query("savepoint l02_reserved_fields")
+  let l02ReservedFieldsRejected = false
+  try {
+    await testClient.query(
+      `update finance.payout_requests
+          set status = 'RESERVED', provider_reference = 'FORGED-RESERVE'
+        where id = $1`,
+      [l02Request2Id],
+    )
+  } catch (error) {
+    l02ReservedFieldsRejected =
+      error?.code === "23514" &&
+      String(error?.message).includes("payout_request_reserved_fields_invalid")
+  }
+  await testClient.query("rollback to savepoint l02_reserved_fields")
+  assert(l02ReservedFieldsRejected, "reserving a payout cannot carry provider evidence")
+
+  const l02Request3 = await l02InsertRequest("0003")
+  const l02Request3Id = l02Request3.rows[0].id
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    svcProfessionalId,
+    svcProfessionalUserId,
+  ])
+  const l02OutsiderCancel = await testClient.query(
+    `update finance.payout_requests
+        set status = 'CANCELLED', completed_at = now(), updated_at = now()
+      where id = $1
+      returning id`,
+    [l02Request3Id],
+  )
+  assert(l02OutsiderCancel.rowCount === 0, "RLS refuses another account's payout cancellation")
+  await testClient.query("reset role")
+  const l02StillRequested = await testClient.query(
+    "select status from finance.payout_requests where id = $1",
+    [l02Request3Id],
+  )
+  assert(l02StillRequested.rows[0]?.status === "REQUESTED", "the refused cancel leaves REQUESTED")
+
+  await testClient.query("savepoint l02_expire_probe")
+  await testClient.query("set constraints all immediate")
+  await testClient.query(
+    "alter table finance.payout_requests disable trigger payout_requests_validate_transition",
+  )
+  await testClient.query(
+    `update finance.payout_requests
+        set created_at = now() - interval '25 hours',
+            expires_at = now() - interval '1 hour'
+      where id = $1`,
+    [l02Request3Id],
+  )
+  await testClient.query(
+    "alter table finance.payout_requests enable trigger payout_requests_validate_transition",
+  )
+  await testClient.query("set local role hivorr_api")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    svcClientId,
+    svcClientUserId,
+  ])
+  await expectDbSqlState(
+    `update finance.payout_requests
+        set status = 'EXPIRED', completed_at = now(), updated_at = now()
+      where id = $1`,
+    [l02Request3Id],
+    "42501",
+    "the API role cannot expire a due requested payout directly without the worker expiry path",
+  )
+  await testClient.query("reset role")
+  await testClient.query("set local role hivorr_worker")
+  const l02Due = await testClient.query(
+    "select request_id from finance.due_payout_request_expiries(100)",
+  )
+  assert(
+    l02Due.rows.some((row) => row.request_id === l02Request3Id),
+    "the worker due lookup returns a REQUESTED payout past its expiry deadline",
+  )
+  const l02Expired = await testClient.query(
+    `select request_id, request_status, completed_at
+       from finance.expire_payout_request($1::uuid)`,
+    [l02Request3Id],
+  )
+  assert(
+    l02Expired.rows[0]?.request_id === l02Request3Id &&
+      l02Expired.rows[0]?.request_status === "EXPIRED" &&
+      l02Expired.rows[0]?.completed_at !== null,
+    "the worker expiry function atomically expires one due REQUESTED payout",
+  )
+  const l02DueAfter = await testClient.query(
+    "select request_id from finance.due_payout_request_expiries(100)",
+  )
+  assert(
+    !l02DueAfter.rows.some((row) => row.request_id === l02Request3Id),
+    "an expired payout leaves the worker due list",
+  )
+  await testClient.query("reset role")
+  await testClient.query("rollback to savepoint l02_expire_probe")
+  await testClient.query("rollback")
+
   // ---- Messaging schema, RLS, constraints and attachment scanning (EP-03-040) ----
   const messagingTables = await testClient.query(
     "select tablename from pg_tables where schemaname = 'messaging' order by tablename",
