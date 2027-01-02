@@ -431,7 +431,10 @@ only.
   `confirmation=APPLY_PRODUCTION_MIGRATIONS` and `expected_pending` listing exactly the pending
   release migrations (including `20270101000300_security_add_workflow_foundation`, ordered after
   `20270101000200_platform_add_ai_foundation`). Do not include already-applied migrations in `expected_pending`.
-- Post-deploy staging/production probe (read-only as migration/owner operator):
+- Post-deploy staging/production probe (read-only as migration/owner operator; staging runs
+  `node scripts/probe-security-workflow.mjs` automatically after migration verification in the
+  Staging Fly deployment workflow, and the script can be run manually with a read-only owner
+  `DATABASE_URL` for production):
   - `security.create_incident` and `security.transition_incident`: `prosecdef = true`, owner in
     (`postgres`, `hivorr_migrator`), and `proconfig` includes a pinned `search_path=`.
   - Owners of `security.incidents`, `security.workflow_transitions` and the guard/reject functions
