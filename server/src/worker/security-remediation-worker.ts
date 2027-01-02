@@ -9,7 +9,6 @@ export interface SecurityRemediationLogger {
 
 export interface SecurityRemediationWorkerOptions {
   readonly pollIntervalMs: number
-  readonly batchSize: number
   readonly leaseSeconds: number
   readonly logger: SecurityRemediationLogger
 }
@@ -82,10 +81,9 @@ export class SecurityRemediationWorker {
     if (!this.client.configured) return result
     let requests
     try {
-      requests = await this.repository.claimRequests(
-        this.options.batchSize,
-        this.options.leaseSeconds,
-      )
+      // Claim one request per lease so the lease always covers the sequential
+      // search/create calls and cannot expire mid-batch under another worker.
+      requests = await this.repository.claimRequests(1, this.options.leaseSeconds)
     } catch {
       this.options.logger.error({
         message: "security.remediation_claim_failed",

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest"
 import type { FastifyRequest } from "fastify"
 
 import { SecurityController } from "../server/src/api/security.controller"
-import type { ApiConfig } from "../server/src/config"
+import { parseSecurityGithubConfig, type ApiConfig } from "../server/src/config"
 import type { DatabaseService } from "../server/src/db/database.service"
 import {
   GitHubError,
@@ -144,10 +144,83 @@ describe("Phase 7 GitHub remediation payload", () => {
     expect(remediationPayloadSemanticError(sensitive)).toContain("network identifier")
     expect(
       remediationPayloadSemanticError({
-        title: "Contact person@example.test about remediation",
+        title: "Security remediation: contact person@example.test",
         body: "Sensitive test body with enough characters.",
       }),
     ).toContain("email")
+  })
+
+  it("requires the approved title template and rejects embedded/namespace markers", () => {
+    expect(
+      remediationPayloadSemanticError({
+        title: "Arbitrary remediation title",
+        body: "A valid remediation body with enough characters.",
+      }),
+    ).toContain("approved remediation template")
+    expect(
+      remediationPayloadSemanticError({
+        title: `Security remediation: marker ${requestRow.github_marker}`,
+        body: "A valid remediation body with enough characters.",
+      }),
+    ).toContain("must not contain a remediation marker")
+    expect(
+      remediationPayloadSemanticError({
+        title: "Security remediation: valid title",
+        body: `Body with ${requestRow.github_marker} and <!-- ${requestRow.github_marker} --> embedded.`,
+      }),
+    ).toContain("embedded remediation markers")
+  })
+
+  it("bounds the generated payload within 8000 characters for maximum-size report and review content", () => {
+    const payload = buildRemediationIssuePayload({
+      ...payloadInput,
+      report: {
+        ...report,
+        executiveSummary: "A".repeat(5000),
+        facts: Array.from({ length: 40 }, (_, index) => ({
+          statement: `Fact ${index} ${"B".repeat(1000)}`,
+          evidenceRefs: [EVIDENCE_ID],
+        })),
+        unknowns: Array.from({ length: 20 }, () => `Unknown ${"C".repeat(500)}`),
+        defensiveAssessment: "D".repeat(5000),
+        impactAssessment: "E".repeat(5000),
+        rootCause: { status: "confirmed", description: "F".repeat(1000) },
+        remediationRecommendations: Array.from(
+          { length: 30 },
+          (_, index) => `${index} ${"G".repeat(1000)}`,
+        ),
+        outstandingQuestions: Array.from(
+          { length: 30 },
+          (_, index) => `${index} ${"H".repeat(1000)}`,
+        ),
+        conclusion: "I".repeat(5000),
+        evidenceRefs: [EVIDENCE_ID],
+      } as InvestigationReportContent,
+      review: {
+        ...review,
+        summary: "J".repeat(5000),
+        validatedFindings: Array.from({ length: 30 }, (_, index) => ({
+          statement: `${index} ${"K".repeat(1000)}`,
+          evidenceRefs: Array.from({ length: 20 }, () => EVIDENCE_ID),
+        })),
+        challengedConclusions: Array.from({ length: 20 }, (_, index) => ({
+          statement: `${index} L${"M".repeat(500)}`,
+          reason: `R${"N".repeat(500)}`,
+          evidenceRefs: [EVIDENCE_ID],
+        })),
+        missingEvidence: Array.from({ length: 20 }, () => `N${"O".repeat(500)}`),
+        unsupportedConclusions: Array.from({ length: 20 }, () => `P${"Q".repeat(500)}`),
+        additionalRisks: Array.from({ length: 20 }, () => `R${"S".repeat(500)}`),
+        remediationAssessment: "T".repeat(5000),
+        requiredCorrections: Array.from({ length: 20 }, () => `U${"V".repeat(500)}`),
+        residualRisks: Array.from({ length: 20 }, () => `W${"X".repeat(500)}`),
+        evidenceRefs: Array.from({ length: 20 }, () => EVIDENCE_ID),
+      } as OyeReviewContent,
+    })
+    expect(payload.body.length).toBeLessThanOrEqual(8000)
+    expect(payload.title.length).toBeLessThanOrEqual(200)
+    expect(payload.body).toContain(payload.marker)
+    expect(remediationPayloadSemanticError(payload)).toBeNull()
   })
 })
 
@@ -250,6 +323,93 @@ describe("GitHub remediation adapter", () => {
       "request",
     ])
   })
+
+  it("fails the search when GitHub reports incomplete_results and falls back to labelled issue listing", async () => {
+    const urls: string[] = []
+    const incompleteClient = new HttpGitHubRemediationClient({
+      token: "token",
+      repository: "Oludammy2030/Hivorr",
+      timeoutMs: 1000,
+      fetchImpl: (async (url: unknown) => {
+        urls.push(String(url))
+        return jsonResponse({ items: [], incomplete_results: true })
+      }) as typeof fetch,
+    })
+    await expect(
+      incompleteClient.findIssueByMarker(requestRow.github_marker),
+    ).rejects.toMatchObject({
+      code: "github_search_incomplete",
+    })
+    expect(urls).toHaveLength(1)
+
+    urls.length = 0
+    const fallbackClient = new HttpGitHubRemediationClient({
+      token: "token",
+      repository: "Oludammy2030/Hivorr",
+      timeoutMs: 1000,
+      fetchImpl: (async (url: unknown) => {
+        urls.push(String(url))
+        if (String(url).includes("/search/issues")) return jsonResponse({ items: [] })
+        return jsonResponse([
+          {
+            number: 90,
+            title: "Pull request should be ignored",
+            html_url: "https://github.com/Oludammy2030/Hivorr/pull/90",
+            state: "open",
+            body: requestRow.github_marker,
+            pull_request: { url: "https://api.github.com/repos/x/y/pulls/90" },
+          },
+          {
+            number: 91,
+            title: "Existing labelled issue",
+            html_url: "https://github.com/Oludammy2030/Hivorr/issues/91",
+            state: "open",
+            body: `<!-- ${requestRow.github_marker} -->`,
+          },
+        ])
+      }) as typeof fetch,
+    })
+    const found = await fallbackClient.findIssueByMarker(requestRow.github_marker)
+    expect(found).toMatchObject({ number: 91 })
+    expect(urls[1]).toBe(
+      "https://api.github.com/repos/Oludammy2030/Hivorr/issues?labels=security-remediation&state=all&per_page=100",
+    )
+  })
+
+  it("maps rate-limited 403/429 responses to github_rate_limited and sanitises other errors", async () => {
+    const makeClient = (status: number, headers?: Record<string, string>) =>
+      new HttpGitHubRemediationClient({
+        token: "secret-token-value",
+        repository: "Oludammy2030/Hivorr",
+        timeoutMs: 1000,
+        fetchImpl: (async () =>
+          new Response(JSON.stringify({ message: "nope" }), {
+            status,
+            headers: { "content-type": "application/json", ...(headers ?? {}) },
+          })) as typeof fetch,
+      })
+    await expect(
+      makeClient(403, { "x-ratelimit-remaining": "0", "retry-after": "60" })
+        .findIssueByMarker(requestRow.github_marker)
+        .catch((error: unknown) => {
+          expect(String(error)).not.toContain("secret-token-value")
+          throw error
+        }),
+    ).rejects.toMatchObject({ code: "github_rate_limited" })
+    await expect(
+      makeClient(403).createIssue({
+        title: "Security remediation: test",
+        body: "A sufficiently detailed remediation body.",
+        labels: ["security-remediation"],
+      }),
+    ).rejects.toMatchObject({ code: "github_forbidden" })
+    await expect(
+      makeClient(429, { "retry-after": "120" }).findIssueByMarker(requestRow.github_marker),
+    ).rejects.toMatchObject({ code: "github_rate_limited" })
+    await expect(makeClient(500).findIssueByMarker(requestRow.github_marker)).rejects.toMatchObject(
+      { code: "github_http_failed" },
+    )
+  })
 })
 
 describe("SecurityRemediationWorker", () => {
@@ -279,7 +439,6 @@ describe("SecurityRemediationWorker", () => {
     const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
     const worker = new SecurityRemediationWorker(repository as never, client, {
       pollIntervalMs: 60_000,
-      batchSize: 10,
       leaseSeconds: 120,
       logger,
     })
@@ -312,6 +471,7 @@ describe("SecurityRemediationWorker", () => {
     const harness = createHarness()
     const result = await harness.worker.runOnce()
     expect(result).toEqual({ claimed: 1, created: 1, linkedExisting: 0, failed: 0 })
+    expect(harness.claimRequests).toHaveBeenCalledWith(1, 120)
     expect(harness.createIssue).toHaveBeenCalledWith({
       title: requestRow.title,
       body: requestRow.body,
@@ -342,6 +502,55 @@ describe("SecurityRemediationWorker", () => {
     )
   })
 
+  it("logs claim failures without throwing and logs completion failures", async () => {
+    const claimRequests = vi.fn(async () => {
+      throw new Error("claim unavailable")
+    })
+    const completeRequest = vi.fn()
+    const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
+    const worker = new SecurityRemediationWorker(
+      { claimRequests, completeRequest } as never,
+      {
+        configured: true,
+        findIssueByMarker: vi.fn(),
+        createIssue: vi.fn(),
+      },
+      { pollIntervalMs: 60_000, leaseSeconds: 120, logger },
+    )
+    await expect(worker.runOnce()).resolves.toEqual({
+      claimed: 0,
+      created: 0,
+      linkedExisting: 0,
+      failed: 0,
+    })
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "security.remediation_claim_failed" }),
+    )
+
+    const completeFailureHarness = createHarness({
+      createError: new GitHubError("github_rate_limited"),
+    })
+    completeFailureHarness.completeRequest.mockRejectedValue(new Error("complete failed"))
+    await expect(completeFailureHarness.worker.runOnce()).resolves.toEqual({
+      claimed: 1,
+      created: 0,
+      linkedExisting: 0,
+      failed: 1,
+    })
+    expect(completeFailureHarness.logger.error).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: "security.remediation_complete_failed",
+        requestId: REQUEST_ID,
+      }),
+    )
+    expect(completeFailureHarness.logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: "security.remediation_issue_failed",
+        errorCode: "github_rate_limited",
+      }),
+    )
+  })
+
   it("does nothing when the client is unconfigured", async () => {
     const repository = { claimRequests: vi.fn(), completeRequest: vi.fn() }
     const worker = new SecurityRemediationWorker(
@@ -349,7 +558,6 @@ describe("SecurityRemediationWorker", () => {
       new UnconfiguredGitHubRemediationClient(),
       {
         pollIntervalMs: 60_000,
-        batchSize: 10,
         leaseSeconds: 120,
         logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
       },
@@ -475,5 +683,393 @@ describe("SecurityController Phase 7 remediation gating", () => {
       INCIDENT_ID,
       expect.objectContaining({ audience: "control" }),
     )
+  })
+})
+
+describe("Phase 7 configuration fail-closed behavior", () => {
+  const token = "ghp_phase7_secret_token_value"
+
+  it("is disabled for the api role and whenever repository/token are missing or invalid", () => {
+    const apiConfigured = parseSecurityGithubConfig(
+      {
+        SECURITY_GITHUB_REPOSITORY: "Oludammy2030/Hivorr",
+        SECURITY_GITHUB_TOKEN: token,
+      },
+      "api",
+    )
+    expect(apiConfigured.enabled).toBe(false)
+    expect(JSON.stringify(apiConfigured)).not.toContain(token)
+
+    const missingToken = parseSecurityGithubConfig(
+      { SECURITY_GITHUB_REPOSITORY: "Oludammy2030/Hivorr" },
+      "worker",
+    )
+    expect(missingToken.enabled).toBe(false)
+    expect(missingToken.repository).toBeUndefined()
+
+    const invalidRepository = parseSecurityGithubConfig(
+      {
+        SECURITY_GITHUB_REPOSITORY: "not a repo",
+        SECURITY_GITHUB_TOKEN: token,
+      },
+      "worker",
+    )
+    expect(invalidRepository.enabled).toBe(false)
+
+    const invalidToken = parseSecurityGithubConfig(
+      {
+        SECURITY_GITHUB_REPOSITORY: "Oludammy2030/Hivorr",
+        SECURITY_GITHUB_TOKEN: "has space",
+      },
+      "worker",
+    )
+    expect(invalidToken.enabled).toBe(false)
+  })
+
+  it("enables only for a fully valid worker configuration and bounds tuning values", () => {
+    const enabled = parseSecurityGithubConfig(
+      {
+        SECURITY_GITHUB_REPOSITORY: "Oludammy2030/Hivorr",
+        SECURITY_GITHUB_TOKEN: token,
+        SECURITY_GITHUB_POLL_INTERVAL_MS: "120000",
+        SECURITY_GITHUB_REQUEST_TIMEOUT_MS: "5000",
+      },
+      "worker",
+    )
+    expect(enabled).toMatchObject({
+      enabled: true,
+      repository: "Oludammy2030/Hivorr",
+      token,
+      pollIntervalMs: 120000,
+      requestTimeoutMs: 5000,
+    })
+  })
+})
+
+describe("SecurityService Phase 7 remediation foundation", () => {
+  const remediationRow = {
+    id: REQUEST_ID,
+    incident_id: INCIDENT_ID,
+    report_id: REPORT_ID,
+    review_id: REVIEW_ID,
+    dedupe_key: `hivorr-remediation:${INCIDENT_ID}:${REVIEW_ID}`,
+    github_marker: `hivorr-remediation:${INCIDENT_ID}:${REVIEW_ID}`,
+    title: "Security remediation: Denied probing is supported by evidence.",
+    body: "## Security remediation issue\n\nA detailed screened remediation body.",
+    payload_digest: "a".repeat(64),
+    status: "pending",
+    github_issue_number: null,
+    github_issue_url: null,
+    attempts: 0,
+    last_error_code: null,
+    next_attempt_at: NOW,
+    claimed_by: null,
+    claimed_until: null,
+    created_by: USER_ID,
+    created_at: NOW,
+    updated_at: NOW,
+  }
+  const incidentRow = {
+    id: INCIDENT_ID,
+    incident_ref: "INC-20270102-ABCD1234",
+    state: "REVIEW_ACCEPTED",
+    classification_candidate: "authorization",
+    severity_candidate: "high",
+    classification_validated: "authorization",
+    severity_validated: "high",
+  }
+  const bindingRow = {
+    report_id: REPORT_ID,
+    review_id: REVIEW_ID,
+    report,
+    review,
+    decision: "ACCEPTED",
+  }
+  const context = {
+    audience: "control" as const,
+    environment: "staging" as const,
+    ip: "127.0.0.1",
+    userAgent: "vitest",
+    correlationId: "corr-phase7",
+  }
+
+  function remediationServiceHarness(options?: {
+    readonly incident?: typeof incidentRow | null
+    readonly incidentState?: string
+    readonly binding?: typeof bindingRow | null
+    readonly decision?: string
+    readonly report?: InvestigationReportContent
+    readonly review?: OyeReviewContent
+    readonly requestRow?: typeof remediationRow
+    readonly requestError?: { readonly code: string; readonly message: string }
+    readonly retryRow?: typeof remediationRow
+    readonly retryError?: { readonly code: string; readonly message: string }
+    readonly listRows?: readonly (typeof remediationRow)[]
+    readonly attemptRows?: readonly Record<string, unknown>[]
+  }) {
+    const auditCalls: unknown[][] = []
+    const appendEventCalls: unknown[][] = []
+    const queryCalls: { sql: string; values: readonly unknown[] }[] = []
+    const query = vi.fn(async (sql: string, values: readonly unknown[] = []) => {
+      queryCalls.push({ sql, values })
+      if (sql.includes("insert into platform.audit_log")) {
+        auditCalls.push([...values])
+        return { rows: [] }
+      }
+      if (sql.includes("security.get_defensive_rules")) return { rows: [] }
+      if (sql.includes("security.append_event")) {
+        appendEventCalls.push([...values])
+        return { rows: [{ event_id: EVIDENCE_ID, inserted: true }] }
+      }
+      if (sql.includes("from security.request_remediation_issue($1")) {
+        if (options?.requestError) {
+          throw Object.assign(new Error(options.requestError.message), {
+            code: options.requestError.code,
+          })
+        }
+        return { rows: [options?.requestRow ?? remediationRow] }
+      }
+      if (sql.includes("from security.request_remediation_issue_retry($1")) {
+        if (options?.retryError) {
+          throw Object.assign(new Error(options.retryError.message), {
+            code: options.retryError.code,
+          })
+        }
+        return { rows: [options?.retryRow ?? remediationRow] }
+      }
+      if (sql.includes("from security.workflow_transitions t")) {
+        const binding = options?.binding === undefined ? bindingRow : options.binding
+        return {
+          rows: binding
+            ? [
+                {
+                  ...binding,
+                  report: options?.report ?? report,
+                  review: options?.review ?? review,
+                  decision: options?.decision ?? binding.decision,
+                },
+              ]
+            : [],
+        }
+      }
+      if (sql.includes("select id from security.incidents where id = $1")) {
+        return { rows: options?.incident === null ? [] : [{ id: INCIDENT_ID }] }
+      }
+      if (sql.includes("from security.incidents where id = $1")) {
+        if (options?.incident === null) return { rows: [] }
+        return {
+          rows: [
+            {
+              ...(options?.incident ?? incidentRow),
+              state: options?.incidentState ?? (options?.incident ?? incidentRow).state,
+            },
+          ],
+        }
+      }
+      if (sql.includes("from security.remediation_issue_attempts")) {
+        return { rows: options?.attemptRows ?? [] }
+      }
+      if (
+        sql.includes("from security.remediation_issue_requests") &&
+        sql.includes("where incident_id")
+      ) {
+        return { rows: options?.listRows ?? [remediationRow] }
+      }
+      if (sql.includes("from security.remediation_issue_requests where id = $1")) {
+        return { rows: [options?.requestRow ?? remediationRow] }
+      }
+      throw new Error(`unexpected query: ${sql.slice(0, 120)}`)
+    })
+    const transaction = { query, client: { query } }
+    const database = {
+      withTransaction: vi.fn(async (_options: unknown, work: (tx: typeof transaction) => unknown) =>
+        work(transaction),
+      ),
+    } as unknown as DatabaseService
+    return {
+      service: new SecurityService(database, { configured: true } as never, {} as never),
+      auditCalls,
+      appendEventCalls,
+      queryCalls,
+    }
+  }
+
+  it("requests a deterministic screened issue through the definer function, audits and emits an event", async () => {
+    const harness = remediationServiceHarness()
+    const result = await harness.service.requestRemediationIssue(
+      { accountId: ACCOUNT_ID, userId: USER_ID },
+      INCIDENT_ID,
+      context,
+    )
+    expect(result).toMatchObject({
+      id: REQUEST_ID,
+      incidentId: INCIDENT_ID,
+      reportId: REPORT_ID,
+      reviewId: REVIEW_ID,
+      status: "pending",
+      attempts: 0,
+      githubIssueNumber: null,
+      githubIssueUrl: null,
+    })
+    const call = harness.queryCalls.find((entry) =>
+      entry.sql.includes("from security.request_remediation_issue($1"),
+    )
+    expect(call?.values[0]).toBe(USER_ID)
+    expect(call?.values[1]).toBe(INCIDENT_ID)
+    expect(String(call?.values[2])).toMatch(/^Security remediation:/)
+    expect(String(call?.values[3])).toContain(`hivorr-remediation:${INCIDENT_ID}:${REVIEW_ID}`)
+    expect(call?.values[4]).toBe(
+      remediationDigest(String(call?.values[2]), String(call?.values[3])),
+    )
+    expect(harness.auditCalls[0]?.[4]).toBe("security.remediation_issue_requested")
+    expect(harness.auditCalls[0]?.[15]).toBe("admin.security.remediation")
+    expect(harness.appendEventCalls).toHaveLength(1)
+    const event = JSON.parse(String(harness.appendEventCalls[0]?.[0])) as Record<string, unknown>
+    expect(event.eventType).toBe("security.remediation_issue_requested")
+  })
+
+  it("rejects ineligible incidents, missing/unaccepted reviews and sensitive payloads before the DB request", async () => {
+    for (const state of ["DETECTED", "REVIEW_REJECTED", "REVIEW_NEEDS_REVISION"]) {
+      const harness = remediationServiceHarness({ incidentState: state })
+      await expect(
+        harness.service.requestRemediationIssue(
+          { accountId: ACCOUNT_ID, userId: USER_ID },
+          INCIDENT_ID,
+          context,
+        ),
+      ).rejects.toMatchObject({ code: "CONFLICT", statusCode: 409 })
+      expect(
+        harness.queryCalls.some((entry) =>
+          entry.sql.includes("from security.request_remediation_issue($1"),
+        ),
+      ).toBe(false)
+    }
+    for (const binding of [null, { ...bindingRow, decision: "REJECTED" }]) {
+      const harness = remediationServiceHarness({ binding })
+      await expect(
+        harness.service.requestRemediationIssue(
+          { accountId: ACCOUNT_ID, userId: USER_ID },
+          INCIDENT_ID,
+          context,
+        ),
+      ).rejects.toMatchObject({ code: "CONFLICT", statusCode: 409 })
+      expect(
+        harness.queryCalls.some((entry) =>
+          entry.sql.includes("from security.request_remediation_issue($1"),
+        ),
+      ).toBe(false)
+    }
+    const sensitive = remediationServiceHarness({
+      report: { ...report, executiveSummary: "Observed connection from 203.0.113.10." },
+    })
+    await expect(
+      sensitive.service.requestRemediationIssue(
+        { accountId: ACCOUNT_ID, userId: USER_ID },
+        INCIDENT_ID,
+        context,
+      ),
+    ).rejects.toMatchObject({ code: "VALIDATION_FAILED", statusCode: 400 })
+    expect(
+      sensitive.queryCalls.some((entry) =>
+        entry.sql.includes("from security.request_remediation_issue($1"),
+      ),
+    ).toBe(false)
+  })
+
+  it("maps DB payload, retry and permission failures to deterministic API errors", async () => {
+    const sensitive = remediationServiceHarness({
+      requestError: {
+        code: "22023",
+        message: "security_remediation_payload_sensitive",
+      },
+    })
+    await expect(
+      sensitive.service.requestRemediationIssue(
+        { accountId: ACCOUNT_ID, userId: USER_ID },
+        INCIDENT_ID,
+        context,
+      ),
+    ).rejects.toMatchObject({ code: "VALIDATION_FAILED", statusCode: 400 })
+    const retryCap = remediationServiceHarness({
+      retryError: {
+        code: "23514",
+        message: "security_remediation_retry_not_allowed",
+      },
+    })
+    await expect(
+      retryCap.service.retryRemediationIssue(
+        { accountId: ACCOUNT_ID, userId: USER_ID },
+        REQUEST_ID,
+        context,
+      ),
+    ).rejects.toMatchObject({ code: "CONFLICT", statusCode: 409 })
+    const forbidden = remediationServiceHarness({
+      requestError: { code: "42501", message: "security_remediation_forbidden" },
+    })
+    await expect(
+      forbidden.service.requestRemediationIssue(
+        { accountId: ACCOUNT_ID, userId: USER_ID },
+        INCIDENT_ID,
+        context,
+      ),
+    ).rejects.toMatchObject({ code: "FORBIDDEN", statusCode: 403 })
+  })
+
+  it("lists requests, reads one request with attempts and retries pending/failed requests with audit/event", async () => {
+    const harness = remediationServiceHarness({
+      attemptRows: [
+        {
+          id: EVIDENCE_ID,
+          request_id: REQUEST_ID,
+          attempt: 1,
+          outcome: "failed",
+          github_issue_number: null,
+          github_issue_url: null,
+          error_code: "github_timeout",
+          actor_kind: "worker",
+          worker_id: "phase7-worker",
+          recorded_at: NOW,
+        },
+      ],
+    })
+    const listed = await harness.service.listRemediationIssues(
+      { accountId: ACCOUNT_ID, userId: USER_ID },
+      INCIDENT_ID,
+      context,
+    )
+    expect(listed).toMatchObject({
+      incidentId: INCIDENT_ID,
+      requests: [{ id: REQUEST_ID, incidentId: INCIDENT_ID }],
+    })
+    const detail = await harness.service.getRemediationIssue(
+      { accountId: ACCOUNT_ID, userId: USER_ID },
+      REQUEST_ID,
+      context,
+    )
+    expect(detail.request).toMatchObject({ id: REQUEST_ID })
+    expect(detail.attempts).toEqual([
+      expect.objectContaining({
+        attempt: 1,
+        outcome: "failed",
+        errorCode: "github_timeout",
+        workerId: "phase7-worker",
+      }),
+    ])
+    const retried = await harness.service.retryRemediationIssue(
+      { accountId: ACCOUNT_ID, userId: USER_ID },
+      REQUEST_ID,
+      context,
+    )
+    expect(retried).toMatchObject({ id: REQUEST_ID, status: "pending" })
+    expect(harness.auditCalls.map((call) => call[4])).toEqual([
+      "security.remediation_issues_read",
+      "security.remediation_issue_read",
+      "security.remediation_issue_retry_requested",
+    ])
+    expect(
+      harness.appendEventCalls.some((call) =>
+        String(call[0]).includes("security.remediation_issue_retry_requested"),
+      ),
+    ).toBe(true)
   })
 })

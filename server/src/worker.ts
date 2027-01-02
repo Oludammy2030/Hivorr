@@ -257,7 +257,6 @@ async function bootstrap(): Promise<void> {
           }),
           {
             pollIntervalMs: config.securityGithub.pollIntervalMs,
-            batchSize: config.worker.batchSize,
             leaseSeconds: Math.max(
               60,
               Math.ceil((config.securityGithub.requestTimeoutMs * 2 + 30_000) / 1000),

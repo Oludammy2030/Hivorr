@@ -1389,11 +1389,17 @@ visibility. A separate fixed-origin (`https://api.github.com`) least-privilege G
 adapter supports only marker issue search and issue creation for the configured Hivorr repository;
 it is separate from the read-only Engineering release-evidence GitHub client and its token, refuses
 redirects, bounds responses/errors and exposes no issue edit/close/comment or PR/code/merge/deploy/
-settings operation. The security remediation worker runs only when separate
-`SECURITY_GITHUB_REPOSITORY`/`SECURITY_GITHUB_TOKEN` (worker-only, minimum `issues: write` +
-`metadata: read`) are configured and otherwise remains disabled/fail-closed; search-before-create
-and immutable attempt history prevent duplicate issues and preserve failure visibility. Workflow
-status/state is never changed by GitHub responses or issue closure. Control-only API:
+settings operation. Search failures (`incomplete_results`) fail closed and trigger a labelled
+repository-issue fallback lookup before any create. The security remediation worker runs only when
+separate `SECURITY_GITHUB_REPOSITORY`/`SECURITY_GITHUB_TOKEN` (worker-only, minimum `issues: write`
++ `metadata: read`) are configured and otherwise remains disabled/fail-closed; search-before-create,
+one-request-per-lease claiming, expired-lease attempt settlement and immutable attempt history
+prevent duplicate issues and preserve failure visibility. Workflow status/state is never changed by
+GitHub responses or issue closure. Sensitive-value screening is a deterministic pattern-based
+defence (secrets, raw IPv4, emails, bearer/basic credentials) over server-built bounded template
+content, not a general DLP guarantee; direct Supabase Data API exposure for `hivorr_api` remains
+disabled by platform policy, so select-only grants and RLS are defence-in-depth rather than a
+public API boundary. Control-only API:
 `POST/GET /v1/control/security/incidents/{id}/remediation-issues`,
 `GET /v1/control/security/remediation-issues/{issueId}` and
 `POST /v1/control/security/remediation-issues/{issueId}/retry` (reads require

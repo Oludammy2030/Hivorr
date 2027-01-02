@@ -22616,15 +22616,17 @@ try {
       securityManagerAccountId,
       securityManagerId,
     ])
+    const phase7Marker = `hivorr-remediation:${acceptedIncidentId}:${acceptedReviewId}`
+    const phase7DigestFor = async (title, body) =>
+      (
+        await testClient.query(
+          "select encode(sha256(convert_to($1 || E'\\n' || $2, 'UTF8')), 'hex') as digest",
+          [title, body],
+        )
+      ).rows[0]?.digest
     const phase7Title = "Security remediation: Phase 7 DB probe"
-    const phase7Body =
-      "## Security remediation issue\n\nDeterministic Phase 7 remediation probe body for an accepted incident."
-    const phase7Digest = (
-      await testClient.query(
-        "select encode(sha256(convert_to($1 || E'\\n' || $2, 'UTF8')), 'hex') as digest",
-        [phase7Title, phase7Body],
-      )
-    ).rows[0]?.digest
+    const phase7Body = `## Security remediation issue\n\nDeterministic Phase 7 remediation probe body for an accepted incident.\n\n<!-- ${phase7Marker} -->`
+    const phase7Digest = await phase7DigestFor(phase7Title, phase7Body)
     const phase7Request = await testClient.query(
       "select * from security.request_remediation_issue($1, $2, $3, $4, $5)",
       [securityManagerId, acceptedIncidentId, phase7Title, phase7Body, phase7Digest],
@@ -22636,8 +22638,7 @@ try {
         phase7Request.rows[0]?.attempts === 0 &&
         phase7Request.rows[0]?.report_id === acceptedReportId &&
         phase7Request.rows[0]?.review_id === acceptedReviewId &&
-        phase7Request.rows[0]?.github_marker ===
-          `hivorr-remediation:${acceptedIncidentId}:${acceptedReviewId}`,
+        phase7Request.rows[0]?.github_marker === phase7Marker,
       "Phase 7 creates a pending remediation issue request bound to the accepted report/review",
     )
     const phase7Duplicate = await testClient.query(
@@ -22648,14 +22649,15 @@ try {
       phase7Duplicate.rows[0]?.id === phase7RequestId,
       "Phase 7 remediation issue request creation is idempotent per incident/review",
     )
+    const phase7SensitiveBody = `Sensitive raw 203.0.113.10 body text.\n\n<!-- ${phase7Marker} -->`
     await expectDbSqlState(
       "select * from security.request_remediation_issue($1, $2, $3, $4, $5)",
       [
         securityManagerId,
         acceptedIncidentId,
         phase7Title,
-        "Sensitive raw 203.0.113.10 body text.",
-        phase7Digest,
+        phase7SensitiveBody,
+        await phase7DigestFor(phase7Title, phase7SensitiveBody),
       ],
       "22023",
       "Phase 7 rejects sensitive values in remediation issue payload",
@@ -22665,6 +22667,45 @@ try {
       [securityManagerId, acceptedIncidentId, phase7Title, phase7Body, "b".repeat(64)],
       "22023",
       "Phase 7 rejects a remediation payload digest mismatch",
+    )
+    const phase7BadTitle = "Arbitrary remediation title"
+    await expectDbSqlState(
+      "select * from security.request_remediation_issue($1, $2, $3, $4, $5)",
+      [
+        securityManagerId,
+        acceptedIncidentId,
+        phase7BadTitle,
+        phase7Body,
+        await phase7DigestFor(phase7BadTitle, phase7Body),
+      ],
+      "22023",
+      "Phase 7 requires the approved remediation title prefix",
+    )
+    const phase7UnmarkedBody = "## Security remediation issue\n\nBody without the bound marker."
+    await expectDbSqlState(
+      "select * from security.request_remediation_issue($1, $2, $3, $4, $5)",
+      [
+        securityManagerId,
+        acceptedIncidentId,
+        phase7Title,
+        phase7UnmarkedBody,
+        await phase7DigestFor(phase7Title, phase7UnmarkedBody),
+      ],
+      "22023",
+      "Phase 7 requires the bound remediation marker in the issue body",
+    )
+    const phase7EmbeddedMarkerBody = `${phase7Body}\n\n<!-- hivorr-remediation:another:marker -->`
+    await expectDbSqlState(
+      "select * from security.request_remediation_issue($1, $2, $3, $4, $5)",
+      [
+        securityManagerId,
+        acceptedIncidentId,
+        phase7Title,
+        phase7EmbeddedMarkerBody,
+        await phase7DigestFor(phase7Title, phase7EmbeddedMarkerBody),
+      ],
+      "22023",
+      "Phase 7 rejects embedded remediation markers",
     )
     await expectDbSqlState(
       "select * from security.request_remediation_issue($1, $2, $3, $4, $5)",
@@ -22725,13 +22766,238 @@ try {
         phase7Attempts.rows[0]?.actor_kind === "worker",
       "Phase 7 completion appends one immutable attempt row",
     )
+    const phase7CreatedEvents = await testClient.query(
+      "select count(*)::int as count from security.events where metadata->>'requestId' = $1 and event_type = 'security.remediation_issue_created'",
+      [phase7RequestId],
+    )
+    assert(
+      phase7CreatedEvents.rows[0].count === 1,
+      "Phase 7 worker completion appends a security remediation event",
+    )
+
+    const phase7RetryMarker = `hivorr-remediation:retry-probe:${acceptedIncidentId}`
+    const phase7RetryTitle = "Security remediation: Retry and lease probe"
+    const phase7RetryBody = `## Security remediation issue\n\nRetry probe body.\n\n<!-- ${phase7RetryMarker} -->`
+    const phase7RetryInsert = await testClient.query(
+      `insert into security.remediation_issue_requests
+         (incident_id, report_id, review_id, dedupe_key, github_marker, title, body,
+          payload_digest, created_by)
+       values ($1, $2, $3, 'phase7-retry-probe', $4, $5, $6, $7, $8)
+       returning id`,
+      [
+        acceptedIncidentId,
+        acceptedReportId,
+        acceptedReviewId,
+        phase7RetryMarker,
+        phase7RetryTitle,
+        phase7RetryBody,
+        "c".repeat(64),
+        securityManagerId,
+      ],
+    )
+    const phase7RetryId = phase7RetryInsert.rows[0]?.id
+    assert(typeof phase7RetryId === "string", "Phase 7 retry probe row inserted")
+    await testClient.query("set local role hivorr_worker")
+    const phase7RetryClaim = await testClient.query(
+      "select * from security.claim_remediation_issue_requests($1, $2, $3)",
+      ["phase7-worker", 50, 60],
+    )
+    assert(
+      phase7RetryClaim.rows.some((row) => row.id === phase7RetryId),
+      "Phase 7 retry probe request claimed by worker",
+    )
+    await expectDbSqlState(
+      "select * from security.complete_remediation_issue_attempt($1, $2, 'created', $3, $4, null)",
+      ["phase7-worker", phase7RetryId, 5001, "https://evil.example/not-a-github-issue"],
+      "22023",
+      "Phase 7 rejects non-canonical GitHub issue URLs",
+    )
+    const phase7RetryFail = await testClient.query(
+      "select * from security.complete_remediation_issue_attempt($1, $2, 'failed', null, null, $3)",
+      ["phase7-worker", phase7RetryId, "github_timeout"],
+    )
+    assert(
+      phase7RetryFail.rows[0]?.status === "pending" &&
+        phase7RetryFail.rows[0]?.attempts === 1 &&
+        phase7RetryFail.rows[0]?.last_error_code === "github_timeout" &&
+        new Date(phase7RetryFail.rows[0]?.next_attempt_at).getTime() > Date.now(),
+      "Phase 7 failed worker attempt records backoff and keeps pending through attempt 4",
+    )
+    await expectDbSqlState(
+      "select * from security.complete_remediation_issue_attempt($1, $2, 'failed', null, null, 'github_timeout')",
+      ["other-worker", phase7RetryId],
+      "23514",
+      "Phase 7 wrong worker cannot complete a claimed remediation attempt",
+    )
+    await testClient.query("reset role")
+    await testClient.query(
+      `update security.remediation_issue_requests
+          set status = 'claimed',
+              claimed_by = 'phase7-worker',
+              claimed_until = now() - interval '1 second'
+        where id = $1`,
+      [phase7RetryId],
+    )
+    await testClient.query("set local role hivorr_worker")
+    const phase7LeaseClaim = await testClient.query(
+      "select * from security.claim_remediation_issue_requests($1, $2, $3)",
+      ["phase7-worker", 50, 60],
+    )
+    assert(
+      !phase7LeaseClaim.rows.some((row) => row.id === phase7RetryId),
+      "Phase 7 expired lease is settled rather than immediately re-claimed",
+    )
+    await testClient.query("reset role")
+    const phase7LeaseRow = await testClient.query(
+      "select * from security.remediation_issue_requests where id = $1",
+      [phase7RetryId],
+    )
+    assert(
+      phase7LeaseRow.rows[0]?.status === "pending" &&
+        phase7LeaseRow.rows[0]?.attempts === 2 &&
+        phase7LeaseRow.rows[0]?.last_error_code === "worker_lease_expired" &&
+        new Date(phase7LeaseRow.rows[0]?.next_attempt_at).getTime() > Date.now(),
+      "Phase 7 expired lease consumes an attempt, records backoff and clears the claim",
+    )
+    const phase7RetryAttempts = await testClient.query(
+      "select attempt, outcome, error_code from security.remediation_issue_attempts where request_id = $1 order by attempt",
+      [phase7RetryId],
+    )
+    assert(
+      phase7RetryAttempts.rowCount === 2 &&
+        phase7RetryAttempts.rows[0]?.error_code === "github_timeout" &&
+        phase7RetryAttempts.rows[1]?.attempt === 2 &&
+        phase7RetryAttempts.rows[1]?.outcome === "failed" &&
+        phase7RetryAttempts.rows[1]?.error_code === "worker_lease_expired",
+      "Phase 7 expired lease appends an immutable failed attempt",
+    )
+    const phase7RetryEvents = await testClient.query(
+      "select event_type from security.events where metadata->>'requestId' = $1 order by event_type",
+      [phase7RetryId],
+    )
+    assert(
+      phase7RetryEvents.rows.some(
+        (row) => row.event_type === "security.remediation_issue_failed",
+      ) &&
+        phase7RetryEvents.rows.some(
+          (row) => row.event_type === "security.remediation_issue_lease_expired",
+        ),
+      "Phase 7 worker failures and expired leases append security events",
+    )
+    await testClient.query(
+      `update security.remediation_issue_requests
+          set status = 'failed',
+              attempts = 4,
+              last_error_code = 'phase7_probe_failure',
+              claimed_by = null,
+              claimed_until = null,
+              next_attempt_at = now()
+        where id = $1`,
+      [phase7RetryId],
+    )
+    await testClient.query("set local role hivorr_api")
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityManagerAccountId,
+      securityManagerId,
+    ])
+    const phase7RetryAllowed = await testClient.query(
+      "select * from security.request_remediation_issue_retry($1, $2)",
+      [securityManagerId, phase7RetryId],
+    )
+    assert(
+      phase7RetryAllowed.rows[0]?.status === "pending" &&
+        phase7RetryAllowed.rows[0]?.attempts === 4 &&
+        phase7RetryAllowed.rows[0]?.last_error_code === null,
+      "Phase 7 manual retry requeues a failed request while preserving attempts",
+    )
+    await expectDbSqlState(
+      "select * from security.request_remediation_issue_retry($1, $2)",
+      [securityManagerId, phase7RetryId],
+      "23514",
+      "Phase 7 retry rejects already-pending requests",
+    )
+    await testClient.query("reset role")
+    await testClient.query("set local role hivorr_worker")
+    const phase7FifthClaim = await testClient.query(
+      "select * from security.claim_remediation_issue_requests($1, $2, $3)",
+      ["phase7-worker", 50, 60],
+    )
+    assert(
+      phase7FifthClaim.rows.some((row) => row.id === phase7RetryId),
+      "Phase 7 requeued request can be claimed for its fifth attempt",
+    )
+    const phase7FifthFail = await testClient.query(
+      "select * from security.complete_remediation_issue_attempt($1, $2, 'failed', null, null, $3)",
+      ["phase7-worker", phase7RetryId, "github_rate_limited"],
+    )
+    assert(
+      phase7FifthFail.rows[0]?.status === "failed" &&
+        phase7FifthFail.rows[0]?.attempts === 5 &&
+        phase7FifthFail.rows[0]?.last_error_code === "github_rate_limited",
+      "Phase 7 fifth failed attempt marks the request failed visibly",
+    )
+    await testClient.query("reset role")
+    await testClient.query("set local role hivorr_api")
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityManagerAccountId,
+      securityManagerId,
+    ])
+    const phase7ManualRetryAfterFifth = await testClient.query(
+      "select * from security.request_remediation_issue_retry($1, $2)",
+      [securityManagerId, phase7RetryId],
+    )
+    assert(
+      phase7ManualRetryAfterFifth.rows[0]?.status === "pending" &&
+        phase7ManualRetryAfterFifth.rows[0]?.attempts === 5,
+      "Phase 7 manual retry requeues a failed request after automatic retries are exhausted",
+    )
+    await testClient.query("reset role")
+    await testClient.query(
+      `update security.remediation_issue_requests
+          set status = 'failed',
+              attempts = 20,
+              last_error_code = 'phase7_attempt_cap',
+              next_attempt_at = now()
+        where id = $1`,
+      [phase7RetryId],
+    )
+    await testClient.query("set local role hivorr_api")
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityManagerAccountId,
+      securityManagerId,
+    ])
+    await expectDbSqlState(
+      "select * from security.request_remediation_issue_retry($1, $2)",
+      [securityManagerId, phase7RetryId],
+      "23514",
+      "Phase 7 retry rejects requests at the attempt cap",
+    )
+    await testClient.query("reset role")
+    await testClient.query(
+      "update security.remediation_issue_requests set status = 'pending', next_attempt_at = now() where id = $1",
+      [phase7RetryId],
+    )
+    await testClient.query("set local role hivorr_worker")
+    const phase7CapClaim = await testClient.query(
+      "select * from security.claim_remediation_issue_requests($1, $2, $3)",
+      ["phase7-worker", 50, 60],
+    )
+    assert(
+      !phase7CapClaim.rows.some((row) => row.id === phase7RetryId),
+      "Phase 7 claim skips requests at the attempt cap",
+    )
+    await testClient.query("reset role")
+    await testClient.query("set local role hivorr_api")
+    await testClient.query("select platform.set_identity_context($1, $2)", [
+      securityReaderAccountId,
+      securityReaderId,
+    ])
     await expectDbSqlState(
       "select * from security.request_remediation_issue_retry($1, $2)",
       [securityManagerId, phase7RequestId],
       "42501",
       "Phase 7 retry requires matching actor context",
     )
-    await testClient.query("set local role hivorr_api")
     await testClient.query("select platform.set_identity_context($1, $2)", [
       securityManagerAccountId,
       securityManagerId,

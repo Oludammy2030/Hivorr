@@ -167,14 +167,14 @@ export class HttpGitHubRemediationClient implements GitHubRemediationClient {
         }
       }
       throw new GitHubError(
-        response.status === 403
-          ? "github_forbidden"
-          : response.status === 404
-            ? "github_not_found"
-            : response.status === 422
-              ? "github_validation_failed"
-              : response.status === 429 || retryAfterSeconds !== undefined
-                ? "github_rate_limited"
+        response.status === 429 || retryAfterSeconds !== undefined
+          ? "github_rate_limited"
+          : response.status === 403
+            ? "github_forbidden"
+            : response.status === 404
+              ? "github_not_found"
+              : response.status === 422
+                ? "github_validation_failed"
                 : "github_http_failed",
         retryAfterSeconds,
       )
@@ -199,7 +199,21 @@ export class HttpGitHubRemediationClient implements GitHubRemediationClient {
     if (!isRecord(raw) || !Array.isArray(raw.items)) {
       throw new GitHubError("github_response_invalid")
     }
+    if (raw.incomplete_results === true) {
+      throw new GitHubError("github_search_incomplete")
+    }
     for (const item of raw.items) {
+      const issue = mapIssue(item)
+      if (issue && issue.body.includes(marker)) return issue
+    }
+    // Search is eventually consistent; check the labelled repository issues
+    // directly before deciding no issue exists.
+    const listed = await this.request(
+      "GET",
+      `/repos/${this.repository}/issues?labels=security-remediation&state=all&per_page=100`,
+    )
+    if (!Array.isArray(listed)) throw new GitHubError("github_response_invalid")
+    for (const item of listed) {
       const issue = mapIssue(item)
       if (issue && issue.body.includes(marker)) return issue
     }

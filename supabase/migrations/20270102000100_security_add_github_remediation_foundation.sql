@@ -37,7 +37,7 @@ create table security.remediation_issue_requests (
       github_issue_url is null
       or (
         length(github_issue_url) between 20 and 500
-        and github_issue_url ~ '^https://github\.com/'
+        and github_issue_url ~ '^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/issues/[0-9]+$'
         and github_issue_url !~ '[[:cntrl:]]'
       )
     ),
@@ -77,7 +77,10 @@ create table security.remediation_issue_attempts (
   github_issue_url text
     check (
       github_issue_url is null
-      or (length(github_issue_url) between 20 and 500 and github_issue_url ~ '^https://github\.com/')
+      or (
+        length(github_issue_url) between 20 and 500
+        and github_issue_url ~ '^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/issues/[0-9]+$'
+      )
     ),
   error_code text
     check (error_code is null or (length(error_code) between 1 and 100 and error_code !~ '[[:cntrl:]]')),
@@ -297,6 +300,12 @@ begin
 
   v_marker := 'hivorr-remediation:' || p_incident_id::text || ':' || v_review_id::text;
   v_dedupe := v_marker;
+  if v_title not like 'Security remediation:%'
+     or v_title like '%hivorr-remediation:%'
+     or position(v_marker in v_body) = 0
+     or replace(v_body, v_marker, '') like '%hivorr-remediation:%' then
+    raise exception 'security_remediation_payload_invalid' using errcode = '22023';
+  end if;
   select * into v_request
     from security.remediation_issue_requests q
    where q.dedupe_key = v_dedupe;
@@ -351,13 +360,14 @@ begin
   if not found then
     raise exception 'security_remediation_request_not_found' using errcode = 'P0002';
   end if;
-  if v_request.status not in ('failed', 'pending') then
+  if v_request.status <> 'failed' or v_request.attempts >= 20 then
     raise exception 'security_remediation_retry_not_allowed' using errcode = '23514';
   end if;
   update security.remediation_issue_requests q
      set status = 'pending',
          claimed_by = null,
          claimed_until = null,
+         last_error_code = null,
          next_attempt_at = now(),
          updated_at = now()
    where q.id = p_request_id;
@@ -383,6 +393,9 @@ set search_path = ''
 as $$
 declare
   v_worker text := btrim(coalesce(p_worker_id, ''));
+  v_expired record;
+  v_attempt integer;
+  v_next_attempt_at timestamptz;
 begin
   if length(v_worker) not between 1 and 200 or v_worker ~ '[[:cntrl:]]' then
     raise exception 'security_remediation_worker_invalid' using errcode = '22023';
@@ -393,12 +406,76 @@ begin
   if p_lease_seconds is null or p_lease_seconds not between 5 and 3600 then
     raise exception 'security_remediation_lease_invalid' using errcode = '22023';
   end if;
+
+  -- A lease that expired without completion is a failed attempt: consume an
+  -- attempt, record the immutable failure, apply backoff and fail visibly once
+  -- the automatic retry bound is reached. Never silently re-lease unbounded.
+  for v_expired in
+    select q.id, q.attempts
+      from security.remediation_issue_requests q
+     where q.status = 'claimed'
+       and q.claimed_until <= now()
+     order by q.claimed_until asc, q.id asc
+     for update skip locked
+     limit 50
+  loop
+    v_attempt := v_expired.attempts + 1;
+    if v_attempt > 20 then
+      update security.remediation_issue_requests q
+         set status = 'failed',
+             last_error_code = 'security_remediation_attempts_exhausted',
+             claimed_by = null,
+             claimed_until = null,
+             updated_at = now()
+       where q.id = v_expired.id;
+    else
+      insert into security.remediation_issue_attempts
+        (request_id, attempt, outcome, github_issue_number, github_issue_url,
+         error_code, actor_kind, worker_id)
+      values
+        (v_expired.id, v_attempt, 'failed', null, null,
+         'worker_lease_expired', 'worker', v_worker);
+      v_next_attempt_at := now() + make_interval(
+        secs => least(3600, (15 * power(2, least(v_attempt, 5)))::integer)
+      );
+      update security.remediation_issue_requests q
+         set status = case when v_attempt < 5 then 'pending' else 'failed' end,
+             attempts = v_attempt,
+             last_error_code = 'worker_lease_expired',
+             next_attempt_at = v_next_attempt_at,
+             claimed_by = null,
+             claimed_until = null,
+             updated_at = now()
+       where q.id = v_expired.id;
+      perform security.append_event(jsonb_build_object(
+        'eventSource', 'worker',
+        'eventType', 'security.remediation_issue_lease_expired',
+        'category', 'data_access',
+        'severity', 'low',
+        'classification', 'internal',
+        'authResult', 'not_applicable',
+        'defensiveAction', 'none',
+        'defensiveResult', 'not_applicable',
+        'metadata', jsonb_build_object(
+          'requestId', v_expired.id,
+          'attempt', v_attempt,
+          'errorCode', 'worker_lease_expired'
+        ),
+        'dedupeFingerprint', encode(sha256(convert_to(
+          'security.remediation_issue_attempt:' || v_expired.id::text || ':' || v_attempt::text,
+          'UTF8'
+        )), 'hex')
+      ));
+    end if;
+  end loop;
+
   return query
     with picked as (
       select q.id
         from security.remediation_issue_requests q
-       where (q.status = 'pending' and q.next_attempt_at <= now())
-          or (q.status = 'claimed' and q.claimed_until <= now())
+       where q.status = 'pending'
+         and q.attempts < 20
+         and q.next_attempt_at <= now()
        order by q.created_at asc, q.id asc
        for update skip locked
        limit p_limit
@@ -415,7 +492,7 @@ end;
 $$;
 
 comment on function security.claim_remediation_issue_requests(text, integer, integer) is
-  'Claims a bounded batch of pending or lease-expired remediation issue requests for a restricted worker using SKIP LOCKED leases; execute granted only to hivorr_worker.';
+  'Settles expired remediation issue leases as bounded failed attempts with backoff, then claims pending due remediation issue requests for a restricted worker using SKIP LOCKED leases; execute granted only to hivorr_worker.';
 
 revoke all on function security.claim_remediation_issue_requests(text, integer, integer) from public;
 grant execute on function security.claim_remediation_issue_requests(text, integer, integer) to hivorr_worker;
@@ -464,7 +541,7 @@ begin
     if p_issue_number is null or p_issue_number < 1
        or p_issue_url is null
        or length(p_issue_url) not between 20 and 500
-       or p_issue_url !~ '^https://github\.com/'
+       or p_issue_url !~ '^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/issues/[0-9]+$'
        or p_issue_url ~ '[[:cntrl:]]'
        or p_error_code is not null then
       raise exception 'security_remediation_result_invalid' using errcode = '22023';
@@ -505,6 +582,33 @@ begin
          claimed_until = null,
          updated_at = now()
    where q.id = p_request_id;
+
+  perform security.append_event(jsonb_build_object(
+    'eventSource', 'worker',
+    'eventType', case p_outcome
+      when 'created' then 'security.remediation_issue_created'
+      when 'linked_existing' then 'security.remediation_issue_linked'
+      else 'security.remediation_issue_failed'
+    end,
+    'category', 'data_access',
+    'severity', case when p_outcome = 'failed' then 'low' else 'informational' end,
+    'classification', 'internal',
+    'authResult', 'not_applicable',
+    'defensiveAction', 'none',
+    'defensiveResult', 'not_applicable',
+    'metadata', jsonb_build_object(
+      'requestId', p_request_id,
+      'incidentId', v_request.incident_id,
+      'attempt', v_attempt,
+      'outcome', p_outcome,
+      'issueNumber', case when p_outcome <> 'failed' then p_issue_number else null end,
+      'errorCode', case when p_outcome = 'failed' then btrim(p_error_code) else null end
+    ),
+    'dedupeFingerprint', encode(sha256(convert_to(
+      'security.remediation_issue_attempt:' || p_request_id::text || ':' || v_attempt::text,
+      'UTF8'
+    )), 'hex')
+  ));
 
   return query select * from security.remediation_issue_requests q where q.id = p_request_id;
 end;

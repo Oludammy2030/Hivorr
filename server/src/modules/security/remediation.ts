@@ -117,22 +117,22 @@ export function buildRemediationIssuePayload(input: {
   const validatedFindings =
     input.review.validatedFindings.length > 0
       ? input.review.validatedFindings
-          .slice(0, 5)
+          .slice(0, 3)
           .map(
             (finding, index) =>
-              `${index + 1}. ${oneLine(finding.statement, 250)} (evidence: ${finding.evidenceRefs.slice(0, 5).join(", ")})`,
+              `${index + 1}. ${oneLine(finding.statement, 200)} (evidence: ${finding.evidenceRefs.slice(0, 3).join(", ")})`,
           )
           .join("\n")
       : "- No additional validated findings were listed by the reviewer."
   const remediationRecommendations =
     input.report.remediationRecommendations.length > 0
-      ? boundedList(input.report.remediationRecommendations, 5, 220)
+      ? boundedList(input.report.remediationRecommendations, 4, 200)
           .map((item, index) => `${index + 1}. ${item}`)
           .join("\n")
       : "- No specific remediation recommendation was recorded in the report."
   const outstandingQuestions =
     input.report.outstandingQuestions.length > 0
-      ? boundedList(input.report.outstandingQuestions, 3, 180)
+      ? boundedList(input.report.outstandingQuestions, 2, 150)
           .map((item, index) => `${index + 1}. ${item}`)
           .join("\n")
       : "- None recorded."
@@ -154,22 +154,22 @@ export function buildRemediationIssuePayload(input: {
     `- Severity: ${input.validatedSeverity ?? input.severity}${input.validatedSeverity ? " (validated)" : " (candidate)"}`,
     ``,
     `### Problem`,
-    oneLine(input.report.executiveSummary, 1000),
+    oneLine(input.report.executiveSummary, 800),
     ``,
     `### Validated findings`,
     validatedFindings,
     ``,
     `### Reviewer summary`,
-    oneLine(input.review.summary, 1000),
+    oneLine(input.review.summary, 800),
     ``,
     `### Defensive assessment`,
-    oneLine(input.report.defensiveAssessment, 700),
+    oneLine(input.report.defensiveAssessment, 500),
     ``,
     `### Impact assessment`,
-    oneLine(input.report.impactAssessment, 700),
+    oneLine(input.report.impactAssessment, 500),
     ``,
     `### Root cause`,
-    oneLine(input.report.rootCause.description, 500),
+    oneLine(input.report.rootCause.description, 400),
     ``,
     `### Remediation recommendations`,
     remediationRecommendations,
@@ -204,6 +204,16 @@ export function remediationPayloadSemanticError(payload: {
   }
   if (payload.body.length < 10 || payload.body.length > 8000) {
     return "The remediation issue body must be between 10 and 8000 characters."
+  }
+  if (payload.title.includes("hivorr-remediation:")) {
+    return "The remediation issue title must not contain a remediation marker."
+  }
+  const markerOccurrences = payload.body.split("hivorr-remediation:").length - 1
+  if (markerOccurrences > 1) {
+    return "The remediation issue body must not contain embedded remediation markers."
+  }
+  if (!payload.title.startsWith("Security remediation:")) {
+    return "The remediation issue title must use the approved remediation template."
   }
   const titleProblem = securitySensitiveValueError(payload.title)
   if (titleProblem) return titleProblem
