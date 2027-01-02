@@ -22898,6 +22898,12 @@ try {
       "Phase 7 rejects non-canonical GitHub issue URLs",
     )
     await expectDbSqlState(
+      "select * from security.complete_remediation_issue_attempt($1, $2, 'created', $3, $4, null)",
+      ["phase7-worker", phase7RetryId, 5001, "https://github.com/Oludammy2030/../issues/1"],
+      "22023",
+      "Phase 7 rejects dot-segment GitHub issue URLs",
+    )
+    await expectDbSqlState(
       "select * from security.complete_remediation_issue_attempt($1, $2, 'created', $3, $4, 'github_timeout')",
       ["phase7-worker", phase7RetryId, 5001, "https://github.com/Oludammy2030/Hivorr/issues/5001"],
       "22023",

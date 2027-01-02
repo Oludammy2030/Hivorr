@@ -171,6 +171,12 @@ describe("Phase 7 GitHub remediation payload", () => {
         body: `Body with ${requestRow.github_marker} and <!-- ${requestRow.github_marker} --> embedded.`,
       }),
     ).toContain("embedded remediation markers")
+    expect(
+      remediationPayloadSemanticError({
+        title: "Security remediation: valid title",
+        body: "A valid remediation body without any marker text.",
+      }),
+    ).toContain("must include the remediation marker")
   })
 
   it("bounds the generated payload within 8000 characters for maximum-size report and review content", () => {
@@ -462,8 +468,70 @@ describe("GitHub remediation adapter", () => {
     const found = await fallbackClient.findIssueByMarker(requestRow.github_marker)
     expect(found).toMatchObject({ number: 91 })
     expect(urls[1]).toBe(
-      "https://api.github.com/repos/Oludammy2030/Hivorr/issues?labels=security-remediation&state=all&per_page=100",
+      "https://api.github.com/repos/Oludammy2030/Hivorr/issues?labels=security-remediation&state=all&per_page=100&page=1",
     )
+  })
+
+  it("paginates the labelled fallback across bounded pages and matches configured repository case-insensitively", async () => {
+    const urls: string[] = []
+    const fullPage = Array.from({ length: 100 }, (_, index) => ({
+      number: index + 1,
+      title: `Other issue ${index + 1}`,
+      html_url: `https://github.com/Oludammy2030/Hivorr/issues/${index + 1}`,
+      state: "open",
+      body: "no marker here",
+    }))
+    const paginatedClient = new HttpGitHubRemediationClient({
+      token: "token",
+      repository: "Oludammy2030/Hivorr",
+      timeoutMs: 1000,
+      fetchImpl: (async (url: unknown) => {
+        urls.push(String(url))
+        if (String(url).includes("/search/issues")) return jsonResponse({ items: [] })
+        if (String(url).endsWith("page=1")) return jsonResponse(fullPage)
+        return jsonResponse([
+          {
+            number: 500,
+            title: "Found on page two",
+            html_url: "https://github.com/Oludammy2030/Hivorr/issues/500",
+            state: "open",
+            body: `<!-- ${requestRow.github_marker} -->`,
+          },
+        ])
+      }) as typeof fetch,
+    })
+    await expect(
+      paginatedClient.findIssueByMarker(requestRow.github_marker),
+    ).resolves.toMatchObject({ number: 500 })
+    expect(urls.filter((url) => url.includes("/repos/"))).toEqual([
+      "https://api.github.com/repos/Oludammy2030/Hivorr/issues?labels=security-remediation&state=all&per_page=100&page=1",
+      "https://api.github.com/repos/Oludammy2030/Hivorr/issues?labels=security-remediation&state=all&per_page=100&page=2",
+    ])
+
+    const caseClient = new HttpGitHubRemediationClient({
+      token: "token",
+      repository: "oludammy2030/hivorr",
+      timeoutMs: 1000,
+      fetchImpl: (async (url: unknown) => {
+        if (String(url).includes("/search/issues")) {
+          return jsonResponse({
+            items: [
+              {
+                number: 7,
+                title: "Case-insensitive repository match",
+                html_url: "https://github.com/Oludammy2030/Hivorr/issues/7",
+                state: "open",
+                body: `<!-- ${requestRow.github_marker} -->`,
+              },
+            ],
+          })
+        }
+        throw new Error("fallback should not be called")
+      }) as typeof fetch,
+    })
+    await expect(caseClient.findIssueByMarker(requestRow.github_marker)).resolves.toMatchObject({
+      number: 7,
+    })
   })
 
   it("maps rate-limited 403/429 responses to github_rate_limited and sanitises other errors", async () => {

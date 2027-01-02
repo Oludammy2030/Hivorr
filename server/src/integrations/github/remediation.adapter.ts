@@ -18,6 +18,7 @@ import {
 const TOKEN_PATTERN = /^\S{1,500}$/
 const MARKER_PATTERN = /^[A-Za-z0-9:_-]{10,120}$/
 const ALLOWED_LABELS = new Set(["security-remediation"])
+const MAX_FALLBACK_LIST_PAGES = 5
 
 export interface GitHubRemediationIssue {
   readonly number: number
@@ -83,6 +84,13 @@ function mapIssue(value: unknown, repository: string): GitHubRemediationIssue | 
   const htmlUrl = value.html_url
   const state = value.state
   const body = value.body
+  const issueUrl =
+    typeof htmlUrl === "string"
+      ? /^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/issues\/[0-9]+$/.exec(
+          htmlUrl,
+        )
+      : null
+  const [owner, repo] = repository.split("/")
   if (
     typeof number !== "number" ||
     !Number.isInteger(number) ||
@@ -91,9 +99,11 @@ function mapIssue(value: unknown, repository: string): GitHubRemediationIssue | 
     title.length < 1 ||
     title.length > 500 ||
     typeof htmlUrl !== "string" ||
-    !/^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/issues\/[0-9]+$/.test(htmlUrl) ||
-    !htmlUrl.startsWith(`https://github.com/${repository}/issues/`) ||
+    !issueUrl ||
     htmlUrl.length > 500 ||
+    htmlUrl.includes("..") ||
+    issueUrl[1]?.toLowerCase() !== owner?.toLowerCase() ||
+    issueUrl[2]?.toLowerCase() !== repo?.toLowerCase() ||
     typeof state !== "string" ||
     state.length > 40 ||
     (body !== null && typeof body !== "string")
@@ -208,15 +218,19 @@ export class HttpGitHubRemediationClient implements GitHubRemediationClient {
       if (issue && issue.body.includes(marker)) return issue
     }
     // Search is eventually consistent; check the labelled repository issues
-    // directly before deciding no issue exists.
-    const listed = await this.request(
-      "GET",
-      `/repos/${this.repository}/issues?labels=security-remediation&state=all&per_page=100`,
-    )
-    if (!Array.isArray(listed)) throw new GitHubError("github_response_invalid")
-    for (const item of listed) {
-      const issue = mapIssue(item, this.repository)
-      if (issue && issue.body.includes(marker)) return issue
+    // directly before deciding no issue exists. Bound pagination to avoid an
+    // unbounded read while covering realistic remediation issue volume.
+    for (let page = 1; page <= MAX_FALLBACK_LIST_PAGES; page += 1) {
+      const listed = await this.request(
+        "GET",
+        `/repos/${this.repository}/issues?labels=security-remediation&state=all&per_page=100&page=${page}`,
+      )
+      if (!Array.isArray(listed)) throw new GitHubError("github_response_invalid")
+      for (const item of listed) {
+        const issue = mapIssue(item, this.repository)
+        if (issue && issue.body.includes(marker)) return issue
+      }
+      if (listed.length < 100) break
     }
     return null
   }

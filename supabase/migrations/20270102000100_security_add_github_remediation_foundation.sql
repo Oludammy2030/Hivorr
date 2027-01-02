@@ -378,7 +378,7 @@ end;
 $$;
 
 comment on function security.request_remediation_issue_retry(uuid, uuid) is
-  'Explicitly requeues a pending/failed remediation issue request for another bounded worker attempt while preserving all prior attempts. Requires actor-bound admin.security.remediation and admin.security.read; no GitHub call occurs here.';
+  'Explicitly requeues a failed remediation issue request below the attempt cap for another bounded worker attempt while preserving all prior attempts. Requires actor-bound admin.security.remediation and admin.security.read; no GitHub call occurs here.';
 
 revoke all on function security.request_remediation_issue_retry(uuid, uuid) from public;
 grant execute on function security.request_remediation_issue_retry(uuid, uuid) to hivorr_api;

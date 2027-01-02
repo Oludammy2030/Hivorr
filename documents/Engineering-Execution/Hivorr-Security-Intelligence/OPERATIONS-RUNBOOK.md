@@ -483,10 +483,11 @@ changes.
   for failed requests below the attempt cap (each manual retry allows one additional bounded
   attempt). Every attempt/result is recorded as an immutable attempt row and security event;
   failures remain visible and never alter incident state; GitHub issue closure never closes an
-  incident. The labelled-issue fallback lookup after an indexed-search miss inspects the first 100
-  `security-remediation` issues without pagination; ensure the `security-remediation` label exists
+  incident. The labelled-issue fallback lookup after an indexed-search miss checks at most five
+  pages (up to 500) of `security-remediation` issues; ensure the `security-remediation` label exists
   in the repository during credential provisioning, and revisit pagination if labelled issue volume
-  grows beyond that bound. Screening is deterministic pattern-based defence, not a general DLP
+  grows beyond that bound. The worker lease budget covers the worst-case search + five fallback
+  pages + create path. Screening is deterministic pattern-based defence, not a general DLP
   guarantee; confirm repository visibility/PII expectations before credential activation.
 - The worker is disabled/fail-closed unless separate worker-only config keys
   `SECURITY_GITHUB_REPOSITORY` and `SECURITY_GITHUB_TOKEN` are set (`SECURITY_GITHUB_POLL_INTERVAL_MS`,
