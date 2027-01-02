@@ -22303,6 +22303,35 @@ try {
     )
     assert(crossUpdate.rowCount === 0, "another account cannot update the Lab project")
     await testClient.query("reset role")
+
+    // API delete is denied on all remaining Lab tables; asset transition guard holds.
+    const labDeletePrivileges = await testClient.query(
+      `select has_table_privilege('hivorr_api', 'lab.templates', 'delete') as templates_delete,
+              has_table_privilege('hivorr_api', 'lab.brand_kits', 'delete') as brand_kits_delete,
+              has_table_privilege('hivorr_api', 'lab.assets', 'delete') as assets_delete,
+              has_table_privilege('hivorr_api', 'lab.export_jobs', 'delete') as jobs_delete`,
+    )
+    assert(
+      !labDeletePrivileges.rows[0].templates_delete &&
+        !labDeletePrivileges.rows[0].brand_kits_delete &&
+        !labDeletePrivileges.rows[0].assets_delete &&
+        !labDeletePrivileges.rows[0].jobs_delete,
+      "hivorr_api has no delete grant on any Lab table",
+    )
+    await testClient.query("set local role hivorr_api")
+    await testClient.query("select platform.set_identity_context($1, $2)", [accountId, userId])
+    const labAsset = await testClient.query(
+      `insert into lab.assets (owner_account_id, project_id, kind, format, storage_key)
+       values ($1, $2, 'image', 'png', 'lab/probe-asset.png') returning id`,
+      [accountId, labProject.rows[0].id],
+    )
+    await expectDbSqlState(
+      `update lab.assets set status = 'published', approved_by_user_id = $2, approved_at = now() where id = $1`,
+      [labAsset.rows[0].id, userId],
+      "P0001",
+      "Lab asset cannot skip approval directly to published",
+    )
+    await testClient.query("reset role")
     await testClient.query("rollback")
   } catch (error) {
     await testClient.query("rollback").catch(() => undefined)
