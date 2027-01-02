@@ -16,7 +16,10 @@
 --     references) and worker execute on the existing review/queue functions.
 --
 -- Raw payloads are retained and no purge/deletion path is built: retention
--- periods remain OPEN (`ARCHITECTURE.md` §16.4 #7, DAT-34/AUD-35).
+-- periods remain OPEN (`ARCHITECTURE.md` §16.4 #7, DAT-34/AUD-35). The
+-- truncate guard below only creates a trigger that rejects TRUNCATE.
+-- destructive-approved: adds guard triggers that reject DELETE/TRUNCATE and
+-- immutable-column updates on the new append-only webhook inbox table.
 
 set local lock_timeout = '5s';
 
