@@ -268,6 +268,21 @@ jobs:
           fi
           echo "Staging reports release $RELEASE_SHA."
 
+      - name: Install pnpm 10.34.9
+        uses: pnpm/action-setup@7088e561eb65bb68695d245aa206f005ef30921d # v4.1.0
+        with:
+          version: 10.34.9
+          run_install: false
+
+      - name: Install Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Frozen install
+        run: pnpm install --frozen-lockfile
+
       - name: Verify the production backend target
         env:
           HIVORR_ENV: production
@@ -291,6 +306,38 @@ jobs:
           fi
           node scripts/verify-backend-target.mjs
 
+      - name: Verify production migrations are already applied
+        env:
+          HIVORR_ENV: production
+          BACKEND_ENVIRONMENT: production
+          SUPABASE_PROJECT_REF: ${{ vars.PRODUCTION_SUPABASE_PROJECT_REF }}
+          DATABASE_URL: ${{ secrets.MIGRATOR_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "$DATABASE_URL" ]; then
+            echo "MIGRATOR_DATABASE_URL is not configured for production migration verification."
+            exit 1
+          fi
+          node scripts/verify-backend-target.mjs
+          node scripts/verify-migration-history.mjs
+
+      - name: Verify production Paystack key and mode consistency
+        env:
+          HIVORR_ENV: production
+          BACKEND_ENVIRONMENT: production
+          SUPABASE_PROJECT_REF: ${{ vars.PRODUCTION_SUPABASE_PROJECT_REF }}
+          DATABASE_URL: ${{ secrets.MIGRATOR_DATABASE_URL }}
+          PAYSTACK_SECRET_KEY_TEST: ${{ secrets.PAYSTACK_SECRET_KEY_TEST }}
+          PAYSTACK_SECRET_KEY_LIVE: ${{ secrets.PAYSTACK_SECRET_KEY_LIVE }}
+        run: |
+          set -euo pipefail
+          if [ -z "$DATABASE_URL" ]; then
+            echo "MIGRATOR_DATABASE_URL is required for the production Paystack key/mode preflight."
+            exit 1
+          fi
+          node scripts/verify-backend-target.mjs
+          node scripts/verify-paystack-key-mode.mjs
+
       - name: Record the verified promotion
         run: |
           echo "Production promotion verified from the staging artifact, with no rebuild."
@@ -302,10 +349,98 @@ jobs:
             echo "No production host is configured yet; the verified artifact is ready for the rollout stage."
           fi
 
+  deploy-worker:
+    name: promote the verified image to the production worker
+    needs:
+      - promote-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - name: Require the production worker deploy target and credential
+        env:
+          PRODUCTION_WORKER_DEPLOY_TARGET: ${{ vars.PRODUCTION_WORKER_DEPLOY_TARGET || 'hivorr-production-worker' }}
+          FLY_API_TOKEN_WORKER: ${{ secrets.FLY_API_TOKEN_WORKER }}
+        run: |
+          if [ -z "$PRODUCTION_WORKER_DEPLOY_TARGET" ]; then
+            echo "PRODUCTION_WORKER_DEPLOY_TARGET is empty. Refusing to deploy the production worker."
+            exit 1
+          fi
+          if [ -z "$FLY_API_TOKEN_WORKER" ]; then
+            echo "FLY_API_TOKEN_WORKER is not configured for the production worker app. Refusing to deploy."
+            exit 1
+          fi
+          echo "Production worker deploy target: $PRODUCTION_WORKER_DEPLOY_TARGET"
+
+      - name: Checkout the release commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ inputs.release_sha }}
+
+      - name: Pull the pinned flyctl image
+        run: docker pull flyio/flyctl:v0.5.5
+
+      - name: Verify the production worker database role
+        env:
+          HIVORR_ENV: production
+          BACKEND_ENVIRONMENT: production
+          SUPABASE_PROJECT_REF: ${{ vars.PRODUCTION_SUPABASE_PROJECT_REF }}
+          DATABASE_URL: ${{ secrets.WORKER_DATABASE_URL }}
+          WORKER_DATABASE_URL: ${{ secrets.WORKER_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "$WORKER_DATABASE_URL" ]; then
+            echo "WORKER_DATABASE_URL is not configured for the production worker. Refusing to deploy."
+            exit 1
+          fi
+          node scripts/verify-backend-target.mjs
+          node scripts/verify-worker-database-role.mjs
+
+      - name: Stamp the release and deploy the production worker image
+        id: deploy-worker
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_WORKER }}
+          PRODUCTION_WORKER_DEPLOY_TARGET: ${{ vars.PRODUCTION_WORKER_DEPLOY_TARGET || 'hivorr-production-worker' }}
+          RELEASE_SHA: ${{ inputs.release_sha }}
+          PAYSTACK_SECRET_KEY_LIVE: ${{ secrets.PAYSTACK_SECRET_KEY_LIVE }}
+        run: |
+          set -euo pipefail
+          image="registry.fly.io/hivorr-staging-api:staging-${RELEASE_SHA}"
+          secrets_args=(RELEASE_SHA="$RELEASE_SHA")
+          if [ -n "${PAYSTACK_SECRET_KEY_LIVE:-}" ]; then
+            secrets_args+=(PAYSTACK_SECRET_KEY_LIVE="$PAYSTACK_SECRET_KEY_LIVE")
+          fi
+          bash scripts/flyctl-ci.sh secrets set --app "$PRODUCTION_WORKER_DEPLOY_TARGET" --stage \
+            "${secrets_args[@]}"
+          bash scripts/flyctl-ci.sh deploy --image "$image" \
+            --config fly.production.worker.toml --app "$PRODUCTION_WORKER_DEPLOY_TARGET"
+
+      - name: Smoke the production worker and its release identity
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_WORKER }}
+          PRODUCTION_WORKER_DEPLOY_TARGET: ${{ vars.PRODUCTION_WORKER_DEPLOY_TARGET || 'hivorr-production-worker' }}
+          RELEASE_SHA: ${{ inputs.release_sha }}
+        run: |
+          set -euo pipefail
+          probe="$(node scripts/worker-health-probe.mjs)"
+          for attempt in $(seq 1 30); do
+            if bash scripts/flyctl-ci.sh ssh console --app "$PRODUCTION_WORKER_DEPLOY_TARGET" -C "$probe" > "$RUNNER_TEMP/worker-health.json" 2>/dev/null; then
+              if node scripts/check-worker-health.mjs --file "$RUNNER_TEMP/worker-health.json" \
+                --expect-sha "$RELEASE_SHA" --environment production --max-oldest-pending-minutes 10; then
+                echo "Production worker is healthy on $RELEASE_SHA"
+                exit 0
+              fi
+            fi
+            sleep 5
+          done
+          echo "Production worker did not report healthy with release $RELEASE_SHA and webhookInbox"
+          exit 1
+
   deploy-api:
     name: promote the verified image to production
     needs:
       - promote-release
+      - deploy-worker
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: production
@@ -337,6 +472,21 @@ jobs:
         with:
           ref: ${{ inputs.release_sha }}
 
+      - name: Verify the production API database role
+        env:
+          HIVORR_ENV: production
+          BACKEND_ENVIRONMENT: production
+          SUPABASE_PROJECT_REF: ${{ vars.PRODUCTION_SUPABASE_PROJECT_REF }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "$DATABASE_URL" ]; then
+            echo "DATABASE_URL is not configured for the production API. Refusing to deploy."
+            exit 1
+          fi
+          node scripts/verify-backend-target.mjs
+          node scripts/verify-api-database-role.mjs
+
       - name: Pull the pinned flyctl image
         run: docker pull flyio/flyctl:v0.5.5
 
@@ -356,6 +506,7 @@ jobs:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_API }}
           PRODUCTION_DEPLOY_TARGET: ${{ vars.PRODUCTION_DEPLOY_TARGET }}
           RELEASE_SHA: ${{ inputs.release_sha }}
+          PAYSTACK_SECRET_KEY_LIVE: ${{ secrets.PAYSTACK_SECRET_KEY_LIVE }}
         run: |
           set -euo pipefail
           image="registry.fly.io/hivorr-staging-api:staging-${RELEASE_SHA}"
@@ -364,19 +515,24 @@ jobs:
           # has a failure mode, handled by the next step: if the deploy then fails,
           # the app keeps running the old image while reporting the new SHA, and
           # the smoke below would pass on a release that was never deployed.
+          secrets_args=(RELEASE_SHA="$RELEASE_SHA")
+          if [ -n "${PAYSTACK_SECRET_KEY_LIVE:-}" ]; then
+            secrets_args+=(PAYSTACK_SECRET_KEY_LIVE="$PAYSTACK_SECRET_KEY_LIVE")
+          fi
           bash scripts/flyctl-ci.sh secrets set --app "$PRODUCTION_DEPLOY_TARGET" --detach \
-            RELEASE_SHA="$RELEASE_SHA"
+            "${secrets_args[@]}"
           bash scripts/flyctl-ci.sh deploy --image "$image" \
             --config fly.production.api.toml --app "$PRODUCTION_DEPLOY_TARGET"
 
       - name: Restore the previous release identity if the deploy failed
-        if: steps.deploy.outcome == 'failure'
+        if: failure() && steps.deploy.outcome == 'failure'
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_API }}
           PRODUCTION_DEPLOY_TARGET: ${{ vars.PRODUCTION_DEPLOY_TARGET }}
         run: |
           set -uo pipefail
           if [ -z "${PREVIOUS_RELEASE_SHA:-}" ]; then
+            echo "::warning::No previous identity was captured; the failed deploy may have left RELEASE_SHA at the new release."
             echo "No previous identity was captured; leaving RELEASE_SHA unchanged."
             exit 0
           fi

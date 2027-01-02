@@ -100,12 +100,18 @@ including the automatic merge after `/approve-main`, never triggers production; 
 6. Download `staging-build-<sha>` and `release-manifest-<sha>` from that run.
 7. Verify the downloaded artifact, backend source, and migrations against the staging manifest.
 8. If `PRODUCTION_DEPLOY_TARGET` is configured, verify the production backend target.
-9. Record the verified promotion.
-10. If `PRODUCTION_DEPLOY_TARGET` is configured, promote the image staging built - `registry.fly.io/hivorr-staging-api:staging-<sha>` - to `hivorr-production-api`, stamping `RELEASE_SHA` first so the process reports the release it is running. Then poll `/v1/health/ready` until it returns `ready` **and** that SHA.
+9. Verify the release migrations are already applied (`verify-migration-history.mjs` with the production migrator credential; pending/drift refuses promotion — G4-009 P-3).
+10. Verify Paystack key/mode consistency (`verify-paystack-key-mode.mjs`; production forbids the test key, active live mode requires a live key on both apps; the workflow stages `PAYSTACK_SECRET_KEY_LIVE` to both API and worker when supplied — G4-009 P-2).
+11. Record the verified promotion.
+12. Promote the same staging-built image to `hivorr-production-worker` first (`deploy-worker`, `FLY_API_TOKEN_WORKER`, `PAYSTACK_SECRET_KEY_LIVE` when supplied), stamping `RELEASE_SHA` and verifying private `/health/queue` through `check-worker-health.mjs` with the release SHA and inbox thresholds (G4-009 P-1).
+13. Only after worker verification, promote the image to `hivorr-production-api` (`deploy-api`, `FLY_API_TOKEN_API`, `PAYSTACK_SECRET_KEY_LIVE` when supplied), stamping `RELEASE_SHA`, verifying the API database role, and polling `/v1/health/ready` until it returns `ready` **and** that SHA.
 
-Step 9 is the only step that changes production. It runs in the `production` environment with an
-app-scoped `FLY_API_TOKEN_API`, so the credential cannot deploy the worker, the engine or anything in
-staging.
+Production promotion now requires `FLY_API_TOKEN_API` and `FLY_API_TOKEN_WORKER`, plus
+`MIGRATOR_DATABASE_URL` for the migration/Paystack preflights. Worker deployment and identity
+verification gate the API promotion; a failed worker deploy/smoke leaves the API on the previous
+release. The private production worker health monitor runs every 15 minutes
+(`monitor-production-worker.yml`) and alerts on dead-lettered webhook events, stale backlog, or
+release drift from the API (G4-009 P-4).
 
 Readiness is the gate rather than liveness: it touches the database, so a release that boots but cannot
 reach Postgres fails the deploy instead of passing it.
@@ -153,7 +159,13 @@ The previous manifest is the rollback target; the same SHA, digest, and founder 
   artifacts are refused;
 - approval parsing rejects short SHAs, trailing words, and later-line commands;
 - non-founder approvals, wrong-SHA approvals, superseded approvals, unlabelled issues, and plain
-  comments are refused.
+  comments are refused;
+- production Paystack key/mode preflight accepts test-mode fail-closed production and live mode with
+  a live key, and refuses a test key in production / wrong prefix / live key in staging;
+- worker `/health/queue` policy accepts a healthy matching release and refuses release mismatch,
+  dead-lettered events, stale pending backlog and missing `webhookInbox`;
+- `deploy-production.yml` has worker promotion before API promotion, migration/Paystack preflights,
+  and the production worker health monitor is present.
 
 CI runs this in the `test` job. `pnpm verify` also runs it.
 

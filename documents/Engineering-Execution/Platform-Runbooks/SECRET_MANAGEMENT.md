@@ -37,7 +37,7 @@ The contract is authoritative. Re-derive this summary with `pnpm config:check`.
 | Secret, runtime (required in production) | `ZEPTOMAIL_TOKEN` | GitHub environment secret → Fly secret at deploy; production refuses to boot without it, while development/test/staging keep the capture/copy-link fallback when unset |
 | Secret, runtime (optional) | `PAYSTACK_SECRET_KEY_TEST`, `PAYSTACK_SECRET_KEY_LIVE` | Fly secret on the app that needs it; the mode in `platform.payment_provider_setting` selects which key is used |
 | Secret, runtime (optional) | `MAPBOX_ACCESS_TOKEN` | Fly secret on the app that needs geo (EP-04-013); unset lets the API/worker boot while every geo call fails closed with `GEO_PROVIDER_UNAVAILABLE`. Staging uses a limited/test token only; CI uses the deterministic fake. |
-| Secret, deployment | `FLY_API_TOKEN` | GitHub environment secret; read only by the deploy workflow |
+| Secret, deployment | `FLY_API_TOKEN`, app-scoped `FLY_API_TOKEN_API` and `FLY_API_TOKEN_WORKER` (production rollout/monitor); `FLY_API_TOKEN` (staging) | GitHub environment secret; read only by the deployment/monitor workflows. Production promotion requires both app tokens; worker deployment is gated before API promotion. |
 | Public, runtime | `HIVORR_ENV`, `BACKEND_ENVIRONMENT`, `SUPABASE_PROJECT_REF`, `API_*`, `LOG_LEVEL`, `SESSION_ISSUER`, `TRUST_PROXY`, `CORS_ALLOWED_ORIGINS`, `AUTH_*`, `WORKER_*`, `DATABASE_SSL_CA` | GitHub environment variable or Fly environment |
 | Public, tooling | `EXPECTED_SUPABASE_PROJECT_REF`, `STAGING_SUPABASE_PROJECT_REF`, `PRODUCTION_SUPABASE_PROJECT_REF` | GitHub environment variable |
 
@@ -75,7 +75,11 @@ Rules:
   production would create test DVAs for real users, and a live key in staging could move real money.
 - Production is `paystack` / `test` with no key, so collections fail closed with `503`. Adding
   `PAYSTACK_SECRET_KEY_LIVE` alone changes nothing: the mode has to be switched, and that is a business
-  go-live decision, not a secret rotation.
+  go-live decision, not a secret rotation. The production release preflight (`verify-paystack-key-mode.mjs`)
+  forbids `PAYSTACK_SECRET_KEY_TEST` in production, requires a live key when the active mode is live,
+  and both API and worker promotion stage `PAYSTACK_SECRET_KEY_LIVE` when provided; set the GitHub
+  `production` environment secret and deploy/preflight before switching the provider mode. Staging
+  continues to forbid the live key/mode.
 - `SESSION_ISSUER` is a label, not a key. Sessions are opaque random tokens stored as hashes; there is
   no `SESSION_SIGNING_KEY`.
 

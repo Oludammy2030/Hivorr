@@ -5,12 +5,16 @@
 // manifest, verifies it, then proves that tampering is detected. Also exercises
 // the approval decision logic without touching GitHub.
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { spawnSync } from "node:child_process"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 
 import { createReleaseManifest, verifyReleaseManifest } from "./lib/release-manifest.mjs"
 import { evaluateFounderApproval, parseApprovalCommand } from "./lib/founder-approval.mjs"
+import { evaluatePaystackKeyPreflight } from "./lib/paystack-key-preflight.mjs"
+import { evaluateWorkerHealth } from "./lib/worker-health-policy.mjs"
+import { buildWorkerHealthProbeCommand } from "./lib/worker-health-probe.mjs"
 
 const SHA = "0123456789abcdef0123456789abcdef01234567"
 const OTHER_SHA = "fedcba9876543210fedcba9876543210fedcba98"
@@ -244,6 +248,443 @@ try {
     releaseSha: SHA,
   })
   check("a plain approval comment is refused", !noCommand.ok)
+
+  // G4-009 EP-02-044 P-2: production Paystack key/mode preflight.
+  check(
+    "production test-mode without keys is allowed (fail-closed collections)",
+    evaluatePaystackKeyPreflight({
+      HIVORR_ENV: "production",
+      ACTIVE_PROVIDER: "paystack",
+      ACTIVE_MODE: "test",
+    }).ok,
+  )
+  check(
+    "production live mode requires the live key",
+    !evaluatePaystackKeyPreflight({
+      HIVORR_ENV: "production",
+      ACTIVE_PROVIDER: "paystack",
+      ACTIVE_MODE: "live",
+    }).ok,
+  )
+  check(
+    "production live mode accepts a live key",
+    evaluatePaystackKeyPreflight({
+      HIVORR_ENV: "production",
+      ACTIVE_PROVIDER: "paystack",
+      ACTIVE_MODE: "live",
+      PAYSTACK_SECRET_KEY_LIVE: "sk_live_example",
+    }).ok,
+  )
+  check(
+    "production forbids the test key",
+    !evaluatePaystackKeyPreflight({
+      HIVORR_ENV: "production",
+      ACTIVE_PROVIDER: "paystack",
+      ACTIVE_MODE: "test",
+      PAYSTACK_SECRET_KEY_TEST: "sk_test_example",
+    }).ok,
+  )
+  check(
+    "a live mode with a test-shaped live key is refused",
+    !evaluatePaystackKeyPreflight({
+      HIVORR_ENV: "production",
+      ACTIVE_PROVIDER: "paystack",
+      ACTIVE_MODE: "live",
+      PAYSTACK_SECRET_KEY_LIVE: "sk_test_wrong_prefix",
+    }).ok,
+  )
+  check(
+    "staging forbids the live key when mode is test",
+    !evaluatePaystackKeyPreflight({
+      HIVORR_ENV: "staging",
+      ACTIVE_PROVIDER: "paystack",
+      ACTIVE_MODE: "test",
+      PAYSTACK_SECRET_KEY_LIVE: "sk_live_example",
+    }).ok,
+  )
+  check(
+    "staging forbids live mode",
+    !evaluatePaystackKeyPreflight({
+      HIVORR_ENV: "staging",
+      ACTIVE_PROVIDER: "paystack",
+      ACTIVE_MODE: "live",
+      PAYSTACK_SECRET_KEY_TEST: "sk_test_example",
+    }).ok,
+  )
+  check(
+    "staging allows the test key in test mode",
+    evaluatePaystackKeyPreflight({
+      HIVORR_ENV: "staging",
+      ACTIVE_PROVIDER: "paystack",
+      ACTIVE_MODE: "test",
+      PAYSTACK_SECRET_KEY_TEST: "sk_test_example",
+    }).ok,
+  )
+  check(
+    "staging refuses a mis-shaped test key",
+    !evaluatePaystackKeyPreflight({
+      HIVORR_ENV: "staging",
+      ACTIVE_PROVIDER: "paystack",
+      ACTIVE_MODE: "test",
+      PAYSTACK_SECRET_KEY_TEST: "not_a_test_key",
+    }).ok,
+  )
+  check(
+    "invalid environment, provider or mode is refused",
+    !evaluatePaystackKeyPreflight({
+      HIVORR_ENV: "local",
+      ACTIVE_PROVIDER: "paystack",
+      ACTIVE_MODE: "test",
+    }).ok &&
+      !evaluatePaystackKeyPreflight({
+        HIVORR_ENV: "production",
+        ACTIVE_PROVIDER: "other",
+        ACTIVE_MODE: "test",
+      }).ok &&
+      !evaluatePaystackKeyPreflight({
+        HIVORR_ENV: "production",
+        ACTIVE_PROVIDER: "paystack",
+        ACTIVE_MODE: "other",
+      }).ok,
+  )
+  check(
+    "non-Paystack production live mode does not require a Paystack live key",
+    evaluatePaystackKeyPreflight({
+      HIVORR_ENV: "production",
+      ACTIVE_PROVIDER: "vfd",
+      ACTIVE_MODE: "live",
+    }).ok,
+  )
+
+  // G4-009 EP-02-044 P-4: worker queue health/release/alerting policy.
+  const healthyWorker = {
+    status: "ok",
+    environment: "production",
+    workerId: "worker-1",
+    releaseSha: SHA,
+    pending: 0,
+    leased: 0,
+    deadLettered: 0,
+    oldestPendingAt: null,
+    webhookInbox: {
+      pending: 0,
+      processing: 0,
+      ignored: 0,
+      deadLettered: 0,
+      oldestPendingAt: null,
+    },
+  }
+  check(
+    "healthy worker health payload passes with expected release",
+    evaluateWorkerHealth(healthyWorker, {
+      environment: "production",
+      expectReleaseSha: SHA,
+      now: "2027-01-02T10:00:00Z",
+    }).ok,
+  )
+  check(
+    "worker release mismatch is refused",
+    !evaluateWorkerHealth(healthyWorker, {
+      environment: "production",
+      expectReleaseSha: OTHER_SHA,
+    }).ok,
+  )
+  check(
+    "dead-lettered webhook events fail the monitor",
+    !evaluateWorkerHealth(
+      { ...healthyWorker, webhookInbox: { ...healthyWorker.webhookInbox, deadLettered: 1 } },
+      { environment: "production" },
+    ).ok,
+  )
+  check(
+    "stale pending webhook event fails the monitor",
+    !evaluateWorkerHealth(
+      {
+        ...healthyWorker,
+        webhookInbox: {
+          ...healthyWorker.webhookInbox,
+          pending: 1,
+          oldestPendingAt: "2027-01-02T09:40:00Z",
+        },
+      },
+      {
+        environment: "production",
+        maxOldestPendingMinutes: 10,
+        now: "2027-01-02T10:00:00Z",
+      },
+    ).ok,
+  )
+  check(
+    "missing webhookInbox fails the monitor",
+    !evaluateWorkerHealth(
+      { ...healthyWorker, webhookInbox: undefined },
+      { environment: "production" },
+    ).ok,
+  )
+  check(
+    "missing oldestPendingAt fails the monitor",
+    !evaluateWorkerHealth(
+      {
+        ...healthyWorker,
+        webhookInbox: {
+          pending: 0,
+          processing: 0,
+          ignored: 0,
+          deadLettered: 0,
+        },
+      },
+      { environment: "production" },
+    ).ok,
+  )
+  check(
+    "pending backlog with null oldestPendingAt fails the monitor",
+    !evaluateWorkerHealth(
+      {
+        ...healthyWorker,
+        webhookInbox: { ...healthyWorker.webhookInbox, pending: 3, oldestPendingAt: null },
+      },
+      { environment: "production" },
+    ).ok,
+  )
+  check(
+    "fresh pending backlog passes with a valid now",
+    evaluateWorkerHealth(
+      {
+        ...healthyWorker,
+        webhookInbox: {
+          ...healthyWorker.webhookInbox,
+          pending: 1,
+          oldestPendingAt: "2027-01-02T09:55:00Z",
+        },
+      },
+      {
+        environment: "production",
+        maxOldestPendingMinutes: 10,
+        now: "2027-01-02T10:00:00Z",
+      },
+    ).ok,
+  )
+  check(
+    "stale check without now fails closed",
+    !evaluateWorkerHealth(healthyWorker, {
+      environment: "production",
+      maxOldestPendingMinutes: 10,
+    }).ok,
+  )
+  check(
+    "stale check with an invalid now fails closed",
+    !evaluateWorkerHealth(healthyWorker, {
+      environment: "production",
+      maxOldestPendingMinutes: 10,
+      now: "not-a-date",
+    }).ok,
+  )
+  check(
+    "worker environment mismatch is refused",
+    !evaluateWorkerHealth(healthyWorker, {
+      environment: "staging",
+    }).ok,
+  )
+  check(
+    "empty expected environment fails closed",
+    !evaluateWorkerHealth(healthyWorker, { environment: "" }).ok,
+  )
+  check(
+    "maxPending threshold is enforced",
+    !evaluateWorkerHealth(
+      {
+        ...healthyWorker,
+        webhookInbox: {
+          ...healthyWorker.webhookInbox,
+          pending: 2,
+          oldestPendingAt: "2027-01-02T09:59:00Z",
+        },
+      },
+      { environment: "production", maxPending: 1 },
+    ).ok,
+  )
+  check(
+    "invalid worker health payload, status, counter or timestamp is refused",
+    !evaluateWorkerHealth([], {}).ok &&
+      !evaluateWorkerHealth(null, {}).ok &&
+      !evaluateWorkerHealth({ ...healthyWorker, status: "degraded" }, {}).ok &&
+      !evaluateWorkerHealth(
+        { ...healthyWorker, webhookInbox: { ...healthyWorker.webhookInbox, pending: -1 } },
+        {},
+      ).ok &&
+      !evaluateWorkerHealth(
+        {
+          ...healthyWorker,
+          webhookInbox: { ...healthyWorker.webhookInbox, oldestPendingAt: "nope" },
+        },
+        {},
+      ).ok,
+  )
+  check(
+    "probe builder escapes single quotes in a custom URL",
+    buildWorkerHealthProbeCommand("http://127.0.0.1:3001/a'b").includes("'\\''"),
+  )
+  const cliHealthy = spawnSync(
+    process.execPath,
+    [
+      "scripts/check-worker-health.mjs",
+      "--json",
+      JSON.stringify(healthyWorker),
+      "--environment",
+      "production",
+    ],
+    { encoding: "utf8" },
+  )
+  check("health CLI accepts a healthy payload", cliHealthy.status === 0, cliHealthy.stderr)
+  const cliBadNow = spawnSync(
+    process.execPath,
+    [
+      "scripts/check-worker-health.mjs",
+      "--json",
+      JSON.stringify(healthyWorker),
+      "--now",
+      "not-a-date",
+    ],
+    { encoding: "utf8" },
+  )
+  check(
+    "health CLI rejects an invalid --now",
+    cliBadNow.status === 2 && cliBadNow.stderr.includes("--now must be an ISO timestamp"),
+    cliBadNow.stderr,
+  )
+  const cliDangling = spawnSync(
+    process.execPath,
+    ["scripts/check-worker-health.mjs", "--json", JSON.stringify(healthyWorker), "--environment"],
+    { encoding: "utf8" },
+  )
+  check(
+    "health CLI rejects a dangling flag value",
+    cliDangling.status === 2 && cliDangling.stderr.includes("requires a value"),
+    cliDangling.stderr,
+  )
+  const cliEmptySha = spawnSync(
+    process.execPath,
+    [
+      "scripts/check-worker-health.mjs",
+      "--json",
+      JSON.stringify(healthyWorker),
+      "--expect-sha",
+      "",
+    ],
+    { encoding: "utf8" },
+  )
+  check(
+    "health CLI rejects an empty expected release SHA",
+    cliEmptySha.status === 2 && cliEmptySha.stderr.includes("must not be empty"),
+    cliEmptySha.stderr,
+  )
+
+  const probe = buildWorkerHealthProbeCommand()
+  const probeMatch = /^node -e '(.+)'$/.exec(probe)
+  check(
+    "worker health probe command wraps JavaScript in a POSIX single-quoted argument",
+    Boolean(probeMatch),
+  )
+  try {
+    new Function(probeMatch?.[1] ?? "")
+    check("worker health probe JavaScript compiles", Boolean(probeMatch))
+  } catch (error) {
+    check("worker health probe JavaScript compiles", false, String(error))
+  }
+
+  const productionWorkflow = readFileSync(
+    ".github/workflows/deploy-production.yml",
+    "utf8",
+  ).replace(/\r\n/g, "\n")
+  const productionWorkerIndex = productionWorkflow.indexOf("  deploy-worker:")
+  const productionApiIndex = productionWorkflow.indexOf("  deploy-api:")
+  check("production workflow declares a worker deploy job", productionWorkerIndex > -1)
+  check(
+    "production API job depends on the worker deploy job",
+    productionApiIndex > productionWorkerIndex,
+  )
+  const workerJobBlock = productionWorkflow.slice(productionWorkerIndex, productionApiIndex)
+  const apiJobBlock = productionWorkflow.slice(productionApiIndex)
+  check(
+    "production worker job depends on promote-release",
+    /needs:\s*\n\s*-\s*promote-release\s*\n/.test(workerJobBlock),
+  )
+  check(
+    "production API job declares needs promote-release and deploy-worker",
+    /needs:\s*\n\s*-\s*promote-release\s*\n\s*-\s*deploy-worker\s*\n/.test(apiJobBlock),
+  )
+  check(
+    "production worker deploy is gated by token and verifies release identity",
+    productionWorkflow.includes("FLY_API_TOKEN_WORKER") &&
+      productionWorkflow.includes("check-worker-health.mjs") &&
+      productionWorkflow.includes('--expect-sha "$RELEASE_SHA"'),
+  )
+  check(
+    "production promotion verifies applied migrations and Paystack key/mode",
+    productionWorkflow.includes("verify-migration-history.mjs") &&
+      productionWorkflow.includes("verify-paystack-key-mode.mjs"),
+  )
+  const promoteStart = productionWorkflow.indexOf("  promote-release:")
+  const installIndex = productionWorkflow.indexOf("pnpm install --frozen-lockfile", promoteStart)
+  const migrationPreflightIndex = productionWorkflow.indexOf(
+    "verify-migration-history.mjs",
+    promoteStart,
+  )
+  const paystackPreflightIndex = productionWorkflow.indexOf(
+    "verify-paystack-key-mode.mjs",
+    promoteStart,
+  )
+  check(
+    "production promotion installs dependencies before pg-based migration/key preflights",
+    installIndex > promoteStart &&
+      installIndex < migrationPreflightIndex &&
+      migrationPreflightIndex < productionWorkerIndex &&
+      paystackPreflightIndex > installIndex &&
+      paystackPreflightIndex < productionWorkerIndex,
+  )
+  check(
+    "production deploy captures the worker probe through the tested helper",
+    productionWorkflow.includes("node scripts/worker-health-probe.mjs") &&
+      !productionWorkflow.includes("probe='node -e"),
+  )
+  check(
+    "production API release-identity restore runs after a failed deploy step",
+    productionWorkflow.includes("if: failure() && steps.deploy.outcome == 'failure'"),
+  )
+  const stagingWorkflow = readFileSync(".github/workflows/deploy-fly-staging.yml", "utf8")
+  const stagingWorkerDeployIndex = stagingWorkflow.indexOf("- name: Deploy the worker")
+  const stagingWorkerSmokeIndex = stagingWorkflow.indexOf(
+    "Smoke test the worker queue health and release identity",
+  )
+  check(
+    "staging deploy smokes the worker queue health with release identity after deploy and before scaling down",
+    stagingWorkerDeployIndex > -1 &&
+      stagingWorkerSmokeIndex > stagingWorkerDeployIndex &&
+      stagingWorkerSmokeIndex < stagingWorkflow.indexOf("Scale staging to its idle shape"),
+  )
+  check(
+    "staging worker smoke uses the tested probe helper",
+    stagingWorkflow.includes("node scripts/worker-health-probe.mjs") &&
+      !stagingWorkflow.includes("probe='node -e"),
+  )
+  const monitorWorkflow = readFileSync(
+    ".github/workflows/monitor-production-worker.yml",
+    "utf8",
+  ).replace(/\r\n/g, "\n")
+  check(
+    "production worker monitor runs on schedule and checks release/backlog/dead letters",
+    monitorWorkflow.includes('cron: "*/15 * * * *"') &&
+      monitorWorkflow.includes("workflow_dispatch:") &&
+      monitorWorkflow.includes("check-worker-health.mjs") &&
+      monitorWorkflow.includes("--max-oldest-pending-minutes") &&
+      monitorWorkflow.includes('--expect-sha "$expected"') &&
+      monitorWorkflow.includes("/v1/health/live"),
+  )
+  check(
+    "production worker monitor uses the tested probe helper",
+    monitorWorkflow.includes("node scripts/worker-health-probe.mjs") &&
+      !monitorWorkflow.includes("probe='node -e"),
+  )
 } catch (error) {
   console.error(error instanceof Error ? error.stack : String(error))
   failures.push("test harness")
