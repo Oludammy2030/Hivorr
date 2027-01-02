@@ -14,9 +14,12 @@
 //      (https://demobank.paystackintegrations.com/) into the account number;
 //   5. assert the wallet balance and the statement entry the webhook posted.
 //
-// The deposit is real in test mode: Paystack creates the transaction, delivers
-// `charge.success`, and the API verifies it with Paystack before posting. The
-// script never reads or prints the secret key; only the staging API does that.
+// The deposit is real in test mode: Paystack creates the transaction and
+// delivers `charge.success`; the API stores the signed raw event in the durable
+// inbox and returns quickly, and the staging worker verifies it with Paystack
+// and posts asynchronously. The worker must be running this release (use
+// scripts/staging-start.ps1 and check worker /health/queue webhookInbox).
+// The script never reads or prints the secret key; only the staging API/worker do.
 //
 // Usage:
 //   node scripts/e2e-deposit-lane.mjs
@@ -140,7 +143,9 @@ try {
   console.log("")
   console.log(`Transfer a small amount (for example NGN 100) to ${collection.accountNumber}.`)
   console.log("Paystack demo bank: https://demobank.paystackintegrations.com/")
-  console.log(`Waiting up to ${waitSeconds}s for the webhook to post the deposit...`)
+  console.log(
+    `Waiting up to ${waitSeconds}s for the webhook to be stored and the worker to post the deposit...`,
+  )
 
   const deadline = Date.now() + waitSeconds * 1000
   let balance = null
@@ -160,7 +165,9 @@ try {
   }
 
   if (!balance) {
-    fail(`no deposit arrived within ${waitSeconds}s`)
+    fail(
+      `no deposit arrived within ${waitSeconds}s (confirm the staging worker is running this release and /health/queue reports webhookInbox)`,
+    )
     process.exit(1)
   }
 

@@ -16,17 +16,21 @@ afterEach(() => {
 function harness() {
   let calls = 0
   const deposits = {
-    async handlePaystackWebhook() {
+    async acceptPaystackWebhook() {
       calls += 1
-      return { accepted: true, posted: false, reason: "not_a_deposit" }
+      return { accepted: true, posted: false, reason: "queued" }
     },
   } as unknown as DepositPostingService
   const controller = new PaystackWebhookController(deposits)
-  const request = (ip: string, rawBody = Buffer.from("{}")) =>
+  const request = (
+    ip: string,
+    rawBody = Buffer.from("{}"),
+    headers: Record<string, string> = { "x-paystack-signature": "signature" },
+  ) =>
     ({
       ip,
       rawBody,
-      headers: { "x-paystack-signature": "signature" },
+      headers,
     }) as unknown as FastifyRequest
   return { controller, calls: () => calls, request }
 }
@@ -53,6 +57,25 @@ describe("Paystack webhook caller rate limit", () => {
       accepted: true,
     })
     expect(calls()).toBe(PAYSTACK_WEBHOOK_RATE_LIMIT.max + 1)
+  })
+
+  it("returns the queued acknowledgement and refuses a missing signature without calling the service", async () => {
+    const { controller, calls, request } = harness()
+
+    await expect(controller.handle(request("203.0.113.40"))).resolves.toEqual({
+      accepted: true,
+      posted: false,
+      reason: "queued",
+    })
+    expect(calls()).toBe(1)
+
+    await expect(
+      controller.handle(request("203.0.113.41", Buffer.from("{}"), {})),
+    ).rejects.toMatchObject({
+      code: "UNAUTHENTICATED",
+      statusCode: 401,
+    })
+    expect(calls()).toBe(1)
   })
 
   it("fails closed before processing when the shared limiter store is unavailable", async () => {

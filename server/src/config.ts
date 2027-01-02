@@ -36,7 +36,7 @@ const baseConfigSchema = z.object({
   WORKER_DATABASE_URL: z.string().min(1).optional(),
   WORKER_POLL_INTERVAL_MS: z.coerce.number().int().min(50).max(60_000).default(1_000),
   WORKER_BATCH_SIZE: z.coerce.number().int().min(1).max(100).default(20),
-  WORKER_LEASE_MS: z.coerce.number().int().min(5_000).default(60_000),
+  WORKER_LEASE_MS: z.coerce.number().int().min(5_000).max(3_600_000).default(60_000),
   WORKER_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(50).default(5),
   WORKER_RETRY_BASE_MS: z.coerce.number().int().min(100).default(5_000),
   WORKER_HEALTH_PORT: z.coerce.number().int().min(1).max(65535).default(3001),

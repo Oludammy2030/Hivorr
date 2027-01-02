@@ -19,8 +19,10 @@ export const PAYSTACK_WEBHOOK_RATE_LIMIT = { windowMs: 60_000, max: 120 } as con
  * Paystack webhook intake (EP-02-044).
  *
  * Public route, authenticated by the `x-paystack-signature` HMAC over the raw
- * body. The service then verifies the transaction with Paystack; a valid
- * signature alone is not enough to credit a wallet.
+ * body. After the signature is verified the exact raw bytes are durably
+ * enqueued; the worker verifies the transaction with Paystack and posts, so a
+ * valid signature alone is not enough to credit a wallet and provider latency
+ * is not on the acknowledgement path.
  */
 @Controller("webhooks")
 @Audience("public")
@@ -55,6 +57,6 @@ export class PaystackWebhookController {
     if (!signature) {
       throw new ApiError("UNAUTHENTICATED", "The webhook signature is missing.", 401)
     }
-    return this.deposits.handlePaystackWebhook(rawBody, signature)
+    return this.deposits.acceptPaystackWebhook(rawBody, signature)
   }
 }

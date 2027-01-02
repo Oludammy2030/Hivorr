@@ -3,12 +3,25 @@ import { createServer, type Server } from "node:http"
 import type { OutboxRepository } from "./outbox-repository"
 import type { OutboxLogger } from "./outbox"
 
+export interface WorkerHealthInbox {
+  health(): Promise<{
+    readonly pending: number
+    readonly processing: number
+    readonly ignored: number
+    readonly deadLettered: number
+    readonly oldestPendingAt: string | null
+  }>
+}
+
 export interface WorkerHealthOptions {
   readonly repository: OutboxRepository
   readonly environment: string
   readonly host: string
   readonly port: number
   readonly logger: OutboxLogger
+  readonly webhookInbox?: WorkerHealthInbox
+  readonly workerId?: string
+  readonly releaseSha?: string | null
 }
 
 export interface WorkerHealthServer {
@@ -49,13 +62,27 @@ export async function startWorkerHealthServer(
     if (path === "/health/ready" || path === "/health/queue") {
       try {
         const health = await options.repository.health()
+        const inbox = options.webhookInbox ? await options.webhookInbox.health() : null
         json(response, 200, {
           status: "ok",
           environment: options.environment,
+          ...(options.workerId ? { workerId: options.workerId } : {}),
+          ...(options.releaseSha ? { releaseSha: options.releaseSha } : {}),
           pending: health.pending,
           leased: health.leased,
           deadLettered: health.deadLettered,
           oldestPendingAt: health.oldestPendingAt,
+          ...(inbox
+            ? {
+                webhookInbox: {
+                  pending: inbox.pending,
+                  processing: inbox.processing,
+                  ignored: inbox.ignored,
+                  deadLettered: inbox.deadLettered,
+                  oldestPendingAt: inbox.oldestPendingAt,
+                },
+              }
+            : {}),
         })
       } catch {
         json(response, 503, {

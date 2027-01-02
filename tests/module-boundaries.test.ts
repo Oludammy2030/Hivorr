@@ -281,6 +281,7 @@ describe("twelve-module skeleton", () => {
       "20261126000200_finance_add_collection_accounts.sql",
       "20261223001100_finance_add_split_settlement.sql",
       "20261224000100_finance_add_refunds_auto_release.sql",
+      "20270102000300_finance_add_webhook_inbox.sql",
     ])
   })
 

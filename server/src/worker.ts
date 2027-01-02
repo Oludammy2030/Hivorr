@@ -19,17 +19,21 @@ import {
 import { HttpGitHubClient, HttpGitHubRemediationClient } from "./integrations/github"
 import { HttpTelegramClient } from "./integrations/telegram"
 import {
+  DepositEligibilityService,
+  DepositPostingService,
   EscrowService,
+  FinanceLimitService,
   LedgerService,
   PayoutExpiryService,
   SplitSettlementService,
   WalletService,
 } from "./modules/finance"
+import type { PaymentProviderSettingsService } from "./modules/platform"
 import {
   ReconciliationService,
   type ReconciliationDatabase,
 } from "./modules/finance/reconciliation.service"
-import type { IdentityService } from "./modules/identity"
+import { IdentityService } from "./modules/identity"
 import { ServicesEscrowService, ServicesFeesService } from "./modules/services"
 import { MarketOrdersService } from "./modules/market"
 import { ErrandsService } from "./modules/errands"
@@ -62,6 +66,9 @@ import {
   RATE_LIMIT_CLEANUP_INTERVAL_MS,
   RateLimitCleanupWorker,
 } from "./worker/rate-limit-cleanup-worker"
+import { PaystackWebhookProcessor } from "./worker/paystack-webhook-processor"
+import { WebhookInboxRepository } from "./worker/webhook-inbox-repository"
+import { WebhookProcessingWorker } from "./worker/webhook-processing-worker"
 import { NotificationDispatcher } from "./worker/notification-dispatcher"
 import { createHandlerRegistry } from "./worker/handler-registry"
 import { LogisticsAssignmentExpiryService } from "./modules/logistics"
@@ -246,6 +253,40 @@ async function bootstrap(): Promise<void> {
         )
       : undefined
 
+  const webhookInbox = new WebhookInboxRepository(pool)
+  const webhookIdentity = new IdentityService(workerDatabase, config)
+  const webhookLimits = new FinanceLimitService(workerDatabase)
+  const webhookEligibility = new DepositEligibilityService(
+    workerDatabase,
+    webhookLimits,
+    webhookIdentity,
+  )
+  const webhookDeposits = new DepositPostingService(
+    workerDatabase,
+    config,
+    webhookIdentity,
+    webhookEligibility,
+    new LedgerService(workerDatabase),
+    {
+      activeSetting: async () => {
+        throw new Error("Worker webhook processing receives the active provider setting directly.")
+      },
+    } as unknown as PaymentProviderSettingsService,
+  )
+  const webhookWorker = new WebhookProcessingWorker(
+    webhookInbox,
+    new PaystackWebhookProcessor(webhookInbox, webhookDeposits),
+    {
+      workerId: config.worker.workerId,
+      batchSize: config.worker.batchSize,
+      pollIntervalMs: config.worker.pollIntervalMs,
+      leaseMs: config.worker.leaseMs,
+      maxAttempts: config.worker.maxAttempts,
+      retryBaseMs: config.worker.retryBaseMs,
+      logger: outboxLogger,
+    },
+  )
+
   const securityRemediation =
     config.securityGithub.enabled && config.securityGithub.repository && config.securityGithub.token
       ? new SecurityRemediationWorker(
@@ -268,6 +309,9 @@ async function bootstrap(): Promise<void> {
 
   const health = await startWorkerHealthServer({
     repository,
+    webhookInbox,
+    workerId: config.worker.workerId,
+    releaseSha: config.releaseSha,
     environment: config.environment,
     host: config.worker.healthHost,
     port: config.worker.healthPort,
@@ -432,6 +476,7 @@ async function bootstrap(): Promise<void> {
   autoRelease.start()
   payoutExpiry.start()
   rateLimitCleanup.start()
+  webhookWorker.start()
   engineeringMonitor.start()
   engineeringTelegram?.start()
   engineeringGithub?.start()
@@ -455,6 +500,12 @@ async function bootstrap(): Promise<void> {
       reason: "ENGINEERING_GITHUB_CONFIGURATION_UNSET_OR_INVALID",
     })
   }
+  if (!config.paystack.secretKeyTest && !config.paystack.secretKeyLive) {
+    logger.warn("worker.webhook_paystack_key_missing", {
+      reason: "PAYSTACK_SECRET_KEY_TEST_OR_LIVE_UNSET",
+      webhookWorker: true,
+    })
+  }
   if (!securityRemediation) {
     logger.warn("worker.security_remediation_disabled", {
       reason: "SECURITY_GITHUB_CONFIGURATION_UNSET_OR_INVALID",
@@ -463,6 +514,9 @@ async function bootstrap(): Promise<void> {
   logger.info("worker.started", {
     environment: config.environment,
     workerId: config.worker.workerId,
+    releaseSha: config.releaseSha,
+    paystackKeyTestConfigured: Boolean(config.paystack.secretKeyTest),
+    paystackKeyLiveConfigured: Boolean(config.paystack.secretKeyLive),
     health: health.url,
     evidenceScan: evidenceScan !== undefined,
     reconciliation: reconciliation !== undefined,
@@ -470,6 +524,7 @@ async function bootstrap(): Promise<void> {
     autoRelease: true,
     payoutExpiry: true,
     rateLimitCleanup: true,
+    webhookWorker: true,
     engineeringMonitor: true,
     engineeringTelegram: engineeringTelegram !== undefined,
     engineeringGithub: engineeringGithub !== undefined,
@@ -487,6 +542,7 @@ async function bootstrap(): Promise<void> {
     await autoRelease.stop()
     await payoutExpiry.stop()
     await rateLimitCleanup.stop()
+    await webhookWorker.stop()
     await engineeringMonitor.stop()
     await engineeringTelegram?.stop()
     await engineeringGithub?.stop()
