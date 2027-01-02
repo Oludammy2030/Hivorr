@@ -252,13 +252,13 @@ rate-limited; strict request bodies; no request-supplied repository/URL/token/ar
 
 | Field | Value |
 |---|---|
-| **Status** | `IN_PROGRESS` - implementation authorised; completion approval pending |
+| **Status** | `IN_PROGRESS` - implementation, verification, remediation and final specialist reviews complete (`32ba78a`); explicit founder completion approval pending before `COMPLETED`/merge |
 | **Execution date** | 2 January 2027 |
-| **Execution record** | to be created at `execution-records/HSI-007.md` |
-| **Specialist review completion** | not started |
-| **Specialist verdicts** | not started |
-| **Conditions / dispositions** | none yet |
-| **Accepted residual risks** | none yet |
+| **Execution record** | `execution-records/HSI-007.md` (final revision `32ba78a`) |
+| **Specialist review completion** | complete - initial, remediation, final and final-confirmation rounds |
+| **Specialist verdicts** | `code-reviewer` PASS; `architecture-reviewer` PASS; `database-reviewer` PASS; `test-reviewer` PASS; `security-auditor` PASS WITH CONDITIONS; `devops-platform-engineer` PASS WITH CONDITIONS |
+| **Conditions / dispositions** | All code/test/DB/documented conditions remediated or dispositioned. Security residual M-01 (pattern-based screening not general DLP) requires explicit founder acceptance; operational pre-credential staging checks and unmerged-migration confirmation remain. See `HSI-007.md` Sections 4-5. |
+| **Accepted residual risks** | Pending founder acceptance of M-01 and recorded LOW/informational residuals in `HSI-007.md` Section 5 |
 | **Founder approval** | work package/parameters P-01 to P-10 approved 2 January 2027 (`FOUNDER-HSI-007-2027-01-02`); founder completion approval pending before `COMPLETED`/merge |
-| **Blocked by** | none |
-| **Notes** | Implementation in progress on `feat/hsi-phase-7-github-remediation`. Production rollout of HSI-006 and Phase 8/9 remain separately authorised. |
+| **Blocked by** | founder completion approval (incl. M-01 residual acceptance) |
+| **Notes** | Final revision `32ba78a` on `feat/hsi-phase-7-github-remediation`; no GitHub credential created/activated, no external GitHub call or shared-environment migration applied. Production rollout of HSI-006 and Phase 8/9 remain separately authorised. |
