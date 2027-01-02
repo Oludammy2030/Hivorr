@@ -5,7 +5,7 @@
 | **Task ID** | `HSI-007` |
 | **Task title** | Phase 7 - Deterministic GitHub remediation issue integration for validated security findings |
 | **Programme** | Hivorr Security Intelligence (HSI) |
-| **Status** | **IN_PROGRESS - founder approved this work package and parameters P-01 to P-10 (defaults) on 2 January 2027 (reference `FOUNDER-HSI-007-2027-01-02`) and authorised implementation; completion approval is still required before `COMPLETED`/merge.** |
+| **Status** | **COMPLETED - founder approved work package/parameters P-01 to P-10 (`FOUNDER-HSI-007-2027-01-02`) and explicit completion incl. residual M-01 acceptance (`FOUNDER-HSI-007-COMPLETION-2027-01-02`) on 2 January 2027; merged/evidence recorded in PR and execution record.** |
 | **Date** | 2 January 2027 |
 | **Priority** | High |
 | **GOV-09 class** | `[REVIEW]` - forward migration, external write integration, least-privilege credential, immutable issue-intent/result records, capability and audit controls |
@@ -252,13 +252,13 @@ rate-limited; strict request bodies; no request-supplied repository/URL/token/ar
 
 | Field | Value |
 |---|---|
-| **Status** | `IN_PROGRESS` - implementation, verification, remediation and final specialist reviews complete (`32ba78a`); explicit founder completion approval pending before `COMPLETED`/merge |
+| **Status** | `COMPLETED` - implementation, verification, remediation, final specialist reviews, founder completion approval (`FOUNDER-HSI-007-COMPLETION-2027-01-02`) and merge authorised (final revision `4a11907`, base `b6c3f36`) |
 | **Execution date** | 2 January 2027 |
-| **Execution record** | `execution-records/HSI-007.md` (final revision `32ba78a`) |
+| **Execution record** | `execution-records/HSI-007.md` (final revision `4a11907`, base `b6c3f36`) |
 | **Specialist review completion** | complete - initial, remediation, final and final-confirmation rounds |
 | **Specialist verdicts** | `code-reviewer` PASS; `architecture-reviewer` PASS; `database-reviewer` PASS; `test-reviewer` PASS; `security-auditor` PASS WITH CONDITIONS; `devops-platform-engineer` PASS WITH CONDITIONS |
-| **Conditions / dispositions** | All code/test/DB/documented conditions remediated or dispositioned. Security residual M-01 (pattern-based screening not general DLP) requires explicit founder acceptance; operational pre-credential staging checks and unmerged-migration confirmation remain. See `HSI-007.md` Sections 4-5. |
-| **Accepted residual risks** | Pending founder acceptance of M-01 and recorded LOW/informational residuals in `HSI-007.md` Section 5 |
-| **Founder approval** | work package/parameters P-01 to P-10 approved 2 January 2027 (`FOUNDER-HSI-007-2027-01-02`); founder completion approval pending before `COMPLETED`/merge |
-| **Blocked by** | founder completion approval (incl. M-01 residual acceptance) |
-| **Notes** | Final revision `32ba78a` on `feat/hsi-phase-7-github-remediation`; no GitHub credential created/activated, no external GitHub call or shared-environment migration applied. Production rollout of HSI-006 and Phase 8/9 remain separately authorised. |
+| **Conditions / dispositions** | All code/test/DB/documented conditions remediated or dispositioned; rebase-integration confirmation completed at `4a11907` (staging async shared rate limiter awaited; migration `20270102000200` after staging `20270102000100`). Security residual M-01 accepted by founder; operational pre-credential staging checks remain. See `HSI-007.md` Sections 4-5. |
+| **Accepted residual risks** | M-01 pattern-based screening accepted by founder (`FOUNDER-HSI-007-COMPLETION-2027-01-02`); LOW/informational residuals recorded in `HSI-007.md` Section 5 |
+| **Founder approval** | work package/parameters P-01 to P-10 approved 2 January 2027 (`FOUNDER-HSI-007-2027-01-02`); explicit founder completion approval and M-01 acceptance recorded 2 January 2027 (`FOUNDER-HSI-007-COMPLETION-2027-01-02`) |
+| **Blocked by** | none |
+| **Notes** | Final revision `4a11907` (rebased base `b6c3f36`, 155 migrations) on `feat/hsi-phase-7-github-remediation`; no GitHub credential created/activated, no external GitHub call. Production rollout of HSI-006 and Phase 8/9 remain separately authorised. |
