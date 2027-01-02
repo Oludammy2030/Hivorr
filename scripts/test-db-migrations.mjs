@@ -7525,7 +7525,7 @@ try {
 
   for (const [fn, allowedRoles] of [
     ["finance.enqueue_webhook_event(text, text, bytea, text)", ["hivorr_api"]],
-    ["finance.resolve_collection_account(text)", ["hivorr_api", "hivorr_worker"]],
+    ["finance.resolve_collection_account(text)", ["hivorr_worker"]],
     ["finance.claim_webhook_events(integer, integer, text)", ["hivorr_worker"]],
     ["finance.complete_webhook_event(uuid, text, text, text, text)", ["hivorr_worker"]],
     [
@@ -7574,16 +7574,26 @@ try {
     )
     assert(grant.rows[0]?.allowed === true, `worker can execute ${fn}`)
   }
+  const expectedWorkerPolicies = [
+    "accounts_worker_select",
+    "limits_worker_select",
+    "provider_references_worker_select",
+    "provider_references_worker_insert",
+    "provider_references_worker_update",
+    "ledger_accounts_worker_select",
+    "journal_entries_worker_select",
+    "postings_worker_select",
+  ]
   const workerPolicyCount = await testClient.query(
-    `select count(*)::int as count
+    `select count(distinct policyname)::int as count
        from pg_policies
-      where (schemaname = 'finance' and tablename in ('limits', 'provider_references')
-             or schemaname = 'identity' and tablename = 'accounts')
+      where policyname = any($1::text[])
         and 'hivorr_worker' = any(roles)`,
+    [expectedWorkerPolicies],
   )
   assert(
-    Number(workerPolicyCount.rows[0]?.count) >= 5,
-    "worker least-privilege RLS policies exist for deposit posting tables",
+    Number(workerPolicyCount.rows[0]?.count) === expectedWorkerPolicies.length,
+    "worker least-privilege RLS policies cover the deposit posting tables",
   )
 
   await testClient.query("begin")
@@ -7610,6 +7620,28 @@ try {
     webhookDuplicate.rows[0]?.event_id === webhookEventId &&
       webhookDuplicate.rows[0]?.duplicate === true,
     "a duplicate webhook delivery returns the existing event without a second row",
+  )
+  await testClient.query("reset role")
+  const webhookCount = await testClient.query(
+    "select count(*)::int as count from finance.webhook_inbox_events where provider = 'paystack' and event_key = $1",
+    [webhookKey],
+  )
+  assert(
+    Number(webhookCount.rows[0]?.count) === 1,
+    "duplicate delivery persists exactly one inbox row",
+  )
+  await testClient.query("set local role hivorr_api")
+  await expectDbSqlState(
+    "select * from finance.enqueue_webhook_event('Bad Provider', $1, $2, $3)",
+    ["probe-bad-provider", webhookRaw, webhookDigest],
+    "22023",
+    "an invalid webhook provider is rejected",
+  )
+  await expectDbSqlState(
+    "select * from finance.enqueue_webhook_event('paystack', $1, $2, $3)",
+    ["probe-oversized", Buffer.alloc(1_048_577), webhookDigest],
+    "22023",
+    "an oversized webhook body is rejected",
   )
   await expectDbSqlState(
     "select * from finance.enqueue_webhook_event('paystack', $1, $2, $3)",
@@ -7641,6 +7673,12 @@ try {
     "42501",
     "the API role cannot claim webhook inbox events",
   )
+  await expectDbSqlState(
+    "select count(*) from finance.resolve_collection_account('0000000000')",
+    [],
+    "42501",
+    "the API role cannot execute the worker collection lookup",
+  )
   await testClient.query("reset role")
 
   await testClient.query("set local role hivorr_worker")
@@ -7667,6 +7705,32 @@ try {
     [],
     "22023",
     "claim rejects a lease shorter than one second",
+  )
+  await expectDbSqlState(
+    "select * from finance.claim_webhook_events(101, 60000, 'probe-worker')",
+    [],
+    "22023",
+    "claim rejects an oversized batch limit",
+  )
+  await expectDbSqlState(
+    "select * from finance.claim_webhook_events(10, 3600001, 'probe-worker')",
+    [],
+    "22023",
+    "claim rejects a lease longer than one hour",
+  )
+  await expectDbSqlState(
+    "select * from finance.claim_webhook_events(10, 60000, '')",
+    [],
+    "22023",
+    "claim rejects an empty worker id",
+  )
+  const webhookPendingHealth = await testClient.query(
+    "select pending, processing, oldest_pending_at from finance.webhook_inbox_health()",
+  )
+  assert(
+    Number(webhookPendingHealth.rows[0]?.pending) === 1 &&
+      webhookPendingHealth.rows[0]?.oldest_pending_at !== null,
+    "health reports pending events and the oldest pending timestamp",
   )
   const webhookClaimed = await testClient.query(
     `select id, provider, event_key, encode(raw_body, 'hex') as raw_hex,
@@ -7702,19 +7766,40 @@ try {
     webhookCompletedAgain.rows[0]?.ok === false,
     "a stale completion after the status changed does not overwrite it",
   )
-  const webhookHealth = await testClient.query(
-    "select pending, processing, dead_lettered from finance.webhook_inbox_health()",
+  const webhookTerminalRequeue = await testClient.query(
+    "select finance.requeue_webhook_event($1) as ok",
+    [webhookEventId],
+  )
+  assert(webhookTerminalRequeue.rows[0]?.ok === true, "the worker requeues a completed event")
+  const webhookRequeueAgain = await testClient.query(
+    "select finance.requeue_webhook_event($1) as ok",
+    [webhookEventId],
+  )
+  assert(webhookRequeueAgain.rows[0]?.ok === false, "requeue refuses a non-terminal received event")
+  await testClient.query("reset role")
+  const webhookReplayTrace = await testClient.query(
+    `select status, replay_count, replayed_at, last_error
+       from finance.webhook_inbox_events where id = $1`,
+    [webhookEventId],
   )
   assert(
-    Number(webhookHealth.rows[0]?.pending) === 0 &&
-      Number(webhookHealth.rows[0]?.processing) === 0 &&
-      Number(webhookHealth.rows[0]?.dead_lettered) === 0,
-    "webhook inbox health counts include only active queues",
+    webhookReplayTrace.rows[0]?.status === "received" &&
+      Number(webhookReplayTrace.rows[0]?.replay_count) === 1 &&
+      webhookReplayTrace.rows[0]?.replayed_at !== null &&
+      webhookReplayTrace.rows[0]?.last_error === null,
+    "requeue records replay trace metadata and clears the prior error",
   )
-  const webhookRequeued = await testClient.query("select finance.requeue_webhook_event($1) as ok", [
-    webhookEventId,
-  ])
-  assert(webhookRequeued.rows[0]?.ok === true, "the worker requeues a terminal event for replay")
+  await testClient.query("set local role hivorr_worker")
+  const webhookHealth = await testClient.query(
+    "select pending, processing, ignored, dead_lettered from finance.webhook_inbox_health()",
+  )
+  assert(
+    Number(webhookHealth.rows[0]?.pending) === 1 &&
+      Number(webhookHealth.rows[0]?.processing) === 0 &&
+      Number(webhookHealth.rows[0]?.ignored) === 0 &&
+      Number(webhookHealth.rows[0]?.dead_lettered) === 0,
+    "webhook inbox health counts show the requeued event pending",
+  )
   const webhookReclaimed = await testClient.query(
     "select id, attempts from finance.claim_webhook_events(10, 60000, 'probe-worker')",
   )
@@ -7739,7 +7824,11 @@ try {
   await testClient.query("reset role")
   await testClient.query(
     `update finance.webhook_inbox_events
-        set available_at = clock_timestamp(), locked_at = clock_timestamp() - interval '2 minutes'
+        set status = 'processing',
+            available_at = clock_timestamp(),
+            locked_at = clock_timestamp() - interval '2 minutes',
+            locked_until = clock_timestamp() - interval '1 minute',
+            locked_by = 'old-worker'
       where id = $1`,
     [webhookEventId],
   )
@@ -7752,6 +7841,13 @@ try {
       webhookLeaseReclaimed.rows[0]?.id === webhookEventId &&
       Number(webhookLeaseReclaimed.rows[0]?.attempts) === 2,
     "an expired processing lease is reclaimable by another worker",
+  )
+  const webhookLiveLease = await testClient.query(
+    "select count(*)::int as count from finance.claim_webhook_events(10, 60000, 'probe-worker-3')",
+  )
+  assert(
+    Number(webhookLiveLease.rows[0]?.count) === 0,
+    "a live processing lease is not reclaimed by another worker",
   )
   const webhookStaleComplete = await testClient.query(
     "select finance.complete_webhook_event($1, 'probe-worker', 'completed', 'posted', null) as ok",
@@ -7791,6 +7887,142 @@ try {
   assert(
     Number(unknownCollection.rows[0]?.count) === 0,
     "collection lookup returns no row for an unknown reference",
+  )
+  await expectDbSqlState(
+    "delete from finance.webhook_inbox_events where id = $1",
+    [webhookEventId],
+    "42501",
+    "webhook inbox rows cannot be deleted",
+  )
+  await testClient.query("rollback")
+
+  // ---- G4-009 EP-02-044 probes: worker RLS/least-privilege negative checks ----
+  await testClient.query("begin")
+  const probeAccountA = (
+    await testClient.query(
+      "insert into identity.accounts (legal_name, kyc_tier) values ('Webhook Probe A', 'tier_1') returning id",
+    )
+  ).rows[0].id
+  const probeAccountB = (
+    await testClient.query(
+      "insert into identity.accounts (legal_name, kyc_tier) values ('Webhook Probe B', 'tier_1') returning id",
+    )
+  ).rows[0].id
+  const probeUserA = (
+    await testClient.query(
+      "insert into identity.users (account_id, email) values ($1, $2) returning id",
+      [probeAccountA, `webhook-probe-a-${Date.now()}@example.test`],
+    )
+  ).rows[0].id
+  const probeUserB = (
+    await testClient.query(
+      "insert into identity.users (account_id, email) values ($1, $2) returning id",
+      [probeAccountB, `webhook-probe-b-${Date.now()}@example.test`],
+    )
+  ).rows[0].id
+  await testClient.query(
+    `insert into finance.collection_accounts
+       (account_id, owner_user_id, provider, reference, provider_customer_code,
+        account_number, account_name, status)
+     values
+       ($1, $2, 'paystack', $3, 'CUS_PROBE_A', '9999999901', 'Webhook Probe A', 'active'),
+       ($4, $5, 'paystack', $6, 'CUS_PROBE_B', '9999999902', 'Webhook Probe B', 'disabled')`,
+    [
+      probeAccountA,
+      probeUserA,
+      `probe-col-a-${Date.now()}`,
+      probeAccountB,
+      probeUserB,
+      `probe-col-b-${Date.now()}`,
+    ],
+  )
+  await testClient.query(
+    `insert into finance.provider_references
+       (account_id, provider, provider_reference, direction, status, amount, currency)
+     values
+       ($1, 'paystack', $2, 'deposit', 'received', 1, 'NGN'),
+       ($3, 'paystack', $4, 'deposit', 'received', 1, 'NGN')`,
+    [probeAccountA, `probe-owner-a-${Date.now()}`, probeAccountB, `probe-owner-b-${Date.now()}`],
+  )
+  await testClient.query(
+    `insert into finance.limits
+       (tier, limit_type, currency, amount, period, effective_from)
+     values ('tier_99', 'deposit', 'NGN', 1000, 'per_transaction', now() - interval '1 day')`,
+  )
+  await testClient.query(
+    `insert into finance.limits
+       (account_id, limit_type, currency, amount, period, effective_from)
+     values
+       ($1, 'deposit', 'NGN', 1000, 'daily', now() - interval '1 day'),
+       ($2, 'deposit', 'NGN', 1000, 'daily', now() - interval '1 day')`,
+    [probeAccountA, probeAccountB],
+  )
+  await testClient.query("set local role hivorr_worker")
+  await testClient.query("select platform.set_identity_context($1, $2)", [
+    probeAccountA,
+    probeUserA,
+  ])
+  const workerAccounts = await testClient.query("select id from identity.accounts order by id")
+  assert(
+    workerAccounts.rowCount === 1 && workerAccounts.rows[0]?.id === probeAccountA,
+    "worker identity context exposes only the current account row",
+  )
+  const workerReferences = await testClient.query(
+    "select account_id from finance.provider_references",
+  )
+  assert(
+    workerReferences.rows.every((row) => row.account_id === probeAccountA) &&
+      workerReferences.rowCount === 1,
+    "worker identity context exposes only the current account provider references",
+  )
+  await expectDbSqlState(
+    "update finance.provider_references set amount = 2 where account_id = $1",
+    [probeAccountA],
+    "42501",
+    "worker cannot update immutable provider reference amount",
+  )
+  await expectDbSqlState(
+    `insert into finance.provider_references
+       (account_id, provider, provider_reference, direction, status, amount, currency)
+     values ($1, 'paystack', $2, 'deposit', 'received', 1, 'NGN')`,
+    [probeAccountB, `probe-cross-account-${Date.now()}`],
+    "42501",
+    "worker cannot insert a provider reference for another account",
+  )
+  await expectDbSqlState(
+    "select identity.set_kyc_upgrade_hold($1)",
+    [probeAccountB],
+    "42501",
+    "worker cannot place a hold on another account",
+  )
+  await testClient.query("select identity.set_kyc_upgrade_hold($1)", [probeAccountA])
+  const workerLimits = await testClient.query("select account_id from finance.limits")
+  assert(
+    workerLimits.rows.some((row) => row.account_id === probeAccountA) &&
+      workerLimits.rows.every((row) => row.account_id !== probeAccountB),
+    "worker identity context exposes tier and own limits but not another account override",
+  )
+  await testClient.query("reset role")
+  const collectionByNumber = await testClient.query(
+    "select account_id from finance.resolve_collection_account('9999999901')",
+  )
+  assert(
+    collectionByNumber.rows[0]?.account_id === probeAccountA,
+    "active collection account resolves by account number",
+  )
+  const collectionByCode = await testClient.query(
+    "select account_id from finance.resolve_collection_account('CUS_PROBE_A')",
+  )
+  assert(
+    collectionByCode.rows[0]?.account_id === probeAccountA,
+    "active collection account resolves by provider customer code",
+  )
+  const disabledCollection = await testClient.query(
+    "select count(*)::int as count from finance.resolve_collection_account('9999999902')",
+  )
+  assert(
+    Number(disabledCollection.rows[0]?.count) === 0,
+    "disabled collection account does not resolve",
   )
   await testClient.query("rollback")
 

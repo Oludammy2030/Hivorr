@@ -133,6 +133,7 @@ export class DepositPostingService {
   async processPaystackWebhook(
     rawBody: Buffer,
     activeSetting?: { readonly provider: PaymentProviderKey; readonly mode: PaymentMode },
+    correlationId?: string,
   ): Promise<{
     accepted: boolean
     posted: boolean
@@ -225,7 +226,7 @@ export class DepositPostingService {
       context: {
         audience: "app",
         environment: this.config.environment === "production" ? "production" : "staging",
-        correlationId: undefined,
+        correlationId,
       },
     })
     return {

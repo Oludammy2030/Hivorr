@@ -1,3 +1,4 @@
+import { PaymentProviderError } from "../integrations/payments/payment-provider"
 import type { DepositPostingService } from "../modules/finance/deposit-posting.service"
 import type { WebhookInboxEvent, WebhookInboxRepository } from "./webhook-inbox-repository"
 import type { WebhookProcessOutcome, WebhookProcessor } from "./webhook-processing-worker"
@@ -30,11 +31,38 @@ export class PaystackWebhookProcessor implements WebhookProcessor {
   ) {}
 
   async process(event: WebhookInboxEvent): Promise<WebhookProcessOutcome> {
+    if (event.provider !== "paystack") {
+      throw new PaymentProviderError(
+        "PROVIDER_INVALID_PAYLOAD",
+        "That stored webhook provider is not supported.",
+        { retryable: false },
+      )
+    }
     const active = await this.repository.activeProvider()
-    const result = await this.deposits.processPaystackWebhook(event.rawBody, active)
+    if (active.provider !== "paystack") {
+      // A provider switch is a temporary operational state, not a terminal
+      // outcome: keep the stored event retryable instead of silently dropping
+      // a real Paystack delivery that arrived around the switch.
+      throw new PaymentProviderError(
+        "PROVIDER_UNAVAILABLE",
+        "Paystack is paused for webhook processing.",
+        { retryable: true },
+      )
+    }
+    const result = await this.deposits.processPaystackWebhook(event.rawBody, active, event.id)
     const eventType = extractEventType(event.rawBody)
     if (result.posted) {
       return { status: "completed", resultCode: "posted", eventType }
+    }
+    if (result.reason === "not_verified" || result.reason === "collection_not_found") {
+      // Provider verification lag or a collection mapping gap can clear on a
+      // later attempt; retry/dead-letter visibly instead of silently ignoring
+      // a potentially paid deposit. Replays remain idempotent by reference.
+      throw new PaymentProviderError(
+        "PROVIDER_UNAVAILABLE",
+        `Paystack webhook is recoverable: ${result.reason}.`,
+        { retryable: true },
+      )
     }
     return {
       status: "ignored",

@@ -181,7 +181,7 @@ services | review_responses
 services | reviews
 services | service_listings
 
-## columns (1771)
+## columns (1774)
 admin | access_denials | id | uuid | uuid | NO | platform.uuidv7()
 admin | access_denials | user_id | uuid | uuid | NO | -
 admin | access_denials | permission_key | text | text | NO | -
@@ -937,10 +937,13 @@ finance | webhook_inbox_events | status | text | text | NO | 'received'::text
 finance | webhook_inbox_events | attempts | integer | int4 | NO | 0
 finance | webhook_inbox_events | available_at | timestamp with time zone | timestamptz | NO | now()
 finance | webhook_inbox_events | locked_at | timestamp with time zone | timestamptz | YES | -
+finance | webhook_inbox_events | locked_until | timestamp with time zone | timestamptz | YES | -
 finance | webhook_inbox_events | locked_by | text | text | YES | -
 finance | webhook_inbox_events | processed_at | timestamp with time zone | timestamptz | YES | -
 finance | webhook_inbox_events | last_error | text | text | YES | -
 finance | webhook_inbox_events | result_code | text | text | YES | -
+finance | webhook_inbox_events | replay_count | integer | int4 | NO | 0
+finance | webhook_inbox_events | replayed_at | timestamp with time zone | timestamptz | YES | -
 finance | webhook_inbox_events | received_at | timestamp with time zone | timestamptz | NO | now()
 finance | webhook_inbox_events | updated_at | timestamp with time zone | timestamptz | NO | now()
 identity | accounts | id | uuid | uuid | NO | platform.uuidv7()
@@ -1954,7 +1957,7 @@ services | service_listings | published_at | timestamp with time zone | timestam
 services | service_listings | created_at | timestamp with time zone | timestamptz | NO | now()
 services | service_listings | updated_at | timestamp with time zone | timestamptz | NO | now()
 
-## constraints (1325)
+## constraints (1330)
 admin | access_denials | access_denials_created_by_fkey | f | FOREIGN KEY (created_by) REFERENCES identity.users(id) ON DELETE SET NULL
 admin | access_denials | access_denials_expiry_after_creation | c | CHECK (expires_at IS NULL OR expires_at > created_at)
 admin | access_denials | access_denials_permission_key_fkey | f | FOREIGN KEY (permission_key) REFERENCES admin.permissions(key) ON DELETE CASCADE
@@ -2500,14 +2503,19 @@ finance | split_settlements | split_settlements_seller_commission_check | c | CH
 finance | split_settlements | split_settlements_seller_payout_check | c | CHECK (seller_payout IS NULL OR seller_payout >= 0::numeric)
 finance | split_settlements | split_settlements_status_check | c | CHECK (status = ANY (ARRAY['funded'::text, 'released'::text, 'refunded'::text, 'partially_refunded'::text]))
 finance | webhook_inbox_events | webhook_inbox_events_attempts_check | c | CHECK (attempts >= 0)
+finance | webhook_inbox_events | webhook_inbox_events_check | c | CHECK (status = 'processing'::text AND locked_at IS NOT NULL AND locked_until IS NOT NULL AND locked_by IS NOT NULL OR status <> 'processing'::text AND locked_at IS NULL AND locked_until IS NULL AND locked_by IS NULL)
+finance | webhook_inbox_events | webhook_inbox_events_check1 | c | CHECK ((status = ANY (ARRAY['completed'::text, 'ignored'::text, 'dead_lettered'::text])) = (processed_at IS NOT NULL))
+finance | webhook_inbox_events | webhook_inbox_events_check2 | c | CHECK (locked_until IS NULL OR locked_until >= locked_at)
 finance | webhook_inbox_events | webhook_inbox_events_event_key_check | c | CHECK (length(event_key) >= 1 AND length(event_key) <= 200)
 finance | webhook_inbox_events | webhook_inbox_events_event_type_check | c | CHECK (event_type IS NULL OR length(event_type) >= 1 AND length(event_type) <= 200)
 finance | webhook_inbox_events | webhook_inbox_events_last_error_check | c | CHECK (last_error IS NULL OR length(last_error) <= 2000)
+finance | webhook_inbox_events | webhook_inbox_events_locked_by_check | c | CHECK (locked_by IS NULL OR length(locked_by) >= 1 AND length(locked_by) <= 200)
 finance | webhook_inbox_events | webhook_inbox_events_payload_sha256_check | c | CHECK (payload_sha256 ~ '^[0-9a-f]{64}$'::text)
 finance | webhook_inbox_events | webhook_inbox_events_pkey | p | PRIMARY KEY (id)
 finance | webhook_inbox_events | webhook_inbox_events_provider_check | c | CHECK (provider ~ '^[a-z][a-z0-9_-]{1,39}$'::text)
 finance | webhook_inbox_events | webhook_inbox_events_provider_event_key_key | u | UNIQUE (provider, event_key)
 finance | webhook_inbox_events | webhook_inbox_events_raw_body_check | c | CHECK (octet_length(raw_body) >= 1 AND octet_length(raw_body) <= 1048576)
+finance | webhook_inbox_events | webhook_inbox_events_replay_count_check | c | CHECK (replay_count >= 0)
 finance | webhook_inbox_events | webhook_inbox_events_result_code_check | c | CHECK (result_code IS NULL OR length(result_code) <= 100)
 finance | webhook_inbox_events | webhook_inbox_events_status_check | c | CHECK (status = ANY (ARRAY['received'::text, 'processing'::text, 'completed'::text, 'ignored'::text, 'dead_lettered'::text]))
 identity | accounts | accounts_financial_hold_reason_check | c | CHECK (financial_hold_reason = 'kyc_upgrade_required'::text)
@@ -3989,7 +3997,7 @@ services | review_responses | true | true
 services | reviews | true | true
 services | service_listings | true | true
 
-## policies (425)
+## policies (428)
 admin | access_denials | access_denials_select_own | PERMISSIVE | {hivorr_api} | SELECT | (user_id = platform.current_user_id()) | -
 admin | approval_decisions | approval_decisions_definer_insert | PERMISSIVE | {hivorr_migrator,postgres} | INSERT | - | true
 admin | approval_decisions | approval_decisions_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
@@ -4103,8 +4111,10 @@ finance | escrow_accounts | escrow_accounts_worker_update | PERMISSIVE | {hivorr
 finance | journal_entries | journal_entries_insert | PERMISSIVE | {hivorr_api} | INSERT | - | (platform.current_account_id() IS NOT NULL)
 finance | journal_entries | journal_entries_select | PERMISSIVE | {hivorr_api} | SELECT | ((created_by = platform.current_user_id()) OR (EXISTS ( SELECT 1 FROM (finance.postings p JOIN finance.ledger_accounts a ON ((a.id = p.ledger_account_id))) WHERE ((p.entry_id = journal_entries.id) AND (a.owner_type = 'account'::text) AND (a.owner_id = platform.current_account_id()))))) | -
 finance | journal_entries | journal_entries_worker_insert | PERMISSIVE | {hivorr_worker} | INSERT | - | (platform.current_account_id() IS NOT NULL)
+finance | journal_entries | journal_entries_worker_select | PERMISSIVE | {hivorr_worker} | SELECT | ((created_by = platform.current_user_id()) OR (EXISTS ( SELECT 1 FROM (finance.postings p JOIN finance.ledger_accounts a ON ((a.id = p.ledger_account_id))) WHERE ((p.entry_id = journal_entries.id) AND (a.owner_type = 'account'::text) AND (a.owner_id = platform.current_account_id()))))) | -
 finance | ledger_accounts | ledger_accounts_insert | PERMISSIVE | {hivorr_api} | INSERT | - | ((kind = 'escrow'::text) AND (owner_type = 'activity'::text) AND (owner_id IS NOT NULL) AND (platform.current_account_id() IS NOT NULL))
 finance | ledger_accounts | ledger_accounts_select | PERMISSIVE | {hivorr_api} | SELECT | ((owner_type = 'account'::text) AND (owner_id = platform.current_account_id())) | -
+finance | ledger_accounts | ledger_accounts_worker_select | PERMISSIVE | {hivorr_worker} | SELECT | ((owner_type = 'account'::text) AND (owner_id = platform.current_account_id())) | -
 finance | limits | limits_insert | PERMISSIVE | {hivorr_api} | INSERT | - | admin.actor_holds_platform_permission(platform.current_user_id(), 'admin.configuration.write'::text)
 finance | limits | limits_select | PERMISSIVE | {hivorr_api} | SELECT | (((platform.current_account_id() IS NOT NULL) AND ((account_id = platform.current_account_id()) OR ((account_id IS NULL) AND (tier IS NOT NULL)))) OR admin.actor_holds_platform_permission(platform.current_user_id(), 'admin.configuration.write'::text)) | -
 finance | limits | limits_worker_select | PERMISSIVE | {hivorr_worker} | SELECT | ((platform.current_account_id() IS NOT NULL) AND ((account_id = platform.current_account_id()) OR ((account_id IS NULL) AND (tier IS NOT NULL)))) | -
@@ -4117,6 +4127,7 @@ finance | payout_requests | payout_requests_update | PERMISSIVE | {hivorr_api} |
 finance | postings | postings_insert | PERMISSIVE | {hivorr_api} | INSERT | - | (platform.current_account_id() IS NOT NULL)
 finance | postings | postings_select | PERMISSIVE | {hivorr_api} | SELECT | ((EXISTS ( SELECT 1 FROM finance.ledger_accounts a WHERE ((a.id = postings.ledger_account_id) AND (a.owner_type = 'account'::text) AND (a.owner_id = platform.current_account_id())))) OR (EXISTS ( SELECT 1 FROM finance.escrow_accounts ea WHERE ((ea.ledger_account_id = postings.ledger_account_id) AND (ea.payer_account_id = platform.current_account_id()))))) | -
 finance | postings | postings_worker_insert | PERMISSIVE | {hivorr_worker} | INSERT | - | (platform.current_account_id() IS NOT NULL)
+finance | postings | postings_worker_select | PERMISSIVE | {hivorr_worker} | SELECT | (EXISTS ( SELECT 1 FROM finance.ledger_accounts a WHERE ((a.id = postings.ledger_account_id) AND (a.owner_type = 'account'::text) AND (a.owner_id = platform.current_account_id())))) | -
 finance | provider_references | provider_references_insert | PERMISSIVE | {hivorr_api} | INSERT | - | (account_id = platform.current_account_id())
 finance | provider_references | provider_references_select | PERMISSIVE | {hivorr_api} | SELECT | ((account_id = platform.current_account_id()) OR ((journal_entry_id IS NOT NULL) AND (EXISTS ( SELECT 1 FROM finance.journal_entries je WHERE (je.id = provider_references.journal_entry_id))))) | -
 finance | provider_references | provider_references_update | PERMISSIVE | {hivorr_api} | UPDATE | (account_id = platform.current_account_id()) | (account_id = platform.current_account_id())
@@ -4416,7 +4427,7 @@ services | service_listings | service_listings_insert | PERMISSIVE | {public} | 
 services | service_listings | service_listings_select | PERMISSIVE | {public} | SELECT | ((platform.current_account_id() IS NOT NULL) AND ((status = 'PUBLISHED'::text) OR (professional_account_id = platform.current_account_id()))) | -
 services | service_listings | service_listings_update | PERMISSIVE | {public} | UPDATE | (professional_account_id = platform.current_account_id()) | (professional_account_id = platform.current_account_id())
 
-## table-grants (1475)
+## table-grants (1478)
 admin | access_denials | hivorr_api | SELECT | NO
 admin | access_denials | postgres | DELETE | YES
 admin | access_denials | postgres | INSERT | YES
@@ -4866,6 +4877,7 @@ finance | escrow_accounts | postgres | UPDATE | YES
 finance | journal_entries | hivorr_api | INSERT | NO
 finance | journal_entries | hivorr_api | SELECT | NO
 finance | journal_entries | hivorr_worker | INSERT | NO
+finance | journal_entries | hivorr_worker | SELECT | NO
 finance | journal_entries | postgres | DELETE | YES
 finance | journal_entries | postgres | INSERT | YES
 finance | journal_entries | postgres | REFERENCES | YES
@@ -4875,6 +4887,7 @@ finance | journal_entries | postgres | TRUNCATE | YES
 finance | journal_entries | postgres | UPDATE | YES
 finance | ledger_accounts | hivorr_api | INSERT | NO
 finance | ledger_accounts | hivorr_api | SELECT | NO
+finance | ledger_accounts | hivorr_worker | SELECT | NO
 finance | ledger_accounts | postgres | DELETE | YES
 finance | ledger_accounts | postgres | INSERT | YES
 finance | ledger_accounts | postgres | REFERENCES | YES
@@ -4915,6 +4928,7 @@ finance | payout_requests | postgres | UPDATE | YES
 finance | postings | hivorr_api | INSERT | NO
 finance | postings | hivorr_api | SELECT | NO
 finance | postings | hivorr_worker | INSERT | NO
+finance | postings | hivorr_worker | SELECT | NO
 finance | postings | postgres | DELETE | YES
 finance | postings | postgres | INSERT | YES
 finance | postings | postgres | REFERENCES | YES
@@ -5893,7 +5907,7 @@ services | service_listings | postgres | TRIGGER | YES
 services | service_listings | postgres | TRUNCATE | YES
 services | service_listings | postgres | UPDATE | YES
 
-## functions (385)
+## functions (386)
 admin | accept_staff_invite | p_token_hash text, p_password_hash text, p_display_name text | true | v | search_path=""
 admin | activity_has_open_dispute | p_activity_id text, p_activity_ref uuid | true | s | search_path=""
 admin | actor_has_platform_permission | p_permission text | true | s | search_path=""
@@ -6211,6 +6225,7 @@ private | validate_services_portfolio_item |  | true | v | search_path=""
 private | validate_services_review |  | true | v | search_path=""
 private | validate_services_review_response |  | true | v | search_path=""
 private | validate_split_settlement |  | true | v | search_path=""
+private | validate_webhook_inbox_immutable |  | false | v | search_path=""
 profile | claim_evidence_for_scan | p_worker text, p_limit integer, p_lease_ms bigint | true | v | search_path=""
 profile | enforce_activation_transition |  | false | v | -
 profile | enforce_evidence_scan_transition |  | false | v | search_path=""

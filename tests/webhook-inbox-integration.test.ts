@@ -46,6 +46,8 @@ let paystackServer: Server
 let paystackBaseUrl: string
 let verifyCalls = 0
 let providerAvailable = true
+let verifiedPayerName = "Kuti Sema"
+let workerSequence = 0
 let sharedAccount: SeededAccount
 
 function adapterFor(role: "hivorr_api" | "hivorr_worker"): DatabaseService {
@@ -126,17 +128,18 @@ function webhookBody(reference: string, overrides: Record<string, unknown> = {})
   })
 }
 
-function webhookWorker() {
+function webhookWorker(options: { maxAttempts?: number } = {}) {
+  workerSequence += 1
   const repository = new WebhookInboxRepository(workerPool)
   const processor = new PaystackWebhookProcessor(repository, depositService("hivorr_worker"))
   return {
     repository,
     worker: new WebhookProcessingWorker(repository, processor, {
-      workerId: `webhook-test-worker-${RUN}`,
+      workerId: `webhook-test-worker-${RUN}-${workerSequence}`,
       batchSize: 10,
       pollIntervalMs: 1_000,
       leaseMs: 60_000,
-      maxAttempts: 3,
+      maxAttempts: options.maxAttempts ?? 3,
       retryBaseMs: 1_000,
       logger: silentLogger,
     }),
@@ -170,6 +173,12 @@ async function seedAccount(): Promise<SeededAccount> {
     `insert into finance.limits
        (tier, limit_type, currency, amount, period, effective_from)
      values ('tier_1', 'deposit', 'NGN', 100000.0000, 'per_transaction', now() - interval '1 day')`,
+  )
+  await db.query(
+    `insert into finance.limits
+       (account_id, limit_type, currency, amount, period, effective_from)
+     values ($1, 'deposit', 'NGN', 100000.0000, 'daily', now() - interval '1 day')`,
+    [accountId],
   )
   return { accountId, userId: user.rows[0]!.id }
 }
@@ -215,7 +224,7 @@ beforeAll(async () => {
             status: "success",
             paid_at: "2027-01-02T09:00:00.000Z",
             customer: { customer_code: "CUS_WEBHOOK" },
-            authorization: { sender_name: "Kuti Sema" },
+            authorization: { sender_name: verifiedPayerName },
             dedicated_account: { account_number: "1234567890" },
           },
         }),
@@ -350,13 +359,45 @@ describeIntegration("durable webhook inbox integration (EP-02-044)", () => {
       expect.arrayContaining(["finance.deposit_payer_name_matched", "finance.deposit_posted"]),
     )
 
+    const row = await db.query<{ id: string }>(
+      "select id from finance.webhook_inbox_events where event_key = $1",
+      [eventKey],
+    )
+    const eventId = row.rows[0]!.id
+    const linkedAudit = await db.query<{ count: number }>(
+      `select count(*)::int as count from platform.audit_log
+        where action = 'finance.deposit_posted' and correlation_id = $1`,
+      [eventId],
+    )
+    expect(linkedAudit.rows[0]?.count).toBe(1)
+
     const secondRun = await worker.runOnce()
     expect(secondRun.claimed).toBe(0)
+    const duplicateAfter = await api.acceptPaystackWebhook(Buffer.from(raw), sign(raw))
+    expect(duplicateAfter).toEqual({ accepted: true, posted: false, reason: "duplicate" })
+    const afterDuplicate = await inboxRowByKey(eventKey)
+    expect(afterDuplicate).toMatchObject({
+      status: "completed",
+      result_code: "posted",
+      attempts: 1,
+    })
+
+    const { worker: replayWorker, repository } = webhookWorker()
+    await expect(repository.requeue(eventId)).resolves.toBe(true)
+    const replayRun = await replayWorker.runOnce()
+    expect(replayRun).toMatchObject({ claimed: 1, completed: 1, failed: 0 })
+    const replayed = await inboxRowByKey(eventKey)
+    expect(replayed).toMatchObject({ status: "completed", result_code: "posted", attempts: 1 })
     const entriesAgain = await db.query<{ count: number }>(
       `select count(*)::int as count from finance.journal_entries
         where reference = 'DEP-webhook-dep-1'`,
     )
     expect(entriesAgain.rows[0]?.count).toBe(1)
+    const auditsAgain = await db.query<{ count: number }>(
+      `select count(*)::int as count from platform.audit_log
+        where action = 'finance.deposit_posted' and after_summary->>'providerReference' = 'webhook-dep-1'`,
+    )
+    expect(auditsAgain.rows[0]?.count).toBe(1)
   })
 
   it("retains and retries a stored event through a provider outage, then posts once", async () => {
@@ -447,6 +488,138 @@ describeIntegration("durable webhook inbox integration (EP-02-044)", () => {
     })
     const replay = await worker.runOnce()
     expect(replay).toMatchObject({ claimed: 1, ignored: 1 })
+  })
+
+  it("lets only one of two concurrent workers claim and post a due event", async () => {
+    const raw = webhookBody("webhook-dep-3")
+    const eventKey = createHashHexFor(raw)
+    const api = depositService("hivorr_api")
+    verifyCalls = 0
+    await expect(api.acceptPaystackWebhook(Buffer.from(raw), sign(raw))).resolves.toMatchObject({
+      accepted: true,
+      reason: "queued",
+    })
+    const first = webhookWorker()
+    const second = webhookWorker()
+    const results = await Promise.all([first.worker.runOnce(), second.worker.runOnce()])
+    expect(results.reduce((sum, result) => sum + result.claimed, 0)).toBe(1)
+    expect(results.reduce((sum, result) => sum + result.completed, 0)).toBe(1)
+    expect(verifyCalls).toBe(1)
+    const entries = await db.query<{ count: number }>(
+      `select count(*)::int as count from finance.journal_entries
+        where reference = 'DEP-webhook-dep-3'`,
+    )
+    expect(entries.rows[0]?.count).toBe(1)
+    const processed = await inboxRowByKey(eventKey)
+    expect(processed).toMatchObject({ status: "completed", result_code: "posted", attempts: 1 })
+  })
+
+  it("dead-letters a deposit after exhausted attempts and replays it to one posting", async () => {
+    const raw = webhookBody("webhook-dep-4")
+    const eventKey = createHashHexFor(raw)
+    const api = depositService("hivorr_api")
+    verifyCalls = 0
+    providerAvailable = false
+    try {
+      await api.acceptPaystackWebhook(Buffer.from(raw), sign(raw))
+      const failed = webhookWorker({ maxAttempts: 1 })
+      const failedRun = await failed.worker.runOnce()
+      expect(failedRun).toMatchObject({ claimed: 1, failed: 1, deadLettered: 1 })
+      expect(await inboxRowByKey(eventKey)).toMatchObject({
+        status: "dead_lettered",
+        result_code: "PROVIDER_UNAVAILABLE",
+      })
+      const row = await db.query<{ id: string }>(
+        "select id from finance.webhook_inbox_events where event_key = $1",
+        [eventKey],
+      )
+      providerAvailable = true
+      await expect(failed.repository.requeue(row.rows[0]!.id)).resolves.toBe(true)
+      const replay = webhookWorker()
+      const replayRun = await replay.worker.runOnce()
+      expect(replayRun).toMatchObject({ claimed: 1, completed: 1, failed: 0 })
+      expect(await inboxRowByKey(eventKey)).toMatchObject({
+        status: "completed",
+        result_code: "posted",
+        attempts: 1,
+      })
+      const entries = await db.query<{ count: number }>(
+        `select count(*)::int as count from finance.journal_entries
+          where reference = 'DEP-webhook-dep-4'`,
+      )
+      expect(entries.rows[0]?.count).toBe(1)
+    } finally {
+      providerAvailable = true
+    }
+  })
+
+  it("retries rather than ignores when the provider is switched during processing", async () => {
+    const raw = webhookBody("webhook-dep-5")
+    const eventKey = createHashHexFor(raw)
+    const api = depositService("hivorr_api")
+    verifyCalls = 0
+    await api.acceptPaystackWebhook(Buffer.from(raw), sign(raw))
+    await db.query("update platform.payment_provider_setting set active_provider = 'vfd' where id")
+    try {
+      const { worker } = webhookWorker()
+      const paused = await worker.runOnce()
+      expect(paused).toMatchObject({ claimed: 1, failed: 1, deadLettered: 0, ignored: 0 })
+      expect(verifyCalls).toBe(0)
+      expect(await inboxRowByKey(eventKey)).toMatchObject({
+        status: "received",
+        result_code: "PROVIDER_UNAVAILABLE",
+        attempts: 1,
+      })
+    } finally {
+      await db.query(
+        "update platform.payment_provider_setting set active_provider = 'paystack' where id",
+      )
+    }
+    await db.query(
+      `update finance.webhook_inbox_events set available_at = now() - interval '1 second'
+        where event_key = $1`,
+      [eventKey],
+    )
+    const { worker } = webhookWorker()
+    const recovered = await worker.runOnce()
+    expect(recovered).toMatchObject({ claimed: 1, completed: 1 })
+    expect(await inboxRowByKey(eventKey)).toMatchObject({
+      status: "completed",
+      result_code: "posted",
+    })
+  })
+
+  it("blocks a mismatched payer name through the worker without crediting the wallet", async () => {
+    const raw = webhookBody("webhook-dep-6")
+    const eventKey = createHashHexFor(raw)
+    const api = depositService("hivorr_api")
+    verifyCalls = 0
+    verifiedPayerName = "Wrong Payer"
+    try {
+      await api.acceptPaystackWebhook(Buffer.from(raw), sign(raw))
+      const { worker } = webhookWorker()
+      const run = await worker.runOnce()
+      expect(run).toMatchObject({ claimed: 1, ignored: 1, completed: 0 })
+      expect(await inboxRowByKey(eventKey)).toMatchObject({
+        status: "ignored",
+        result_code: "payer_name_mismatch",
+      })
+      const reference = await db.query<{ status: string; failure_reason: string | null }>(
+        `select status, failure_reason from finance.provider_references
+          where provider = 'paystack' and provider_reference = 'webhook-dep-6'`,
+      )
+      expect(reference.rows[0]).toMatchObject({
+        status: "failed",
+        failure_reason: "payer_name_mismatch",
+      })
+      const entries = await db.query<{ count: number }>(
+        `select count(*)::int as count from finance.journal_entries
+          where reference = 'DEP-webhook-dep-6'`,
+      )
+      expect(entries.rows[0]?.count).toBe(0)
+    } finally {
+      verifiedPayerName = "Kuti Sema"
+    }
   })
 })
 

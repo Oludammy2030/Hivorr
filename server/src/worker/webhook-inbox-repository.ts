@@ -20,6 +20,7 @@ export interface WebhookInboxEvent {
 export interface WebhookInboxHealth {
   readonly pending: number
   readonly processing: number
+  readonly ignored: number
   readonly deadLettered: number
   readonly oldestPendingAt: string | null
 }
@@ -122,15 +123,17 @@ export class WebhookInboxRepository {
     const result = await this.pool.query<{
       pending: string | number
       processing: string | number
+      ignored: string | number
       dead_lettered: string | number
       oldest_pending_at: string | Date | null
     }>(
-      "select pending, processing, dead_lettered, oldest_pending_at from finance.webhook_inbox_health()",
+      "select pending, processing, ignored, dead_lettered, oldest_pending_at from finance.webhook_inbox_health()",
     )
     const row = result.rows[0]
     return {
       pending: Number(row?.pending ?? 0),
       processing: Number(row?.processing ?? 0),
+      ignored: Number(row?.ignored ?? 0),
       deadLettered: Number(row?.dead_lettered ?? 0),
       oldestPendingAt:
         row?.oldest_pending_at === null || row?.oldest_pending_at === undefined

@@ -33,13 +33,34 @@ create table finance.webhook_inbox_events (
   attempts integer not null default 0 check (attempts >= 0),
   available_at timestamptz not null default now(),
   locked_at timestamptz,
-  locked_by text,
+  locked_until timestamptz,
+  locked_by text check (locked_by is null or length(locked_by) between 1 and 200),
   processed_at timestamptz,
   last_error text check (last_error is null or length(last_error) <= 2000),
   result_code text check (result_code is null or length(result_code) <= 100),
+  replay_count integer not null default 0 check (replay_count >= 0),
+  replayed_at timestamptz,
   received_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  unique (provider, event_key)
+  unique (provider, event_key),
+  check (
+    (
+      status = 'processing'
+      and locked_at is not null
+      and locked_until is not null
+      and locked_by is not null
+    )
+    or (
+      status <> 'processing'
+      and locked_at is null
+      and locked_until is null
+      and locked_by is null
+    )
+  ),
+  check (
+    (status in ('completed', 'ignored', 'dead_lettered')) = (processed_at is not null)
+  ),
+  check (locked_until is null or locked_until >= locked_at)
 );
 
 comment on table finance.webhook_inbox_events is
@@ -66,6 +87,33 @@ create policy webhook_inbox_events_definer_all on finance.webhook_inbox_events
 
 revoke all on finance.webhook_inbox_events
   from public, hivorr_api, hivorr_worker, hivorr_readonly, hivorr_breakglass;
+
+-- Raw payload rows are retained (no purge path while retention is open) and
+-- their identity/integrity columns are immutable after enqueue.
+create function private.validate_webhook_inbox_immutable()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if tg_op = 'DELETE' then
+    raise exception 'webhook_inbox_delete_forbidden' using errcode = '42501';
+  end if;
+  if new.id is distinct from old.id
+     or new.provider is distinct from old.provider
+     or new.event_key is distinct from old.event_key
+     or new.raw_body is distinct from old.raw_body
+     or new.payload_sha256 is distinct from old.payload_sha256
+     or new.received_at is distinct from old.received_at then
+    raise exception 'webhook_inbox_immutable' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger webhook_inbox_events_immutable
+before update or delete on finance.webhook_inbox_events
+for each row execute function private.validate_webhook_inbox_immutable();
 
 -- ---- Definer functions -----------------------------------------------------
 
@@ -137,18 +185,20 @@ set search_path = ''
 as $$
   select ca.account_id, ca.owner_user_id
     from finance.collection_accounts ca
-   where ca.account_number = p_reference
-      or ca.provider_customer_code = p_reference
+   where (
+       ca.account_number = p_reference
+       or ca.provider_customer_code = p_reference
+     )
+     and ca.status = 'active'
    order by case when ca.account_number = p_reference then 0 else 1 end, ca.created_at
    limit 1
 $$;
 
 comment on function finance.resolve_collection_account(text) is
-  'Narrow collection-owner lookup by account number or provider customer code; returns no account details.';
+  'Worker-only narrow active collection-owner lookup by account number or provider customer code; returns no account details.';
 
 revoke all on function finance.resolve_collection_account(text) from public;
-grant execute on function finance.resolve_collection_account(text)
-  to hivorr_api, hivorr_worker;
+grant execute on function finance.resolve_collection_account(text) to hivorr_worker;
 
 create function finance.claim_webhook_events(
   p_limit integer,
@@ -192,8 +242,8 @@ begin
        (e.status = 'received' and e.available_at <= v_now)
        or (
          e.status = 'processing'
-         and e.locked_at is not null
-         and e.locked_at <= v_now - v_lease
+         and e.locked_until is not null
+         and e.locked_until <= v_now
        )
      )
      order by e.available_at asc, e.received_at asc, e.id asc
@@ -203,6 +253,7 @@ begin
   update finance.webhook_inbox_events e
      set status = 'processing',
          locked_at = v_now,
+         locked_until = v_now + v_lease,
          locked_by = p_worker_id,
          attempts = e.attempts + 1,
          updated_at = v_now
@@ -257,6 +308,7 @@ begin
          event_type = coalesce(nullif(p_event_type, ''), e.event_type),
          processed_at = v_now,
          locked_at = null,
+         locked_until = null,
          locked_by = null,
          last_error = null,
          updated_at = v_now
@@ -315,6 +367,7 @@ begin
     update finance.webhook_inbox_events e
        set status = 'dead_lettered',
            locked_at = null,
+           locked_until = null,
            locked_by = null,
            processed_at = v_now,
            last_error = p_last_error,
@@ -328,6 +381,7 @@ begin
        set status = 'received',
            available_at = greatest(p_available_at, v_now),
            locked_at = null,
+           locked_until = null,
            locked_by = null,
            last_error = p_last_error,
            result_code = p_result_code,
@@ -367,9 +421,13 @@ begin
          attempts = 0,
          available_at = v_now,
          locked_at = null,
+         locked_until = null,
          locked_by = null,
          processed_at = null,
          result_code = null,
+         last_error = null,
+         replay_count = e.replay_count + 1,
+         replayed_at = v_now,
          updated_at = v_now
    where e.id = p_id
      and e.status in ('completed', 'ignored', 'dead_lettered');
@@ -388,6 +446,7 @@ create function finance.webhook_inbox_health()
 returns table (
   pending bigint,
   processing bigint,
+  ignored bigint,
   dead_lettered bigint,
   oldest_pending_at timestamptz
 )
@@ -399,6 +458,7 @@ as $$
   select
     count(*) filter (where e.status = 'received') as pending,
     count(*) filter (where e.status = 'processing') as processing,
+    count(*) filter (where e.status = 'ignored') as ignored,
     count(*) filter (where e.status = 'dead_lettered') as dead_lettered,
     min(e.received_at) filter (where e.status in ('received', 'processing')) as oldest_pending_at
   from finance.webhook_inbox_events e
@@ -424,6 +484,34 @@ create policy accounts_worker_select on identity.accounts
   using (id = platform.current_account_id());
 
 grant execute on function identity.set_kyc_upgrade_hold(uuid) to hivorr_worker;
+
+-- Worker access uses the same transaction identity context as every other
+-- worker policy. Replace the pre-existing hold function with an
+-- identity-context guard so the worker grant cannot hold an arbitrary account
+-- outside the account the transaction resolved.
+create or replace function identity.set_kyc_upgrade_hold(
+  p_account_id uuid
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if p_account_id is null
+     or platform.current_account_id() is null
+     or platform.current_account_id() <> p_account_id then
+    raise exception 'kyc_hold_context_mismatch' using errcode = '42501';
+  end if;
+
+  update identity.accounts
+     set financial_hold_reason = 'kyc_upgrade_required',
+         financial_hold_at = now(),
+         updated_at = now()
+   where id = p_account_id
+     and financial_hold_reason is null;
+end;
+$$;
 
 grant select on finance.limits to hivorr_worker;
 
@@ -462,3 +550,41 @@ create policy provider_references_worker_update on finance.provider_references
 
 grant execute on function finance.queue_deposit_review(uuid, text, text, text, text)
   to hivorr_worker;
+
+-- Periodic deposit limits read the account's own ledger usage. The worker only
+-- sees rows for the transaction's current account, mirroring the API policies.
+grant select on finance.ledger_accounts, finance.journal_entries, finance.postings
+  to hivorr_worker;
+
+create policy ledger_accounts_worker_select on finance.ledger_accounts
+  for select to hivorr_worker
+  using (
+    owner_type = 'account'
+    and owner_id = platform.current_account_id()
+  );
+
+create policy journal_entries_worker_select on finance.journal_entries
+  for select to hivorr_worker
+  using (
+    created_by = platform.current_user_id()
+    or exists (
+      select 1
+        from finance.postings p
+        join finance.ledger_accounts a on a.id = p.ledger_account_id
+       where p.entry_id = finance.journal_entries.id
+         and a.owner_type = 'account'
+         and a.owner_id = platform.current_account_id()
+    )
+  );
+
+create policy postings_worker_select on finance.postings
+  for select to hivorr_worker
+  using (
+    exists (
+      select 1
+        from finance.ledger_accounts a
+       where a.id = finance.postings.ledger_account_id
+         and a.owner_type = 'account'
+         and a.owner_id = platform.current_account_id()
+    )
+  );

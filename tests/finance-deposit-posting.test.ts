@@ -597,7 +597,7 @@ describe("Paystack webhook intake", () => {
       posted: false,
       reason: "provider_paused",
     })
-    expect(queries.some((call) => call.text.includes("enqueue_webhook_event"))).toBe(false)
+    expect(queries).toHaveLength(0)
   })
 
   it("refuses to verify a webhook without a configured key", async () => {
@@ -607,7 +607,7 @@ describe("Paystack webhook intake", () => {
       code: "SERVICE_UNAVAILABLE",
       statusCode: 503,
     })
-    expect(queries.some((call) => call.text.includes("enqueue_webhook_event"))).toBe(false)
+    expect(queries).toHaveLength(0)
   })
 
   it("rejects a signature that does not match the body without storing it", async () => {
@@ -617,7 +617,30 @@ describe("Paystack webhook intake", () => {
     await expect(
       service.acceptPaystackWebhook(Buffer.from(body), sign(`${body} `)),
     ).rejects.toMatchObject({ code: "UNAUTHENTICATED", statusCode: 401 })
-    expect(queries.some((call) => call.text.includes("enqueue_webhook_event"))).toBe(false)
+    expect(queries).toHaveLength(0)
+  })
+
+  it("accepts a live-mode signature with the live key and refuses cross-mode signatures", async () => {
+    const body = depositBody
+    const live = webhookHarness({ settings: { provider: "paystack", mode: "live" } })
+    await expect(
+      live.service.acceptPaystackWebhook(Buffer.from(body), sign(body, LIVE_KEY)),
+    ).resolves.toEqual({ accepted: true, posted: false, reason: "queued" })
+    expect(live.queries.filter((call) => call.text.includes("enqueue_webhook_event"))).toHaveLength(
+      1,
+    )
+
+    const liveWrongKey = webhookHarness({ settings: { provider: "paystack", mode: "live" } })
+    await expect(
+      liveWrongKey.service.acceptPaystackWebhook(Buffer.from(body), sign(body, TEST_KEY)),
+    ).rejects.toMatchObject({ code: "UNAUTHENTICATED", statusCode: 401 })
+    expect(liveWrongKey.queries).toHaveLength(0)
+
+    const testWrongKey = webhookHarness()
+    await expect(
+      testWrongKey.service.acceptPaystackWebhook(Buffer.from(body), sign(body, LIVE_KEY)),
+    ).rejects.toMatchObject({ code: "UNAUTHENTICATED", statusCode: 401 })
+    expect(testWrongKey.queries).toHaveLength(0)
   })
 
   it("stores a signed body that is not JSON instead of parsing it in the request", async () => {

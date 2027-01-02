@@ -7,6 +7,7 @@ export interface WorkerHealthInbox {
   health(): Promise<{
     readonly pending: number
     readonly processing: number
+    readonly ignored: number
     readonly deadLettered: number
     readonly oldestPendingAt: string | null
   }>
@@ -67,7 +68,17 @@ export async function startWorkerHealthServer(
           leased: health.leased,
           deadLettered: health.deadLettered,
           oldestPendingAt: health.oldestPendingAt,
-          ...(inbox ? { webhookInbox: inbox } : {}),
+          ...(inbox
+            ? {
+                webhookInbox: {
+                  pending: inbox.pending,
+                  processing: inbox.processing,
+                  ignored: inbox.ignored,
+                  deadLettered: inbox.deadLettered,
+                  oldestPendingAt: inbox.oldestPendingAt,
+                },
+              }
+            : {}),
         })
       } catch {
         json(response, 503, {

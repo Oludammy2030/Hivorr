@@ -51,6 +51,23 @@ If the log stops at "Reading databases", the machine ran out of memory; check it
 Write-Host "Scanner is listening." -ForegroundColor Green
 Invoke-FlyScale "hivorr-staging-worker"
 
+Write-Host "Waiting for the worker health endpoint (including webhook inbox)..." -ForegroundColor Cyan
+$workerReady = $false
+$workerHealthCommand = 'node -e "fetch(''http://127.0.0.1:3001/health/queue'').then(r=>r.text()).then(t=>{console.log(t);process.exit(r.ok?0:1)}).catch(e=>{console.error(e.message);process.exit(1)})"'
+for ($attempt = 1; $attempt -le 30; $attempt++) {
+  $workerProbe = & $fly ssh console -a hivorr-staging-worker -C $workerHealthCommand 2>$null
+  if ("$workerProbe" -match '"status":"ok"' -and "$workerProbe" -match '"webhookInbox"') {
+    $workerReady = $true
+    break
+  }
+  Start-Sleep -Seconds 5
+}
+if (-not $workerReady) {
+  Write-Error "The staging worker did not report healthy with webhookInbox. Check: flyctl logs -a hivorr-staging-worker"
+  exit 1
+}
+Write-Host "Worker is up (webhook inbox health present)." -ForegroundColor Green
+
 for ($attempt = 1; $attempt -le 30; $attempt++) {
   try {
     $response = Invoke-WebRequest -UseBasicParsing `
@@ -58,7 +75,7 @@ for ($attempt = 1; $attempt -le 30; $attempt++) {
     if ($response.StatusCode -eq 200) {
       Write-Host "Staging is up." -ForegroundColor Green
       Write-Host "API: https://hivorr-staging-api.fly.dev"
-      Write-Host "Scanner is listening and the worker is starting."
+      Write-Host "Scanner is listening and the worker health endpoint is ready."
       exit 0
     }
   } catch {

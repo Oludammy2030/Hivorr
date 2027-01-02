@@ -115,7 +115,7 @@ export class WebhookProcessingWorker {
       } catch (error) {
         const failure = classifyFailure(error)
         const deadLetter = failure.permanent || event.attempts >= this.options.maxAttempts
-        const delayMs = retryDelayMs(Math.max(0, event.attempts - 1), this.options.retryBaseMs)
+        const delayMs = retryDelayMs(event.attempts, this.options.retryBaseMs)
         const availableAt = new Date(Date.now() + delayMs).toISOString()
         const recorded = await this.repository
           .reschedule(

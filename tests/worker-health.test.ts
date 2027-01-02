@@ -23,9 +23,21 @@ afterEach(async () => {
   }
 })
 
-async function start(health: () => Promise<unknown>) {
+async function start(
+  health: () => Promise<unknown>,
+  webhookInbox?: {
+    health: () => Promise<{
+      pending: number
+      processing: number
+      ignored: number
+      deadLettered: number
+      oldestPendingAt: string | null
+    }>
+  },
+) {
   const server = await startWorkerHealthServer({
     repository: { health } as unknown as OutboxRepository,
+    webhookInbox: webhookInbox as never,
     environment: "test",
     host: "127.0.0.1",
     port: 0,
@@ -65,6 +77,64 @@ describe("worker health endpoints", () => {
       deadLettered: 2,
       oldestPendingAt: "2026-11-09T00:00:00.000Z",
     })
+  })
+
+  it("reports webhook inbox counts without payloads or identifiers", async () => {
+    const url = await start(
+      async () => ({
+        pending: 0,
+        leased: 0,
+        deadLettered: 0,
+        oldestPendingAt: null,
+      }),
+      {
+        health: async () => ({
+          pending: 2,
+          processing: 1,
+          ignored: 3,
+          deadLettered: 4,
+          oldestPendingAt: "2027-01-02T00:00:00.000Z",
+          rawBody: "must-not-leak",
+          eventKey: "must-not-leak",
+        }),
+      },
+    )
+    const response = await fetch(`${url}/health/queue`)
+    expect(response.status).toBe(200)
+    const body = await response.json()
+    expect(body.webhookInbox).toMatchObject({
+      pending: 2,
+      processing: 1,
+      ignored: 3,
+      deadLettered: 4,
+      oldestPendingAt: "2027-01-02T00:00:00.000Z",
+    })
+    expect(JSON.stringify(body)).not.toContain("must-not-leak")
+    expect(Object.keys(body.webhookInbox).sort()).toEqual([
+      "deadLettered",
+      "ignored",
+      "oldestPendingAt",
+      "pending",
+      "processing",
+    ])
+  })
+
+  it("fails closed when the webhook inbox health query fails", async () => {
+    const url = await start(
+      async () => ({
+        pending: 0,
+        leased: 0,
+        deadLettered: 0,
+        oldestPendingAt: null,
+      }),
+      {
+        health: async () => {
+          throw new Error("database unavailable")
+        },
+      },
+    )
+    const response = await fetch(`${url}/health/ready`)
+    expect(response.status).toBe(503)
   })
 
   it("fails closed when the queue cannot be read", async () => {

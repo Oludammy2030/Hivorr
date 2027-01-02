@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { ApiError } from "../server/src/common/errors"
 import { PaymentProviderError } from "../server/src/integrations/payments/payment-provider"
+import type { DepositPostingService } from "../server/src/modules/finance/deposit-posting.service"
+import { PaystackWebhookProcessor } from "../server/src/worker/paystack-webhook-processor"
 import type {
   WebhookInboxEvent,
   WebhookInboxRepository,
@@ -110,6 +113,8 @@ describe("webhook processing worker", () => {
   })
 
   it("reschedules transient failures with backoff until the attempt budget is exhausted", async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date("2027-01-02T00:00:00.000Z"))
     const { repo, calls } = repository([event({ attempts: 1 })])
     const warnings: Record<string, unknown>[] = []
     const processor: WebhookProcessor = {
@@ -123,7 +128,7 @@ describe("webhook processing worker", () => {
       logger: { ...silentLogger, warn: (entry: Record<string, unknown>) => warnings.push(entry) },
     }).runOnce()
     expect(first).toEqual({ claimed: 1, completed: 0, ignored: 0, failed: 1, deadLettered: 0 })
-    expect(calls.reschedule[0]?.[2]).toMatch(/^\d{4}-\d{2}-\d{2}T/)
+    expect(calls.reschedule[0]?.[2]).toBe("2027-01-02T00:00:02.000Z")
     expect(calls.reschedule[0]?.[3]).toBe(false)
     expect(calls.reschedule[0]?.[4]).toBe("provider down")
     expect(calls.reschedule[0]?.[5]).toBe("PROVIDER_UNAVAILABLE")
@@ -175,6 +180,92 @@ describe("webhook processing worker", () => {
     expect(warnings[0]).toMatchObject({ message: "webhook event lease was lost before completion" })
   })
 
+  it("classifies ApiError permanent/transient responses and generic errors", async () => {
+    const cases = [
+      {
+        error: new ApiError("VALIDATION_FAILED", "bad input", 400),
+        attempts: 1,
+        expectedDeadLetter: true,
+        expectedCode: "VALIDATION_FAILED",
+      },
+      {
+        error: new ApiError("CONFLICT", "conflict", 409),
+        attempts: 1,
+        expectedDeadLetter: true,
+        expectedCode: "CONFLICT",
+      },
+      {
+        error: new ApiError("SERVICE_UNAVAILABLE", "down", 503),
+        attempts: 1,
+        expectedDeadLetter: false,
+        expectedCode: "SERVICE_UNAVAILABLE",
+      },
+      {
+        error: new Error("socket closed"),
+        attempts: 3,
+        expectedDeadLetter: true,
+        expectedCode: "processing_error",
+      },
+      {
+        error: new Error("socket closed"),
+        attempts: 1,
+        expectedDeadLetter: false,
+        expectedCode: "processing_error",
+      },
+    ]
+    for (const entry of cases) {
+      const { repo, calls } = repository([event({ attempts: entry.attempts })])
+      const processor: WebhookProcessor = {
+        async process() {
+          throw entry.error
+        },
+      }
+      const result = await worker(repo, processor, { maxAttempts: 3 }).runOnce()
+      expect(result.failed).toBe(1)
+      expect(result.deadLettered).toBe(entry.expectedDeadLetter ? 1 : 0)
+      expect(calls.reschedule[0]?.[3]).toBe(entry.expectedDeadLetter)
+      expect(calls.reschedule[0]?.[5]).toBe(entry.expectedCode)
+    }
+  })
+
+  it("logs a claim failure and polls again on the next interval", async () => {
+    vi.useFakeTimers()
+    const errors: Record<string, unknown>[] = []
+    let calls = 0
+    const repo = {
+      async claim() {
+        calls += 1
+        if (calls === 1) throw new Error("database unavailable")
+        return []
+      },
+      async complete() {
+        return true
+      },
+      async reschedule() {
+        return true
+      },
+    } as unknown as WebhookInboxRepository
+    const processor: WebhookProcessor = {
+      async process() {
+        return { status: "completed", resultCode: "posted" }
+      },
+    }
+    const instance = worker(repo, processor, {
+      logger: { ...silentLogger, error: (entry: Record<string, unknown>) => errors.push(entry) },
+    })
+
+    instance.start()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(errors[0]).toMatchObject({
+      message: "webhook inbox poll failed",
+      error: "database unavailable",
+    })
+    expect(calls).toBe(1)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(calls).toBe(2)
+    await instance.stop()
+  })
+
   it("polls on an interval and stops cleanly", async () => {
     vi.useFakeTimers()
     let claims = 0
@@ -204,5 +295,109 @@ describe("webhook processing worker", () => {
     await instance.stop()
     await vi.advanceTimersByTimeAsync(5_000)
     expect(claims).toBe(beforeStop)
+  })
+})
+
+function processorHarness(
+  active: { provider: "vfd" | "paystack"; mode: "test" | "live" },
+  result: { accepted: boolean; posted: boolean; reason?: string },
+) {
+  const process = vi.fn(async () => result)
+  const repository = {
+    activeProvider: vi.fn(async () => active),
+  } as unknown as WebhookInboxRepository
+  const deposits = {
+    processPaystackWebhook: process,
+  } as unknown as DepositPostingService
+  return { processor: new PaystackWebhookProcessor(repository, deposits), process }
+}
+
+describe("Paystack webhook processor", () => {
+  it("maps a posted result to completed and links the inbox event id as correlation", async () => {
+    const { processor, process } = processorHarness(
+      { provider: "paystack", mode: "test" },
+      { accepted: true, posted: true },
+    )
+    const stored = event()
+    await expect(
+      processor.process(stored, { attempt: 1, signal: new AbortController().signal }),
+    ).resolves.toEqual({
+      status: "completed",
+      resultCode: "posted",
+      eventType: "charge.success",
+    })
+    expect(process).toHaveBeenCalledWith(
+      stored.rawBody,
+      { provider: "paystack", mode: "test" },
+      stored.id,
+    )
+  })
+
+  it("keeps a provider pause retryable instead of ignoring the event", async () => {
+    const { processor, process } = processorHarness(
+      { provider: "vfd", mode: "test" },
+      { accepted: false, posted: false, reason: "provider_paused" },
+    )
+    await expect(
+      processor.process(event(), { attempt: 1, signal: new AbortController().signal }),
+    ).rejects.toMatchObject({ code: "PROVIDER_UNAVAILABLE", retryable: true })
+    expect(process).not.toHaveBeenCalled()
+  })
+
+  it("rejects unsupported stored providers permanently", async () => {
+    const repository = {
+      activeProvider: vi.fn(async () => ({ provider: "paystack", mode: "test" })),
+    } as unknown as WebhookInboxRepository
+    const deposits = { processPaystackWebhook: vi.fn() } as unknown as DepositPostingService
+    const processor = new PaystackWebhookProcessor(repository, deposits)
+    await expect(
+      processor.process(event({ provider: "other" }), {
+        attempt: 1,
+        signal: new AbortController().signal,
+      }),
+    ).rejects.toMatchObject({ code: "PROVIDER_INVALID_PAYLOAD", retryable: false })
+  })
+
+  it("retries recoverable verification and collection mapping gaps", async () => {
+    for (const reason of ["not_verified", "collection_not_found"]) {
+      const { processor } = processorHarness(
+        { provider: "paystack", mode: "test" },
+        { accepted: true, posted: false, reason },
+      )
+      await expect(
+        processor.process(event(), { attempt: 1, signal: new AbortController().signal }),
+      ).rejects.toMatchObject({ code: "PROVIDER_UNAVAILABLE", retryable: true })
+    }
+  })
+
+  it("maps terminal ignore reasons and extracts the event type safely", async () => {
+    const reasons = [
+      "invalid_json",
+      "not_a_deposit",
+      "not_received",
+      "invalid_payload",
+      "payer_name_missing",
+    ]
+    for (const reason of reasons) {
+      const { processor } = processorHarness(
+        { provider: "paystack", mode: "test" },
+        {
+          accepted: reason !== "invalid_json" && reason !== "not_a_deposit",
+          posted: false,
+          reason,
+        },
+      )
+      const raw = reason === "invalid_json" ? Buffer.from("not-json") : event().rawBody
+      await expect(
+        processor.process(event({ rawBody: raw }), {
+          attempt: 1,
+          signal: new AbortController().signal,
+        }),
+      ).resolves.toEqual({
+        status: "ignored",
+        resultCode: reason,
+        eventType: reason === "invalid_json" ? null : "charge.success",
+      })
+    }
   })
 })
