@@ -1985,7 +1985,7 @@ services | service_listings | published_at | timestamp with time zone | timestam
 services | service_listings | created_at | timestamp with time zone | timestamptz | NO | now()
 services | service_listings | updated_at | timestamp with time zone | timestamptz | NO | now()
 
-## constraints (1349)
+## constraints (1353)
 admin | access_denials | access_denials_created_by_fkey | f | FOREIGN KEY (created_by) REFERENCES identity.users(id) ON DELETE SET NULL
 admin | access_denials | access_denials_expiry_after_creation | c | CHECK (expires_at IS NULL OR expires_at > created_at)
 admin | access_denials | access_denials_permission_key_fkey | f | FOREIGN KEY (permission_key) REFERENCES admin.permissions(key) ON DELETE CASCADE
@@ -2589,10 +2589,12 @@ lab | assets | assets_status_check | c | CHECK (status = ANY (ARRAY['pending'::t
 lab | assets | assets_storage_key_check | c | CHECK (char_length(storage_key) >= 1 AND char_length(storage_key) <= 500)
 lab | assets | assets_storage_key_key | u | UNIQUE (storage_key)
 lab | assets | assets_version_number_check | c | CHECK (version_number >= 1)
-lab | assets | lab_assets_approval_pair | c | CHECK ((status = ANY (ARRAY['pending'::text, 'archived'::text])) AND approved_by_user_id IS NULL AND approved_at IS NULL OR (status = ANY (ARRAY['approved'::text, 'published'::text])) AND approved_by_user_id IS NOT NULL AND approved_at IS NOT NULL)
+lab | assets | lab_assets_approval_pair | c | CHECK (status = 'pending'::text AND approved_by_user_id IS NULL AND approved_at IS NULL OR (status = ANY (ARRAY['approved'::text, 'published'::text, 'archived'::text])) AND (approved_by_user_id IS NULL AND approved_at IS NULL OR approved_by_user_id IS NOT NULL AND approved_at IS NOT NULL))
+lab | assets | lab_assets_project_owner_fk | f | FOREIGN KEY (project_id, owner_account_id) REFERENCES lab.projects(id, owner_account_id) ON DELETE RESTRICT
 lab | brand_kits | brand_kits_name_check | c | CHECK (char_length(name) >= 1 AND char_length(name) <= 120)
 lab | brand_kits | brand_kits_owner_account_id_fkey | f | FOREIGN KEY (owner_account_id) REFERENCES identity.accounts(id) ON DELETE RESTRICT
 lab | brand_kits | brand_kits_pkey | p | PRIMARY KEY (id)
+lab | brand_kits | lab_brand_kits_id_owner_unique | u | UNIQUE (id, owner_account_id)
 lab | export_jobs | export_jobs_attempts_check | c | CHECK (attempts >= 0 AND attempts <= 5)
 lab | export_jobs | export_jobs_error_code_check | c | CHECK (error_code IS NULL OR char_length(error_code) <= 64)
 lab | export_jobs | export_jobs_format_check | c | CHECK (format = ANY (ARRAY['png'::text, 'jpg'::text, 'pdf'::text, 'svg'::text]))
@@ -2602,7 +2604,9 @@ lab | export_jobs | export_jobs_owner_account_id_idempotency_key_key | u | UNIQU
 lab | export_jobs | export_jobs_pkey | p | PRIMARY KEY (id)
 lab | export_jobs | export_jobs_project_id_fkey | f | FOREIGN KEY (project_id) REFERENCES lab.projects(id) ON DELETE RESTRICT
 lab | export_jobs | export_jobs_status_check | c | CHECK (status = ANY (ARRAY['queued'::text, 'running'::text, 'succeeded'::text, 'failed'::text, 'cancelled'::text]))
-lab | projects | lab_projects_brand_kit_fk | f | FOREIGN KEY (brand_kit_id) REFERENCES lab.brand_kits(id) ON DELETE SET NULL
+lab | export_jobs | lab_export_jobs_project_owner_fk | f | FOREIGN KEY (project_id, owner_account_id) REFERENCES lab.projects(id, owner_account_id) ON DELETE RESTRICT
+lab | projects | lab_projects_brand_kit_fk | f | FOREIGN KEY (brand_kit_id, owner_account_id) REFERENCES lab.brand_kits(id, owner_account_id) ON DELETE RESTRICT
+lab | projects | lab_projects_id_owner_unique | u | UNIQUE (id, owner_account_id)
 lab | projects | lab_projects_source_pair | c | CHECK (source_module IS NULL AND source_entity_id IS NULL OR source_module IS NOT NULL AND source_entity_id IS NOT NULL)
 lab | projects | lab_projects_template_fk | f | FOREIGN KEY (template_id) REFERENCES lab.templates(id) ON DELETE SET NULL
 lab | projects | projects_created_by_user_id_fkey | f | FOREIGN KEY (created_by_user_id) REFERENCES identity.users(id) ON DELETE RESTRICT
@@ -3336,7 +3340,7 @@ services | service_listings | service_listings_skills_check | c | CHECK (cardina
 services | service_listings | service_listings_status_check | c | CHECK (status = ANY (ARRAY['DRAFT'::text, 'PUBLISHED'::text, 'PAUSED'::text, 'ARCHIVED'::text]))
 services | service_listings | service_listings_title_check | c | CHECK (length(btrim(title)) >= 3 AND length(btrim(title)) <= 160)
 
-## indexes (548)
+## indexes (550)
 admin | access_denials | access_denials_active_unique | CREATE UNIQUE INDEX access_denials_active_unique ON admin.access_denials USING btree (user_id, permission_key, COALESCE(scope_type, ''::text), COALESCE(scope_id, '00000000-0000-0000-0000-000000000000'::uuid)) WHERE (revoked_at IS NULL)
 admin | access_denials | access_denials_pkey | CREATE UNIQUE INDEX access_denials_pkey ON admin.access_denials USING btree (id)
 admin | access_denials | access_denials_user_active_idx | CREATE INDEX access_denials_user_active_idx ON admin.access_denials USING btree (user_id, permission_key) WHERE (revoked_at IS NULL)
@@ -3605,10 +3609,12 @@ lab | assets | assets_pkey | CREATE UNIQUE INDEX assets_pkey ON lab.assets USING
 lab | assets | assets_storage_key_key | CREATE UNIQUE INDEX assets_storage_key_key ON lab.assets USING btree (storage_key)
 lab | assets | lab_assets_owner_project_idx | CREATE INDEX lab_assets_owner_project_idx ON lab.assets USING btree (owner_account_id, project_id, created_at DESC)
 lab | brand_kits | brand_kits_pkey | CREATE UNIQUE INDEX brand_kits_pkey ON lab.brand_kits USING btree (id)
+lab | brand_kits | lab_brand_kits_id_owner_unique | CREATE UNIQUE INDEX lab_brand_kits_id_owner_unique ON lab.brand_kits USING btree (id, owner_account_id)
 lab | brand_kits | lab_brand_kits_owner_idx | CREATE INDEX lab_brand_kits_owner_idx ON lab.brand_kits USING btree (owner_account_id)
 lab | export_jobs | export_jobs_owner_account_id_idempotency_key_key | CREATE UNIQUE INDEX export_jobs_owner_account_id_idempotency_key_key ON lab.export_jobs USING btree (owner_account_id, idempotency_key)
 lab | export_jobs | export_jobs_pkey | CREATE UNIQUE INDEX export_jobs_pkey ON lab.export_jobs USING btree (id)
 lab | export_jobs | lab_export_jobs_status_idx | CREATE INDEX lab_export_jobs_status_idx ON lab.export_jobs USING btree (status, created_at)
+lab | projects | lab_projects_id_owner_unique | CREATE UNIQUE INDEX lab_projects_id_owner_unique ON lab.projects USING btree (id, owner_account_id)
 lab | projects | lab_projects_owner_created_idx | CREATE INDEX lab_projects_owner_created_idx ON lab.projects USING btree (owner_account_id, created_at DESC)
 lab | projects | projects_pkey | CREATE UNIQUE INDEX projects_pkey ON lab.projects USING btree (id)
 lab | templates | lab_templates_owner_idx | CREATE INDEX lab_templates_owner_idx ON lab.templates USING btree (owner_account_id, active)
@@ -4052,7 +4058,7 @@ services | review_responses | true | true
 services | reviews | true | true
 services | service_listings | true | true
 
-## policies (434)
+## policies (435)
 admin | access_denials | access_denials_select_own | PERMISSIVE | {hivorr_api} | SELECT | (user_id = platform.current_user_id()) | -
 admin | approval_decisions | approval_decisions_definer_insert | PERMISSIVE | {hivorr_migrator,postgres} | INSERT | - | true
 admin | approval_decisions | approval_decisions_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
@@ -4249,7 +4255,8 @@ lab | brand_kits | lab_brand_kits_update | PERMISSIVE | {hivorr_api} | UPDATE | 
 lab | export_jobs | lab_export_jobs_insert | PERMISSIVE | {hivorr_api} | INSERT | - | (owner_account_id = platform.current_account_id())
 lab | export_jobs | lab_export_jobs_select | PERMISSIVE | {hivorr_api} | SELECT | (owner_account_id = platform.current_account_id()) | -
 lab | export_jobs | lab_export_jobs_update | PERMISSIVE | {hivorr_api} | UPDATE | (owner_account_id = platform.current_account_id()) | (owner_account_id = platform.current_account_id())
-lab | export_jobs | lab_export_jobs_worker | PERMISSIVE | {hivorr_worker} | ALL | true | true
+lab | export_jobs | lab_export_jobs_worker_select | PERMISSIVE | {hivorr_worker} | SELECT | true | -
+lab | export_jobs | lab_export_jobs_worker_update | PERMISSIVE | {hivorr_worker} | UPDATE | true | true
 lab | projects | lab_projects_insert | PERMISSIVE | {hivorr_api} | INSERT | - | ((owner_account_id = platform.current_account_id()) AND (created_by_user_id = platform.current_user_id()))
 lab | projects | lab_projects_select | PERMISSIVE | {hivorr_api} | SELECT | (owner_account_id = platform.current_account_id()) | -
 lab | projects | lab_projects_update | PERMISSIVE | {hivorr_api} | UPDATE | (owner_account_id = platform.current_account_id()) | (owner_account_id = platform.current_account_id())
@@ -4488,7 +4495,7 @@ services | service_listings | service_listings_insert | PERMISSIVE | {public} | 
 services | service_listings | service_listings_select | PERMISSIVE | {public} | SELECT | ((platform.current_account_id() IS NOT NULL) AND ((status = 'PUBLISHED'::text) OR (professional_account_id = platform.current_account_id()))) | -
 services | service_listings | service_listings_update | PERMISSIVE | {public} | UPDATE | (professional_account_id = platform.current_account_id()) | (professional_account_id = platform.current_account_id())
 
-## table-grants (1511)
+## table-grants (1509)
 admin | access_denials | hivorr_api | SELECT | NO
 admin | access_denials | postgres | DELETE | YES
 admin | access_denials | postgres | INSERT | YES
@@ -5192,9 +5199,7 @@ lab | brand_kits | postgres | UPDATE | YES
 lab | export_jobs | hivorr_api | INSERT | NO
 lab | export_jobs | hivorr_api | SELECT | NO
 lab | export_jobs | hivorr_api | UPDATE | NO
-lab | export_jobs | hivorr_worker | INSERT | NO
 lab | export_jobs | hivorr_worker | SELECT | NO
-lab | export_jobs | hivorr_worker | UPDATE | NO
 lab | export_jobs | postgres | DELETE | YES
 lab | export_jobs | postgres | INSERT | YES
 lab | export_jobs | postgres | REFERENCES | YES
@@ -6001,7 +6006,7 @@ services | service_listings | postgres | TRIGGER | YES
 services | service_listings | postgres | TRUNCATE | YES
 services | service_listings | postgres | UPDATE | YES
 
-## functions (374)
+## functions (376)
 admin | accept_staff_invite | p_token_hash text, p_password_hash text, p_display_name text | true | v | search_path=""
 admin | activity_has_open_dispute | p_activity_id text, p_activity_ref uuid | true | s | search_path=""
 admin | actor_has_platform_permission | p_permission text | true | s | search_path=""
@@ -6155,6 +6160,8 @@ identity | revoke_grant | p_actor_user_id uuid, p_grant_id uuid, p_environment t
 identity | set_grant_department | p_actor_user_id uuid, p_grant_id uuid, p_department_key text, p_environment text | true | v | search_path=identity, pg_temp
 identity | set_kyc_tier | p_actor_user_id uuid, p_account_id uuid, p_tier text, p_reason text | true | v | search_path=""
 identity | set_kyc_upgrade_hold | p_account_id uuid | true | v | search_path=""
+lab | guard_asset_changes |  | false | v | search_path=""
+lab | guard_project_changes |  | false | v | search_path=""
 logistics | cancel_competing_dispatch_offers | p_winning_assignment_id uuid | true | v | search_path=""
 logistics | claim_evidence_for_scan | p_worker text, p_limit integer, p_lease_ms bigint | true | v | search_path=""
 logistics | consume_delivery_confirmation | p_delivery_id uuid | true | v | search_path=""

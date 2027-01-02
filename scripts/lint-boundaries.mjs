@@ -352,7 +352,7 @@ if (existsSync(path.join(root, "server"))) {
       }
 
       const tablePattern =
-        /\b(?:insert\s+into|update|delete\s+from|from|join)\s+(identity|profile|market|services|errands|logistics|finance|messaging|admin|platform|engineering|security)\.([a-z_][a-z0-9_]*)/gi
+        /\b(?:insert\s+into|update|delete\s+from|from|join)\s+(identity|profile|market|services|errands|logistics|finance|messaging|admin|platform|engineering|security|lab)\.([a-z_][a-z0-9_]*)/gi
       let tableMatch
       while ((tableMatch = tablePattern.exec(contents)) !== null) {
         const [statement, schema, table] = tableMatch

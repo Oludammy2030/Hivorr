@@ -88,14 +88,32 @@ export function validateLabAssetInput(input: {
   readonly kind: string
   readonly format: string
   readonly storageKey: string
-}): void {
+  readonly sha256?: string
+  readonly versionNumber?: number
+}): { readonly storageKey: string } {
   if (!(LAB_ASSET_KINDS as readonly string[]).includes(input.kind)) {
     throw new RangeError("Unknown Lab asset kind.")
   }
   if (!(LAB_ASSET_FORMATS as readonly string[]).includes(input.format)) {
     throw new RangeError("Unknown Lab asset format.")
   }
-  assertLabText(input.storageKey, "Asset storage key", 500)
+  if (input.kind === "image" && !["png", "jpg", "svg"].includes(input.format)) {
+    throw new RangeError("Image assets require png, jpg or svg format.")
+  }
+  const storageKey = assertLabText(input.storageKey, "Asset storage key", 500)
+  if (!/^lab\/[a-z0-9][a-z0-9/_.-]*$/i.test(storageKey) || storageKey.includes("..")) {
+    throw new RangeError("Asset storage key must be a canonical lab/ path.")
+  }
+  if (input.sha256 !== undefined && !/^[a-f0-9]{64}$/.test(input.sha256)) {
+    throw new RangeError("Asset sha256 must be 64 lowercase hex characters.")
+  }
+  if (
+    input.versionNumber !== undefined &&
+    (!Number.isSafeInteger(input.versionNumber) || input.versionNumber < 1)
+  ) {
+    throw new RangeError("Asset version must be a positive integer.")
+  }
+  return { storageKey }
 }
 
 export function validateLabExportInput(input: {

@@ -197,8 +197,7 @@ export class LabService {
     readonly sha256?: string
     readonly versionNumber?: number
   }): Promise<{ readonly id: string; readonly status: string }> {
-    validateLabAssetInput(input)
-    assertLabText(input.storageKey, "Asset storage key", 500)
+    const { storageKey } = validateLabAssetInput(input)
     return this.database.withTransaction(
       { identity: { accountId: input.accountId, userId: input.userId } },
       async (transaction) => {
@@ -212,7 +211,7 @@ export class LabService {
             input.projectId,
             input.kind,
             input.format,
-            input.storageKey,
+            storageKey,
             input.sha256 ?? null,
             input.versionNumber ?? 1,
           ],
@@ -229,23 +228,42 @@ export class LabService {
     readonly format: string
     readonly idempotencyKey: string
   }): Promise<{ readonly id: string; readonly status: string; readonly format: string }> {
-    validateLabExportInput(input)
+    const idempotencyKey = input.idempotencyKey.trim()
+    validateLabExportInput({ ...input, idempotencyKey })
     return this.database.withTransaction(
       { identity: { accountId: input.accountId, userId: input.userId } },
       async (transaction) => {
-        const result = await transaction.query<{
+        const inserted = await transaction.query<{
           id: string
           status: string
           format: string
+          project_id: string
         }>(
           `insert into lab.export_jobs (owner_account_id, project_id, format, idempotency_key)
            values ($1, $2, $3, $4)
-           on conflict (owner_account_id, idempotency_key)
-           do update set idempotency_key = excluded.idempotency_key
-           returning id, status, format`,
-          [input.accountId, input.projectId, input.format, input.idempotencyKey],
+           on conflict (owner_account_id, idempotency_key) do nothing
+           returning id, status, format, project_id`,
+          [input.accountId, input.projectId, input.format, idempotencyKey],
         )
-        return result.rows[0]!
+        const row =
+          inserted.rows[0] ??
+          (
+            await transaction.query<{
+              id: string
+              status: string
+              format: string
+              project_id: string
+            }>(
+              `select id, status, format, project_id from lab.export_jobs
+                where owner_account_id = $1 and idempotency_key = $2`,
+              [input.accountId, idempotencyKey],
+            )
+          ).rows[0]
+        if (!row) throw new Error("Lab export job could not be created.")
+        if (row.project_id !== input.projectId || row.format !== input.format) {
+          throw new RangeError("Idempotency key was already used for a different export job.")
+        }
+        return { id: row.id, status: row.status, format: row.format }
       },
     )
   }

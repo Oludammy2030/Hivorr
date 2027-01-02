@@ -29,6 +29,7 @@ create table lab.projects (
 );
 
 create index lab_projects_owner_created_idx on lab.projects (owner_account_id, created_at desc);
+alter table lab.projects add constraint lab_projects_id_owner_unique unique (id, owner_account_id);
 
 create table lab.templates (
   id uuid primary key default platform.uuidv7(),
@@ -53,10 +54,11 @@ create table lab.brand_kits (
 );
 
 create index lab_brand_kits_owner_idx on lab.brand_kits (owner_account_id);
+alter table lab.brand_kits add constraint lab_brand_kits_id_owner_unique unique (id, owner_account_id);
 
 alter table lab.projects
   add constraint lab_projects_template_fk foreign key (template_id) references lab.templates (id) on delete set null,
-  add constraint lab_projects_brand_kit_fk foreign key (brand_kit_id) references lab.brand_kits (id) on delete set null;
+  add constraint lab_projects_brand_kit_fk foreign key (brand_kit_id, owner_account_id) references lab.brand_kits (id, owner_account_id) on delete restrict;
 
 create table lab.assets (
   id uuid primary key default platform.uuidv7(),
@@ -73,9 +75,14 @@ create table lab.assets (
   evidence_admissible boolean not null default false check (evidence_admissible = false),
   created_at timestamptz not null default now(),
   constraint lab_assets_approval_pair check (
-    (status in ('pending', 'archived') and approved_by_user_id is null and approved_at is null)
-    or (status in ('approved', 'published') and approved_by_user_id is not null and approved_at is not null)
-  )
+    (status = 'pending' and approved_by_user_id is null and approved_at is null)
+    or (status in ('approved', 'published', 'archived') and (
+      (approved_by_user_id is null and approved_at is null)
+      or (approved_by_user_id is not null and approved_at is not null)
+    ))
+  ),
+  constraint lab_assets_project_owner_fk foreign key (project_id, owner_account_id)
+    references lab.projects (id, owner_account_id) on delete restrict
 );
 
 create index lab_assets_owner_project_idx on lab.assets (owner_account_id, project_id, created_at desc);
@@ -92,7 +99,9 @@ create table lab.export_jobs (
   error_code text check (error_code is null or char_length(error_code) <= 64),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  unique (owner_account_id, idempotency_key)
+  unique (owner_account_id, idempotency_key),
+  constraint lab_export_jobs_project_owner_fk foreign key (project_id, owner_account_id)
+    references lab.projects (id, owner_account_id) on delete restrict
 );
 
 create index lab_export_jobs_status_idx on lab.export_jobs (status, created_at);
@@ -162,10 +171,92 @@ create policy lab_export_jobs_update on lab.export_jobs
   for update to hivorr_api
   using (owner_account_id = platform.current_account_id())
   with check (owner_account_id = platform.current_account_id());
-create policy lab_export_jobs_worker on lab.export_jobs
-  for all to hivorr_worker
+create policy lab_export_jobs_worker_select on lab.export_jobs
+  for select to hivorr_worker
+  using (true);
+create policy lab_export_jobs_worker_update on lab.export_jobs
+  for update to hivorr_worker
   using (true)
   with check (true);
+
+-- Ownership/transition/approval guards (defence in depth alongside RLS).
+create function lab.guard_project_changes()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare
+  template_owner uuid;
+begin
+  if new.status <> old.status then
+    if not (
+      (old.status = 'draft' and new.status in ('approved', 'archived'))
+      or (old.status = 'approved' and new.status in ('published', 'archived'))
+      or (old.status = 'published' and new.status = 'archived')
+    ) then
+      raise exception 'lab_project_invalid_transition';
+    end if;
+  end if;
+  if new.template_id is not null then
+    select t.owner_account_id into template_owner from lab.templates t where t.id = new.template_id;
+    if template_owner is not null and template_owner <> new.owner_account_id then
+      raise exception 'lab_project_template_cross_account';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function lab.guard_project_changes() from public;
+
+create trigger lab_projects_guard
+  before update on lab.projects
+  for each row execute function lab.guard_project_changes();
+
+create function lab.guard_asset_changes()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if tg_op = 'UPDATE' then
+    if old.status <> new.status and not (
+      (old.status = 'pending' and new.status in ('approved', 'archived'))
+      or (old.status = 'approved' and new.status in ('published', 'archived'))
+      or (old.status = 'published' and new.status = 'archived')
+    ) then
+      raise exception 'lab_asset_invalid_transition';
+    end if;
+    if old.status in ('approved', 'published') and (
+      new.storage_key <> old.storage_key
+      or new.sha256 is distinct from old.sha256
+      or new.format <> old.format
+      or new.project_id <> old.project_id
+      or new.kind <> old.kind
+    ) then
+      raise exception 'lab_asset_approved_immutable';
+    end if;
+    if old.approved_by_user_id is not null and (
+      new.approved_by_user_id is distinct from old.approved_by_user_id
+      or new.approved_at is distinct from old.approved_at
+    ) then
+      raise exception 'lab_asset_approval_provenance_immutable';
+    end if;
+  end if;
+  if new.status in ('approved', 'published') then
+    if new.approved_by_user_id is null
+       or new.approved_at is null
+       or new.approved_by_user_id <> platform.current_user_id() then
+      raise exception 'lab_asset_approval_actor_required';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function lab.guard_asset_changes() from public;
+
+create trigger lab_assets_guard
+  before insert or update on lab.assets
+  for each row execute function lab.guard_asset_changes();
 
 grant usage on schema lab to hivorr_api, hivorr_worker;
 grant select, insert, update on lab.projects to hivorr_api;
@@ -173,4 +264,5 @@ grant select, insert, update on lab.templates to hivorr_api;
 grant select, insert, update on lab.brand_kits to hivorr_api;
 grant select, insert, update on lab.assets to hivorr_api;
 grant select, insert, update on lab.export_jobs to hivorr_api;
-grant select, insert, update on lab.export_jobs to hivorr_worker;
+grant select on lab.export_jobs to hivorr_worker;
+grant update (status, attempts, error_code, updated_at) on lab.export_jobs to hivorr_worker;
