@@ -18,7 +18,7 @@ public
 security
 services
 
-## tables (159)
+## tables (160)
 admin | access_denials
 admin | approval_decisions
 admin | approval_requests
@@ -139,6 +139,7 @@ platform | idempotency_keys
 platform | module_registry
 platform | outbox
 platform | payment_provider_setting
+platform | rate_limit_buckets
 platform | reference_counters
 platform | schema_migrations
 platform | taxonomy_attributes
@@ -179,7 +180,7 @@ services | review_responses
 services | reviews
 services | service_listings
 
-## columns (1751)
+## columns (1755)
 admin | access_denials | id | uuid | uuid | NO | platform.uuidv7()
 admin | access_denials | user_id | uuid | uuid | NO | -
 admin | access_denials | permission_key | text | text | NO | -
@@ -1454,6 +1455,10 @@ platform | payment_provider_setting | active_provider | text | text | NO | 'pays
 platform | payment_provider_setting | active_mode | text | text | NO | 'test'::text
 platform | payment_provider_setting | updated_by | uuid | uuid | YES | -
 platform | payment_provider_setting | updated_at | timestamp with time zone | timestamptz | NO | now()
+platform | rate_limit_buckets | limit_key | text | text | NO | -
+platform | rate_limit_buckets | count | integer | int4 | NO | -
+platform | rate_limit_buckets | reset_at | timestamp with time zone | timestamptz | NO | -
+platform | rate_limit_buckets | updated_at | timestamp with time zone | timestamptz | NO | now()
 platform | reference_counters | name | text | text | NO | -
 platform | reference_counters | value | bigint | int8 | NO | 0
 platform | reference_counters | updated_at | timestamp with time zone | timestamptz | NO | now()
@@ -1932,7 +1937,7 @@ services | service_listings | published_at | timestamp with time zone | timestam
 services | service_listings | created_at | timestamp with time zone | timestamptz | NO | now()
 services | service_listings | updated_at | timestamp with time zone | timestamptz | NO | now()
 
-## constraints (1311)
+## constraints (1314)
 admin | access_denials | access_denials_created_by_fkey | f | FOREIGN KEY (created_by) REFERENCES identity.users(id) ON DELETE SET NULL
 admin | access_denials | access_denials_expiry_after_creation | c | CHECK (expires_at IS NULL OR expires_at > created_at)
 admin | access_denials | access_denials_permission_key_fkey | f | FOREIGN KEY (permission_key) REFERENCES admin.permissions(key) ON DELETE CASCADE
@@ -2873,6 +2878,9 @@ platform | payment_provider_setting | payment_provider_setting_active_provider_c
 platform | payment_provider_setting | payment_provider_setting_id_check | c | CHECK (id)
 platform | payment_provider_setting | payment_provider_setting_pkey | p | PRIMARY KEY (id)
 platform | payment_provider_setting | payment_provider_setting_updated_by_fkey | f | FOREIGN KEY (updated_by) REFERENCES identity.users(id) ON DELETE RESTRICT
+platform | rate_limit_buckets | rate_limit_buckets_count_check | c | CHECK (count >= 0)
+platform | rate_limit_buckets | rate_limit_buckets_limit_key_check | c | CHECK (length(limit_key) >= 1 AND length(limit_key) <= 400)
+platform | rate_limit_buckets | rate_limit_buckets_pkey | p | PRIMARY KEY (limit_key)
 platform | reference_counters | reference_counters_pkey | p | PRIMARY KEY (name)
 platform | reference_counters | reference_counters_value_check | c | CHECK (value >= 0)
 platform | schema_migrations | schema_migrations_pkey | p | PRIMARY KEY (filename)
@@ -3245,7 +3253,7 @@ services | service_listings | service_listings_skills_check | c | CHECK (cardina
 services | service_listings | service_listings_status_check | c | CHECK (status = ANY (ARRAY['DRAFT'::text, 'PUBLISHED'::text, 'PAUSED'::text, 'ARCHIVED'::text]))
 services | service_listings | service_listings_title_check | c | CHECK (length(btrim(title)) >= 3 AND length(btrim(title)) <= 160)
 
-## indexes (537)
+## indexes (539)
 admin | access_denials | access_denials_active_unique | CREATE UNIQUE INDEX access_denials_active_unique ON admin.access_denials USING btree (user_id, permission_key, COALESCE(scope_type, ''::text), COALESCE(scope_id, '00000000-0000-0000-0000-000000000000'::uuid)) WHERE (revoked_at IS NULL)
 admin | access_denials | access_denials_pkey | CREATE UNIQUE INDEX access_denials_pkey ON admin.access_denials USING btree (id)
 admin | access_denials | access_denials_user_active_idx | CREATE INDEX access_denials_user_active_idx ON admin.access_denials USING btree (user_id, permission_key) WHERE (revoked_at IS NULL)
@@ -3643,6 +3651,8 @@ platform | outbox | outbox_claimable_idx | CREATE INDEX outbox_claimable_idx ON 
 platform | outbox | outbox_dead_letter_idx | CREATE INDEX outbox_dead_letter_idx ON platform.outbox USING btree (dead_lettered_at DESC) WHERE (dead_lettered_at IS NOT NULL)
 platform | outbox | outbox_pkey | CREATE UNIQUE INDEX outbox_pkey ON platform.outbox USING btree (id)
 platform | payment_provider_setting | payment_provider_setting_pkey | CREATE UNIQUE INDEX payment_provider_setting_pkey ON platform.payment_provider_setting USING btree (id)
+platform | rate_limit_buckets | rate_limit_buckets_pkey | CREATE UNIQUE INDEX rate_limit_buckets_pkey ON platform.rate_limit_buckets USING btree (limit_key)
+platform | rate_limit_buckets | rate_limit_buckets_reset_at_idx | CREATE INDEX rate_limit_buckets_reset_at_idx ON platform.rate_limit_buckets USING btree (reset_at)
 platform | reference_counters | reference_counters_pkey | CREATE UNIQUE INDEX reference_counters_pkey ON platform.reference_counters USING btree (name)
 platform | schema_migrations | schema_migrations_pkey | CREATE UNIQUE INDEX schema_migrations_pkey ON platform.schema_migrations USING btree (filename)
 platform | taxonomy_attributes | taxonomy_attributes_node_id_key_key | CREATE UNIQUE INDEX taxonomy_attributes_node_id_key_key ON platform.taxonomy_attributes USING btree (node_id, key)
@@ -3784,7 +3794,7 @@ services | service_listings | service_listings_profession_idx | CREATE INDEX ser
 services | service_listings | service_listings_professional_idx | CREATE INDEX service_listings_professional_idx ON services.service_listings USING btree (professional_account_id, status)
 services | service_listings | service_listings_public_idx | CREATE INDEX service_listings_public_idx ON services.service_listings USING btree (status, published_at DESC)
 
-## row-level-security (159)
+## row-level-security (160)
 admin | access_denials | true | true
 admin | approval_decisions | true | true
 admin | approval_requests | true | true
@@ -3905,6 +3915,7 @@ platform | idempotency_keys | false | false
 platform | module_registry | true | false
 platform | outbox | false | false
 platform | payment_provider_setting | true | false
+platform | rate_limit_buckets | true | true
 platform | reference_counters | false | false
 platform | schema_migrations | false | false
 platform | taxonomy_attributes | true | false
@@ -3945,7 +3956,7 @@ services | review_responses | true | true
 services | reviews | true | true
 services | service_listings | true | true
 
-## policies (418)
+## policies (419)
 admin | access_denials | access_denials_select_own | PERMISSIVE | {hivorr_api} | SELECT | (user_id = platform.current_user_id()) | -
 admin | approval_decisions | approval_decisions_definer_insert | PERMISSIVE | {hivorr_migrator,postgres} | INSERT | - | true
 admin | approval_decisions | approval_decisions_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
@@ -4266,6 +4277,7 @@ platform | ai_usage_events | ai_usage_events_insert | PERMISSIVE | {hivorr_api} 
 platform | ai_usage_events | ai_usage_events_select | PERMISSIVE | {hivorr_api} | SELECT | (account_id = platform.current_account_id()) | -
 platform | module_registry | module_registry_select | PERMISSIVE | {hivorr_api} | SELECT | true | -
 platform | payment_provider_setting | payment_provider_setting_select | PERMISSIVE | {hivorr_api} | SELECT | true | -
+platform | rate_limit_buckets | rate_limit_buckets_definer_all | PERMISSIVE | {hivorr_migrator,postgres} | ALL | true | true
 platform | taxonomy_attributes | taxonomy_attributes_select | PERMISSIVE | {hivorr_api,hivorr_readonly} | SELECT | true | -
 platform | taxonomy_nodes | taxonomy_nodes_select | PERMISSIVE | {hivorr_api,hivorr_readonly} | SELECT | true | -
 profile | activity_activations | activity_activations_definer_select | PERMISSIVE | {hivorr_migrator,postgres} | SELECT | true | -
@@ -4365,7 +4377,7 @@ services | service_listings | service_listings_insert | PERMISSIVE | {public} | 
 services | service_listings | service_listings_select | PERMISSIVE | {public} | SELECT | ((platform.current_account_id() IS NOT NULL) AND ((status = 'PUBLISHED'::text) OR (professional_account_id = platform.current_account_id()))) | -
 services | service_listings | service_listings_update | PERMISSIVE | {public} | UPDATE | (professional_account_id = platform.current_account_id()) | (professional_account_id = platform.current_account_id())
 
-## table-grants (1458)
+## table-grants (1465)
 admin | access_denials | hivorr_api | SELECT | NO
 admin | access_denials | postgres | DELETE | YES
 admin | access_denials | postgres | INSERT | YES
@@ -5432,6 +5444,13 @@ platform | payment_provider_setting | postgres | SELECT | YES
 platform | payment_provider_setting | postgres | TRIGGER | YES
 platform | payment_provider_setting | postgres | TRUNCATE | YES
 platform | payment_provider_setting | postgres | UPDATE | YES
+platform | rate_limit_buckets | postgres | DELETE | YES
+platform | rate_limit_buckets | postgres | INSERT | YES
+platform | rate_limit_buckets | postgres | REFERENCES | YES
+platform | rate_limit_buckets | postgres | SELECT | YES
+platform | rate_limit_buckets | postgres | TRIGGER | YES
+platform | rate_limit_buckets | postgres | TRUNCATE | YES
+platform | rate_limit_buckets | postgres | UPDATE | YES
 platform | reference_counters | hivorr_api | INSERT | NO
 platform | reference_counters | hivorr_api | SELECT | NO
 platform | reference_counters | hivorr_api | UPDATE | NO
@@ -5825,7 +5844,7 @@ services | service_listings | postgres | TRIGGER | YES
 services | service_listings | postgres | TRUNCATE | YES
 services | service_listings | postgres | UPDATE | YES
 
-## functions (376)
+## functions (377)
 admin | accept_staff_invite | p_token_hash text, p_password_hash text, p_display_name text | true | v | search_path=""
 admin | activity_has_open_dispute | p_activity_id text, p_activity_ref uuid | true | s | search_path=""
 admin | actor_has_platform_permission | p_permission text | true | s | search_path=""
@@ -6024,6 +6043,7 @@ platform | active_payment_provider |  | true | s | search_path=""
 platform | ai_approval_requests_guard_update |  | false | v | search_path=""
 platform | ai_usage_events_no_update_delete |  | false | v | search_path=""
 platform | append_outbox_event | p_event_type text, p_aggregate_type text, p_aggregate_id text, p_payload jsonb | true | v | search_path=""
+platform | consume_rate_limit | p_key text, p_window_ms integer, p_max integer | true | v | search_path=""
 platform | create_taxonomy_attribute | p_actor_user_id uuid, p_node_id uuid, p_key text, p_label text, p_data_type text, p_is_required boolean, p_enum_values text[], p_unit text, p_sort_order integer | true | v | search_path=""
 platform | create_taxonomy_node | p_actor_user_id uuid, p_taxonomy text, p_level text, p_parent_id uuid, p_slug text, p_name text, p_description text, p_version integer, p_effective_from timestamp with time zone | true | v | search_path=""
 platform | current_account_id |  | true | s | search_path=private, pg_temp

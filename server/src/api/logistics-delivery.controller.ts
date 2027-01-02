@@ -56,7 +56,7 @@ export class LogisticsDeliveryController {
     @Req() request: FastifyRequest,
   ) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.deliveries.getByAssignment({
       accountId: session.accountId,
       userId: session.userId,
@@ -72,7 +72,7 @@ export class LogisticsDeliveryController {
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     reply.header("cache-control", "no-store")
     return this.deliveries.getRecipientConfirmationCode({
       accountId: session.accountId,
@@ -85,7 +85,7 @@ export class LogisticsDeliveryController {
   @Get(":id")
   async getById(@Param("id") deliveryId: string, @Req() request: FastifyRequest) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.deliveries.getById({
       accountId: session.accountId,
       userId: session.userId,
@@ -105,7 +105,7 @@ export class LogisticsDeliveryController {
     const idempotencyKey = requireIdempotencyKey(request)
     const requestHash = requestFingerprint(request.method, request.url, input)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     return this.deliveries.progress({
       accountId: session.accountId,
       userId: session.userId,
@@ -129,7 +129,7 @@ export class LogisticsDeliveryController {
     const idempotencyKey = requireIdempotencyKey(request)
     const requestHash = requestFingerprint(request.method, request.url, input)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     return this.deliveries.completeStop({
       accountId: session.accountId,
       userId: session.userId,
@@ -151,7 +151,7 @@ export class LogisticsDeliveryController {
     const input = parseBody(completeDeliveryRequest, body ?? {})
     const idempotencyKey = requireIdempotencyKey(request)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     let codeFingerprint: string
     try {
       codeFingerprint = podConfirmationCodeFingerprint(
@@ -187,7 +187,7 @@ export class LogisticsDeliveryController {
   async listEvents(@Param("id") deliveryId: string, @Req() request: FastifyRequest) {
     const query = parseQuery(trackingEventListQuerySchema, request.query)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.deliveries.listEvents({
       accountId: session.accountId,
       userId: session.userId,
@@ -207,7 +207,7 @@ export class LogisticsDeliveryController {
   ) {
     const input = parseBody(proofOfDeliveryUploadRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     return this.evidence.beginUpload({
       accountId: session.accountId,
       userId: session.userId,
@@ -222,7 +222,7 @@ export class LogisticsDeliveryController {
   @Get(":id/proof-of-delivery")
   async proofView(@Param("id") deliveryId: string, @Req() request: FastifyRequest) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.evidence.getProofView({
       accountId: session.accountId,
       userId: session.userId,
@@ -238,7 +238,7 @@ export class LogisticsDeliveryController {
     @Req() request: FastifyRequest,
   ) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.evidence.signedRead({
       accountId: session.accountId,
       userId: session.userId,
@@ -248,8 +248,8 @@ export class LogisticsDeliveryController {
     })
   }
 
-  private limit(userId: string, action: keyof typeof LIMITS): void {
-    const result = this.limiter.check(`${userId}:${action}`, LIMITS[action])
+  private async limit(userId: string, action: keyof typeof LIMITS): Promise<void> {
+    const result = await this.limiter.check(`${userId}:${action}`, LIMITS[action])
     if (!result.allowed) {
       throw new ApiError("RATE_LIMITED", "Too many delivery requests. Try again later.", 429, {
         "retry-after": String(result.retryAfterSeconds),

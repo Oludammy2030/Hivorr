@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest"
 
 import { createApplication } from "../server/src/app"
+import { getRateLimitStore } from "../server/src/common/rate-limiter"
 import { parseConfig } from "../server/src/config"
+import { PostgresRateLimitStore } from "../server/src/db/rate-limit-store"
 
 const config = parseConfig({
   HIVORR_ENV: "test",
@@ -18,6 +20,13 @@ async function boot() {
 }
 
 describe("API runtime configuration", () => {
+  it("installs the shared Postgres rate-limit store and clears it on close", async () => {
+    const { app } = await boot()
+    expect(getRateLimitStore()).toBeInstanceOf(PostgresRateLimitStore)
+    await app.close()
+    expect(getRateLimitStore()).toBeNull()
+  })
+
   it("mounts the API under /v1 only", async () => {
     const { app, instance } = await boot()
     try {

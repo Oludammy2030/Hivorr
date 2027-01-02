@@ -35,7 +35,7 @@ export class ServicesEarningsController {
   @Audience("app")
   async getEarnings(@Req() request: FastifyRequest) {
     const { session } = await this.loadSession(request)
-    this.limit(session.userId)
+    await this.limit(session.userId)
     return this.fees.getEarningsView({
       accountId: session.accountId,
       userId: session.userId,
@@ -46,7 +46,7 @@ export class ServicesEarningsController {
   @Audience("app")
   async getWithdrawalEligibility(@Req() request: FastifyRequest) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId)
+    await this.limit(session.userId)
     return this.fees.getWithdrawalEligibility({
       accountId: session.accountId,
       userId: session.userId,
@@ -59,7 +59,7 @@ export class ServicesEarningsController {
   @Audience("app")
   async getEngagementEarnings(@Param("id") engagementId: string, @Req() request: FastifyRequest) {
     const { session } = await this.loadSession(request)
-    this.limit(session.userId)
+    await this.limit(session.userId)
     return this.fees.getEngagementEarnings({
       accountId: session.accountId,
       userId: session.userId,
@@ -67,8 +67,8 @@ export class ServicesEarningsController {
     })
   }
 
-  private limit(userId: string): void {
-    const result = this.limiter.check(`${userId}:read`, LIMITS.read)
+  private async limit(userId: string): Promise<void> {
+    const result = await this.limiter.check(`${userId}:read`, LIMITS.read)
     if (!result.allowed) {
       throw new ApiError("RATE_LIMITED", "Too many earnings requests. Try again later.", 429, {
         "retry-after": String(result.retryAfterSeconds),

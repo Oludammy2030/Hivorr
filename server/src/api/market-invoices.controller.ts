@@ -47,7 +47,7 @@ export class MarketInvoicesController {
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     const invoice = await this.invoices.getInvoice({
       accountId: session.accountId,
       userId: session.userId,
@@ -68,7 +68,7 @@ export class MarketInvoicesController {
   ) {
     parseBody(sellerOrderActionRequest, body ?? {})
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     const invoice = await this.invoices.issue({
       accountId: session.accountId,
       userId: session.userId,
@@ -80,8 +80,8 @@ export class MarketInvoicesController {
     return invoice
   }
 
-  private limit(userId: string, action: keyof typeof LIMITS): void {
-    const result = this.limiter.check(`${userId}:${action}`, LIMITS[action])
+  private async limit(userId: string, action: keyof typeof LIMITS): Promise<void> {
+    const result = await this.limiter.check(`${userId}:${action}`, LIMITS[action])
     if (!result.allowed) {
       throw new ApiError("RATE_LIMITED", "Too many invoice requests. Try again later.", 429, {
         "retry-after": String(result.retryAfterSeconds),

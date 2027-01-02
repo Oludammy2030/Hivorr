@@ -61,7 +61,7 @@ export class ServicesApplicationsController {
   ) {
     const input = parseBody(createApplicationRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     const view = await this.applications.create({
       accountId: session.accountId,
       userId: session.userId,
@@ -78,7 +78,7 @@ export class ServicesApplicationsController {
   @Get("applications/mine")
   async listMine(@Req() request: FastifyRequest) {
     const { session } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.applications.listMine({
       accountId: session.accountId,
       userId: session.userId,
@@ -88,7 +88,7 @@ export class ServicesApplicationsController {
   @Get("applications/:id")
   async getOwn(@Param("id") id: string, @Req() request: FastifyRequest) {
     const { session } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.applications.getOwn({
       accountId: session.accountId,
       userId: session.userId,
@@ -105,7 +105,7 @@ export class ServicesApplicationsController {
   ) {
     const input = parseBody(updateApplicationRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     const view = await this.applications.update({
       accountId: session.accountId,
       userId: session.userId,
@@ -126,7 +126,7 @@ export class ServicesApplicationsController {
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     const view = await this.applications.submit({
       accountId: session.accountId,
       userId: session.userId,
@@ -146,7 +146,7 @@ export class ServicesApplicationsController {
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     const view = await this.applications.withdraw({
       accountId: session.accountId,
       userId: session.userId,
@@ -158,8 +158,8 @@ export class ServicesApplicationsController {
     return view
   }
 
-  private limit(userId: string, action: keyof typeof LIMITS): void {
-    const result = this.limiter.check(`${userId}:${action}`, LIMITS[action])
+  private async limit(userId: string, action: keyof typeof LIMITS): Promise<void> {
+    const result = await this.limiter.check(`${userId}:${action}`, LIMITS[action])
     if (!result.allowed) {
       throw new ApiError("RATE_LIMITED", "Too many application requests. Try again later.", 429, {
         "retry-after": String(result.retryAfterSeconds),

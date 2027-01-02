@@ -38,7 +38,7 @@ export class LogisticsDispatchController {
   async broadcast(@Body() body: unknown, @Req() request: FastifyRequest) {
     const input = parseBody(createDispatchRequest, body)
     const { session, context } = await this.loadSession(request)
-    const limited = this.limiter.check(`${session.userId}:write`, LIMITS.write)
+    const limited = await this.limiter.check(`${session.userId}:write`, LIMITS.write)
     if (!limited.allowed) {
       throw new ApiError("RATE_LIMITED", "Too many dispatch requests. Try again later.", 429, {
         "retry-after": String(limited.retryAfterSeconds),

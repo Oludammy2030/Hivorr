@@ -49,7 +49,7 @@ export class ServicesAppointmentsController {
     @Req() request: FastifyRequest,
   ) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.appointments.listAppointments({
       accountId: session.accountId,
       userId: session.userId,
@@ -68,7 +68,7 @@ export class ServicesAppointmentsController {
   ) {
     const input = parseBody(createAppointmentRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     return this.appointments.createAppointment({
       accountId: session.accountId,
       userId: session.userId,
@@ -88,7 +88,7 @@ export class ServicesAppointmentsController {
     @Req() request: FastifyRequest,
   ) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.appointments.getAppointment({
       accountId: session.accountId,
       userId: session.userId,
@@ -107,7 +107,7 @@ export class ServicesAppointmentsController {
   ) {
     const input = parseBody(rescheduleAppointmentRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     return this.appointments.rescheduleAppointment({
       accountId: session.accountId,
       userId: session.userId,
@@ -130,7 +130,7 @@ export class ServicesAppointmentsController {
   ) {
     const input = parseBody(cancelAppointmentRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     return this.appointments.cancelAppointment({
       accountId: session.accountId,
       userId: session.userId,
@@ -144,7 +144,7 @@ export class ServicesAppointmentsController {
   @Audience("app")
   async listAvailability(@Req() request: FastifyRequest) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.appointments.listAvailability({
       accountId: session.accountId,
       userId: session.userId,
@@ -158,7 +158,7 @@ export class ServicesAppointmentsController {
   async createAvailabilityWindow(@Body() body: unknown, @Req() request: FastifyRequest) {
     const input = parseBody(createAvailabilityWindowRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     return this.appointments.createAvailabilityWindow({
       accountId: session.accountId,
       userId: session.userId,
@@ -180,7 +180,7 @@ export class ServicesAppointmentsController {
   ) {
     const input = parseBody(updateAvailabilityWindowRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     return this.appointments.updateAvailabilityWindow({
       accountId: session.accountId,
       userId: session.userId,
@@ -194,8 +194,8 @@ export class ServicesAppointmentsController {
     })
   }
 
-  private limit(userId: string, action: keyof typeof LIMITS): void {
-    const result = this.limiter.check(`${userId}:${action}`, LIMITS[action])
+  private async limit(userId: string, action: keyof typeof LIMITS): Promise<void> {
+    const result = await this.limiter.check(`${userId}:${action}`, LIMITS[action])
     if (!result.allowed) {
       throw new ApiError("RATE_LIMITED", "Too many appointment requests. Try again later.", 429, {
         "retry-after": String(result.retryAfterSeconds),

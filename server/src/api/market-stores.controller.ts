@@ -53,7 +53,7 @@ export class MarketStoresController {
   @Get("mine")
   async getMine(@Req() request: FastifyRequest, @Res({ passthrough: true }) reply: FastifyReply) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     const store = await this.stores.getMine({
       accountId: session.accountId,
       userId: session.userId,
@@ -72,7 +72,7 @@ export class MarketStoresController {
   ) {
     const input = parseBody(createStoreRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     const store = await this.stores.create({
       accountId: session.accountId,
       userId: session.userId,
@@ -94,7 +94,7 @@ export class MarketStoresController {
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     const store = await this.stores.getOwned({
       accountId: session.accountId,
       userId: session.userId,
@@ -114,7 +114,7 @@ export class MarketStoresController {
   ) {
     const input = parseBody(updateStoreRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     const store = await this.stores.update({
       accountId: session.accountId,
       userId: session.userId,
@@ -130,8 +130,8 @@ export class MarketStoresController {
     return store
   }
 
-  private limit(userId: string, action: keyof typeof LIMITS): void {
-    const result = this.limiter.check(`${userId}:${action}`, LIMITS[action])
+  private async limit(userId: string, action: keyof typeof LIMITS): Promise<void> {
+    const result = await this.limiter.check(`${userId}:${action}`, LIMITS[action])
     if (!result.allowed) {
       throw new ApiError("RATE_LIMITED", "Too many store requests. Try again later.", 429, {
         "retry-after": String(result.retryAfterSeconds),

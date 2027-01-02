@@ -125,7 +125,7 @@ export class WalletController {
   async bindPayoutAccount(@Body() body: unknown, @Req() request: FastifyRequest) {
     const input = parseBody(bindPayoutAccountRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "bindPayoutAccount")
+    await this.limit(session.userId, "bindPayoutAccount")
     return this.payoutAccounts.bind({
       accountId: session.accountId,
       userId: session.userId,
@@ -169,7 +169,7 @@ export class WalletController {
   @HttpCode(201)
   async createCollection(@Req() request: FastifyRequest) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "collectionAccount")
+    await this.limit(session.userId, "collectionAccount")
     return this.collections.create({
       accountId: session.accountId,
       userId: session.userId,
@@ -185,7 +185,7 @@ export class WalletController {
     const input = parseBody(withdrawRequest, body)
     const idempotencyKey = requireIdempotencyKey(request)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "withdraw")
+    await this.limit(session.userId, "withdraw")
 
     const created = await this.requests.request({
       accountId: session.accountId,
@@ -207,8 +207,8 @@ export class WalletController {
     })
   }
 
-  private limit(userId: string, action: keyof typeof LIMITS): void {
-    const result = this.limiter.check(`${userId}:${action}`, LIMITS[action])
+  private async limit(userId: string, action: keyof typeof LIMITS): Promise<void> {
+    const result = await this.limiter.check(`${userId}:${action}`, LIMITS[action])
     if (!result.allowed) {
       throw new ApiError("RATE_LIMITED", "Too many wallet attempts. Try again later.", 429, {
         "retry-after": String(result.retryAfterSeconds),

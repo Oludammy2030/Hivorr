@@ -82,7 +82,7 @@ export class VerificationLaneController {
   ): Promise<LaneStatus> {
     const input = body === undefined ? {} : parseBody(startVerificationRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "start")
+    await this.limit(session.userId, "start")
     const view = await this.lanes.start({
       accountId: session.accountId,
       userId: session.userId,
@@ -97,7 +97,7 @@ export class VerificationLaneController {
   @HttpCode(200)
   async submit(@Param("lane") lane: string, @Req() request: FastifyRequest): Promise<LaneStatus> {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "submit")
+    await this.limit(session.userId, "submit")
     const idempotencyKey = requireIdempotencyKey(request)
     const view = await this.lanes.submit({
       accountId: session.accountId,
@@ -119,7 +119,7 @@ export class VerificationLaneController {
   ) {
     const declared = parseBody(evidenceUploadRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "evidence")
+    await this.limit(session.userId, "evidence")
     return this.evidence.beginUpload({
       accountId: session.accountId,
       userId: session.userId,
@@ -152,7 +152,7 @@ export class VerificationLaneController {
   @HttpCode(200)
   async withdraw(@Param("lane") lane: string, @Req() request: FastifyRequest): Promise<LaneStatus> {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "withdraw")
+    await this.limit(session.userId, "withdraw")
     const view = await this.lanes.withdraw({
       accountId: session.accountId,
       userId: session.userId,
@@ -162,8 +162,8 @@ export class VerificationLaneController {
     return toStatus(view)
   }
 
-  private limit(userId: string, action: keyof typeof LIMITS): void {
-    const result = this.limiter.check(`${userId}:${action}`, LIMITS[action])
+  private async limit(userId: string, action: keyof typeof LIMITS): Promise<void> {
+    const result = await this.limiter.check(`${userId}:${action}`, LIMITS[action])
     if (!result.allowed) {
       throw new ApiError("RATE_LIMITED", "Too many verification attempts. Try again later.", 429, {
         "retry-after": String(result.retryAfterSeconds),

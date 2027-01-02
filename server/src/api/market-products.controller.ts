@@ -64,7 +64,7 @@ export class MarketProductsController {
   async beginMediaUpload(@Body() body: unknown, @Req() request: FastifyRequest) {
     const input = parseBody(productMediaUploadRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     return this.media.beginProductMediaUpload({
       accountId: session.accountId,
       userId: session.userId,
@@ -77,7 +77,7 @@ export class MarketProductsController {
   @Get("mine")
   async listMine(@Req() request: FastifyRequest) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.products.listMine({
       accountId: session.accountId,
       userId: session.userId,
@@ -94,7 +94,7 @@ export class MarketProductsController {
   ) {
     const input = parseBody(createProductRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     const product = await this.products.create({
       accountId: session.accountId,
       userId: session.userId,
@@ -121,7 +121,7 @@ export class MarketProductsController {
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     const product = await this.products.getMine({
       accountId: session.accountId,
       userId: session.userId,
@@ -141,7 +141,7 @@ export class MarketProductsController {
   ) {
     const input = parseBody(updateProductRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     const product = await this.products.update({
       accountId: session.accountId,
       userId: session.userId,
@@ -171,7 +171,7 @@ export class MarketProductsController {
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     const product = await this.products.publish({
       accountId: session.accountId,
       userId: session.userId,
@@ -191,7 +191,7 @@ export class MarketProductsController {
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     const product = await this.products.pause({
       accountId: session.accountId,
       userId: session.userId,
@@ -211,7 +211,7 @@ export class MarketProductsController {
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     const product = await this.products.unpublish({
       accountId: session.accountId,
       userId: session.userId,
@@ -231,7 +231,7 @@ export class MarketProductsController {
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     const product = await this.products.archive({
       accountId: session.accountId,
       userId: session.userId,
@@ -253,7 +253,7 @@ export class MarketProductsController {
   ) {
     const input = parseBody(addProductMediaRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     const result = await this.media.addProductMedia({
       accountId: session.accountId,
       userId: session.userId,
@@ -273,7 +273,7 @@ export class MarketProductsController {
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     const inventory = await this.products.getInventory({
       accountId: session.accountId,
       userId: session.userId,
@@ -294,7 +294,7 @@ export class MarketProductsController {
   ) {
     const input = parseBody(adjustInventoryRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     const inventory = await this.products.adjustInventory({
       accountId: session.accountId,
       userId: session.userId,
@@ -307,8 +307,8 @@ export class MarketProductsController {
     return inventory
   }
 
-  private limit(userId: string, action: keyof typeof LIMITS): void {
-    const result = this.limiter.check(`${userId}:${action}`, LIMITS[action])
+  private async limit(userId: string, action: keyof typeof LIMITS): Promise<void> {
+    const result = await this.limiter.check(`${userId}:${action}`, LIMITS[action])
     if (!result.allowed) {
       throw new ApiError("RATE_LIMITED", "Too many product requests. Try again later.", 429, {
         "retry-after": String(result.retryAfterSeconds),

@@ -50,7 +50,7 @@ export class ServicesEscrowController {
       input,
     )
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     return this.escrow.fundEngagement({
       accountId: session.accountId,
       userId: session.userId,
@@ -79,7 +79,7 @@ export class ServicesEscrowController {
       {},
     )
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     return this.escrow.releaseMilestone({
       accountId: session.accountId,
       userId: session.userId,
@@ -95,7 +95,7 @@ export class ServicesEscrowController {
   @Audience("app")
   async getEscrowStatement(@Param("id") engagementId: string, @Req() request: FastifyRequest) {
     const { session } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.escrow.getEscrowStatement({
       accountId: session.accountId,
       userId: session.userId,
@@ -103,8 +103,8 @@ export class ServicesEscrowController {
     })
   }
 
-  private limit(userId: string, action: keyof typeof LIMITS): void {
-    const result = this.limiter.check(`${userId}:${action}`, LIMITS[action])
+  private async limit(userId: string, action: keyof typeof LIMITS): Promise<void> {
+    const result = await this.limiter.check(`${userId}:${action}`, LIMITS[action])
     if (!result.allowed) {
       throw new ApiError("RATE_LIMITED", "Too many escrow requests. Try again later.", 429, {
         "retry-after": String(result.retryAfterSeconds),

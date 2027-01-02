@@ -40,7 +40,7 @@ export class LogisticsEarningsController {
   async list(@Req() request: FastifyRequest) {
     const query = parseQuery(earningsListQuerySchema, request.query)
     const { session } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.earnings.listRiderEarnings({
       accountId: session.accountId,
       userId: session.userId,
@@ -55,7 +55,7 @@ export class LogisticsEarningsController {
   @Get("withdrawal-eligibility")
   async eligibility(@Req() request: FastifyRequest) {
     const { session } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.earnings.getRiderWithdrawalEligibility({
       accountId: session.accountId,
       userId: session.userId,
@@ -68,7 +68,7 @@ export class LogisticsEarningsController {
     const input = parseBody(withdrawRequest, body)
     const idempotencyKey = requireIdempotencyKey(request)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "withdraw")
+    await this.limit(session.userId, "withdraw")
     return this.earnings.withdrawRiderEarnings({
       accountId: session.accountId,
       userId: session.userId,
@@ -84,7 +84,7 @@ export class LogisticsEarningsController {
   @Get(":activityRef")
   async detail(@Param("activityRef") activityRef: string, @Req() request: FastifyRequest) {
     const { session } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.earnings.getRiderActivityEarnings({
       accountId: session.accountId,
       userId: session.userId,
@@ -92,8 +92,8 @@ export class LogisticsEarningsController {
     })
   }
 
-  private limit(userId: string, action: keyof typeof LIMITS): void {
-    const result = this.limiter.check(`${userId}:${action}`, LIMITS[action])
+  private async limit(userId: string, action: keyof typeof LIMITS): Promise<void> {
+    const result = await this.limiter.check(`${userId}:${action}`, LIMITS[action])
     if (!result.allowed) {
       throw new ApiError("RATE_LIMITED", "Too many earnings requests. Try again later.", 429, {
         "retry-after": String(result.retryAfterSeconds),

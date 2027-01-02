@@ -39,7 +39,7 @@ export class LogisticsPerformanceController {
   async getRiderPerformance(@Req() request: FastifyRequest) {
     const query = parseQuery(riderPerformanceQuerySchema, request.query)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.performance.getRiderPerformance({
       accountId: session.accountId,
       userId: session.userId,
@@ -51,8 +51,8 @@ export class LogisticsPerformanceController {
     })
   }
 
-  private limit(userId: string, action: keyof typeof LIMITS): void {
-    const result = this.limiter.check(`${userId}:${action}`, LIMITS[action])
+  private async limit(userId: string, action: keyof typeof LIMITS): Promise<void> {
+    const result = await this.limiter.check(`${userId}:${action}`, LIMITS[action])
     if (!result.allowed) {
       throw new ApiError("RATE_LIMITED", "Too many performance requests. Try again later.", 429, {
         "retry-after": String(result.retryAfterSeconds),

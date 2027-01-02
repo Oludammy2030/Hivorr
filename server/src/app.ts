@@ -9,7 +9,10 @@ import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fa
 import { AppModule } from "./app.module"
 import { resolveCorrelationId } from "./common/correlation"
 import { createLogger } from "./common/logger"
+import { setRateLimitStore } from "./common/rate-limiter"
 import { loadConfig, type ApiConfig } from "./config"
+import { DatabaseService } from "./db/database.service"
+import { PostgresRateLimitStore } from "./db/rate-limit-store"
 
 export interface CreatedApplication {
   readonly app: NestFastifyApplication
@@ -41,7 +44,17 @@ export async function createApplication(
     })
   }
 
+  // Shared rate-limit store (EP-02 M-02): every API instance consumes the same
+  // Postgres-backed fixed windows. Direct controller unit tests that bypass
+  // createApplication keep the bounded in-memory implementation.
+  const database = app.get(DatabaseService)
+  setRateLimitStore(new PostgresRateLimitStore(database.pool))
+
   const instance = app.getHttpAdapter().getInstance()
+  instance.addHook("onClose", (_instance, done) => {
+    setRateLimitStore(null)
+    done()
+  })
   instance.addHook("preParsing", (request, _reply, payload, done) => {
     const chunks: Buffer[] = []
     payload.on("data", (chunk: Buffer | string) => {

@@ -41,7 +41,7 @@ export class ServicesReviewsController {
   @Audience("app")
   async listEngagementReviews(@Param("id") engagementId: string, @Req() request: FastifyRequest) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.reviews.listEngagementReviews({
       accountId: session.accountId,
       userId: session.userId,
@@ -60,7 +60,7 @@ export class ServicesReviewsController {
   ) {
     const input = parseBody(createReviewRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     return this.reviews.submitReview({
       accountId: session.accountId,
       userId: session.userId,
@@ -81,7 +81,7 @@ export class ServicesReviewsController {
   ) {
     const input = parseBody(createReviewResponseRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     return this.reviews.postReviewResponse({
       accountId: session.accountId,
       userId: session.userId,
@@ -98,7 +98,7 @@ export class ServicesReviewsController {
     @Req() request: FastifyRequest,
   ) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.reviews.getRatingSummary({
       accountId: session.accountId,
       userId: session.userId,
@@ -117,7 +117,7 @@ export class ServicesReviewsController {
   ) {
     const input = parseBody(moderateReviewRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     return this.reviews.moderateReview({
       accountId: session.accountId,
       userId: session.userId,
@@ -127,8 +127,8 @@ export class ServicesReviewsController {
     })
   }
 
-  private limit(userId: string, action: keyof typeof LIMITS): void {
-    const result = this.limiter.check(`${userId}:${action}`, LIMITS[action])
+  private async limit(userId: string, action: keyof typeof LIMITS): Promise<void> {
+    const result = await this.limiter.check(`${userId}:${action}`, LIMITS[action])
     if (!result.allowed) {
       throw new ApiError("RATE_LIMITED", "Too many review requests. Try again later.", 429, {
         "retry-after": String(result.retryAfterSeconds),

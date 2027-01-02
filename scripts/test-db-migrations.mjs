@@ -7236,6 +7236,132 @@ try {
   await testClient.query("rollback to savepoint l02_expire_probe")
   await testClient.query("rollback")
 
+  // ---- G4-009 EP-02 M-02 probes: shared rate-limit store ----
+  const rateLimitTable = await testClient.query(
+    `select c.relrowsecurity as enabled, c.relforcerowsecurity as forced
+       from pg_class c
+      where c.relnamespace = 'platform'::regnamespace
+        and c.relname = 'rate_limit_buckets'`,
+  )
+  assert(
+    rateLimitTable.rows[0]?.enabled === true && rateLimitTable.rows[0]?.forced === true,
+    "platform.rate_limit_buckets exists with forced RLS",
+  )
+  for (const role of ["hivorr_api", "hivorr_worker", "hivorr_readonly"]) {
+    for (const privilege of ["select", "insert", "update", "delete"]) {
+      const tableGrant = await testClient.query(
+        `select has_table_privilege($1, 'platform.rate_limit_buckets', $2) as allowed`,
+        [role, privilege],
+      )
+      assert(
+        tableGrant.rows[0]?.allowed === false,
+        `${role} holds no direct ${privilege} grant on platform.rate_limit_buckets`,
+      )
+    }
+  }
+  const rateLimitPolicy = await testClient.query(
+    `select count(*)::int as count
+       from pg_policies
+      where schemaname = 'platform'
+        and tablename = 'rate_limit_buckets'
+        and policyname = 'rate_limit_buckets_definer_all'
+        and 'hivorr_migrator' = any(roles)
+        and 'postgres' = any(roles)`,
+  )
+  assert(
+    rateLimitPolicy.rows[0]?.count === 1,
+    "rate_limit_buckets_definer_all covers the definer owner roles",
+  )
+  for (const [role, allowed] of [
+    ["hivorr_api", true],
+    ["hivorr_worker", false],
+    ["hivorr_readonly", false],
+    ["public", false],
+  ]) {
+    const functionGrant = await testClient.query(
+      "select has_function_privilege($1, 'platform.consume_rate_limit(text, integer, integer)', 'execute') as allowed",
+      [role],
+    )
+    assert(
+      functionGrant.rows[0]?.allowed === allowed,
+      `${role} execute on platform.consume_rate_limit is ${allowed}`,
+    )
+  }
+  const rateLimitFunctionShape = await testClient.query(
+    "select pg_get_function_result('platform.consume_rate_limit(text, integer, integer)'::regprocedure) as result",
+  )
+  assert(
+    String(rateLimitFunctionShape.rows[0]?.result).includes("allowed") &&
+      String(rateLimitFunctionShape.rows[0]?.result).includes("retry_after_seconds"),
+    "consume_rate_limit returns allowed/retry-after/remaining",
+  )
+
+  await testClient.query("begin")
+  await testClient.query("set local role hivorr_api")
+  const rateLimitKey = `probe-rate-limit-${Date.now()}`
+  const rateFirst = await testClient.query(
+    "select allowed, retry_after_seconds, remaining from platform.consume_rate_limit($1, 60000, 2)",
+    [rateLimitKey],
+  )
+  const rateSecond = await testClient.query(
+    "select allowed, retry_after_seconds, remaining from platform.consume_rate_limit($1, 60000, 2)",
+    [rateLimitKey],
+  )
+  const rateThird = await testClient.query(
+    "select allowed, retry_after_seconds, remaining from platform.consume_rate_limit($1, 60000, 2)",
+    [rateLimitKey],
+  )
+  assert(
+    rateFirst.rows[0]?.allowed === true &&
+      rateFirst.rows[0]?.remaining === 1 &&
+      rateSecond.rows[0]?.allowed === true &&
+      rateSecond.rows[0]?.remaining === 0 &&
+      rateThird.rows[0]?.allowed === false &&
+      rateThird.rows[0]?.remaining === 0 &&
+      rateThird.rows[0]?.retry_after_seconds >= 1,
+    "the shared limiter allows up to max and denies with retry-after",
+  )
+  await expectDbSqlState(
+    "select * from platform.consume_rate_limit('', 60000, 2)",
+    [],
+    "22023",
+    "an empty rate-limit key is rejected",
+  )
+  await expectDbSqlState(
+    "select * from platform.consume_rate_limit('probe-invalid-window', 500, 2)",
+    [],
+    "22023",
+    "an invalid rate-limit window is rejected",
+  )
+  await expectDbSqlState(
+    "select * from platform.consume_rate_limit('probe-invalid-max', 60000, 0)",
+    [],
+    "22023",
+    "an invalid rate-limit max is rejected",
+  )
+  await expectDbSqlState(
+    "select count(*) from platform.rate_limit_buckets",
+    [],
+    "42501",
+    "the API role cannot read rate-limit buckets directly",
+  )
+  await testClient.query("reset role")
+  await testClient.query(
+    "update platform.rate_limit_buckets set reset_at = now() - interval '1 second' where limit_key = $1",
+    [rateLimitKey],
+  )
+  await testClient.query("set local role hivorr_api")
+  const rateAfterExpiry = await testClient.query(
+    "select allowed, retry_after_seconds, remaining from platform.consume_rate_limit($1, 60000, 2)",
+    [rateLimitKey],
+  )
+  assert(
+    rateAfterExpiry.rows[0]?.allowed === true && rateAfterExpiry.rows[0]?.remaining === 1,
+    "an expired shared rate-limit window starts fresh",
+  )
+  await testClient.query("reset role")
+  await testClient.query("rollback")
+
   // ---- Messaging schema, RLS, constraints and attachment scanning (EP-03-040) ----
   const messagingTables = await testClient.query(
     "select tablename from pg_tables where schemaname = 'messaging' order by tablename",

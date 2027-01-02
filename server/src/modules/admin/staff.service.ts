@@ -249,7 +249,7 @@ export class StaffService {
 
   /** Resolves a pending invitation for the acceptance page. */
   async inviteDetails(token: string, ip?: string): Promise<StaffInviteDetails> {
-    this.limitInviteTraffic("lookup", ip)
+    await this.limitInviteTraffic("lookup", ip)
     const row = await this.database.withTransaction({}, async (transaction) => {
       const result = await transaction.query<{
         email: string
@@ -513,7 +513,7 @@ export class StaffService {
     userAgent?: string
     correlationId?: string
   }): Promise<{ email: string }> {
-    this.limitInviteTraffic("accept", input.ip)
+    await this.limitInviteTraffic("accept", input.ip)
 
     const tokenHash = hashSessionToken(input.token)
     const passwordHash = await hashPassword(input.password)
@@ -556,8 +556,8 @@ export class StaffService {
    * the password before the token is checked, so an unbounded caller could force
    * expensive work. Apply the same per-IP authentication budget as sign-in.
    */
-  private limitInviteTraffic(scope: string, ip: string | undefined): void {
-    const result = this.limiter.check(`staff-invite:${scope}:ip:${ip ?? "unknown"}`, {
+  private async limitInviteTraffic(scope: string, ip: string | undefined): Promise<void> {
+    const result = await this.limiter.check(`staff-invite:${scope}:ip:${ip ?? "unknown"}`, {
       windowMs: this.config.auth.rateLimitWindowMs,
       max: this.config.auth.ipMax,
     })

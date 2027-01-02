@@ -45,7 +45,7 @@ export class CommerceRatingsController {
   @Audience("app")
   async listOrderRatings(@Param("id") orderId: string, @Req() request: FastifyRequest) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.marketRatings.listOrderRatings({
       accountId: session.accountId,
       userId: session.userId,
@@ -64,7 +64,7 @@ export class CommerceRatingsController {
   ) {
     const input = parseBody(createCommerceRatingRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     return this.marketRatings.submitOrderRating({
       accountId: session.accountId,
       userId: session.userId,
@@ -86,7 +86,7 @@ export class CommerceRatingsController {
   ) {
     const input = parseBody(createCommerceRatingResponseRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     return this.marketRatings.postOrderRatingResponse({
       accountId: session.accountId,
       userId: session.userId,
@@ -103,7 +103,7 @@ export class CommerceRatingsController {
     @Req() request: FastifyRequest,
   ) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.marketRatings.getMarketRatingSummary({
       accountId: session.accountId,
       userId: session.userId,
@@ -122,7 +122,7 @@ export class CommerceRatingsController {
   ) {
     const input = parseBody(moderateCommerceRatingRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     return this.marketRatings.moderateOrderRating({
       accountId: session.accountId,
       userId: session.userId,
@@ -136,7 +136,7 @@ export class CommerceRatingsController {
   @Audience("app")
   async listErrandRatings(@Param("id") errandId: string, @Req() request: FastifyRequest) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.errandRatings.listErrandRatings({
       accountId: session.accountId,
       userId: session.userId,
@@ -155,7 +155,7 @@ export class CommerceRatingsController {
   ) {
     const input = parseBody(createCommerceRatingRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     return this.errandRatings.submitErrandRating({
       accountId: session.accountId,
       userId: session.userId,
@@ -177,7 +177,7 @@ export class CommerceRatingsController {
   ) {
     const input = parseBody(createCommerceRatingResponseRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     return this.errandRatings.postErrandRatingResponse({
       accountId: session.accountId,
       userId: session.userId,
@@ -194,7 +194,7 @@ export class CommerceRatingsController {
     @Req() request: FastifyRequest,
   ) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.errandRatings.getErrandRatingSummary({
       accountId: session.accountId,
       userId: session.userId,
@@ -213,7 +213,7 @@ export class CommerceRatingsController {
   ) {
     const input = parseBody(moderateCommerceRatingRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     return this.errandRatings.moderateErrandRating({
       accountId: session.accountId,
       userId: session.userId,
@@ -223,8 +223,8 @@ export class CommerceRatingsController {
     })
   }
 
-  private limit(userId: string, action: keyof typeof LIMITS): void {
-    const result = this.limiter.check(`${userId}:${action}`, LIMITS[action])
+  private async limit(userId: string, action: keyof typeof LIMITS): Promise<void> {
+    const result = await this.limiter.check(`${userId}:${action}`, LIMITS[action])
     if (!result.allowed) {
       throw new ApiError("RATE_LIMITED", "Too many rating requests. Try again later.", 429, {
         "retry-after": String(result.retryAfterSeconds),

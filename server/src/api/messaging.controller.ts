@@ -48,7 +48,7 @@ export class MessagingController {
   @Get("threads")
   async listThreads(@Req() request: FastifyRequest) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.messaging.listThreads({
       accountId: session.accountId,
       userId: session.userId,
@@ -61,7 +61,7 @@ export class MessagingController {
   async createThread(@Body() body: unknown, @Req() request: FastifyRequest) {
     const input = parseBody(createMessageThreadRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     return this.messaging.createThread({
       accountId: session.accountId,
       userId: session.userId,
@@ -74,7 +74,7 @@ export class MessagingController {
   @Get("threads/:threadId")
   async getThread(@Param("threadId") threadId: string, @Req() request: FastifyRequest) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.messaging.getThread({
       accountId: session.accountId,
       userId: session.userId,
@@ -86,7 +86,7 @@ export class MessagingController {
   @Get("threads/:threadId/messages")
   async listMessages(@Param("threadId") threadId: string, @Req() request: FastifyRequest) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.messaging.listMessages({
       accountId: session.accountId,
       userId: session.userId,
@@ -110,7 +110,7 @@ export class MessagingController {
       body,
     )
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "send")
+    await this.limit(session.userId, "send")
     return this.messaging.sendMessage({
       accountId: session.accountId,
       userId: session.userId,
@@ -125,7 +125,7 @@ export class MessagingController {
   @Get("threads/:threadId/read")
   async getReadState(@Param("threadId") threadId: string, @Req() request: FastifyRequest) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.messaging.getReadState({
       accountId: session.accountId,
       userId: session.userId,
@@ -143,7 +143,7 @@ export class MessagingController {
   ) {
     const input = parseBody(markThreadReadRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     return this.messaging.markThreadRead({
       accountId: session.accountId,
       userId: session.userId,
@@ -162,7 +162,7 @@ export class MessagingController {
   ) {
     const input = parseBody(createMessageAttachmentRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     return this.messaging.beginAttachmentUpload({
       accountId: session.accountId,
       userId: session.userId,
@@ -178,7 +178,7 @@ export class MessagingController {
   @Get("messages/:messageId/attachments")
   async listAttachments(@Param("messageId") messageId: string, @Req() request: FastifyRequest) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.messaging.listAttachments({
       accountId: session.accountId,
       userId: session.userId,
@@ -194,7 +194,7 @@ export class MessagingController {
     @Req() request: FastifyRequest,
   ) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.messaging.signedAttachmentRead({
       accountId: session.accountId,
       userId: session.userId,
@@ -204,8 +204,8 @@ export class MessagingController {
     })
   }
 
-  private limit(userId: string, action: keyof typeof LIMITS): void {
-    const result = this.limiter.check(`${userId}:${action}`, LIMITS[action])
+  private async limit(userId: string, action: keyof typeof LIMITS): Promise<void> {
+    const result = await this.limiter.check(`${userId}:${action}`, LIMITS[action])
     if (!result.allowed) {
       throw new ApiError("RATE_LIMITED", "Too many messaging requests. Try again later.", 429, {
         "retry-after": String(result.retryAfterSeconds),

@@ -36,7 +36,7 @@ export class ErrandsLifecycleController {
   @Get(":id/lifecycle")
   async getLifecycle(@Param("id") errandId: string, @Req() request: FastifyRequest) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId)
+    await this.limit(session.userId)
     return this.lifecycle.getLifecycle({
       accountId: session.accountId,
       userId: session.userId,
@@ -45,8 +45,8 @@ export class ErrandsLifecycleController {
     })
   }
 
-  private limit(userId: string): void {
-    const result = this.limiter.check(`${userId}:read`, LIMITS.read)
+  private async limit(userId: string): Promise<void> {
+    const result = await this.limiter.check(`${userId}:read`, LIMITS.read)
     if (!result.allowed) {
       throw new ApiError("RATE_LIMITED", "Too many errand requests. Try again later.", 429, {
         "retry-after": String(result.retryAfterSeconds),

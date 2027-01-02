@@ -39,7 +39,7 @@ export class LogisticsPoolController {
   async browse(@Req() request: FastifyRequest) {
     const query = parseQuery(requestPoolQuerySchema, request.query)
     const { session, context } = await this.loadSession(request)
-    const result = this.limiter.check(`${session.userId}:read`, LIMITS.read)
+    const result = await this.limiter.check(`${session.userId}:read`, LIMITS.read)
     if (!result.allowed) {
       throw new ApiError("RATE_LIMITED", "Too many request-pool requests. Try again later.", 429, {
         "retry-after": String(result.retryAfterSeconds),

@@ -44,7 +44,7 @@ export class ServicesMilestonesController {
   @Get(":id/milestones")
   async list(@Param("id") engagementId: string, @Req() request: FastifyRequest) {
     const { session } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.milestones.listMilestones({
       accountId: session.accountId,
       userId: session.userId,
@@ -59,7 +59,7 @@ export class ServicesMilestonesController {
     @Req() request: FastifyRequest,
   ) {
     const { session } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.milestones.getMilestone({
       accountId: session.accountId,
       userId: session.userId,
@@ -78,7 +78,7 @@ export class ServicesMilestonesController {
   ) {
     const input = parseBody(submitDeliverableRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     return this.milestones.submitDeliverable({
       accountId: session.accountId,
       userId: session.userId,
@@ -100,7 +100,7 @@ export class ServicesMilestonesController {
   ) {
     const input = parseBody(clientMilestoneDecisionRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     return this.milestones.decideMilestone({
       accountId: session.accountId,
       userId: session.userId,
@@ -121,7 +121,7 @@ export class ServicesMilestonesController {
   ) {
     const input = parseBody(serviceEvidenceUploadRequest, body)
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "write")
+    await this.limit(session.userId, "write")
     return this.evidence.beginUpload({
       accountId: session.accountId,
       userId: session.userId,
@@ -140,7 +140,7 @@ export class ServicesMilestonesController {
     @Req() request: FastifyRequest,
   ) {
     const { session, context } = await this.loadSession(request)
-    this.limit(session.userId, "read")
+    await this.limit(session.userId, "read")
     return this.evidence.signedRead({
       accountId: session.accountId,
       userId: session.userId,
@@ -150,8 +150,8 @@ export class ServicesMilestonesController {
     })
   }
 
-  private limit(userId: string, action: keyof typeof LIMITS): void {
-    const result = this.limiter.check(`${userId}:${action}`, LIMITS[action])
+  private async limit(userId: string, action: keyof typeof LIMITS): Promise<void> {
+    const result = await this.limiter.check(`${userId}:${action}`, LIMITS[action])
     if (!result.allowed) {
       throw new ApiError("RATE_LIMITED", "Too many milestone requests. Try again later.", 429, {
         "retry-after": String(result.retryAfterSeconds),

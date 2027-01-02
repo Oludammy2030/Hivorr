@@ -9,28 +9,54 @@ export interface RateLimitResult {
   readonly remaining: number
 }
 
+export interface RateLimitStore {
+  consume(key: string, options: RateLimitOptions): Promise<RateLimitResult>
+}
+
 interface Bucket {
   count: number
   resetAt: number
 }
 
+let activeStore: RateLimitStore | null = null
+
 /**
- * Fixed-window limiter for authentication abuse controls (EP-01-042).
+ * Installs (or clears) the process-wide shared rate-limit store. The API
+ * bootstrap configures the Postgres-backed store so every API instance shares
+ * one fixed-window counter (EP-02 M-02); tests and tools that do not bootstrap
+ * the application use the in-memory implementation.
+ */
+export function setRateLimitStore(store: RateLimitStore | null): void {
+  activeStore = store
+}
+
+export function getRateLimitStore(): RateLimitStore | null {
+  return activeStore
+}
+
+/**
+ * Fixed-window limiter for abuse controls (EP-01-042, EP-02 M-02).
  *
- * In-memory by design: one API process. A multi-instance deployment needs a
- * shared store (Redis or Postgres); the interface is the seam for that change.
- * The map is pruned opportunistically so many identifiers cannot grow it
- * without bound.
+ * When a shared store is configured (the API bootstrap installs the Postgres
+ * store), `check` delegates every window decision to that store. Otherwise it
+ * falls back to the bounded in-memory map for unit tests and non-server tools.
+ * The in-memory map is pruned opportunistically so many identifiers cannot
+ * grow it without bound.
  */
 export class FixedWindowRateLimiter {
   private readonly buckets = new Map<string, Bucket>()
   private readonly maxBuckets: number
+  private readonly store: RateLimitStore | undefined
 
-  constructor(maxBuckets = 10_000) {
+  constructor(maxBuckets = 10_000, store?: RateLimitStore) {
     this.maxBuckets = maxBuckets
+    this.store = store
   }
 
-  check(key: string, options: RateLimitOptions, now = Date.now()): RateLimitResult {
+  async check(key: string, options: RateLimitOptions, now = Date.now()): Promise<RateLimitResult> {
+    const store = this.store ?? activeStore
+    if (store) return store.consume(key, options)
+
     const existing = this.buckets.get(key)
     if (!existing || existing.resetAt <= now) {
       this.buckets.set(key, {
