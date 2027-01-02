@@ -183,12 +183,17 @@ create policy lab_export_jobs_worker_update on lab.export_jobs
 create function lab.guard_project_changes()
 returns trigger
 language plpgsql
+security definer
 set search_path = ''
 as $$
 declare
   template_owner uuid;
 begin
-  if new.status <> old.status then
+  if tg_op = 'INSERT' then
+    if new.status <> 'draft' then
+      raise exception 'lab_project_initial_status_invalid';
+    end if;
+  elsif new.status <> old.status then
     if not (
       (old.status = 'draft' and new.status in ('approved', 'archived'))
       or (old.status = 'approved' and new.status in ('published', 'archived'))
@@ -209,7 +214,7 @@ $$;
 revoke all on function lab.guard_project_changes() from public;
 
 create trigger lab_projects_guard
-  before update on lab.projects
+  before insert or update on lab.projects
   for each row execute function lab.guard_project_changes();
 
 create function lab.guard_asset_changes()
@@ -218,6 +223,11 @@ language plpgsql
 set search_path = ''
 as $$
 begin
+  if tg_op = 'INSERT' then
+    if new.status <> 'pending' then
+      raise exception 'lab_asset_initial_status_invalid';
+    end if;
+  end if;
   if tg_op = 'UPDATE' then
     if old.status <> new.status and not (
       (old.status = 'pending' and new.status in ('approved', 'archived'))
@@ -226,12 +236,13 @@ begin
     ) then
       raise exception 'lab_asset_invalid_transition';
     end if;
-    if old.status in ('approved', 'published') and (
+    if old.approved_by_user_id is not null and (
       new.storage_key <> old.storage_key
       or new.sha256 is distinct from old.sha256
       or new.format <> old.format
       or new.project_id <> old.project_id
       or new.kind <> old.kind
+      or new.version_number <> old.version_number
     ) then
       raise exception 'lab_asset_approved_immutable';
     end if;
@@ -245,7 +256,7 @@ begin
   if new.status in ('approved', 'published') then
     if new.approved_by_user_id is null
        or new.approved_at is null
-       or new.approved_by_user_id <> platform.current_user_id() then
+       or new.approved_by_user_id is distinct from platform.current_user_id() then
       raise exception 'lab_asset_approval_actor_required';
     end if;
   end if;
