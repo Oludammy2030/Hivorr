@@ -22243,6 +22243,22 @@ try {
     assert(labPrivileges.rows[0].api_delete === false, "hivorr_api has no Lab delete grant")
     assert(labPrivileges.rows[0].forced_rls === 5, "all five Lab tables have forced RLS")
 
+    const labWorker = await testClient.query(
+      `select has_table_privilege('hivorr_worker', 'lab.export_jobs', 'select') as worker_select,
+              has_table_privilege('hivorr_worker', 'lab.export_jobs', 'insert') as worker_insert,
+              has_table_privilege('hivorr_worker', 'lab.export_jobs', 'delete') as worker_delete,
+              has_column_privilege('hivorr_worker', 'lab.export_jobs', 'status', 'update') as worker_status_update,
+              has_column_privilege('hivorr_worker', 'lab.export_jobs', 'owner_account_id', 'update') as worker_owner_update`,
+    )
+    assert(labWorker.rows[0].worker_select === true, "worker can select Lab export jobs")
+    assert(labWorker.rows[0].worker_insert === false, "worker cannot insert Lab export jobs")
+    assert(labWorker.rows[0].worker_delete === false, "worker cannot delete Lab export jobs")
+    assert(labWorker.rows[0].worker_status_update === true, "worker can update job status columns")
+    assert(
+      labWorker.rows[0].worker_owner_update === false,
+      "worker cannot rewrite Lab export job ownership",
+    )
+
     await testClient.query("set local role hivorr_api")
     await testClient.query("select platform.set_identity_context($1, $2)", [accountId, userId])
     const labProject = await testClient.query(
@@ -22252,11 +22268,40 @@ try {
     )
     assert(labProject.rowCount === 1, "hivorr_api can create an own-account Lab project")
     await expectDbSqlState(
+      "insert into lab.projects (owner_account_id, title, created_by_user_id, status) values ($1, 'Sneaky', $2, 'published')",
+      [accountId, userId],
+      "P0001",
+      "Lab project insert must start in draft status",
+    )
+    await expectDbSqlState(
       "insert into lab.assets (owner_account_id, project_id, kind, format, storage_key, evidence_admissible) values ($1, $2, 'image', 'png', 'lab/x.png', true)",
       [accountId, labProject.rows[0].id],
       "23514",
       "Lab assets can never be evidence-admissible",
     )
+    await expectDbSqlState(
+      "insert into lab.assets (owner_account_id, project_id, kind, format, storage_key, status) values ($1, $2, 'image', 'png', 'lab/y.png', 'approved')",
+      [accountId, labProject.rows[0].id],
+      "P0001",
+      "Lab asset insert must start in pending status",
+    )
+    await testClient.query("reset role")
+
+    // Cross-account isolation: a different identity cannot see or mutate the project.
+    await testClient.query("set local role hivorr_api")
+    await testClient.query(
+      "select platform.set_identity_context('00000000-0000-4000-8000-000000000001'::uuid, $1)",
+      [userId],
+    )
+    const crossProject = await testClient.query("select id from lab.projects where id = $1", [
+      labProject.rows[0].id,
+    ])
+    assert(crossProject.rowCount === 0, "another account cannot read the Lab project")
+    const crossUpdate = await testClient.query(
+      "update lab.projects set title = 'hacked' where id = $1",
+      [labProject.rows[0].id],
+    )
+    assert(crossUpdate.rowCount === 0, "another account cannot update the Lab project")
     await testClient.query("reset role")
     await testClient.query("rollback")
   } catch (error) {

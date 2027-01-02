@@ -70,6 +70,43 @@ describe("lab domain validation", () => {
     )
   })
 
+  it("hardens asset keys, sha256, version and kind/format pairing", () => {
+    expect(
+      validateLabAssetInput({
+        kind: "image",
+        format: "png",
+        storageKey: "lab/projects/a.png",
+        sha256: "a".repeat(64),
+        versionNumber: 2,
+      }),
+    ).toEqual({ storageKey: "lab/projects/a.png" })
+    expect(() =>
+      validateLabAssetInput({ kind: "image", format: "png", storageKey: "../etc/passwd" }),
+    ).toThrow(RangeError)
+    expect(() =>
+      validateLabAssetInput({ kind: "image", format: "png", storageKey: "lab/../x.png" }),
+    ).toThrow(RangeError)
+    expect(() =>
+      validateLabAssetInput({
+        kind: "image",
+        format: "png",
+        storageKey: "lab/x.png",
+        sha256: "nothex",
+      }),
+    ).toThrow(RangeError)
+    expect(() =>
+      validateLabAssetInput({
+        kind: "image",
+        format: "png",
+        storageKey: "lab/x.png",
+        versionNumber: 0,
+      }),
+    ).toThrow(RangeError)
+    expect(() =>
+      validateLabAssetInput({ kind: "image", format: "pdf", storageKey: "lab/x.pdf" }),
+    ).toThrow(RangeError)
+  })
+
   it("never treats Lab assets as evidence", () => {
     expect(isLabAssetEvidenceAdmissible()).toBe(false)
   })
